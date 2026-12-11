@@ -1,0 +1,49 @@
+package com.bigcart.core.designsystem
+
+import androidx.compose.ui.graphics.Color
+
+/** Figma "🎨 Design System" 라이트 팔레트 토큰 (color 그룹). */
+object BcColor {
+    val Primary = Color(0xFF2647D9)
+    val PrimaryPressed = Color(0xFF1D36AF)
+    val Accent = Color(0xFFFF4F8A)
+    val Navy = Color(0xFF172354)
+    val Background = Color(0xFFFFFFFF)
+    val Surface = Color(0xFFF2F4F8)
+    val Line = Color(0xFFE6E9F0)
+    val Text = Color(0xFF191F28)
+    val Sub = Color(0xFF6B7684)
+    val Disabled = Color(0xFFB0B8C1)
+    val Success = Color(0xFF12A150)
+    val Error = Color(0xFFE5383B)
+    val Info = Color(0xFF2647D9)
+    val Neutral = Color(0xFF8B95A1)
+    val OnPrimary = Color(0xFFFFFFFF)
+    val SuccessText = Color(0xFF087239)
+    val ErrorText = Color(0xFFB32032)
+    val NeutralText = Color(0xFF596676)
+    val SuccessSurface = Color(0xFFE6F7ED)
+    val ErrorSurface = Color(0xFFFFF0F2)
+    val InfoSurface = Color(0xFFEEF1FF)
+    val PinkSurface = Color(0xFFFFEAF2)
+    val Presentation = Color(0xFFF5F7FE)
+
+    // 기획서 화면의 보조 색 (AI 배너 그라데이션, 썸네일 배경)
+    val Purple = Color(0xFF7B5CF0)
+    val PeachSurface = Color(0xFFFFF1DC)
+    val GreenSurface = Color(0xFFEAF7EE)
+}
+
+/** Figma spacing·radius 토큰. */
+object BcSpace {
+    const val xs = 4
+    const val sm = 8
+    const val md = 12
+    const val lg = 16
+}
+
+object BcRadius {
+    const val thumbnail = 12
+    const val button = 14
+    const val card = 16
+}

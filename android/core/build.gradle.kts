@@ -1,0 +1,74 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// 서버 주소는 local.properties 의 bigcart.baseUrl 로 바꾼다 (커밋 안 됨).
+// 기본값 10.0.2.2 는 에뮬레이터에서 PC의 localhost 를 가리킨다.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val baseUrl: String = localProps.getProperty("bigcart.baseUrl", "http://10.0.2.2:8080/")
+
+android {
+    namespace = "com.bigcart.core"
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        consumerProguardFiles("consumer-rules.pro")
+        buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    // core 는 다른 모듈에 네트워크·DTO·저장소 API를 노출하므로 api(...) 로 둔다.
+    api(libs.retrofit)
+    api(libs.retrofit.kotlinx.serialization)
+    api(libs.okhttp)
+    implementation(libs.okhttp.logging)
+    api(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.coroutines.android)
+    api(libs.androidx.datastore.preferences)
+    api(libs.androidx.compose.material.icons.extended)
+    api(platform(libs.firebase.bom))
+    api(libs.firebase.messaging)
+    implementation(libs.androidx.core.ktx)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
