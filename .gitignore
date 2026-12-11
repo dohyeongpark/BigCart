@@ -1,0 +1,15 @@
+.idea
+.DS_Store
+
+# Secrets
+.env
+!.env.example
+
+# Server runtime files (uploaded membership cards, receipts)
+server/uploads/
+
+# Python
+__pycache__/
+
+# Seed collection raw responses (Costco API, large)
+scripts/seed/raw/

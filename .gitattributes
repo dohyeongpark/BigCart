@@ -1,0 +1,5 @@
+# Keep LF so MySQL container init scripts and shell scripts run on any OS
+*.sql text eol=lf
+*.sh  text eol=lf
+compose.yaml text eol=lf
+.env.example text eol=lf

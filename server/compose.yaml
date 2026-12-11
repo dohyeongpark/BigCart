@@ -1,0 +1,33 @@
+name: bigcart
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: bigcart-mysql
+    restart: unless-stopped
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in server/.env}
+      MYSQL_DATABASE: bigcart
+      MYSQL_USER: ${MYSQL_USER:-bigcart}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in server/.env}
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+09:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # Runs only when the volume is empty. After editing SQL: docker compose down -v && docker compose up -d
+      - ./src/main/resources/db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP (not socket): the temporary server used while init scripts run has networking off,
+      # so the container only turns healthy after schema and seed scripts have finished.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  mysql-data:
