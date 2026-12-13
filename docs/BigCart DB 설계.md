@@ -300,7 +300,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | delivery_fee | 3500 |
 | surcharge_fee | 4500 |
 | surcharge_on | false |
-| catalog_version | 2 |
+| catalog_version | 3 |
 
 ### store · pickup_locker
 

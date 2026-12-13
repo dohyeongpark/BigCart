@@ -23,7 +23,7 @@ INSERT INTO app_setting (setting_key, setting_value) VALUES
   ('delivery_fee',    '3500'),
   ('surcharge_fee',   '4500'),
   ('surcharge_on',    'false'),
-  ('catalog_version', '2');
+  ('catalog_version', '3');
 
 -- ---------------------------------------------------------------------
 -- 매장. arrive_radius_m 200 (제안값), delivery_radius_km 20 (명세서)
