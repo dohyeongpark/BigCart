@@ -1,15 +1,15 @@
 .idea
 .DS_Store
 
-# Secrets
+# 비밀 값
 .env
 !.env.example
 
-# Server runtime files (uploaded membership cards, receipts)
+# 서버 실행 중 생기는 파일 (업로드한 회원권 사진, 영수증)
 server/uploads/
 
 # Python
 __pycache__/
 
-# Seed collection raw responses (Costco API, large)
+# 시드 수집 원본 응답 (코스트코 API, 용량이 큼)
 scripts/seed/raw/

@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 class ServerApplicationTests {
 
     @Test
-    void contextLoads() {
+    void 애플리케이션이_정상_기동된다() {
     }
 
 }

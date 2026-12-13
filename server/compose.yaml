@@ -19,11 +19,11 @@ services:
       - --default-time-zone=+09:00
     volumes:
       - mysql-data:/var/lib/mysql
-      # Runs only when the volume is empty. After editing SQL: docker compose down -v && docker compose up -d
+      # 볼륨이 비어 있을 때만 실행된다. SQL 을 고친 뒤에는: docker compose down -v && docker compose up -d
       - ./src/main/resources/db:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      # TCP (not socket): the temporary server used while init scripts run has networking off,
-      # so the container only turns healthy after schema and seed scripts have finished.
+      # 소켓이 아니라 TCP 로 확인한다: 초기화 스크립트가 도는 동안 뜨는 임시 서버는 네트워크가 꺼져 있어서,
+      # 스키마와 시드 스크립트가 다 끝난 뒤에야 컨테이너가 healthy 가 된다.
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 5s
       timeout: 3s

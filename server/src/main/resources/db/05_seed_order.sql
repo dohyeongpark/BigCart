@@ -1,27 +1,27 @@
 -- =====================================================================
--- BigCart seed: demo customer 민지's past orders
--- Hand-written. Used by: 주문내역·재주문(F22), 마이 화면(F07), 후기 작성(F10), Stamp(F14).
+-- BigCart 시드: 시연 고객 민지의 과거 주문
+-- 직접 작성한 파일. 쓰는 곳: 주문내역·재주문(F22), 마이 화면(F07), 후기 작성(F10), Stamp(F14)
 --
---   #1 COMPLETED  2026-11-28  신라면·햇반·아몬드, all picked
---                 → 민지 can review 신라면 (4 seed reviews → 5 → A02 summary appears)
---   #2 COMPLETED  2026-12-05  요거트·블루베리·계란, 계란 sold out → partial refund
---   #3 CANCELED   2026-12-08  생수, canceled by the customer before assignment → full refund
+--   #1 COMPLETED  2026-11-28  신라면·햇반·아몬드, 모두 담음
+--                 → 민지가 신라면 후기를 쓸 수 있다 (시드 후기 4개 → 5개가 되면 A02 요약이 보인다)
+--   #2 COMPLETED  2026-12-05  요거트·블루베리·계란, 계란 품절 → 부분 환불
+--   #3 CANCELED   2026-12-08  생수, 배정 전에 고객이 취소 → 전액 환불
 --
--- Money rules (spec 5. 금액 규칙), settings from 02_seed_base.sql:
---   fee = item_amount × 0.10 × (1 − 0), delivery_fee = 3,500 (no surcharge)
+-- 금액 규칙 (명세서 5. 금액 규칙), 설정값은 02_seed_base.sql 기준:
+--   fee = item_amount × 0.10 × (1 − 0), delivery_fee = 3,500 (할증 없음)
 --   approved_amount = item_amount + fee + delivery_fee
---   partial sold-out: refund = sold-out item amount (fee is not recalculated: still an open spec item)
---   canceled: refund = approved_amount, final_amount = 0
+--   일부 품절: refund = 품절 품목 금액 (수수료는 다시 계산하지 않음: 명세서 미정 항목)
+--   취소: refund = approved_amount, final_amount = 0
 --
--- Delivery address is fictional, 1.4 km from 코스트코 대구점 (within the 20 km delivery range).
--- Receipt images are placeholders: put demo images at these paths under server/uploads/.
+-- 배송지는 가상 주소로, 코스트코 대구점에서 1.4km 거리다 (배송 가능 범위 20km 안).
+-- 영수증 이미지는 자리만 잡아 둔 것이다: 시연 전에 server/uploads/ 아래 이 경로에 이미지를 넣는다.
 -- =====================================================================
 
 USE bigcart;
 SET NAMES utf8mb4;
 
 -- ---------------------------------------------------------------------
--- Orders (customer 2 = 민지, shopper 3 = 이쇼퍼, store 1 = 코스트코 대구점)
+-- 주문 (고객 2 = 민지, 쇼퍼 3 = 이쇼퍼, 매장 1 = 코스트코 대구점)
 -- ---------------------------------------------------------------------
 INSERT INTO orders (id, customer_id, shopper_id, store_id, status, receive_type,
                     address, address_lat, address_lng, locker_id,
@@ -49,7 +49,7 @@ INSERT INTO orders (id, customer_id, shopper_id, store_id, status, receive_type,
    '2026-12-08 21:00:00', '2026-12-08 21:05:00', NULL, NULL, '2026-12-08 21:05:00');
 
 -- ---------------------------------------------------------------------
--- Order items (name and unit price copied from product at order time)
+-- 주문 품목 (상품명과 단가는 주문 시점의 product 값을 복사)
 -- ---------------------------------------------------------------------
 INSERT INTO order_item (id, order_id, product_id, product_name, quantity, unit_price, status, receipt_price) VALUES
   (1, 1, 124, '농심 신라면 120g x 30개',                        1, 24990, 'PICKED',   24990),
@@ -61,7 +61,7 @@ INSERT INTO order_item (id, order_id, product_id, product_name, quantity, unit_p
   (7, 3,  25, '커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩',        1, 20990, 'PENDING',  NULL);
 
 -- ---------------------------------------------------------------------
--- Status history (6-step progress bar). changed_by: 2 = customer, 3 = shopper
+-- 상태 이력 (6단계 진행 바). changed_by: 2 = 고객, 3 = 쇼퍼
 -- ---------------------------------------------------------------------
 INSERT INTO order_status_history (order_id, status, changed_by, changed_at) VALUES
   (1, 'PLACED',     2, '2026-11-28 10:00:00'),
@@ -80,7 +80,7 @@ INSERT INTO order_status_history (order_id, status, changed_by, changed_at) VALU
   (3, 'CANCELED',   2, '2026-12-08 21:05:00');
 
 -- ---------------------------------------------------------------------
--- Stamps: one per COMPLETED order (canceled orders earn none)
+-- Stamp: COMPLETED 주문당 1개 (취소된 주문은 없음)
 -- ---------------------------------------------------------------------
 INSERT INTO stamp_history (user_id, order_id, created_at) VALUES
   (2, 1, '2026-11-28 12:20:00'),
@@ -91,7 +91,7 @@ UPDATE users
  WHERE id = 2;
 
 -- ---------------------------------------------------------------------
--- Notification inbox (민지)
+-- 알림함 (민지)
 -- ---------------------------------------------------------------------
 INSERT INTO notification (user_id, type, title, body, order_id, created_at) VALUES
   (2, 'STATUS_CHANGED', '배달이 완료됐어요',        '주문하신 상품 3개가 문 앞에 도착했어요.',                          1, '2026-11-28 12:20:00'),
@@ -100,7 +100,7 @@ INSERT INTO notification (user_id, type, title, body, order_id, created_at) VALU
   (2, 'STATUS_CHANGED', '주문이 취소됐어요',        '요청하신 주문이 취소돼 26,589원 전액 환불돼요.',                  3, '2026-12-08 21:05:00');
 
 -- ---------------------------------------------------------------------
--- Popularity: picked quantity in completed orders
+-- 인기도: 수령 완료된 주문에서 담은 수량
 -- ---------------------------------------------------------------------
 UPDATE product p
   JOIN (SELECT oi.product_id, SUM(oi.quantity) AS qty

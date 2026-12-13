@@ -37,7 +37,7 @@ DETAIL = BASE + "/rest/v2/korea/products/{code}"
 PRODUCTS = os.path.join(HERE, "products.csv")
 RAW_DIR = os.path.join(HERE, "raw")
 PACK_FEATURE = "포장단위별 내용물의 용량"  # 고시 항목 이름의 앞부분
-UNIT_DESC_MAX = 50  # product.unit_desc VARCHAR(50)
+UNIT_DESC_MAX = 50  # product.unit_desc 컬럼 길이 VARCHAR(50)
 SAVE_EVERY = 10
 # 값이 이런 문구면 쓸 수 없다고 본다
 USELESS_RE = re.compile(r"상세|참조|별도|표기|라벨|^-$|^\.$")

@@ -1,4 +1,4 @@
-# Keep LF so MySQL container init scripts and shell scripts run on any OS
+# MySQL 컨테이너 초기화 스크립트와 셸 스크립트가 어느 OS 에서든 돌도록 줄바꿈을 LF 로 고정한다
 *.sql text eol=lf
 *.sh  text eol=lf
 compose.yaml text eol=lf

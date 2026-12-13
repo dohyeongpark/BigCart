@@ -1,8 +1,8 @@
 -- =====================================================================
 -- BigCart DDL (MySQL 8.4)
--- Runs automatically when the bigcart-mysql container starts with an empty volume.
--- To run by hand: mysql -u root -p < 01_schema.sql
--- Money columns are whole won (INT). Coordinates are DECIMAL(10,7).
+-- bigcart-mysql 컨테이너가 빈 볼륨으로 시작할 때 자동으로 실행된다.
+-- 직접 실행: mysql -u root -p < 01_schema.sql
+-- 금액 컬럼은 원 단위 정수(INT), 좌표는 DECIMAL(10,7).
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS bigcart
@@ -13,8 +13,8 @@ USE bigcart;
 SET NAMES utf8mb4;
 
 -- ---------------------------------------------------------------------
--- 1. Settings that can change without code changes
---    keys: fee_rate, delivery_fee, surcharge_fee, surcharge_on, catalog_version
+-- 1. 코드 수정 없이 바꿀 수 있는 설정값
+--    키: fee_rate, delivery_fee, surcharge_fee, surcharge_on, catalog_version
 -- ---------------------------------------------------------------------
 CREATE TABLE app_setting (
   setting_key   VARCHAR(50)  NOT NULL,
@@ -24,12 +24,12 @@ CREATE TABLE app_setting (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 2. Members (customer, shopper, admin)
+-- 2. 회원 (고객, 쇼퍼, 관리자)
 -- ---------------------------------------------------------------------
 CREATE TABLE users (
   id            BIGINT       NOT NULL AUTO_INCREMENT,
   email         VARCHAR(100) NOT NULL,
-  password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt',
+  password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt 해시',
   name          VARCHAR(50)  NOT NULL,
   phone         VARCHAR(20)  NOT NULL,
   role          VARCHAR(20)  NOT NULL,
@@ -44,7 +44,7 @@ CREATE TABLE users (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 3. Shopper membership card review (one row per submission; latest row decides)
+-- 3. 쇼퍼 회원권 사진 심사 (제출할 때마다 한 행, 최신 행으로 판정)
 -- ---------------------------------------------------------------------
 CREATE TABLE shopper_membership (
   id             BIGINT       NOT NULL AUTO_INCREMENT,
@@ -54,7 +54,7 @@ CREATE TABLE shopper_membership (
   reject_reason  VARCHAR(255) NULL,
   submitted_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   reviewed_at    DATETIME     NULL,
-  reviewed_by    BIGINT       NULL COMMENT 'admin users.id',
+  reviewed_by    BIGINT       NULL COMMENT '심사한 관리자 users.id',
   PRIMARY KEY (id),
   KEY idx_membership_user (user_id, id),
   KEY idx_membership_status (status, submitted_at),
@@ -64,7 +64,7 @@ CREATE TABLE shopper_membership (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 4. Stores (Costco Daegu, Daegu Innovation City). Products are shared.
+-- 4. 매장 (코스트코 대구점, 대구혁신도시점). 상품은 두 매장 공통
 -- ---------------------------------------------------------------------
 CREATE TABLE store (
   id                 BIGINT        NOT NULL AUTO_INCREMENT,
@@ -80,12 +80,12 @@ CREATE TABLE store (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 5. Pickup lockers (NFC tag payload: bigcart://pickup/{code})
+-- 5. 픽업 보관함 (NFC 태그 값: bigcart://pickup/{code})
 -- ---------------------------------------------------------------------
 CREATE TABLE pickup_locker (
   id          BIGINT        NOT NULL AUTO_INCREMENT,
   store_id    BIGINT        NOT NULL,
-  code        VARCHAR(20)   NOT NULL COMMENT 'e.g. A-03',
+  code        VARCHAR(20)   NOT NULL COMMENT '예: A-03',
   name        VARCHAR(50)   NOT NULL,
   address     VARCHAR(255)  NOT NULL,
   lat         DECIMAL(10,7) NOT NULL,
@@ -99,19 +99,19 @@ CREATE TABLE pickup_locker (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 6. Products (shared by both stores; zone groups items on the shopper screen)
+-- 6. 상품 (두 매장 공통. zone 은 쇼퍼 화면에서 상품을 구역별로 묶는 값)
 -- ---------------------------------------------------------------------
 CREATE TABLE product (
   id                BIGINT       NOT NULL AUTO_INCREMENT,
   name              VARCHAR(100) NOT NULL,
   category          VARCHAR(30)  NOT NULL,
-  zone              VARCHAR(30)  NOT NULL COMMENT 'store area, e.g. refrigerated/dairy, bakery',
+  zone              VARCHAR(30)  NOT NULL COMMENT '매장 구역: 상온, 냉장, 냉동',
   price             INT          NOT NULL,
-  unit_desc         VARCHAR(50)  NOT NULL COMMENT 'pack size, e.g. 1.13kg, 500ml x 40',
-  unit_price        INT          NULL     COMMENT 'price per unit_basis',
-  unit_basis        VARCHAR(20)  NULL     COMMENT 'e.g. 100g, 1L, 1ea',
+  unit_desc         VARCHAR(50)  NOT NULL COMMENT '포장 용량. 예: 1.13kg, 500ml x 40',
+  unit_price        INT          NULL     COMMENT 'unit_basis 당 가격',
+  unit_basis        VARCHAR(20)  NULL     COMMENT '단위 가격 기준. 예: 100g, 1L, 1ea',
   image             VARCHAR(500) NULL,
-  tags              VARCHAR(500) NULL     COMMENT 'comma-separated keywords for on-device search',
+  tags              VARCHAR(500) NULL     COMMENT '온디바이스 검색용 태그 (쉼표로 구분)',
   total_order_count INT          NOT NULL DEFAULT 0,
   rating_avg        DECIMAL(2,1) NOT NULL DEFAULT 0.0,
   review_count      INT          NOT NULL DEFAULT 0,
@@ -126,9 +126,9 @@ CREATE TABLE product (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 7. Orders
---    status: PLACED -> ASSIGNED -> SHOPPING -> PAID -> DELIVERING -> COMPLETED, or CANCELED
---    fee_rate / discount_rate / surcharge_applied are copied at order time.
+-- 7. 주문
+--    상태: PLACED -> ASSIGNED -> SHOPPING -> PAID -> DELIVERING -> COMPLETED, 또는 CANCELED
+--    fee_rate / discount_rate / surcharge_applied 는 주문 시점 값을 복사해 둔다.
 -- ---------------------------------------------------------------------
 CREATE TABLE orders (
   id                  BIGINT        NOT NULL AUTO_INCREMENT,
@@ -137,22 +137,22 @@ CREATE TABLE orders (
   store_id            BIGINT        NOT NULL,
   status              VARCHAR(20)   NOT NULL DEFAULT 'PLACED',
   receive_type        VARCHAR(20)   NOT NULL,
-  address             VARCHAR(255)  NULL COMMENT 'DELIVERY only',
+  address             VARCHAR(255)  NULL COMMENT '배송(DELIVERY)일 때만',
   address_lat         DECIMAL(10,7) NULL,
   address_lng         DECIMAL(10,7) NULL,
-  locker_id           BIGINT        NULL COMMENT 'PICKUP only',
-  fee_rate            DECIMAL(4,3)  NOT NULL COMMENT 'e.g. 0.100',
-  discount_rate       DECIMAL(4,3)  NOT NULL DEFAULT 0.000 COMMENT 'grade discount on fee',
+  locker_id           BIGINT        NULL COMMENT '픽업(PICKUP)일 때만',
+  fee_rate            DECIMAL(4,3)  NOT NULL COMMENT '예: 0.100',
+  discount_rate       DECIMAL(4,3)  NOT NULL DEFAULT 0.000 COMMENT '등급별 수수료 할인율',
   surcharge_applied   BOOLEAN       NOT NULL DEFAULT FALSE,
   item_amount         INT           NOT NULL,
   fee                 INT           NOT NULL,
   delivery_fee        INT           NOT NULL,
-  approved_amount     INT           NOT NULL COMMENT 'mock payment approved at order time',
+  approved_amount     INT           NOT NULL COMMENT '주문 시 승인된 모의 결제 금액',
   refund_amount       INT           NOT NULL DEFAULT 0,
-  final_amount        INT           NULL     COMMENT 'set at PAID (or 0 when canceled)',
-  receipt_image_url   VARCHAR(500)  NULL     COMMENT 'cropped items/prices/total area only',
-  receipt_total       INT           NULL     COMMENT 'total read by OCR',
-  receipt_match_count INT           NULL     COMMENT 'items matched with the order',
+  final_amount        INT           NULL     COMMENT 'PAID 때 확정 (취소면 0)',
+  receipt_image_url   VARCHAR(500)  NULL     COMMENT '상품명·가격·합계 부분만 잘라낸 영수증 이미지',
+  receipt_total       INT           NULL     COMMENT 'OCR 로 읽은 합계',
+  receipt_match_count INT           NULL     COMMENT '주문과 일치한 품목 수',
   cancel_reason       VARCHAR(20)   NULL,
   created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -181,7 +181,7 @@ CREATE TABLE orders (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 8. Order items (name and unit price copied at order time)
+-- 8. 주문 품목 (상품명과 단가는 주문 시점 값을 복사)
 -- ---------------------------------------------------------------------
 CREATE TABLE order_item (
   id            BIGINT       NOT NULL AUTO_INCREMENT,
@@ -191,7 +191,7 @@ CREATE TABLE order_item (
   quantity      INT          NOT NULL,
   unit_price    INT          NOT NULL,
   status        VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
-  receipt_price INT          NULL COMMENT 'line amount read from the receipt',
+  receipt_price INT          NULL COMMENT '영수증에서 읽은 품목 금액',
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_order_item_order (order_id),
@@ -203,7 +203,7 @@ CREATE TABLE order_item (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 9. Order status history (6-step progress bar times). changed_by NULL = system
+-- 9. 주문 상태 이력 (6단계 진행 바의 시각). changed_by 가 NULL 이면 시스템
 -- ---------------------------------------------------------------------
 CREATE TABLE order_status_history (
   id         BIGINT      NOT NULL AUTO_INCREMENT,
@@ -220,8 +220,8 @@ CREATE TABLE order_status_history (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 10. Reviews. Seed reviews have no order item (is_seed = TRUE).
---     One review per order item: UNIQUE allows many NULLs.
+-- 10. 후기. 시드 후기는 주문 품목이 없다 (is_seed = TRUE).
+--     주문 품목당 후기 1개: UNIQUE 는 NULL 을 여러 개 허용한다.
 -- ---------------------------------------------------------------------
 CREATE TABLE review (
   id            BIGINT        NOT NULL AUTO_INCREMENT,
@@ -245,14 +245,14 @@ CREATE TABLE review (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 11. AI review summary cache (A02)
+-- 11. AI 후기 요약 캐시 (A02)
 -- ---------------------------------------------------------------------
 CREATE TABLE review_summary (
   product_id      BIGINT      NOT NULL,
   pros            VARCHAR(100) NOT NULL,
   cons            VARCHAR(100) NOT NULL,
   recommended_for VARCHAR(100) NOT NULL,
-  based_on_count  INT         NOT NULL COMMENT 'review_count when generated',
+  based_on_count  INT         NOT NULL COMMENT '요약을 만들 때의 후기 수',
   model           VARCHAR(50) NOT NULL,
   updated_at      DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (product_id),
@@ -260,7 +260,7 @@ CREATE TABLE review_summary (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 12. Stamp history: one stamp per completed order
+-- 12. Stamp 이력: 수령 완료된 주문당 1개
 -- ---------------------------------------------------------------------
 CREATE TABLE stamp_history (
   id         BIGINT   NOT NULL AUTO_INCREMENT,
@@ -275,7 +275,7 @@ CREATE TABLE stamp_history (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 13. Notification inbox (type drives the app's FCM handling)
+-- 13. 알림함 (type 에 따라 앱의 FCM 처리가 갈린다)
 -- ---------------------------------------------------------------------
 CREATE TABLE notification (
   id         BIGINT       NOT NULL AUTO_INCREMENT,
