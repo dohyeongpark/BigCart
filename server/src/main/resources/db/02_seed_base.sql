@@ -23,7 +23,7 @@ INSERT INTO app_setting (setting_key, setting_value) VALUES
   ('delivery_fee',    '3500'),
   ('surcharge_fee',   '4500'),
   ('surcharge_on',    'false'),
-  ('catalog_version', '1');
+  ('catalog_version', '2');
 
 -- ---------------------------------------------------------------------
 -- Stores. arrive_radius_m 200 (proposed), delivery_radius_km 20 (spec).

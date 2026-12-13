@@ -64,6 +64,8 @@ CAP = {"P0": 12, "P1": 10, "P2": 6}  # 행당 include=TRUE 상한
 #   exclude 상품명에 이 정규식이 있으면 뺌 (다른 행이 담당하는 상품 등)
 #   queries 세부 카테고리마다 검색어가 다를 때: [(검색어, 카테고리), ...]  (leaf·q 대신)
 #   prefer  상품명에 이 정규식이 있으면 추천 순위를 앞으로 (행의 주 상품이 묻히지 않게)
+#   cap     행당 include=TRUE 상한 (없으면 우선순위별 CAP)
+#   non_food True 면 식품이 아닌 상품도 받는다 (생활용품 행)
 # 규칙이 없는 행은 키워드 검색(단계 A·B)으로 받고, 이름에 키워드가 있는지만 본다.
 RULES = {
     "커클랜드 아몬드": {"leaf": ["cos_10.5.5"],
@@ -134,6 +136,39 @@ RULES = {
                      r"돼지|돈육|삼겹|목심|항정|앞다리|뒷다리|포크",
             "exclude": r"닭|계란|란\s*\d"},
     "과일": {"leaf": ["cos_10.10.1", "cos_10.10.8"]},
+    # ---- 기름·조미료·소스 ----
+    "식용유": {"leaf": ["cos_10.3.4"],
+            "match": r"카놀라|포도씨|해바라기|식용유|대두유|콩기름|현미유|아보카도\s*오일|미강유|옥수수유|튀김",
+            "exclude": r"올리브|참기름|들기름|스프레이", "cap": 4},
+    "참기름": {"leaf": ["cos_10.3.4", "cos_10.6.3"], "match": r"참기름|들기름", "cap": 4},
+    "간장": {"leaf": ["cos_10.6.3", "cos_10.6.1"],
+           "match": r"간장|된장|고추장|쌈장|청국장|춘장|양조|진간장", "exclude": r"게장|불고기|갈비", "cap": 8},
+    "소금": {"leaf": ["cos_10.6.4", "cos_10.6.3"],
+           "match": r"소금|천일염|죽염|설탕|자일로스|알룰로스|후추|페퍼|pepper|salt|sugar",
+           "exclude": r"밀가루|믹스|팬케이크|크래커|칩|소금빵|땅콩|견과", "cap": 6},
+    "식초": {"leaf": ["cos_10.6.1", "cos_10.6.3"],
+           "match": r"식초|비네거|발사믹|vinegar|맛술|미림|굴소스|액젓|참치액|멸치액|연두|육수|다시",
+           "exclude": r"드레싱", "cap": 6},
+    "케첩": {"leaf": ["cos_10.6.1"], "match": r"케첩|케찹|ketchup|마요|mayo|머스타드|머스터드|mustard", "cap": 6},
+    "드레싱": {"leaf": ["cos_10.6.1"],
+            "match": r"드레싱|파스타\s*소스|토마토\s*소스|알프레도|페스토|바베큐|바비큐|BBQ|스테이크\s*소스|"
+                     r"살사|핫\s*소스|스리라차|타바스코|피자\s*소스|데리야끼|칠리",
+            "exclude": r"케첩|케찹|마요", "cap": 8},
+    # ---- 생활용품 (식품 아님) ----
+    "화장지": {"leaf": ["cos_2.6.1"], "q": "화장지", "match": r"화장지|롤", "exclude": r"물티슈|홀더|케이스",
+            "non_food": True, "cap": 6},
+    "물티슈": {"leaf": ["cos_2.6.1"], "q": "물티슈", "match": r"물티슈", "non_food": True, "cap": 4},
+    "키친타월": {"leaf": ["cos_2.6.2"], "match": r"키친|타월|타올", "exclude": r"홀더|거치",
+             "non_food": True, "cap": 4},
+    "세탁세제": {"leaf": ["cos_2.7.1"], "match": r"세제|캡슐|시트|섬유유연제", "non_food": True, "cap": 6},
+    "주방세제": {"leaf": ["cos_2.7.2"], "match": r"세제|주방|식기", "exclude": r"수세미",
+             "non_food": True, "cap": 6},
+    "일회용 접시": {"leaf": ["cos_2.5.12"],
+               "match": r"종이\s*(?:컵|접시|보울|용기)|일회용|수저|포크|스푼|젓가락|도시락\s*용기|컵\s*\d",
+               "exclude": r"호일|랩|장갑|지퍼", "non_food": True, "cap": 8},
+    "위생장갑": {"leaf": ["cos_2.5.11", "cos_2.5.12"],
+             "match": r"위생\s*(?:장갑|백|롤)|비닐\s*장갑|지퍼\s*(?:백|락)|지퍼락|랩|호일",
+             "exclude": r"다회용|실리콘", "non_food": True, "cap": 8},
 }
 MAX_PAGES = 3  # 규칙 검색 한 건당 최대 페이지 (40 x 3 = 120개)
 MAX_PRICE = 200_000                  # 이보다 비싸면 사업자용 대량 묶음(예: 2.72kg x 162개)으로 보고 뺌
@@ -370,7 +405,7 @@ def collect(rows, cache, client):
               + (f" (규칙: {', '.join(query_leaf(q) for q in rule_queries(rule))})" if rule
                  else " (규칙 없음: 키워드 검색)"))
         if rule:
-            cap = CAP.get(row["우선순위"], 6)
+            cap = rule.get("cap") or CAP.get(row["우선순위"], 6)
             for query in rule_queries(rule):
                 matched, page = 0, 0
                 while page < MAX_PAGES:
@@ -407,9 +442,9 @@ def collect(rows, cache, client):
 # ---------------------------------------------------------------------------
 # 단계 C: 초안 만들기
 # ---------------------------------------------------------------------------
-def exclusion_reason(p):
+def exclusion_reason(p, rule=None):
     price = to_int((p.get("price") or {}).get("value"))
-    if url_root(p) not in FOOD_ROOTS:
+    if url_root(p) not in FOOD_ROOTS and not (rule or {}).get("non_food"):
         return "non_food"
     if not price or price <= 0 or p.get("hidePriceValue"):
         return "no_price"
@@ -461,7 +496,7 @@ def build_draft(rows, cache, collected_at):
                     code = p.get("code")
                     if code in seen:
                         continue
-                    reason = exclusion_reason(p)
+                    reason = exclusion_reason(p, rule)
                     if not reason:
                         if rule and not rule_match(p, rule):
                             reason = "no_match"
@@ -476,7 +511,7 @@ def build_draft(rows, cache, collected_at):
         prefer = (rule or {}).get("prefer")
         picked.sort(key=lambda t: (not (prefer and re.search(prefer, t[1].get("name") or "")),
                                    -(t[1].get("numberOfReviews") or 0), t[0]))
-        cap = CAP.get(row["우선순위"], 6)
+        cap = (rule or {}).get("cap") or CAP.get(row["우선순위"], 6)
         for rank, (_, p, leaf) in enumerate(picked, 1):
             include = rank <= cap
             st["include"] += include

@@ -230,7 +230,7 @@ erDiagram
 | `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
 | `pickup_locker` | 픽업존 보관함과 NFC 태그 값 | F19 | 5 |
-| `product` | 상품 (두 매장 공통) | F01, F09, A01 | 247 |
+| `product` | 상품 (두 매장 공통) | F01, F09, A01 | 405 |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
@@ -300,7 +300,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | delivery_fee | 3500 |
 | surcharge_fee | 4500 |
 | surcharge_on | false |
-| catalog_version | 1 |
+| catalog_version | 2 |
 
 ### store · pickup_locker
 
@@ -416,7 +416,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | --- | --- | --- |
 | `01_schema.sql` | 테이블 13개 (제출용 DDL) | 직접 수정 |
 | `02_seed_base.sql` | 설정값, 매장, 보관함, 시연 계정 | 직접 수정 |
-| `03_seed_product.sql` | 상품 247개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
+| `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
 | `05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
 
@@ -434,7 +434,7 @@ cd server && docker compose down -v && docker compose up -d
 - [ ] 일부 품절 시 수수료를 다시 계산할지 (지금 시드는 다시 계산하지 않음)
 - [ ] 픽업존 수령에도 배송비를 받을지
 - [ ] JWT Refresh Token을 DB에 저장할지 (저장하면 `refresh_token` 테이블 추가)
-- [ ] 카테고리 21개를 앱 탭으로 어떻게 묶을지
+- [ ] 카테고리 24개를 앱 탭으로 어떻게 묶을지
 - [ ] 상품 `tags` 를 상품별로 다듬을지 (지금은 검색 키워드 묶음 단위라 호두에도 `아몬드` 가 붙어 있음)
 - [ ] "지금 많이 담는 상품" 시연용 주문 데이터 보강 (지금은 주문 2건이라 1회 주문된 상품 5개뿐)
 - [ ] 회원권 사진·영수증 시연 이미지를 `server/uploads/` 에 준비
