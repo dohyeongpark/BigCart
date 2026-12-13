@@ -13,3 +13,6 @@ __pycache__/
 
 # 시드 수집 원본 응답 (코스트코 API, 용량이 큼)
 scripts/seed/raw/
+
+# Numbers 등 다른 형식으로 저장한 문서 사본 (공유 문서는 xlsx 로 내보내서 올린다)
+*.numbers
