@@ -1,0 +1,135 @@
+package com.ssafy.bigcart.server.notification.service;
+
+import com.ssafy.bigcart.server.notification.domain.NotificationType;
+import com.ssafy.bigcart.server.notification.dto.NotificationDto;
+import com.ssafy.bigcart.server.notification.dto.NotificationResponseDto;
+import com.ssafy.bigcart.server.notification.fcm.FcmSender;
+import com.ssafy.bigcart.server.notification.mapper.NotificationMapper;
+import com.ssafy.bigcart.server.order.domain.OrderStatus;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+@Service
+@Transactional
+public class NotificationServiceImpl implements NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationServiceImpl.class);
+    private static final int INBOX_LIMIT = 50;
+
+    private final NotificationMapper mapper;
+    private final FcmSender fcmSender;
+    /** FCM 은 응답을 늦추지 않게 별도 스레드에서 보낸다. */
+    private final Executor executor;
+
+    public NotificationServiceImpl(NotificationMapper mapper, FcmSender fcmSender,
+                                   @Qualifier("applicationTaskExecutor") Executor executor) {
+        this.mapper = mapper;
+        this.fcmSender = fcmSender;
+        this.executor = executor;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<NotificationResponseDto> getMyNotifications(long userId) {
+        return mapper.findByUserId(userId, INBOX_LIMIT).stream().map(NotificationResponseDto::from).toList();
+    }
+
+    @Override
+    public void notify(long userId, NotificationType type, String title, String body, Long orderId) {
+        NotificationDto row = new NotificationDto();
+        row.setUserId(userId);
+        row.setType(type.name());
+        row.setTitle(title);
+        row.setBody(body);
+        row.setOrderId(orderId);
+        mapper.insert(row);
+
+        Map<String, String> data = data(type, orderId);
+        data.put("title", title);
+        data.put("body", body);
+        sendAfterCommit(userId, data);
+    }
+
+    @Override
+    public void notifyOrderStatus(long orderId, OrderStatus status) {
+        Long customerId = mapper.findCustomerIdByOrderId(orderId);
+        if (customerId == null) {
+            return;
+        }
+        String[] message = statusMessage(status);
+        if (message == null) {
+            return;
+        }
+        notify(customerId, NotificationType.STATUS_CHANGED, message[0], message[1], orderId);
+    }
+
+    @Override
+    public void refreshOrder(long orderId, NotificationType type) {
+        Long customerId = mapper.findCustomerIdByOrderId(orderId);
+        if (customerId != null) {
+            sendAfterCommit(customerId, data(type, orderId));
+        }
+    }
+
+    /** 상태별 고객 알림 문구 {제목, 본문}. 알리지 않는 상태는 null. */
+    private static String[] statusMessage(OrderStatus status) {
+        return switch (status) {
+            case ASSIGNED -> new String[]{"쇼퍼가 배정됐어요", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요."};
+            case SHOPPING -> new String[]{"장보기를 시작했어요", "쇼퍼가 매장에 도착해 장보기를 시작했어요."};
+            case PAID -> new String[]{"계산을 마쳤어요", "쇼퍼가 계산을 마쳤어요. 최종 결제 금액을 확인해 주세요."};
+            case DELIVERING -> new String[]{"배송을 시작했어요", "쇼퍼가 문 앞으로 출발했어요."};
+            case COMPLETED -> new String[]{"배달이 완료됐어요", "주문하신 상품이 문 앞에 도착했어요."};
+            case CANCELED -> new String[]{"주문이 취소됐어요", "요청하신 주문이 취소돼 전액 환불돼요."};
+            case PLACED -> null;
+        };
+    }
+
+    private static Map<String, String> data(NotificationType type, Long orderId) {
+        Map<String, String> data = new HashMap<>();
+        data.put("type", type.fcmType());
+        if (orderId != null) {
+            data.put("orderId", String.valueOf(orderId));
+        }
+        return data;
+    }
+
+    /** 커밋된 뒤에만 보낸다. 트랜잭션 밖에서 부르면 바로 보낸다. */
+    private void sendAfterCommit(long userId, Map<String, String> data) {
+        String token = mapper.findFcmToken(userId);
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        Runnable task = () -> executor.execute(() -> sendWithRetry(token, data));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
+    }
+
+    /** 명세: FCM 은 실패하면 1회 재시도한다. */
+    private void sendWithRetry(String token, Map<String, String> data) {
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                fcmSender.send(token, data);
+                return;
+            } catch (RuntimeException e) {
+                log.warn("FCM 발송 실패({}회째): {}", attempt, e.getMessage());
+            }
+        }
+    }
+}

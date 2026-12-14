@@ -4,6 +4,8 @@ import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.Role;
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.notification.domain.NotificationType;
+import com.ssafy.bigcart.server.notification.service.NotificationService;
 import com.ssafy.bigcart.server.order.domain.DeliveryRangeChecker;
 import com.ssafy.bigcart.server.order.domain.OrderItemStatus;
 import com.ssafy.bigcart.server.order.domain.OrderStateMachine;
@@ -25,7 +27,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.NumberFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -45,13 +49,15 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private static final String UPLOAD_URL_PREFIX = "/uploads/";
 
     private final ShopperOrderMapper mapper;
+    private final NotificationService notificationService;
     private final RefundCalculator refundCalculator = new RefundCalculator();
     /** 업로드 파일을 둘 폴더. 운영 컨테이너는 작업 폴더가 /app 이라 기본값이 /app/uploads 볼륨이 된다. */
     private final Path uploadDir;
 
-    public ShopperOrderServiceImpl(ShopperOrderMapper mapper,
+    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, NotificationService notificationService,
                                    @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.mapper = mapper;
+        this.notificationService = notificationService;
         this.uploadDir = Path.of(uploadDir);
     }
 
@@ -98,7 +104,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.ORDER_ALREADY_ASSIGNED);
         }
         mapper.insertStatusHistory(orderId, OrderStatus.ASSIGNED.name(), user.id());
-        // TODO(SCRUM-29): 고객 알림
+        notificationService.notifyOrderStatus(orderId, OrderStatus.ASSIGNED);
         return detail(orderId);
     }
 
@@ -111,7 +117,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.NOT_AT_STORE);
         }
         changeStatus(orderId, status(order), next, user.id());
-        // TODO(SCRUM-29): 고객 알림
+        notificationService.notifyOrderStatus(orderId, next);
         return detail(orderId);
     }
 
@@ -122,7 +128,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         processItem(order, orderItemId, OrderItemStatus.PICKED);
-        // TODO(SCRUM-29): 고객 알림(담음)
+        // 담을 때마다 알림함이 쌓이지 않게 화면 갱신용 FCM 만 보낸다.
+        notificationService.refreshOrder(orderId, NotificationType.ITEM_PICKED);
         return detail(orderId);
     }
 
@@ -141,10 +148,15 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }
             mapper.insertStatusHistory(orderId, OrderStatus.CANCELED.name(), null);
-            // TODO(SCRUM-29): 고객 알림(AUTO_CANCELED, "모든 상품이 품절돼 주문이 취소됐어요 · 전액 환불돼요")
+            notificationService.notify(order.getCustomerId(), NotificationType.AUTO_CANCELED,
+                    "주문이 취소됐어요", "모든 상품이 품절돼 주문이 취소됐어요 · 전액 환불돼요", orderId);
         } else {
             mapper.updateRefund(orderId, refund.refundAmount(), refund.finalAmount());
-            // TODO(SCRUM-29): 고객 알림(ITEM_SOLD_OUT, 환불 금액)
+            ShopperOrderItemRowDto item = findItem(items, orderItemId);
+            int itemRefund = item.getUnitPrice() * item.getQuantity();
+            notificationService.notify(order.getCustomerId(), NotificationType.ITEM_SOLD_OUT, "품절된 상품이 있어요",
+                    item.getProductName() + " x " + item.getQuantity() + " 상품이 품절돼 "
+                            + won(itemRefund) + "원을 환불해 드려요.", orderId);
         }
         return detail(orderId);
     }
@@ -196,7 +208,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
         mapper.insertStatusHistory(orderId, OrderStatus.PAID.name(), user.id());
-        // TODO(SCRUM-29): 고객 알림
+        notificationService.notifyOrderStatus(orderId, OrderStatus.PAID);
         return detail(orderId);
     }
 
@@ -208,7 +220,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         OrderStatus next = transition(() -> OrderStateMachine.depart(status(order)));
         changeStatus(orderId, status(order), next, user.id());
-        // TODO(SCRUM-29): 고객 알림
+        notificationService.notifyOrderStatus(orderId, next);
         return detail(orderId);
     }
 
@@ -226,12 +238,16 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
         mapper.insertStatusHistory(orderId, OrderStatus.COMPLETED.name(), user.id());
-        // TODO(SCRUM-29): 고객 알림
+        notificationService.notifyOrderStatus(orderId, OrderStatus.COMPLETED);
         // TODO(F14): Stamp 적립
         return detail(orderId);
     }
 
     // ---- 공통 확인 ----
+
+    private static String won(int amount) {
+        return NumberFormat.getNumberInstance(Locale.KOREA).format(amount);
+    }
 
     /** 쇼퍼 역할이고 최근 회원권 심사가 승인이어야 한다. */
     private void requireApprovedShopper(AuthUser user) {

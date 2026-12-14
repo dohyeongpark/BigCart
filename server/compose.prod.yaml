@@ -41,12 +41,17 @@ services:
       SPRING_SQL_INIT_MODE: never
       # 로그인 토큰 서명 키(32바이트 이상). 없으면 배포가 멈춘다.
       BIGCART_JWT_SECRET: ${BIGCART_JWT_SECRET:?set BIGCART_JWT_SECRET in /srv/bigcart/.env}
+      # FCM 서비스 계정 키(JSON) 의 컨테이너 안 경로. 비어 있으면 알림함에만 저장하고 FCM 은 보내지 않는다.
+      # 키 파일은 /srv/bigcart/secrets/ 에 두고 아래 secrets 볼륨으로 읽기 전용 마운트한다.
+      BIGCART_FCM_CREDENTIALS: ${BIGCART_FCM_CREDENTIALS:-}
       # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(Swagger 서버 주소 등).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       TZ: Asia/Seoul
     volumes:
       # 회원권 사진·영수증 같은 업로드 파일
       - uploads:/app/uploads
+      # 비밀 파일(FCM 서비스 계정 키 등). 폴더가 없으면 빈 폴더로 마운트된다.
+      - /srv/bigcart/secrets:/app/secrets:ro
     mem_limit: 1g
 
   caddy:
