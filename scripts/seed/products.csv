@@ -69,10 +69,10 @@
 68,TRUE,687589,페루 애플 망고 1kg x 2,과일,냉동,14990,1kg x 2,750,100G,"비건,아침,간식,스무디",https://www.costco.co.kr/medias/sys_master/images/he4/h00/369141095497758.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Frozen-Fruit-Vegetables/Peru-Apple-Mango-1kg-x-2/p/687589,2026-12-11,
 69,TRUE,687597,페루 딸기 1kg x 2,과일,냉동,14990,1kg x 2,750,100G,"비건,아침,간식,스무디",https://www.costco.co.kr/medias/sys_master/images/h84/h76/369140945944606.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Frozen-Fruit-Vegetables/Peru-Strawberry-1kg-x-2/p/687597,2026-12-11,
 70,TRUE,687603,페루 딸기 1kg x 5,과일,냉동,36990,1kg x 5,740,100G,"비건,아침,간식,스무디",https://www.costco.co.kr/medias/sys_master/images/h20/h44/369140947157022.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Frozen-Fruit-Vegetables/Peru-Strawberry-1kg-x-5/p/687603,2026-12-11,
-71,TRUE,665140,"BIBIGO 비비고 왕교자 1,925g",간편식,냉동,15490,"1,925g",,,"야식,간식,도시락,반찬,혼밥",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+71,TRUE,665140,"BIBIGO 비비고 왕교자 1,925g",간편식,냉동,15490,"1,925g",805,100G,"야식,간식,도시락,반찬,혼밥",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
 72,TRUE,673730,비비고통새우만두200g x 6,간편식,냉동,31990,200g x 6,2666,100G,"야식,간식,도시락,반찬",https://www.costco.co.kr/medias/sys_master/images/h20/hbf/261149235085342.jpg,TRUE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/Bibigo-Whole-Shrimp-Mandu-200g-x-6/p/673730,2026-12-11,
-73,TRUE,671151,동원 딤섬 새우하가우1.2KG X 2,간편식,냉동,34490,1.2kg x 2,,,"야식,간식,도시락,반찬",https://www.costco.co.kr/medias/sys_master/images/ha0/h33/344794003734558.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/Dongwin-Dimsum-Hargow-12KG-X-2/p/671151,2026-12-11,
-74,TRUE,671150,개성제주돼지감자만두 2KG X 2,간편식,냉동,29490,2kg x 2,,,"야식,간식,도시락,반찬,대용량",https://www.costco.co.kr/medias/sys_master/images/h4b/hc1/220074490298398.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/DONGWON-POTATO-DUMPLINGS-2KG-X-2/p/671150,2026-12-11,
+73,TRUE,671151,동원 딤섬 새우하가우1.2KG X 2,간편식,냉동,34490,1.2kg x 2,1437,100G,"야식,간식,도시락,반찬",https://www.costco.co.kr/medias/sys_master/images/ha0/h33/344794003734558.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/Dongwin-Dimsum-Hargow-12KG-X-2/p/671151,2026-12-11,
+74,TRUE,671150,개성제주돼지감자만두 2KG X 2,간편식,냉동,29490,2kg x 2,737,100G,"야식,간식,도시락,반찬,대용량",https://www.costco.co.kr/medias/sys_master/images/h4b/hc1/220074490298398.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/DONGWON-POTATO-DUMPLINGS-2KG-X-2/p/671150,2026-12-11,
 75,TRUE,675890,비비고 수제진한 김치만두 1600g x 2,간편식,냉동,27990,1600g x 2,875,100G,"야식,간식,도시락,반찬",https://www.costco.co.kr/medias/sys_master/images/hb7/had/245645272416286.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/Bibigo-Kimchi-Dumpling-1600g-x-2/p/675890,2026-12-11,
 76,TRUE,677495,동원 딤섬 부채교 1.2kg x 2,간편식,냉동,33990,1.2kg x 2,1416,100G,"야식,간식,도시락,반찬",https://www.costco.co.kr/medias/sys_master/images/h5e/hd9/261452166889502.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/DONGWON-DIMSUM-BOCHOIKAU-12kg-x-2/p/677495,2026-12-11,
 77,TRUE,694952,비비고깻잎고기만두 1.6KG X 2,간편식,냉동,27990,1.6kg x 2,875,100G,"야식,간식,도시락,반찬",https://www.costco.co.kr/medias/sys_master/images/hfd/h1c/473342694326302.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/Instant-FoodDumplingTraditional-PancakesCheese/Bibigo-Perilla-Leaf-Dumplings-16kg-x-2/p/694952,2026-12-11,
@@ -154,21 +154,21 @@
 153,TRUE,671915,동원그릴리직화초리조부어스트 315g x 5,가공육,냉장,22990,315g x 5,146,10G,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/h0c/heb/226282660069406.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Dongwon-Grilly-Chorizo-Wurst-315g-x-5/p/671915,2026-12-11,
 154,TRUE,703070,캠핑 & 통그릴 부어스트500g x 3,가공육,냉장,16990,500g x 3,113,10G,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/h4d/hdb/261442750119966.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Dongwon-Grilled-Wurst-500g-x-3/p/703070,2026-12-11,
 155,TRUE,667320,동원 그릴리직화부어스트 500g x 3,가공육,냉장,20990,500g x 3,140,10G,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/h52/h71/175592465170462.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/Chilled-Foods/Dongwon-Grilly-Grilled-Wurst-500g-x-3/p/667320,2026-12-11,
-156,TRUE,688941,동원그릴리직화트러플도이치햄 500g x 6,가공육,냉장,30490,500g x 6,,,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/hec/h41/384008697905182.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Dongwon-Grilly-Truffle-Deutsch-Ham-500g-x-6/p/688941,2026-12-11,
+156,TRUE,688941,동원그릴리직화트러플도이치햄 500g x 6,가공육,냉장,30490,500g x 6,102,10G,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/hec/h41/384008697905182.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Dongwon-Grilly-Truffle-Deutsch-Ham-500g-x-6/p/688941,2026-12-11,
 157,TRUE,671098,더건강한 닭가슴살 소시지 120g x 14,가공육,냉장,39990,120g x 14,238,10G,"다이어트,고단백,도시락,바베큐,캠핑,간편식",https://www.costco.co.kr/medias/sys_master/images/hb7/hd0/206733026689054.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/Chilled-Foods/The-Healthy-Chicken-Breast-Sausage-120g-x-14/p/671098,2026-12-11,
 158,TRUE,688856,백설 햄스빌 베이컨 205gx8,가공육,냉장,39990,205g x 8,244,10G,"아침,브런치,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/h1a/hd6/386006416228382.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Beksul-Hamsville-Bacon-205gx8/p/688856,2026-12-11,
 159,TRUE,734121,수지스 캐나디안 베이컨 240g x 6,가공육,냉장,34990,240g x 6,243,10G,"아침,브런치,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/he1/hf0/451602150096926.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Sujis-Canadian-Bacon-240g-x-6/p/734121,2026-12-11,
 160,TRUE,799189,쟌슨빌 스모크 소시지 396g x 4,가공육,냉장,41990,396g x 4,265,10G,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/he4/h4c/520143371075614.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Johnsonville-Smoked-Sausage-396g-x-4/p/799189,2026-12-11,
 161,TRUE,799406,쟌슨빌 소시지 혼합세트 396g x 2 x 2팩,가공육,냉장,41990,396g x 2 x 2팩,265,10G,"바베큐,캠핑,아침,도시락,안주",https://www.costco.co.kr/medias/sys_master/images/h4d/h57/520143373533214.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/HamSausage/Johnsonville-Mixed-Sausage-Set-396g-x-2-x-2/p/799406,2026-12-11,
 162,TRUE,622616,돈시몬 오렌지 주스 1L x 6,생수·음료,상온,21490,1L x 6,358,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/ha2/hc6/45313442742302.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Don-Simon-Orange-Juice-1L-x-6/p/622616,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
-163,TRUE,637559,나탈리스 레몬 착즙액 1L x 2 + 250ml x 4,생수·음료,상온,47990,1L x 2 + 250ml x 4,1600,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/h50/hfa/48812187942942.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/1Lx2-250ml-x-4/p/637559,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
-164,TRUE,639105,나탈리스오렌지주스1.77L X 3,생수·음료,상온,51990,1.77L x 3,979,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/he8/h22/48812229132318.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/-177L-X-3/p/639105,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
+163,TRUE,637559,나탈리스 레몬 착즙액 1L x 2 + 250ml x 4,생수·음료,냉동,47990,1L x 2 + 250ml x 4,1600,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/h50/hfa/48812187942942.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/1Lx2-250ml-x-4/p/637559,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
+164,TRUE,639105,나탈리스오렌지주스1.77L X 3,생수·음료,냉동,51990,1.77L x 3,979,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/he8/h22/48812229132318.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/-177L-X-3/p/639105,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
 165,TRUE,635817,돈시몬 자몽주스 1L x 6,생수·음료,상온,19990,1L x 6,333,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/ha4/hd8/62940716892190.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Don-Simon-Grapefruit-Juice-1L-x-6/p/635817,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
 166,TRUE,438476,Sunsweet 프룬 주스1.89L x 2,생수·음료,상온,18690,1.89L x 2,494,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/hdc/h9f/67921265623070.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Sunsweet-Prune-Juice-189L-x-2/p/438476,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
 167,TRUE,512894,Juver 사과주스 200ml x 30,생수·음료,상온,16990,200ml x 30,283,100㎖,"아이간식,비건,아침,홈파티,대용량",https://www.costco.co.kr/medias/sys_master/images/h2f/hc3/51600310108190.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Juver-Apple-Juice-200ml-x-30/p/512894,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
 168,TRUE,635814,Tipco 파인애플착즙주스200ml x 24,생수·음료,상온,18990,200ml x 24,396,100㎖,"아이간식,아침,홈파티,대용량,비건",https://www.costco.co.kr/medias/sys_master/images/h66/h14/327568536764446.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Tipco-Pineapple-NFC-Juice-200ml-x-24/p/635814,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
-169,TRUE,634965,나탈리스자몽주스1Lx4,생수·음료,상온,45990,1L x 4,1150,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/h4a/h7b/103561070903326.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/Natalies-Grapefruit-Juice-1Lx4/p/634965,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
-170,TRUE,637111,엘제이드얼린ABC주스180ml x 10,생수·음료,상온,25490,180ml x 10,1416,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/h27/h9b/47141862473758.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/ABC180ml-x-10/p/637111,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
+169,TRUE,634965,나탈리스자몽주스1Lx4,생수·음료,냉동,45990,1L x 4,1150,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/h4a/h7b/103561070903326.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/Natalies-Grapefruit-Juice-1Lx4/p/634965,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
+170,TRUE,637111,엘제이드얼린ABC주스180ml x 10,생수·음료,냉동,25490,180ml x 10,1416,100㎖,"아이간식,아침,홈파티,비건",https://www.costco.co.kr/medias/sys_master/images/h27/h9b/47141862473758.jpg,FALSE,https://www.costco.co.kr/Foods/Frozen-Foods/BeverageIce-Cream/ABC180ml-x-10/p/637111,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
 171,TRUE,630842,덴마크스위티 자몽 주스 200ml x 24,생수·음료,상온,13490,200ml x 24,281,100㎖,"아이간식,아침,홈파티,대용량,비건",https://www.costco.co.kr/medias/sys_master/images/h4e/h7b/369141031403550.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Denmark-Sweety-Grapefruit-Juice-200ml-x-24/p/630842,2026-12-11,상온 음료 카테고리라 상온으로 바꿈
 172,TRUE,626186,수지스 그릴드 닭가슴살 1.8kg,가공육,냉장,27490,1.8kg,153,10G,"다이어트,고단백,도시락,간편식,식재료",https://www.costco.co.kr/medias/sys_master/images/hcb/h2c/157386780508190.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/Chilled-Foods/-18kg/p/626186,2026-12-11,냉장 카테고리 상품이라 냉장으로 바꿈
 173,TRUE,626187,수지스 허브 닭가슴살 1.8kg,가공육,냉장,28990,1.8kg,161,10G,"다이어트,고단백,도시락,간편식,식재료",https://www.costco.co.kr/medias/sys_master/images/hf0/hcd/192319349817374.jpg,FALSE,https://www.costco.co.kr/Foods/Chilled-Foods/Chilled-Foods/-18kg/p/626187,2026-12-11,냉장 카테고리 상품이라 냉장으로 바꿈
@@ -258,7 +258,7 @@
 257,TRUE,691491,깐마늘 1.5kg x 2,채소,냉장,37490,1.5kg x 2,1250,100G,"식재료,대용량",https://www.costco.co.kr/medias/sys_master/images/h08/hd3/418030384283678.jpg,FALSE,https://www.costco.co.kr/Foods/Fresh-Foods/Vegetables/Peeled-Garlic-15kg-x-2/p/691491,2026-12-12,
 258,TRUE,605533,방울토마토 5kg,채소,냉장,32490,5kg,650,100G,"간식,샐러드,대용량",https://www.costco.co.kr/medias/sys_master/images/h2d/h5b/294109796106270.jpg,FALSE,https://www.costco.co.kr/Foods/Fresh-Foods/Vegetables/Grape-Tomatoes-5kg/p/605533,2026-12-12,
 259,TRUE,690734,샤브샤브 야채모둠 1.1KG,채소,냉장,10990,1.1kg,999,100G,"샐러드,식재료",https://www.costco.co.kr/medias/sys_master/images/h47/he6/456182484140062.jpg,FALSE,https://www.costco.co.kr/Foods/Fresh-Foods/Vegetables/SHABU-SHABU-VEG-MIX-11KG/p/690734,2026-12-12,
-260,TRUE,611278,그린촌 냉동다진마늘 400g x 3팩,채소,냉동,14990,400g x 3팩,,,"식재료,반찬,명절,비건",,FALSE,,2026-12-13,매장 수집
+260,TRUE,611278,그린촌 냉동다진마늘 400g x 3팩,채소,냉동,14990,400g x 3팩,1249,100G,"식재료,반찬,명절,비건",,FALSE,,2026-12-13,매장 수집
 261,TRUE,614432,제스프리 그린키위（점보）4.9kg (36~39입),과일,냉장,41990,4.9kg (36~39입),857,100G,"간식,샐러드,대용량",https://www.costco.co.kr/medias/sys_master/images/h00/hc8/104135433977886.jpg,FALSE,https://www.costco.co.kr/Foods/Fresh-Foods/Fruit/Zespri-Green-Kiwis-49kg-Jumbo/p/614432,2026-12-12,
 262,TRUE,625527,샤인머스캣 청포도2kg,과일,냉장,11790,2kg,590,100G,"명절,간식,샐러드,대용량",https://www.costco.co.kr/medias/sys_master/images/h04/h8a/117709216710686.jpg,FALSE,https://www.costco.co.kr/Foods/Fresh-Foods/Fruit/Shine-Muscat-2kg/p/625527,2026-12-12,
 263,TRUE,680484,딸기 500g X 2팩,과일,냉장,24990,500g x 2팩,2499,100G,"비건,간식,샐러드",https://www.costco.co.kr/medias/sys_master/images/hfd/h49/298026870013982.jpg,FALSE,https://www.costco.co.kr/Foods/Fresh-Foods/Fruit/Strawberries-500g-x-2pk/p/680484,2026-12-12,
@@ -342,54 +342,54 @@
 341,TRUE,683167,맥코믹 어니언 크림 드레싱 1kg,소스·조미료,상온,13990,1kg,1399,100G,"샐러드,식재료",https://www.costco.co.kr/medias/sys_master/images/h06/h95/329702909640734.jpg,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/SaucesDressings/McCormick-Onion-Cream-Dressing-1kg/p/683167,2026-12-12,온라인몰 수집
 342,TRUE,683168,맥코믹 발사믹 드레싱 1.1kg,소스·조미료,상온,13990,1.1kg,1272,100G,"샐러드,식재료",https://www.costco.co.kr/medias/sys_master/images/h54/h26/329702909968414.jpg,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/SaucesDressings/McCormick-Balsamic-Dressing-11kg/p/683168,2026-12-12,온라인몰 수집
 343,TRUE,697205,"비비드저당오리엔탈드레싱 1,030g",소스·조미료,상온,14490,"1,030g",1407,100G,"다이어트,샐러드,식재료",https://www.costco.co.kr/medias/sys_master/images/hed/h42/489740491653150.jpg,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/SaucesDressings/Vivid-Low-Sugar-Oriental-Dressing-1030g/p/697205,2026-12-12,온라인몰 수집
-344,TRUE,688924,ARTISAN 라자냐 키트 692g x 2,간편식,상온,17990,692g x 2,,,"홈파티,혼밥,식재료",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
-345,TRUE,697473,BASILICO 토마토 소스 400g x 6,소스·조미료,상온,15990,400g x 6,,,"혼밥,홈파티,식재료,대용량",,FALSE,,2026-12-13,매장 수집
-346,TRUE,586958,카프리썬 오렌지망고주스 200ml x 20,생수·음료,상온,11490,200ml x 20,,,"아이간식,간식,단체,대용량",https://www.costco.co.kr/medias/sys_master/images/hfb/h41/259512730615838.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Caprisun-Orange-Mango-Juice-200ml-x-20/p/586958,2026-12-13,매장 수집 (정상가 기준)
-347,TRUE,686381,PAGANI 토르텔리니 치즈&토마토 1kg,면·곡물,상온,12990,1kg,,,"혼밥,홈파티,간편식,식재료",,FALSE,,2026-12-13,매장 수집
-348,TRUE,785517,"HARIBO 골드베렌 젤리 1,285g",과자·스낵,상온,17790,"1,285g",,,"간식,아이간식,홈파티,단체",https://www.costco.co.kr/medias/sys_master/images/h14/heb/419826447581214.jpg,FALSE,https://www.costco.co.kr/Foods/Snack/CandyGum/Haribo-Goldbaren-Jelly-1285g/p/785517,2026-12-13,매장 수집
-349,TRUE,54059,PRINGLES MINIS 사워크림 & 어니언 19g x 30,과자·스낵,상온,13490,19g x 30,,,"간식,안주,홈파티,단체,대용량",https://www.costco.co.kr/medias/sys_master/images/h3e/he8/202758493831198.jpg,FALSE,https://www.costco.co.kr/Foods/Snack/CookieCracker/Pringles-Minis-Sour-Cream-Onion-570g-19g-x-30/p/54059,2026-12-13,매장 수집
-350,TRUE,598508,MACKIE'S 데어리 아이스크림 2L,디저트,냉동,11490,2L,,,"간식,홈파티,아이간식",,FALSE,,2026-12-13,매장 수집
-351,TRUE,333078,FLYING GOOSE 스리라차핫소스 730ml x 2,소스·조미료,상온,14790,730ml x 2,,,"다이어트,조미료,식재료",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
-352,TRUE,664487,HAAGEN-DAZS 스틱바 80ml x 10,디저트,냉동,29790,80ml x 10,,,"간식,홈파티,아이간식",,FALSE,,2026-12-13,매장 수집
-353,TRUE,662382,소스락 치킨스톡 3g x 80,소스·조미료,상온,14490,3g x 80,,,"조미료,식재료,대용량",https://www.costco.co.kr/medias/sys_master/images/hcc/h61/155067988148254.png,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/CondimentsSpices/Sauce-ROK-Chicken-Stock-Tablet-3g-x-80-Min-2/p/662382,2026-12-13,매장 수집 (정상가 기준)
-354,TRUE,590011,SPAM 스팸 클래식 340g x 6,통조림,상온,29990,340g x 6,,,"반찬,간편식,캠핑,혼밥,대용량",https://www.costco.co.kr/medias/sys_master/images/h64/he4/363467833901086.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Canned-Goods/Spam-Classic-340g-x-6/p/590011,2026-12-13,매장 수집 (정상가 기준)
-355,TRUE,951681,MCCORMICK 스테이크 시즈닝 822g,소스·조미료,상온,12490,822g,,,"바베큐,캠핑,조미료,식재료",https://www.costco.co.kr/medias/sys_master/images/hda/h50/68420385407006.jpg,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/CondimentsSpices/Mccormick-Steak-Seasoning-822g/p/951681,2026-12-13,매장 수집
-356,TRUE,687502,KRAFT A1스테이크소스 425g x 3병,소스·조미료,상온,20990,425g x 3병,,,"바베큐,캠핑,홈파티,식재료",,FALSE,,2026-12-13,매장 수집
-357,TRUE,643409,햇반 쌀눈가득 쌀밥 210g x 18,간편식,상온,22990,210g x 18,,,"혼밥,도시락,캠핑,대용량",https://www.costco.co.kr/medias/sys_master/images/h42/h19/67705157189662.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Instant-Food/Hetbahn-Cooked-Rice-with-Rice-Bud-210g-x-18/p/643409,2026-12-13,매장 수집
+344,TRUE,688924,ARTISAN 라자냐 키트 692g x 2,간편식,상온,17990,692g x 2,1300,100G,"홈파티,혼밥,식재료",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+345,TRUE,697473,BASILICO 토마토 소스 400g x 6,소스·조미료,상온,15990,400g x 6,666,100G,"혼밥,홈파티,식재료,대용량",,FALSE,,2026-12-13,매장 수집
+346,TRUE,586958,카프리썬 오렌지망고주스 200ml x 20,생수·음료,상온,11490,200ml x 20,287,100㎖,"아이간식,간식,단체,대용량",https://www.costco.co.kr/medias/sys_master/images/hfb/h41/259512730615838.jpg,FALSE,https://www.costco.co.kr/Foods/Beverages/Juice/Caprisun-Orange-Mango-Juice-200ml-x-20/p/586958,2026-12-13,매장 수집 (정상가 기준)
+347,TRUE,686381,PAGANI 토르텔리니 치즈&토마토 1kg,면·곡물,상온,12990,1kg,1299,100G,"혼밥,홈파티,간편식,식재료",,FALSE,,2026-12-13,매장 수집
+348,TRUE,785517,"HARIBO 골드베렌 젤리 1,285g",과자·스낵,상온,17790,"1,285g",138,10G,"간식,아이간식,홈파티,단체",https://www.costco.co.kr/medias/sys_master/images/h14/heb/419826447581214.jpg,FALSE,https://www.costco.co.kr/Foods/Snack/CandyGum/Haribo-Goldbaren-Jelly-1285g/p/785517,2026-12-13,매장 수집
+349,TRUE,54059,PRINGLES MINIS 사워크림 & 어니언 19g x 30,과자·스낵,상온,13490,19g x 30,237,10G,"간식,안주,홈파티,단체,대용량",https://www.costco.co.kr/medias/sys_master/images/h3e/he8/202758493831198.jpg,FALSE,https://www.costco.co.kr/Foods/Snack/CookieCracker/Pringles-Minis-Sour-Cream-Onion-570g-19g-x-30/p/54059,2026-12-13,매장 수집
+350,TRUE,598508,MACKIE'S 데어리 아이스크림 2L,디저트,냉동,11490,2L,57,10㎖,"간식,홈파티,아이간식",,FALSE,,2026-12-13,매장 수집
+351,TRUE,333078,FLYING GOOSE 스리라차핫소스 730ml x 2,소스·조미료,상온,14790,730ml x 2,1013,100㎖,"다이어트,조미료,식재료",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+352,TRUE,664487,HAAGEN-DAZS 스틱바 80ml x 10,디저트,냉동,29790,80ml x 10,372,10㎖,"간식,홈파티,아이간식",,FALSE,,2026-12-13,매장 수집
+353,TRUE,662382,소스락 치킨스톡 3g x 80,소스·조미료,상온,14490,3g x 80,6038,100G,"조미료,식재료,대용량",https://www.costco.co.kr/medias/sys_master/images/hcc/h61/155067988148254.png,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/CondimentsSpices/Sauce-ROK-Chicken-Stock-Tablet-3g-x-80-Min-2/p/662382,2026-12-13,매장 수집 (정상가 기준)
+354,TRUE,590011,SPAM 스팸 클래식 340g x 6,통조림,상온,29990,340g x 6,147,10G,"반찬,간편식,캠핑,혼밥,대용량",https://www.costco.co.kr/medias/sys_master/images/h64/he4/363467833901086.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Canned-Goods/Spam-Classic-340g-x-6/p/590011,2026-12-13,매장 수집 (정상가 기준)
+355,TRUE,951681,MCCORMICK 스테이크 시즈닝 822g,소스·조미료,상온,12490,822g,1519,100G,"바베큐,캠핑,조미료,식재료",https://www.costco.co.kr/medias/sys_master/images/hda/h50/68420385407006.jpg,FALSE,https://www.costco.co.kr/Foods/SaucesCondiments/CondimentsSpices/Mccormick-Steak-Seasoning-822g/p/951681,2026-12-13,매장 수집
+356,TRUE,687502,KRAFT A1스테이크소스 425g x 3병,소스·조미료,상온,20990,425g x 3병,1646,100G,"바베큐,캠핑,홈파티,식재료",,FALSE,,2026-12-13,매장 수집
+357,TRUE,643409,햇반 쌀눈가득 쌀밥 210g x 18,간편식,상온,22990,210g x 18,608,100G,"혼밥,도시락,캠핑,대용량",https://www.costco.co.kr/medias/sys_master/images/h42/h19/67705157189662.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Instant-Food/Hetbahn-Cooked-Rice-with-Rice-Bud-210g-x-18/p/643409,2026-12-13,매장 수집
 358,TRUE,571300,연어 (양식) 노르웨이산 1kg,수산,냉장,39990,1kg,3999,100G,"홈파티,브런치,고단백,식재료",,FALSE,,2026-12-13,매장 수집
-359,TRUE,606165,봉지굴 (대) 국산 500g,수산,냉장,12490,500g,,,"안주,반찬,식재료",,FALSE,,2026-12-13,매장 수집
-360,TRUE,584843,생굴 (소) 국산 600g,수산,냉장,19990,600g,,,"안주,반찬,식재료",,FALSE,,2026-12-13,매장 수집
-361,TRUE,696641,포르투갈타르트 16개입,베이커리,상온,10990,16개입,,,"간식,브런치,홈파티,아이간식",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
-362,TRUE,1946954,KIRKLAND SIGNATURE 건망고 1.13kg,건과일,상온,26990,1.13kg,,,"간식,아이간식,비건",https://www.costco.co.kr/medias/sys_master/images/h5b/h37/503714560606238.jpg,FALSE,https://www.costco.co.kr/Foods/Dried-Products/Dried-FruitsVegetables/KS-DRIED-MANGO-113kg/p/1946954,2026-12-13,매장 수집
-363,TRUE,1895773,PURAVIDA 구운야채믹스 1.8kg,채소,냉동,31990,1.8kg,,,"식재료,다이어트,비건",,FALSE,,2026-12-13,매장 수집
+359,TRUE,606165,봉지굴 (대) 국산 500g,수산,냉장,12490,500g,2498,100G,"안주,반찬,식재료",,FALSE,,2026-12-13,매장 수집
+360,TRUE,584843,생굴 (소) 국산 600g,수산,냉장,19990,600g,3332,100G,"안주,반찬,식재료",,FALSE,,2026-12-13,매장 수집
+361,TRUE,696641,포르투갈타르트 16개입,베이커리,상온,10990,16개입,687,개,"간식,브런치,홈파티,아이간식",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+362,TRUE,1946954,KIRKLAND SIGNATURE 건망고 1.13kg,건과일,상온,26990,1.13kg,2388,100G,"간식,아이간식,비건",https://www.costco.co.kr/medias/sys_master/images/h5b/h37/503714560606238.jpg,FALSE,https://www.costco.co.kr/Foods/Dried-Products/Dried-FruitsVegetables/KS-DRIED-MANGO-113kg/p/1946954,2026-12-13,매장 수집
+363,TRUE,1895773,PURAVIDA 구운야채믹스 1.8kg,채소,냉동,31990,1.8kg,1777,100G,"식재료,다이어트,비건",,FALSE,,2026-12-13,매장 수집
 364,TRUE,653874,수플레치즈케익 1개입,베이커리,냉장,18990,1개입,,,"간식,홈파티,브런치",,FALSE,,2026-12-13,매장 수집
-365,TRUE,610230,TROPICAL MARIA 망고 청크 2.27kg,과일,냉동,13990,2.27kg,,,"스무디,아침,간식,비건,대용량",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
-366,TRUE,692290,KIRKLAND SIGNATURE 냉동 딸기 2.72kg,과일,냉동,22490,2.72kg,,,"스무디,아침,간식,비건,대용량",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
-367,TRUE,621577,양념 돼지갈비 (국내산) 1.9kg,정육,냉장,33990,1.9kg,,,"바베큐,캠핑,구이,고기,명절,반찬",,FALSE,,2026-12-13,매장 수집
+365,TRUE,610230,TROPICAL MARIA 망고 청크 2.27kg,과일,냉동,13990,2.27kg,616,100G,"스무디,아침,간식,비건,대용량",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+366,TRUE,692290,KIRKLAND SIGNATURE 냉동 딸기 2.72kg,과일,냉동,22490,2.72kg,827,100G,"스무디,아침,간식,비건,대용량",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+367,TRUE,621577,양념 돼지갈비 (국내산) 1.9kg,정육,냉장,33990,1.9kg,1789,100G,"바베큐,캠핑,구이,고기,명절,반찬",,FALSE,,2026-12-13,매장 수집
 368,TRUE,633013,돈육 고추장불고기 (미국산) 1kg,정육,냉장,11490,1kg,1149,100G,"반찬,캠핑,구이,식재료",,FALSE,,2026-12-13,매장 수집
 369,TRUE,648683,뼈없는 오리주물럭 (국내산) 1kg,정육,냉장,16790,1kg,1679,100G,"반찬,캠핑,구이,고기,식재료",,FALSE,,2026-12-13,매장 수집
 370,TRUE,529580,미국산 초이스 안심 스테이크 1kg,정육,냉장,99900,1kg,9990,100G,"바베큐,캠핑,구이,고기,홈파티,고단백",,FALSE,,2026-12-13,매장 수집
 371,TRUE,662250,미국산 초이스 등심 로스 1kg,정육,냉장,74900,1kg,7490,100G,"바베큐,캠핑,구이,고기,홈파티,식재료",,FALSE,,2026-12-13,매장 수집
-372,TRUE,630973,순살갈치 (국내산) 1.25kg,수산,냉동,18990,1.25kg,,,"반찬,구이,명절,식재료",,FALSE,,2026-12-13,매장 수집
+372,TRUE,630973,순살갈치 (국내산) 1.25kg,수산,냉동,18990,1.25kg,1519,100G,"반찬,구이,명절,식재료",,FALSE,,2026-12-13,매장 수집
 373,TRUE,636466,미국산 초이스 채끝 로스 1kg,정육,냉장,49990,1kg,4999,100G,"바베큐,캠핑,구이,고기,홈파티,식재료",,FALSE,,2026-12-13,매장 수집
-374,TRUE,734120,일품채 리코타샐러드 & 닭가슴살샐러드 200g x 4,채소,냉장,12490,200g x 4,,,"다이어트,아침,브런치,고단백,간편식",,FALSE,,2026-12-13,매장 수집
-375,TRUE,661818,노르웨이고등어필렛 (노르웨이산) 1kg,수산,냉동,23990,1kg,,,"반찬,구이,고단백,식재료",,FALSE,,2026-12-13,매장 수집
-376,TRUE,565934,빙그레 바나나맛 우유 240ml x 8,유제품,냉장,7590,240ml x 8,,,"간식,아이간식,음료,아침",,FALSE,,2026-12-13,매장 수집
-377,TRUE,692557,SUMIFRU 바나나 (필리핀산) 1.2kg,과일,상온,2890,1.2kg,,,"아침,간식,다이어트,비건",,FALSE,,2026-12-13,매장 수집
-378,TRUE,613092,자연을 품은 계란 60구,계란,냉장,12790,"3,600g (60개)",,,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
-379,TRUE,699038,플레인 베이글 (워터보일드) 900g (8개입),베이커리,상온,6490,900g (8개입),,,"아침,브런치,간식,혼밥",,FALSE,,2026-12-13,매장 수집
-380,TRUE,695305,크랜베리블루베리 베이글 (워터보일드) 944g (8개입),베이커리,상온,6490,944g (8개입),,,"아침,브런치,간식,혼밥",,FALSE,,2026-12-13,매장 수집
-381,TRUE,683002,미니버터크라상 20개입,베이커리,상온,7990,20개입,,,"아침,브런치,간식,홈파티,대용량",,FALSE,,2026-12-13,매장 수집
+374,TRUE,734120,일품채 리코타샐러드 & 닭가슴살샐러드 200g x 4,채소,냉장,12490,200g x 4,1561,100G,"다이어트,아침,브런치,고단백,간편식",,FALSE,,2026-12-13,매장 수집
+375,TRUE,661818,노르웨이고등어필렛 (노르웨이산) 1kg,수산,냉동,23990,1kg,2399,100G,"반찬,구이,고단백,식재료",,FALSE,,2026-12-13,매장 수집
+376,TRUE,565934,빙그레 바나나맛 우유 240ml x 8,유제품,냉장,7590,240ml x 8,395,100㎖,"간식,아이간식,음료,아침",,FALSE,,2026-12-13,매장 수집
+377,TRUE,692557,SUMIFRU 바나나 (필리핀산) 1.2kg,과일,상온,2890,1.2kg,241,100G,"아침,간식,다이어트,비건",,FALSE,,2026-12-13,매장 수집
+378,TRUE,613092,자연을 품은 계란 60구,계란,냉장,12790,"3,600g (60개)",355,100G,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
+379,TRUE,699038,플레인 베이글 (워터보일드) 900g (8개입),베이커리,상온,6490,900g (8개입),721,100G,"아침,브런치,간식,혼밥",,FALSE,,2026-12-13,매장 수집
+380,TRUE,695305,크랜베리블루베리 베이글 (워터보일드) 944g (8개입),베이커리,상온,6490,944g (8개입),688,100G,"아침,브런치,간식,혼밥",,FALSE,,2026-12-13,매장 수집
+381,TRUE,683002,미니버터크라상 20개입,베이커리,상온,7990,20개입,400,개,"아침,브런치,간식,홈파티,대용량",,FALSE,,2026-12-13,매장 수집
 382,TRUE,519417,국내산 돈육 목심 로스 1kg,정육,냉장,22490,1kg,2249,100G,"바베큐,캠핑,구이,고기,식재료",,FALSE,,2026-12-13,매장 수집
-383,TRUE,663092,뉴 디너롤 36CT (44g x 36개),베이커리,상온,5690,44g x 36개,,,"아침,브런치,간식,홈파티,대용량",,FALSE,,2026-12-13,매장 수집
-384,TRUE,586503,프렌치버터크라상 12개입,베이커리,상온,10490,12개입,,,"아침,브런치,간식,홈파티",,FALSE,,2026-12-13,매장 수집
-385,TRUE,674342,플레인 사워도우번 10개입,베이커리,상온,9990,10개입,,,"아침,브런치,간식",,FALSE,,2026-12-13,매장 수집
-386,TRUE,665383,자연을 품은 유기농 계란 30구,계란,냉장,15990,"1,560g (30개)",,,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
-387,TRUE,637146,자연을 품은 동물복지인증계란 60구,계란,냉장,16990,"3,120g (60개)",,,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
-388,TRUE,640983,풀무원 동물복지인증계란 30구,계란,냉장,9990,"1,560g (30개)",,,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
-389,TRUE,595497,S&B 골든카레 중간매운맛 198g x 5,간편식,상온,12490,198g x 5,,,"혼밥,반찬,식재료,조미료",https://www.costco.co.kr/medias/sys_master/images/ha1/h5e/136740977967134.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Instant-Food/SB-Golden-Curry-Medium-Hot-198g-x-5/p/595497,2026-12-13,매장 수집
-390,TRUE,624373,햇반 컵반 치킨마요덮밥 233g x 6,간편식,상온,15990,233g x 6,,,"혼밥,도시락,야식",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
-391,TRUE,595496,S&B 골든카레 매운맛 198g x 5,간편식,상온,12490,198g x 5,,,"혼밥,반찬,식재료,조미료",https://www.costco.co.kr/medias/sys_master/images/he8/hbd/136737710604318.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Instant-Food/SB-Golden-Curry-Hot-198g-x-5/p/595496,2026-12-13,매장 수집
+383,TRUE,663092,뉴 디너롤 36CT (44g x 36개),베이커리,상온,5690,44g x 36개,359,100G,"아침,브런치,간식,홈파티,대용량",,FALSE,,2026-12-13,매장 수집
+384,TRUE,586503,프렌치버터크라상 12개입,베이커리,상온,10490,12개입,874,개,"아침,브런치,간식,홈파티",,FALSE,,2026-12-13,매장 수집
+385,TRUE,674342,플레인 사워도우번 10개입,베이커리,상온,9990,10개입,999,개,"아침,브런치,간식",,FALSE,,2026-12-13,매장 수집
+386,TRUE,665383,자연을 품은 유기농 계란 30구,계란,냉장,15990,"1,560g (30개)",1025,100G,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
+387,TRUE,637146,자연을 품은 동물복지인증계란 60구,계란,냉장,16990,"3,120g (60개)",545,100G,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
+388,TRUE,640983,풀무원 동물복지인증계란 30구,계란,냉장,9990,"1,560g (30개)",640,100G,"아침,브런치,반찬,식재료,달걀,대용량",,FALSE,,2026-12-13,매장 수집
+389,TRUE,595497,S&B 골든카레 중간매운맛 198g x 5,간편식,상온,12490,198g x 5,1262,100G,"혼밥,반찬,식재료,조미료",https://www.costco.co.kr/medias/sys_master/images/ha1/h5e/136740977967134.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Instant-Food/SB-Golden-Curry-Medium-Hot-198g-x-5/p/595497,2026-12-13,매장 수집
+390,TRUE,624373,햇반 컵반 치킨마요덮밥 233g x 6,간편식,상온,15990,233g x 6,1144,100G,"혼밥,도시락,야식",,FALSE,,2026-12-13,매장 수집 (정상가 기준)
+391,TRUE,595496,S&B 골든카레 매운맛 198g x 5,간편식,상온,12490,198g x 5,1262,100G,"혼밥,반찬,식재료,조미료",https://www.costco.co.kr/medias/sys_master/images/he8/hbd/136737710604318.jpg,FALSE,https://www.costco.co.kr/Foods/Processed-Food/Instant-Food/SB-Golden-Curry-Hot-198g-x-5/p/595496,2026-12-13,매장 수집
 392,TRUE,,점보 포크베이크 (단품),푸드코트,상온,5700,단품,,,"간편식,간식,혼밥",,FALSE,,2026-12-13,푸드코트 메뉴 (매장 수집)
 393,TRUE,,치킨살사랩 (단품),푸드코트,냉장,5900,단품,,,"간편식,브런치,혼밥,도시락",,FALSE,,2026-12-13,푸드코트 메뉴 (매장 수집)
 394,TRUE,,양송이스프 (단품),푸드코트,상온,4500,단품,,,"간편식,아침,브런치,혼밥",,FALSE,,2026-12-13,푸드코트 메뉴 (매장 수집)
