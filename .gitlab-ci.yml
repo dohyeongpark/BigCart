@@ -1,0 +1,37 @@
+# 서버 자동 배포: master 에 server/ 변경이 올라오면 GCP VM 의 러너가 새 이미지로 다시 띄운다.
+# 러너는 VM 에 설치한 shell executor(태그 bigcart-vm)다. 설정 방법은 docs/BigCart 서버 배포.md 참고.
+# 운영 비밀 값은 저장소가 아니라 VM 의 /srv/bigcart/.env 에 둔다.
+
+stages:
+  - deploy
+
+deploy-server:
+  stage: deploy
+  tags:
+    - bigcart-vm
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+      changes:
+        - server/**/*
+    # 파이프라인 화면에서 직접 실행할 때도 배포한다(앱만 바뀐 커밋에서 수동 재배포 등).
+    - if: $CI_PIPELINE_SOURCE == "web"
+  # 같은 VM 에 배포가 동시에 두 번 돌지 않게 한다.
+  resource_group: production
+  variables:
+    COMPOSE: docker compose -f compose.prod.yaml --env-file /srv/bigcart/.env
+  script:
+    - cd server
+    - $COMPOSE up -d --build --remove-orphans
+    # 서버가 뜰 때까지 최대 90초 기다리며 카탈로그 API 로 확인한다.
+    - |
+      for i in $(seq 1 30); do
+        if $COMPOSE exec -T caddy wget -qO- http://app:8080/api/catalog > /dev/null 2>&1; then
+          echo "배포 성공"
+          docker image prune -f
+          exit 0
+        fi
+        sleep 3
+      done
+      echo "서버가 응답하지 않습니다"
+      $COMPOSE logs app --tail 80
+      exit 1

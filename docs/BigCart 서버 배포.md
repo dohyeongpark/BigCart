@@ -59,6 +59,37 @@ cd ~/final_project_8 && git pull
 cd server && docker compose -f compose.prod.yaml up -d --build app
 ```
 
+## 6. 자동 배포 (GitLab CI/CD)
+
+lab.ssafy.com 에는 공용 러너가 없어서 VM 에 GitLab Runner(shell executor)를 설치한다.
+설정 후에는 master 에 `server/` 변경이 push 되면 `.gitlab-ci.yml` 의 `deploy-server` 작업이 VM 에서 돈다.
+
+1. **러너 만들기 (GitLab 웹)**: 프로젝트 → Settings → CI/CD → Runners → **New project runner**
+   - Tags: `bigcart-vm`, "Run untagged jobs" 는 끈다.
+   - 만들면 나오는 `glrt-...` 토큰을 복사한다(다시 볼 수 없다).
+2. **러너 설치 (VM)**
+   ```bash
+   curl -L "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh" | sudo bash
+   sudo apt-get install -y gitlab-runner
+   sudo usermod -aG docker gitlab-runner
+   # Debian/Ubuntu 에서 shell executor 가 "prepare environment" 단계에서 실패하는 것을 막는다
+   sudo rm -f /home/gitlab-runner/.bash_logout
+   sudo gitlab-runner register --non-interactive \
+     --url https://lab.ssafy.com --token glrt-여기에토큰 --executor shell
+   sudo gitlab-runner restart
+   ```
+3. **운영 .env 옮기기 (VM)**: CI 는 저장소의 `.env` 가 아니라 이 파일을 쓴다.
+   ```bash
+   sudo mkdir -p /srv/bigcart
+   sudo cp ~/final_project_8/server/.env /srv/bigcart/.env
+   sudo chown -R gitlab-runner: /srv/bigcart && sudo chmod 600 /srv/bigcart/.env
+   ```
+   이후 비밀 값이나 DOMAIN 을 바꿀 때는 `/srv/bigcart/.env` 를 고치고 파이프라인을 다시 돌린다.
+4. **확인**: Settings → CI/CD → Runners 에서 러너가 초록색(online)이면 된다.
+   Build → Pipelines → **Run pipeline**(master) 으로 한 번 수동 실행해 본다.
+
+compose 프로젝트 이름이 `bigcart-prod` 로 고정돼 있어서, 손으로 띄운 것과 CI 가 띄운 것이 같은 볼륨(DB, 인증서)을 쓴다.
+
 ## 주의
 
 - **`down -v` 금지**: MySQL 데이터, 업로드 파일, 인증서 볼륨이 모두 지워진다. 컨테이너만 내릴 때는 `down` 만 쓴다.
