@@ -60,7 +60,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | --- | --- | --- | --- | --- |
 | A01 | AI | 온디바이스 AI 장보기 | Gemma 에이전트가 자연어 요청을 도구 호출·RAG로 처리하고, 출력 검증을 거친 실제 카탈로그 상품만 장바구니 후보로 제안한다 | 필수 ★ 중요 검증 |
 | A02 | AI | AI 후기 3줄 요약 | 후기 5개 이상인 상품을 생성형 AI API로 장점·아쉬운 점·추천 대상 3줄로 요약한다 | 필수 |
-| A03 | AI | 영수증 인식 | 온디바이스 OCR로 품목·금액을 읽고, 품목·가격·합계 영역만 잘라 인식 결과와 함께 올리면 서버가 주문과 대조한다 | 기본 |
+| A03 | AI | 영수증 인식 | 온디바이스 OCR로 품목·수량을 읽어 기기에서 주문과 대조하고, 품목·가격·합계 영역만 잘라 분쟁 대비 증빙으로 서버에 올린다 | 기본 |
 | F01 | 상품 | 매장별 상품 목록 | 매장을 고르고 카테고리별 상품과 누적 주문 수 기준 인기 상품을 본다 (두 매장 상품 목록 공통) | 기본 |
 | F02 | 회원 | 회원가입 | 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼) 입력. 쇼퍼는 회원권 사진을 제출한다 | 기본 |
 | F03 | 회원 | 이메일 중복 확인 | 가입 시 이메일 중복 여부를 확인한다 | 기본 |
@@ -78,7 +78,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | S01 | 쇼퍼 | 주문 수락 | 승인된 쇼퍼가 대기 주문을 수락한다 | 기본 |
 | S02 | 쇼퍼 | 매장 도착 · 장보기 시작 | GPS로 매장 도착을 감지하면 쇼퍼에게 푸시를 보내고, 쇼퍼가 \[장보기 시작\]을 눌러 시작한다 | 기본 |
 | S03 | 쇼퍼 | 품목별 장보기 처리 | 품목마다 담음/품절을 누르면 고객에게 바로 알린다 | 기본 |
-| S04 | 쇼퍼 | 결제 완료 처리 | 영수증 인식(A03) 결과를 확인하고 최종 금액을 확정한다 | 기본 |
+| S04 | 쇼퍼 | 결제 완료 처리 | 영수증 인식(A03) 결과를 기기에서 확인하고 결제를 완료한다. 최종 금액은 주문 금액(품절 환불 반영) 기준 | 기본 |
 | F10\~F13 | 상품평 | 상품평 CRUD | 수령 완료한 품목에 별점과 후기를 등록·조회·수정·삭제 (본인 글만 수정·삭제) | 추가 |
 | F14 | 등급 | Stamp 등급 | 주문 1건 수령 완료마다 Stamp 1개를 쌓고, 등급별로 수수료를 할인한다 | 심화 |
 | F15 | 비기능 | API 문서 | Swagger(springdoc)로 REST API 문서를 제공한다 | 기본 |
@@ -164,17 +164,17 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ① 요구사항번호: A03
 
-② 쇼퍼가 영수증을 찍으면 기기 안에서 OCR로 품목·금액을 읽는다. 품목·가격·합계 영역만 잘라낸 이미지와 인식 결과를 서버로 보내고, 주문 품목과의 대조는 서버가 한다(앱은 금액을 판단하지 않는다, 2026-12-14 확정). 원본 사진은 기기 밖으로 보내지 않는다.
+② 쇼퍼가 영수증을 찍으면 기기 안에서 OCR로 품목·수량을 읽어 주문과 대조하고, 쇼퍼가 그 결과를 보고 확인한다. 서버는 대조·검증을 하지 않고, 품목·가격·합계 영역만 잘라낸 이미지를 분쟁 대비 증빙으로 저장하며 기기가 계산한 요약(일치 품목 수, 인식 합계)을 기록만 한다(2026-12-14 확정). 원본 사진은 기기 밖으로 보내지 않는다. 매장 가격은 앱 가격과 다를 수 있으므로 대조 기준은 품목명·수량이고 가격은 참고로만 보여 준다. 고객 결제 금액은 주문 금액 기준이며 가격 차이는 고객에게 청구하지 않는다.
 
 ③ 처리 단계
 
 1. 카메라 가이드(영수증 테두리)로 촬영한다.
 2. ML Kit Text Recognition(한국어)으로 글자와 글자 위치를 얻는다.
-3. 품목명·금액 줄과 합계 줄을 찾아 인식 결과(품목명·금액 목록, 합계)를 만든다.
-4. 품목·가격·합계 줄의 위치를 기준으로 그 영역만 잘라낸다. 회원번호·카드번호·승인번호 등이 있는 나머지 영역은 올리지 않는다.
-5. 잘라낸 이미지와 인식 결과를 서버로 올린다. 서버는 이미지를 증빙으로 저장하고, 인식 결과를 주문 품목과 이름 유사도·금액으로 대조해 결과를 돌려준다.
-6. 앱은 서버 대조 결과를 "일치 3/3 · 합계 ○○원"처럼 보여주고, 불일치·인식 실패 품목은 쇼퍼가 금액을 고쳐 다시 대조한다(`receipt/amount`).
-7. \[결제 완료 처리\]를 누르면 서버가 대조 결과를 다시 확인하고 `PAID` 상태로 바꾼다.
+3. 품목명·수량·금액 줄과 합계 줄을 찾아, 주문 품목과 이름 유사도·수량으로 대조한다(기기).
+4. 결과를 "일치 3/3 · 합계 ○○원"처럼 보여주고, 불일치·인식 실패 품목은 쇼퍼가 직접 확인한다.
+5. 품목·가격·합계 줄의 위치를 기준으로 그 영역만 잘라낸다. 회원번호·카드번호·승인번호 등이 있는 나머지 영역은 올리지 않는다.
+6. 잘라낸 이미지와 요약(일치 품목 수, 인식 합계)을 서버에 올린다. 서버는 검증 없이 저장한다.
+7. \[결제 완료 처리\]로 `PAID` 상태가 된다. 영수증 업로드는 결제의 필수 조건이 아니다(OCR 미완성 상태에서도 흐름을 진행할 수 있게).
 
 ## 5. 기본 기능 상세
 
@@ -226,7 +226,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 쇼퍼 홈은 수락 대기 주문 목록(매장, 품목 수, 금액, 배송 지역)이다. 수락하면 `ASSIGNED`가 되고, 동시 수락은 조건부 업데이트(`WHERE status='PLACED'`)로 한 명만 성공시킨다. 실패한 쇼퍼에게는 "이미 배정된 주문이에요"를 보여준다.
 - 매장 도착: 쇼퍼 앱이 GPS 지오펜스(매장 반경, 제안 200m) 진입을 감지하면 "매장에 도착했어요 · 장보기를 시작할까요?" 알림을 띄운다. 쇼퍼가 \[장보기 시작\]을 누르면 서버가 좌표를 다시 검증한 뒤 `SHOPPING`으로 바꾼다. 이 GPS 기능은 추후 배송 위치 추적에도 쓴다.
 - 품목은 매장 구역(냉장·유제품, 베이커리 등)별로 묶여 표시되고, 품목마다 \[담음\] \[품절\] 버튼이 있다. \[품절\]은 확인 후 처리한다.
-- 모든 품목을 처리하면 \[영수증 찍기\]가 열리고, A03 대조 결과를 확인해 \[결제 완료 처리\]하면 `PAID`가 된다.
+- 모든 품목을 처리하면 \[영수증 찍기\]가 열리고, 기기의 A03 대조 결과를 확인해 \[결제 완료 처리\]하면 `PAID`가 된다. 영수증 업로드는 선택이다.
 - &#91;배송 출발\]로 `DELIVERING`, \[배달 완료\](문 앞 사진)로 `COMPLETED` 처리한다.
 
 ## 6. 주문 상태 흐름
@@ -266,8 +266,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
 | product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
-| orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_image\_url, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_image\_url은 잘라낸 영역 |
-| order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT), receipt\_price | 주문 시점 단가를 복사해 보관 |
+| orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_image\_url, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_image\_url은 잘라낸 영역(분쟁 증빙), receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함 |
+| order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT) | 주문 시점 단가를 복사해 보관. receipt\_price 컬럼은 남아 있지만 쓰지 않음(대조는 기기) |
 | order\_status\_history | id(PK), order\_id, status, changed\_by, changed\_at | 6단계 진행 바 시각 표시 |
 | review | id(PK), user\_id, product\_id, order\_item\_id, rating, content, is\_seed, created\_at, updated\_at | is\_seed는 가상 후기 표시 |
 | review\_summary | product\_id(PK), pros, cons, recommended\_for, based\_on\_count, model, updated\_at | A02 캐시 |
@@ -316,8 +316,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/shopper/orders/{orderId}/arrive | \[장보기 시작\] + 좌표 → 반경 검증 후 `SHOPPING` | S02 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/pick | 품목 담음 | S03 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/sold-out | 품목 품절 (차액 환불, 전 품목 품절 시 자동 취소) | S03, O02, O03 |
-| POST | /api/shopper/orders/{orderId}/receipt | multipart: 잘라낸 영수증 이미지 `image` + 기기 OCR 인식 결과 `result`(JSON, `{"lines":[{"name","amount"}],"total"}`) → 서버 대조 결과 | S04, A03 |
-| POST | /api/shopper/orders/{orderId}/receipt/amount | 인식 금액 수정·직접 입력 → 다시 대조 | S04 |
+| POST | /api/shopper/orders/{orderId}/receipt | multipart: 잘라낸 영수증 이미지 `image` + 기기가 계산한 `matchedCount`·`recognizedTotal`(선택) → 증빙 저장(검증 없음) | S04, A03 |
 | POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
 | POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING` | O01 |
 | POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립 | O01, F14 |
