@@ -8,6 +8,40 @@
         total_order_count, rating_avg, review_count, created_at, updated_at
     </sql>
 
+    <sql id="notExcluded">
+        <if test="excludedCategories != null and !excludedCategories.isEmpty()">
+            AND category NOT IN
+            <foreach collection="excludedCategories" item="excluded" open="(" separator="," close=")">
+                #{excluded}
+            </foreach>
+        </if>
+    </sql>
+
+    <!-- 상품 목록 조건: 카테고리·검색어·빼는 카테고리 -->
+    <sql id="pageCondition">
+        <where>
+            <if test="categories != null">
+                category IN
+                <foreach collection="categories" item="category" open="(" separator="," close=")">
+                    #{category}
+                </foreach>
+            </if>
+            <if test="keyword != null">
+                AND (name LIKE CONCAT('%', #{keyword}, '%') OR tags LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <include refid="notExcluded"/>
+        </where>
+    </sql>
+
+    <resultMap id="reviewMap" type="com.ssafy.bigcart.server.product.dto.ProductReviewDto">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="author_name" javaType="String"/>
+            <arg column="rating" javaType="_int"/>
+            <arg column="content" javaType="String"/>
+        </constructor>
+    </resultMap>
+
     <select id="selectAllExcludingCategories" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
         SELECT <include refid="productColumns"/>
           FROM product
@@ -20,5 +54,35 @@
             </if>
         </where>
          ORDER BY id
+    </select>
+
+    <select id="selectPage" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
+        SELECT <include refid="productColumns"/>
+          FROM product
+        <include refid="pageCondition"/>
+         ORDER BY total_order_count DESC, id
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+          FROM product
+        <include refid="pageCondition"/>
+    </select>
+
+    <select id="selectById" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
+        SELECT <include refid="productColumns"/>
+          FROM product
+         WHERE id = #{productId}
+        <include refid="notExcluded"/>
+    </select>
+
+    <select id="selectRecentReviews" resultMap="reviewMap">
+        SELECT r.id, u.name AS author_name, r.rating, r.content
+          FROM review r
+          JOIN users u ON u.id = r.user_id
+         WHERE r.product_id = #{productId}
+         ORDER BY r.created_at DESC, r.id DESC
+         LIMIT #{limit}
     </select>
 </mapper>

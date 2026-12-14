@@ -1,6 +1,7 @@
 package com.ssafy.bigcart.server.product.mapper;
 
 import com.ssafy.bigcart.server.product.dto.ProductDto;
+import com.ssafy.bigcart.server.product.dto.ProductReviewDto;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -11,4 +12,28 @@ public interface ProductMapper {
 
     /** 주어진 카테고리를 뺀 전체 상품을 id 순으로 조회한다. 빈 목록이면 아무것도 빼지 않는다. */
     List<ProductDto> selectAllExcludingCategories(@Param("excludedCategories") List<String> excludedCategories);
+
+    /**
+     * 상품 목록 한 페이지. 누적 주문 수 내림차순(같으면 id 순)이라 첫 페이지가 곧 인기 상품이다.
+     *
+     * @param categories 이 카테고리 중 하나인 상품만. null 이면 전체
+     * @param keyword    상품명 또는 태그에 들어 있는 글자. null 이면 전체
+     */
+    List<ProductDto> selectPage(@Param("categories") List<String> categories,
+                                @Param("excludedCategories") List<String> excludedCategories,
+                                @Param("keyword") String keyword,
+                                @Param("offset") long offset,
+                                @Param("limit") int limit);
+
+    /** selectPage 와 같은 조건의 전체 개수. */
+    long count(@Param("categories") List<String> categories,
+               @Param("excludedCategories") List<String> excludedCategories,
+               @Param("keyword") String keyword);
+
+    /** 빼는 카테고리의 상품이거나 없는 상품이면 null. */
+    ProductDto selectById(@Param("productId") long productId,
+                          @Param("excludedCategories") List<String> excludedCategories);
+
+    /** 최신 후기 limit 개. authorNickname 에는 가리기 전 이름이 들어 있다 (서비스에서 가린다). */
+    List<ProductReviewDto> selectRecentReviews(@Param("productId") long productId, @Param("limit") int limit);
 }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.store.mapper.StoreMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다. 기본형은 MyBatis 별칭 _long, _double 등으로 적는다 (long 은 Long 이 된다) -->
+    <resultMap id="storeMap" type="com.ssafy.bigcart.server.store.dto.StoreDto">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="name" javaType="String"/>
+            <arg column="address" javaType="String"/>
+            <arg column="lat" javaType="_double"/>
+            <arg column="lng" javaType="_double"/>
+            <arg column="tel" javaType="String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectAll" resultMap="storeMap">
+        SELECT id, name, address, lat, lng, tel
+          FROM store
+         ORDER BY id
+    </select>
+</mapper>
