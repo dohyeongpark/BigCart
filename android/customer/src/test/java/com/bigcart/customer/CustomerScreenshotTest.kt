@@ -1,5 +1,6 @@
 package com.bigcart.customer
 
+import com.bigcart.core.designsystem.ProductVisual
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -143,7 +144,7 @@ class CustomerScreenshotTest {
         )
         override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> {
             if (fail) return Result.failure(ApiException(ApiErrorCode.NETWORK))
-            val list = if (empty) emptyList() else FakeData.products.filter { category == null || it.category == category }
+            val list = if (empty) emptyList() else FakeData.products.filter { ProductVisual.matches(category, it.category) }
             return Result.success(PageResponse(list, page = 0, size = list.size, totalElements = list.size.toLong(), last = true))
         }
         override suspend fun getProduct(productId: Long): Result<ProductDetailDto> {
@@ -264,6 +265,16 @@ class CustomerScreenshotTest {
         shot("category_dairy") { WithTabs(CustomerTab.Category) { CategoryScreen("유제품", {}, vm) } }
     }
 
+    /** 서버 DB 기준 상위 탭(간식)과 하위 카테고리 글자 탭. 칩 줄이 그 칩까지 스크롤된다. */
+    @Test fun category_snack() {
+        val vm = CategoryViewModel(Products(), cartRepo(emptyList()), StoreSelection()).also { it.select("간식") }
+        shot("category_snack") { WithTabs(CustomerTab.Category) { CategoryScreen("간식", {}, vm) } }
+    }
+
+    @Test fun category_snack_nut() {
+        val vm = CategoryViewModel(Products(), cartRepo(emptyList()), StoreSelection()).also { it.select("간식"); it.selectSub("견과류") }
+        shot("category_snack_nut") { WithTabs(CustomerTab.Category) { CategoryScreen("간식", {}, vm) } }
+    }
     @Test fun orderList() {
         val vm = OrderListViewModel(Orders(list = ORDER_LIST)).also { it.load() }
         shot("orderList") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }

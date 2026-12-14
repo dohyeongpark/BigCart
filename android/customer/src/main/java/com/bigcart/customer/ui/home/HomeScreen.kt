@@ -1,5 +1,8 @@
 package com.bigcart.customer.ui.home
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -238,13 +241,16 @@ private fun AiBanner(onClick: () -> Unit) {
     }
 }
 
-/** 피그마 홈 카테고리: 둥근 사각 파스텔 + 선 아이콘. */
+/**
+ * 피그마 홈 카테고리: 둥근 사각 파스텔 + 선 아이콘 한 줄. 서버 카테고리가 23개라 한 줄 가로 스크롤로 두고,
+ * 마지막 칸이 반쯤 걸쳐 보이게 해서 옆으로 더 있다는 걸 알려 준다.
+ */
 @Composable
 private fun CategoryRow(onCategory: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        ProductVisual.categories.forEach { (name, art) ->
+    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        items(ProductVisual.categories, key = { it.first }) { (name, art) ->
             Column(
-                Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable { onCategory(name) }.padding(BcSpace.xs.dp),
+                Modifier.width(64.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable { onCategory(name) }.padding(BcSpace.xs.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
             ) {

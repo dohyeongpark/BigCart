@@ -17,6 +17,23 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.Icecream
+import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.DinnerDining
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.TakeoutDining
+import androidx.compose.material.icons.outlined.LunchDining
+import androidx.compose.material.icons.outlined.SoupKitchen
+import androidx.compose.material.icons.outlined.RiceBowl
+import androidx.compose.material.icons.outlined.BreakfastDining
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.Park
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Microwave
+import androidx.compose.material.icons.outlined.EggAlt
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.SetMeal
 import androidx.compose.material.icons.outlined.Egg
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
@@ -83,6 +100,23 @@ object BcIcons {
     val produce: ImageVector = Icons.Outlined.Eco
     val living: ImageVector = Icons.Outlined.Inventory2
     val drink: ImageVector = Icons.Outlined.LocalDrink
+    val fish: ImageVector = Icons.Outlined.SetMeal
+    val fruit: ImageVector = Icons.Outlined.Spa
+    val egg: ImageVector = Icons.Outlined.EggAlt
+    val readyMeal: ImageVector = Icons.Outlined.Microwave
+    val coffee: ImageVector = Icons.Outlined.LocalCafe
+    val snack: ImageVector = Icons.Outlined.Cookie
+    val nut: ImageVector = Icons.Outlined.Park
+    val driedFruit: ImageVector = Icons.Outlined.WbSunny
+    val cereal: ImageVector = Icons.Outlined.BreakfastDining
+    val grain: ImageVector = Icons.Outlined.RiceBowl
+    val sideDish: ImageVector = Icons.Outlined.SoupKitchen
+    val processedMeat: ImageVector = Icons.Outlined.LunchDining
+    val canned: ImageVector = Icons.Outlined.TakeoutDining
+    val oil: ImageVector = Icons.Outlined.Opacity
+    val sauce: ImageVector = Icons.Outlined.DinnerDining
+    val health: ImageVector = Icons.Outlined.Medication
+    val dessert: ImageVector = Icons.Outlined.Icecream
 }
 
 /** 상품 썸네일 = 선 아이콘 + 파스텔 배경. 실제 상품 이미지가 생기면 imageUrl 로 교체한다. */
@@ -93,17 +127,74 @@ data class ProductArt(val icon: ImageVector, val background: Color)
  * 카테고리 이름은 기획서 홈 화면 기준.
  */
 object ProductVisual {
+    /**
+     * 앱 카테고리 탭(상위 탭 9개). 서버 DB 에는 하위 카테고리(product.category 24개)만 있고,
+     * docs 아래 "BigCart DB 설계.md" 의 "상위 탭" 표(최종 확정)대로 묶는다. 하위 이름은 DB 값과 글자까지 같아야 한다.
+     * 푸드코트는 카탈로그·카테고리 탭에서 뺀다(같은 문서). 앞 4개는 피그마 홈 순서, 생활용품은 맨 뒤.
+     */
+    val groups: List<Pair<String, List<String>>> = listOf(
+        "정육·수산" to listOf("정육", "가공육", "수산", "계란"),
+        "베이커리" to listOf("베이커리", "시리얼"),
+        "유제품" to listOf("유제품"),
+        "채소·과일" to listOf("채소", "과일"),
+        "간편식" to listOf("간편식", "통조림", "두부·반찬", "면·곡물"),
+        "간식" to listOf("과자·스낵", "견과류", "건과일", "디저트", "건강식품"),
+        "음료" to listOf("생수·음료", "커피·차"),
+        "양념·오일" to listOf("소스·조미료", "오일"),
+        "생활용품" to listOf("생활용품"),
+    )
+
+    /** 상위 탭 그림(홈 카테고리 줄·탭 칩). */
     val categories: List<Pair<String, ProductArt>> = listOf(
         "정육·수산" to ProductArt(BcIcons.meat, BcColor.ErrorSurface),
         "베이커리" to ProductArt(BcIcons.bakery, BcColor.PinkSurface),
         "유제품" to ProductArt(BcIcons.dairy, BcColor.InfoSurface),
         "채소·과일" to ProductArt(BcIcons.produce, BcColor.SuccessSurface),
+        "간편식" to ProductArt(BcIcons.readyMeal, BcColor.PeachSurface),
+        "간식" to ProductArt(BcIcons.snack, BcColor.PinkSurface),
+        "음료" to ProductArt(BcIcons.coffee, BcColor.InfoSurface),
+        "양념·오일" to ProductArt(BcIcons.sauce, BcColor.PeachSurface),
         "생활용품" to ProductArt(BcIcons.living, BcColor.Surface),
     )
 
+    /** 하위 카테고리(DB product.category) 그림. 상품 썸네일에 쓴다. */
+    private val subcategoryArt: Map<String, ProductArt> = mapOf(
+        "정육" to ProductArt(BcIcons.meat, BcColor.ErrorSurface),
+        "가공육" to ProductArt(BcIcons.processedMeat, BcColor.ErrorSurface),
+        "수산" to ProductArt(BcIcons.fish, BcColor.InfoSurface),
+        "계란" to ProductArt(BcIcons.egg, BcColor.PeachSurface),
+        "베이커리" to ProductArt(BcIcons.bakery, BcColor.PinkSurface),
+        "시리얼" to ProductArt(BcIcons.cereal, BcColor.PeachSurface),
+        "유제품" to ProductArt(BcIcons.dairy, BcColor.InfoSurface),
+        "채소" to ProductArt(BcIcons.produce, BcColor.SuccessSurface),
+        "과일" to ProductArt(BcIcons.fruit, BcColor.PinkSurface),
+        "간편식" to ProductArt(BcIcons.readyMeal, BcColor.PeachSurface),
+        "통조림" to ProductArt(BcIcons.canned, BcColor.Surface),
+        "두부·반찬" to ProductArt(BcIcons.sideDish, BcColor.GreenSurface),
+        "면·곡물" to ProductArt(BcIcons.grain, BcColor.Surface),
+        "과자·스낵" to ProductArt(BcIcons.snack, BcColor.PinkSurface),
+        "견과류" to ProductArt(BcIcons.nut, BcColor.GreenSurface),
+        "건과일" to ProductArt(BcIcons.driedFruit, BcColor.PeachSurface),
+        "디저트" to ProductArt(BcIcons.dessert, BcColor.PinkSurface),
+        "건강식품" to ProductArt(BcIcons.health, BcColor.SuccessSurface),
+        "생수·음료" to ProductArt(BcIcons.drink, BcColor.InfoSurface),
+        "커피·차" to ProductArt(BcIcons.coffee, BcColor.PeachSurface),
+        "소스·조미료" to ProductArt(BcIcons.sauce, BcColor.ErrorSurface),
+        "오일" to ProductArt(BcIcons.oil, BcColor.PeachSurface),
+        "생활용품" to ProductArt(BcIcons.living, BcColor.Surface),
+    )
+
+    private val groupMap = groups.toMap()
     private val categoryArt = categories.toMap()
 
-    fun category(category: String): ProductArt = categoryArt[category] ?: ProductArt(BcIcons.inventory, BcColor.InfoSurface)
+    /** 상위 탭의 하위 카테고리. 하위 카테고리 이름을 넣으면 그 하나. */
+    fun subcategoriesOf(tab: String): List<String> = groupMap[tab] ?: listOf(tab)
+
+    /** [productCategory](DB 하위 카테고리)가 [filter](상위 탭 또는 하위 카테고리)에 드는지. 빈 값은 전체. */
+    fun matches(filter: String?, productCategory: String): Boolean =
+        filter.isNullOrBlank() || productCategory in subcategoriesOf(filter)
+    fun category(category: String): ProductArt =
+        subcategoryArt[category] ?: categoryArt[category] ?: ProductArt(BcIcons.inventory, BcColor.InfoSurface)
 
     /** 상품명 키워드로 그림을 고른다(표시용). 피그마 예시: 베이글=베이커리, 특란=달걀, 요거트=식기, 우유=병. */
     fun art(name: String, category: String = ""): ProductArt = when {

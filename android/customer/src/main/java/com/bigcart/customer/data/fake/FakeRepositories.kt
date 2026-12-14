@@ -1,5 +1,6 @@
 package com.bigcart.customer.data.fake
 
+import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.datastore.Session
 import com.bigcart.core.datastore.TokenStore
 import com.bigcart.core.model.ItemStatus
@@ -50,17 +51,94 @@ object FakeData {
     /** 기획서 화면(가상 데이터)과 같은 상품. 이름·가격·누적 주문 수는 서버가 준다고 가정. */
     val products = listOf(
         ProductDto(1, "플레인 베이글 12입", "베이커리", 8_990, unit = "1.32kg", orderCount = 1_204),
-        ProductDto(2, "무항생제 특란 30구", "유제품", 9_490, unit = "30구", orderCount = 2_310),
+        ProductDto(2, "무항생제 특란 30구", "계란", 9_490, unit = "30구", orderCount = 2_310),
         ProductDto(3, "그릭요거트 1kg", "유제품", 7_980, unit = "1kg", orderCount = 980),
         ProductDto(4, "우유 2.3L × 2", "유제품", 7_980, unit = "2.3L × 2", orderCount = 1_540),
-        ProductDto(5, "노르웨이 생연어 필렛 1kg", "정육·수산", 32_900, unit = "1kg", orderCount = 860),
-        ProductDto(6, "아보카도 6입", "채소·과일", 9_990, unit = "6입", orderCount = 740),
-        ProductDto(7, "미국산 삼겹살 2kg", "정육·수산", 32_900, unit = "2kg", orderCount = 1_120),
+        ProductDto(5, "노르웨이 생연어 필렛 1kg", "수산", 32_900, unit = "1kg", orderCount = 860),
+        ProductDto(6, "아보카도 6입", "과일", 9_990, unit = "6입", orderCount = 740),
+        ProductDto(7, "미국산 삼겹살 2kg", "정육", 32_900, unit = "2kg", orderCount = 1_120),
         ProductDto(8, "버터 크루아상 12입", "베이커리", 11_990, unit = "12입", orderCount = 690),
-        ProductDto(9, "바나나 2.5kg", "채소·과일", 5_990, unit = "2.5kg", orderCount = 1_310),
-        ProductDto(10, "냉동 브로콜리 2.27kg", "채소·과일", 10_490, unit = "2.27kg", orderCount = 420),
+        ProductDto(9, "바나나 2.5kg", "과일", 5_990, unit = "2.5kg", orderCount = 1_310),
+        ProductDto(10, "냉동 브로콜리 2.27kg", "채소", 10_490, unit = "2.27kg", orderCount = 420),
         ProductDto(11, "키친타올 12롤", "생활용품", 18_990, unit = "12롤", orderCount = 880),
         ProductDto(12, "3겹 화장지 30롤", "생활용품", 21_990, unit = "30롤", orderCount = 1_050),
+    ) + seedProducts()
+
+    /**
+     * 서버 DB 시드(server 아래 db/03_seed_product.sql)에서 카테고리마다 앞의 3개를 옮겨 온 상품.
+     * id 는 위 기획서 상품(1~12)과 겹치지 않게 1000 + 시드 id. 이름·가격·용량은 시드 그대로, 주문 수는 가짜 값.
+     * 푸드코트는 서버 카탈로그(A01)처럼 주문 흐름이 생길 때까지 뺐다.
+     */
+    private fun seedProducts() = listOf(
+        ProductDto(1236, "미국산 부채살 양념 칼집구이 600g X 4", "정육", 90900, unit = "600g x 4", orderCount = 900),
+        ProductDto(1237, "호주산 냉장 안창살 로스 500g x 4팩", "정육", 79900, unit = "500g x 4팩", orderCount = 730),
+        ProductDto(1238, "호주산 냉장 갈비살 로스 500g x 4팩", "정육", 89900, unit = "500g x 4팩", orderCount = 560),
+        ProductDto(1182, "커클랜드 시그니춰 생새우 31-40 908g x 2 Tail On", "수산", 51900, unit = "908g x 2", orderCount = 900),
+        ProductDto(1183, "커클랜드 시그니춰 생새우 21-25 908g x 2 Tail On", "수산", 59900, unit = "908g x 2", orderCount = 730),
+        ProductDto(1184, "커클랜드 시그니춰 생새우50-70 908g x 2 Tail Off", "수산", 51990, unit = "908g x 2", orderCount = 560),
+        ProductDto(1063, "칠레 블루베리 1kg x 2", "과일", 19990, unit = "1kg x 2", orderCount = 900),
+        ProductDto(1064, "칠레 블루베리 1kg x 5", "과일", 44990, unit = "1kg x 5", orderCount = 730),
+        ProductDto(1065, "칠레 트리플 베리1kg X 2", "과일", 21990, unit = "1kg x 2", orderCount = 560),
+        ProductDto(1243, "친환경 달수 고구마 5kg", "채소", 36990, unit = "5kg", orderCount = 900),
+        ProductDto(1246, "칵테일토마토 4kg", "채소", 18490, unit = "4kg", orderCount = 730),
+        ProductDto(1248, "친환경 양파 2망(4kg x 2개)", "채소", 28490, unit = "4kg x 2개", orderCount = 560),
+        ProductDto(1033, "연세우유소화가잘되는멸균우유190ml x 24 x 2", "유제품", 25990, unit = "190ml x 24 x 2", orderCount = 900),
+        ProductDto(1034, "연세우유 멸균우유 200ml x 24 x 2", "유제품", 27990, unit = "200ml x 24 x 2", orderCount = 730),
+        ProductDto(1035, "연세우유 멸균우유 200ml x 24", "유제품", 15490, unit = "200ml x 24", orderCount = 560),
+        ProductDto(1061, "한스팜 자연을품은동물복지란20ea x 2", "계란", 16990, unit = "20ea x 2", orderCount = 900),
+        ProductDto(1062, "한스팜 유기농계란15ea x 2", "계란", 19990, unit = "15ea x 2", orderCount = 730),
+        ProductDto(1378, "자연을 품은 계란 60구", "계란", 12790, unit = "3,600g (60개)", orderCount = 560),
+        ProductDto(1361, "포르투갈타르트 16개입", "베이커리", 10990, unit = "16개입", orderCount = 900),
+        ProductDto(1364, "수플레치즈케익 1개입", "베이커리", 18990, unit = "1개입", orderCount = 730),
+        ProductDto(1379, "플레인 베이글 (워터보일드) 900g (8개입)", "베이커리", 6490, unit = "900g (8개입)", orderCount = 560),
+        ProductDto(1071, "BIBIGO 비비고 왕교자 1,925g", "간편식", 15490, unit = "1,925g", orderCount = 900),
+        ProductDto(1072, "비비고통새우만두200g x 6", "간편식", 31990, unit = "200g x 6", orderCount = 730),
+        ProductDto(1073, "동원 딤섬 새우하가우1.2KG X 2", "간편식", 34490, unit = "1.2kg x 2", orderCount = 560),
+        ProductDto(1025, "커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩", "생수·음료", 20990, unit = "2L x 6 x 6팩", orderCount = 900),
+        ProductDto(1026, "커클랜드 시그니춰먹는 샘물 500ml x 40 x 4팩", "생수·음료", 36990, unit = "500ml x 40 x 4팩", orderCount = 730),
+        ProductDto(1027, "커클랜드 시그니춰 먹는 샘물 2L x 24 + 500ml x 40", "생수·음료", 23890, unit = "2L x 24 + 500ml x 40", orderCount = 560),
+        ProductDto(1013, "스타벅스 브랙퍼스트블렌드 홀빈커피 1.13kg", "커피·차", 46990, unit = "1.13kg", orderCount = 900),
+        ProductDto(1014, "테라로사 올데이 블렌드 1.13kg", "커피·차", 38990, unit = "1.13kg", orderCount = 730),
+        ProductDto(1015, "스타벅스 네스프레소 캡슐커피 60개", "커피·차", 46990, unit = "60개", orderCount = 560),
+        ProductDto(1095, "커클랜드 시그니춰 핑크 솔트감자칩 907g", "과자·스낵", 11990, unit = "907g", orderCount = 900),
+        ProductDto(1096, "라 아부엘라 니에베스 감자칩 150g x 12", "과자·스낵", 58900, unit = "150g x 12", orderCount = 730),
+        ProductDto(1097, "Jackson 고구마 칩 454g", "과자·스낵", 11990, unit = "454g", orderCount = 560),
+        ProductDto(1001, "커클랜드 시그니춰 호두 1.36kg", "견과류", 15490, unit = "1.36kg", orderCount = 900),
+        ProductDto(1002, "커클랜드 시그니춰 아몬드 1.36kg", "견과류", 21990, unit = "1.36kg", orderCount = 730),
+        ProductDto(1003, "커클랜드 시그니춰 피칸 908g", "견과류", 20990, unit = "908g", orderCount = 560),
+        ProductDto(1215, "커클랜드 시그니춰 건자두 1.58kg", "건과일", 15490, unit = "1.58kg", orderCount = 900),
+        ProductDto(1216, "커클랜드 시그니춰 건블루베리 567g", "건과일", 15990, unit = "567g", orderCount = 730),
+        ProductDto(1217, "썬뷰 유기농 건포도 198g(14.14g x 14개입） x 4", "건과일", 27490, unit = "198g(14.14g x 14개입) x 4", orderCount = 560),
+        ProductDto(1105, "켈로그리얼그래놀라400g x 3개입", "시리얼", 17990, unit = "400g x 3개입", orderCount = 900),
+        ProductDto(1106, "켈로그 아몬드 푸레이크 600g x 3개입", "시리얼", 15190, unit = "600g x 3개입", orderCount = 730),
+        ProductDto(1107, "브룩팜 에센셜 그래놀라 1kg", "시리얼", 15490, unit = "1kg", orderCount = 560),
+        ProductDto(1221, "데 체코 유기농 스파게티 500g x 4", "면·곡물", 18990, unit = "500g x 4", orderCount = 900),
+        ProductDto(1222, "갈로팔로 스파게티 500g x 8 /최소구매 2", "면·곡물", 12490, unit = "500g x 8", orderCount = 730),
+        ProductDto(1223, "데 체코 삼색 푸실리 500g x 3 & 파팔레 500g x 3", "면·곡물", 26290, unit = "500g x 3 + 500g x 3", orderCount = 560),
+        ProductDto(1226, "안동 부침 두부 350g x 4 + 찌개용 두부 350g x 4", "두부·반찬", 20990, unit = "350g x 4 + 350g x 4", orderCount = 900),
+        ProductDto(1227, "안동 부침 두부 350g x 8", "두부·반찬", 17990, unit = "350g x 8", orderCount = 730),
+        ProductDto(1228, "안동 찌개용 두부 350g x 8", "두부·반찬", 20990, unit = "350g x 8", orderCount = 560),
+        ProductDto(1152, "동원에프엔비 그릴리직화후랑크 250g x 6", "가공육", 21490, unit = "250g x 6", orderCount = 900),
+        ProductDto(1153, "동원그릴리직화초리조부어스트 315g x 5", "가공육", 22990, unit = "315g x 5", orderCount = 730),
+        ProductDto(1154, "캠핑 & 통그릴 부어스트500g x 3", "가공육", 16990, unit = "500g x 3", orderCount = 560),
+        ProductDto(1134, "동원EPA 참치150g x 10", "통조림", 23990, unit = "150g x 10", orderCount = 900),
+        ProductDto(1135, "동원 고추참치 100g x 12", "통조림", 20990, unit = "100g x 12", orderCount = 730),
+        ProductDto(1136, "동원 고추참치 150g x 12", "통조림", 27490, unit = "150g x 12", orderCount = 560),
+        ProductDto(1197, "커클랜드 시그니춰 엑스트라 버진 올리브유 3L (스페인)", "오일", 29990, unit = "3L", orderCount = 900),
+        ProductDto(1198, "이바라 엑스트라 버진 올리브 오일 1L x 2", "오일", 39990, unit = "1L x 2", orderCount = 730),
+        ProductDto(1199, "OLITALIA 유기농 엑스트라버진 올리브유 1L", "오일", 18990, unit = "1L", orderCount = 560),
+        ProductDto(1203, "커클랜드 시그니춰 벌꿀 3kg", "소스·조미료", 48990, unit = "3kg", orderCount = 900),
+        ProductDto(1204, "커클랜드 시그니춰 블루 아가베 시럽 1.02kg x 2", "소스·조미료", 18990, unit = "1.02kg x 2", orderCount = 730),
+        ProductDto(1205, "본비 야생화 꿀 2kg x 2", "소스·조미료", 59900, unit = "2kg x 2", orderCount = 560),
+        ProductDto(1209, "루템 THE 산양유 단백질 7000 252g x 2", "건강식품", 32990, unit = "252g x 2", orderCount = 900),
+        ProductDto(1210, "골드 스탠다드 웨이 단백질 보충제 2.74kg", "건강식품", 131900, unit = "2.74kg", orderCount = 730),
+        ProductDto(1211, "셀렉스 프로핏 완전단백질 - 밀크바닐라 250ml x 24팩", "건강식품", 38990, unit = "250ml x 24팩", orderCount = 560),
+        ProductDto(1232, "하겐다즈 미니컵 컬렉션 100ml x 10", "디저트", 39990, unit = "100ml x 10", orderCount = 900),
+        ProductDto(1233, "하겐다즈스틱바80mlx8", "디저트", 30990, unit = "80ml x 8", orderCount = 730),
+        ProductDto(1234, "하겐다즈 하프갤런 바닐라 1.89L", "디저트", 31990, unit = "1.89L", orderCount = 560),
+        ProductDto(1266, "크리넥스 데코&소프트 3겹 화장지 40m x 30롤 x 2", "생활용품", 58900, unit = "40m x 30롤 x 2", orderCount = 900),
+        ProductDto(1267, "깨끗한나라 촉앤감 로얄화이트 화장지40m x 30롤 x 2팩", "생활용품", 39990, unit = "40m x 30롤 x 2팩", orderCount = 730),
+        ProductDto(1268, "커클랜드 시그니춰 프리미엄 3겹화장지40m x 30롤", "생활용품", 25990, unit = "40m x 30롤", orderCount = 560),
     )
 }
 
@@ -149,7 +227,7 @@ class FakeProductRepository @Inject constructor() : ProductRepository {
     override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> {
         delay(FAKE_DELAY)
         val list = FakeData.products
-            .filter { category == null || it.category == category }
+            .filter { ProductVisual.matches(category, it.category) }
             .filter { keyword.isNullOrBlank() || it.name.contains(keyword) }
         return Result.success(PageResponse(list, page = 0, size = list.size, totalElements = list.size.toLong(), last = true))
     }

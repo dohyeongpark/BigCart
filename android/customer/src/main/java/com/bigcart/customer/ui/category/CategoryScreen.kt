@@ -1,5 +1,18 @@
 package com.bigcart.customer.ui.category
 
+import androidx.compose.foundation.layout.padding
+import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.BcRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,8 +56,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class CategoryUiState(
-    /** "" = 전체 */
+    /** 상위 탭. "" = 전체 */
     val category: String = "",
+    /** 상위 탭 안의 하위 카테고리(DB product.category). null = 탭 전체 */
+    val sub: String? = null,
     val products: UiState<List<ProductDto>> = UiState.Loading,
 )
 
@@ -59,10 +74,26 @@ class CategoryViewModel @Inject constructor(
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     fun select(category: String) {
-        if (_state.value.category == category && _state.value.products is UiState.Success) return
-        _state.update { it.copy(category = category, products = UiState.Loading) }
+        // 같은 탭을 다시 고르면(화면 재진입 포함) 고른 하위 카테고리와 목록을 그대로 둔다.
+        if (_state.value.category == category && _state.value.products !is UiState.Error && _state.value.products !is UiState.Loading) return
+        _state.update { it.copy(category = category, sub = null) }
+        load()
+    }
+
+    /** 상위 탭 안의 하위 카테고리 칩. null 이면 탭 전체. */
+    fun selectSub(sub: String?) {
+        if (_state.value.sub == sub && _state.value.products is UiState.Success) return
+        _state.update { it.copy(sub = sub) }
+        load()
+    }
+
+    fun retry() = load()
+
+    private fun load() {
+        val s = _state.value
+        _state.update { it.copy(products = UiState.Loading) }
         viewModelScope.launch {
-            repo.getProducts(storeSelection.storeId.value, category.ifBlank { null }, null, 0)
+            repo.getProducts(storeSelection.storeId.value, (s.sub ?: s.category).ifBlank { null }, null, 0)
                 .onSuccess { page -> _state.update { it.copy(products = UiState.Success(page.content)) } }
                 .onFailure { e -> _state.update { it.copy(products = UiState.Error(e.message ?: "오류")) } }
         }
@@ -83,15 +114,32 @@ fun CategoryScreen(initialCategory: String, onProduct: (Long) -> Unit, vm: Categ
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("카테고리", onBack = null)
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // 카테고리가 23개라 칩 줄은 가로 스크롤. 홈에서 고른 카테고리가 화면 밖이면 그 칩까지 스크롤해 둔다.
+        val chipState = rememberLazyListState(initialFirstVisibleItemIndex = ProductVisual.categories.indexOfFirst { it.first == initialCategory }.coerceAtLeast(0))
+        LaunchedEffect(s.category) {
+            val i = ProductVisual.categories.indexOfFirst { it.first == s.category }
+            chipState.scrollToItem(if (i < 0) 0 else i) // 0번은 "전체" 칩이라 i 번째면 바로 앞 칩부터 보인다
+        }
+        LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item { BcChip("전체", selected = s.category.isBlank(), onClick = { vm.select("") }) }
             items(ProductVisual.categories) { (name, _) ->
                 BcChip(name, selected = s.category == name, onClick = { vm.select(name) })
             }
         }
+        // 상위 탭에 하위 카테고리가 2개 이상이면(예: 채소·과일 → 채소, 과일) 글자 탭으로 한 번 더 거른다.
+        val subs = if (s.category.isBlank()) emptyList() else ProductVisual.subcategoriesOf(s.category)
+        if (subs.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = BcSpace.lg.dp, vertical = BcSpace.xs.dp),
+                horizontalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
+            ) {
+                item { SubTab("전체", s.sub == null) { vm.selectSub(null) } }
+                items(subs) { sub -> SubTab(sub, s.sub == sub) { vm.selectSub(sub) } }
+            }
+        }
         when (val p = s.products) {
             UiState.Loading -> LoadingBox()
-            is UiState.Error -> ContentState(BcIcons.warning, "상품을 불러오지 못했어요", p.message, "다시 시도", { vm.select(s.category) })
+            is UiState.Error -> ContentState(BcIcons.warning, "상품을 불러오지 못했어요", p.message, "다시 시도", vm::retry)
             is UiState.Success -> if (p.data.isEmpty()) {
                 ContentState(BcIcons.inventory, "이 카테고리에는 아직 상품이 없어요")
             } else {
@@ -106,5 +154,18 @@ fun CategoryScreen(initialCategory: String, onProduct: (Long) -> Unit, vm: Categ
                 }
             }
         }
+    }
+}
+
+/** 하위 카테고리 글자 탭: 고르면 Navy 굵은 글자 + 밑줄, 아니면 회색. */
+@Composable
+private fun SubTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable(onClick = onClick).padding(vertical = BcSpace.xs.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, style = if (selected) BcType.body14Medium else BcType.body14Regular, color = if (selected) BcColor.Navy else BcColor.Sub)
+        Spacer(Modifier.height(BcSpace.xs.dp))
+        Box(Modifier.width(24.dp).height(2.dp).background(if (selected) BcColor.Navy else BcColor.Background))
     }
 }

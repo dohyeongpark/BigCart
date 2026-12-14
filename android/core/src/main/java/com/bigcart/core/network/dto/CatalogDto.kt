@@ -18,6 +18,8 @@ data class CatalogItemDto(
     val name: String,
     val category: String,
     val price: Int,
+    /** 포장 용량(예: "1.13kg"). 서버 CatalogItemDto.unitDesc. */
+    val unitDesc: String? = null,
     /** 인기 점수(판매량 등). 규칙 기반 추천 정렬에 쓴다. */
     val popularity: Int = 0,
     val keywords: List<String> = emptyList(),

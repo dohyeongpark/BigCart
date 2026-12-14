@@ -19,6 +19,8 @@ interface ProductApi {
     @GET("api/products")
     suspend fun getProducts(
         @Query("storeId") storeId: Long,
+        // 앱 상위 탭(채소·과일 등 9개) 또는 하위 카테고리(product.category) 이름. 상위 탭이면 서버가 묶인 하위 카테고리를 모두 준다.
+        // TODO(B-서버): 상품 목록 API 가 아직 없다. 상위 탭 이름을 받을지, 하위 카테고리 여러 개를 받을지 정해 주세요. TODO(명세 9장)
         @Query("category") category: String? = null,
         @Query("keyword") keyword: String? = null,
         @Query("page") page: Int = 0,
