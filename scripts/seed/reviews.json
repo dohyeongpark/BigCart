@@ -1,0 +1,141 @@
+{
+  "_comment": "가상 후기 (is_seed=TRUE). 실제 후기를 옮기지 않고 시연용으로 직접 작성했다. product_id 는 products.csv 의 id. build_seed.py 가 04_seed_review.sql 로 만든다.",
+  "reviewers": [
+    { "id": 101, "email": "reviewer01@bigcart.test", "name": "정하늘", "phone": "010-0000-0101" },
+    { "id": 102, "email": "reviewer02@bigcart.test", "name": "오서준", "phone": "010-0000-0102" },
+    { "id": 103, "email": "reviewer03@bigcart.test", "name": "한지우", "phone": "010-0000-0103" },
+    { "id": 104, "email": "reviewer04@bigcart.test", "name": "윤도윤", "phone": "010-0000-0104" },
+    { "id": 105, "email": "reviewer05@bigcart.test", "name": "임서연", "phone": "010-0000-0105" },
+    { "id": 106, "email": "reviewer06@bigcart.test", "name": "강민재", "phone": "010-0000-0106" },
+    { "id": 107, "email": "reviewer07@bigcart.test", "name": "송예린", "phone": "010-0000-0107" },
+    { "id": 108, "email": "reviewer08@bigcart.test", "name": "배준호", "phone": "010-0000-0108" }
+  ],
+  "products": [
+    {
+      "product_id": 2,
+      "product_name": "커클랜드 시그니춰 아몬드 1.36kg",
+      "reviews": [
+        { "reviewer": 101, "rating": 5, "date": "2026-11-02", "content": "알이 크고 고소해요. 아침마다 한 줌씩 먹는데 한 달 넘게 먹어도 남아요." },
+        { "reviewer": 102, "rating": 4, "date": "2026-11-05", "content": "맛은 좋은데 양이 정말 많아요. 지퍼백이 아니라서 밀폐용기에 나눠 담았어요." },
+        { "reviewer": 103, "rating": 5, "date": "2026-11-09", "content": "마트 소포장보다 훨씬 저렴해요. 요거트에 올려 먹기 좋아요." },
+        { "reviewer": 104, "rating": 3, "date": "2026-11-14", "content": "혼자 먹기엔 너무 많아서 반은 눅눅해졌어요. 냉동 보관을 추천해요." },
+        { "reviewer": 105, "rating": 5, "date": "2026-11-18", "content": "무염이라 간식으로 부담 없어요. 회사 서랍에 두고 먹어요." },
+        { "reviewer": 106, "rating": 4, "date": "2026-11-23", "content": "품질은 늘 일정해요. 가끔 깨진 알이 섞여 있는 건 아쉬워요." },
+        { "reviewer": 107, "rating": 5, "date": "2026-11-29", "content": "다이어트 중 간식으로 딱이에요. 1.36kg이라 가성비 최고예요." },
+        { "reviewer": 108, "rating": 4, "date": "2026-12-04", "content": "고소하고 신선해요. 1인 가구는 친구랑 나눠 사면 좋을 것 같아요." }
+      ]
+    },
+    {
+      "product_id": 37,
+      "product_name": "매일 바이오 그릭요거트 무가당 플레인 400G X 6",
+      "reviews": [
+        { "reviewer": 101, "rating": 5, "date": "2026-11-03", "content": "꾸덕하고 신맛이 적어요. 그래놀라랑 같이 먹으면 아침 한 끼로 충분해요." },
+        { "reviewer": 103, "rating": 4, "date": "2026-11-07", "content": "무가당이라 처음엔 밍밍했는데 꿀을 조금 넣으니 맛있어요." },
+        { "reviewer": 104, "rating": 3, "date": "2026-11-12", "content": "6통이라 유통기한 안에 다 먹기 빠듯했어요. 혼자라면 양이 많아요." },
+        { "reviewer": 105, "rating": 5, "date": "2026-11-16", "content": "단백질 보충용으로 매일 먹어요. 다른 그릭요거트보다 저렴해요." },
+        { "reviewer": 106, "rating": 4, "date": "2026-11-21", "content": "질감이 좋아서 샐러드 드레싱 대신 쓰기도 해요." },
+        { "reviewer": 107, "rating": 5, "date": "2026-11-26", "content": "아이 간식으로 과일이랑 섞어 줘요. 첨가물이 적어서 안심돼요." },
+        { "reviewer": 108, "rating": 4, "date": "2026-12-01", "content": "맛은 좋은데 냉장고 자리를 많이 차지해요." },
+        { "reviewer": 102, "rating": 5, "date": "2026-12-06", "content": "재구매했어요. 블루베리 얹어 먹으면 카페 메뉴 같아요." }
+      ]
+    },
+    {
+      "product_id": 61,
+      "product_name": "한스팜 자연을품은동물복지란20ea x 2",
+      "reviews": [
+        { "reviewer": 102, "rating": 5, "date": "2026-11-04", "content": "노른자가 진하고 신선해요. 40개라 아침 계란 프라이용으로 넉넉해요." },
+        { "reviewer": 104, "rating": 4, "date": "2026-11-10", "content": "배송 중에 하나 금이 가 있었지만 나머지는 멀쩡했어요." },
+        { "reviewer": 105, "rating": 5, "date": "2026-11-15", "content": "동물복지란인데 가격이 착해요. 삶은 계란 만들어 두고 먹어요." },
+        { "reviewer": 106, "rating": 3, "date": "2026-11-20", "content": "혼자 사는데 40개는 많아요. 유통기한 안에 다 먹으려면 매일 두세 개씩 먹어야 해요." },
+        { "reviewer": 107, "rating": 5, "date": "2026-11-27", "content": "크기가 고르고 껍데기가 단단해요. 베이킹용으로도 좋아요." },
+        { "reviewer": 108, "rating": 4, "date": "2026-12-03", "content": "신선도는 만족해요. 판이 두 개라 냉장고 정리가 조금 번거로워요." },
+        { "reviewer": 101, "rating": 5, "date": "2026-12-08", "content": "계란찜이 부드럽게 잘 돼요. 다음에도 이걸로 살 거예요." }
+      ]
+    },
+    {
+      "product_id": 63,
+      "product_name": "칠레 블루베리 1kg x 2",
+      "reviews": [
+        { "reviewer": 103, "rating": 5, "date": "2026-11-06", "content": "냉동이라 오래 두고 먹을 수 있어요. 요거트에 넣으면 색도 예뻐요." },
+        { "reviewer": 104, "rating": 4, "date": "2026-11-11", "content": "알은 작지만 새콤달콤해요. 스무디용으로 최고예요." },
+        { "reviewer": 105, "rating": 3, "date": "2026-11-17", "content": "해동하면 물이 많이 나와요. 생으로 먹기보다는 갈아 먹는 걸 추천해요." },
+        { "reviewer": 106, "rating": 5, "date": "2026-11-22", "content": "2kg이라 냉동실이 꽉 차지만 한 달 내내 아침 스무디를 만들었어요." },
+        { "reviewer": 107, "rating": 4, "date": "2026-11-28", "content": "가격 대비 양이 많아요. 지퍼가 있어서 보관이 편해요." },
+        { "reviewer": 101, "rating": 5, "date": "2026-12-02", "content": "오트밀에 넣어 먹어요. 마트 냉동 블루베리보다 훨씬 저렴해요." },
+        { "reviewer": 102, "rating": 4, "date": "2026-12-07", "content": "맛있는데 냉동실이 작은 집은 보관이 힘들 수 있어요." }
+      ]
+    },
+    {
+      "product_id": 107,
+      "product_name": "브룩팜 에센셜 그래놀라 1kg",
+      "reviews": [
+        { "reviewer": 105, "rating": 5, "date": "2026-11-08", "content": "견과류가 많이 들어 있고 너무 달지 않아요. 우유보다 요거트랑 잘 어울려요." },
+        { "reviewer": 106, "rating": 4, "date": "2026-11-13", "content": "바삭함이 오래가요. 다만 1kg이라 다 먹을 때쯤 조금 눅눅해져요." },
+        { "reviewer": 107, "rating": 5, "date": "2026-11-19", "content": "아침 준비 시간이 줄었어요. 그릭요거트에 얹으면 든든해요." },
+        { "reviewer": 108, "rating": 3, "date": "2026-11-24", "content": "맛은 괜찮은데 생각보다 칼로리가 높아서 양 조절이 필요해요." },
+        { "reviewer": 101, "rating": 4, "date": "2026-11-30", "content": "코코넛 향이 은은해요. 시리얼보다 포만감이 오래가요." },
+        { "reviewer": 103, "rating": 5, "date": "2026-12-05", "content": "회사에서 간식으로 집어 먹기도 해요. 재구매 의사 있어요." }
+      ]
+    },
+    {
+      "product_id": 115,
+      "product_name": "CJ 햇반 둥근햇반 210g x 36",
+      "reviews": [
+        { "reviewer": 102, "rating": 5, "date": "2026-11-01", "content": "자취생 필수템이에요. 36개라 한 달은 밥 걱정이 없어요." },
+        { "reviewer": 103, "rating": 5, "date": "2026-11-08", "content": "낱개로 사는 것보다 개당 가격이 확실히 싸요." },
+        { "reviewer": 104, "rating": 4, "date": "2026-11-13", "content": "맛은 익숙한 그 맛이에요. 박스가 커서 보관 자리가 필요해요." },
+        { "reviewer": 106, "rating": 5, "date": "2026-11-19", "content": "야근하고 와서 전자레인지 2분이면 끝이라 편해요." },
+        { "reviewer": 107, "rating": 4, "date": "2026-11-25", "content": "무거워서 직접 들고 오기 힘들었는데 대행으로 받으니 좋네요." },
+        { "reviewer": 108, "rating": 3, "date": "2026-12-01", "content": "편하긴 한데 플라스틱 용기 쓰레기가 많이 나와요." },
+        { "reviewer": 105, "rating": 5, "date": "2026-12-06", "content": "캠핑 갈 때도 챙겨 가요. 유통기한이 길어서 쟁여 두기 좋아요." }
+      ]
+    },
+    {
+      "product_id": 72,
+      "product_name": "비비고통새우만두200g x 6",
+      "reviews": [
+        { "reviewer": 101, "rating": 5, "date": "2026-11-05", "content": "새우가 통으로 들어 있어서 식감이 좋아요. 에어프라이어에 구워도 맛있어요." },
+        { "reviewer": 104, "rating": 4, "date": "2026-11-12", "content": "소포장 6봉이라 하나씩 꺼내 먹기 편해요." },
+        { "reviewer": 105, "rating": 5, "date": "2026-11-18", "content": "아침에 만둣국 끓일 때 넣어요. 아이들이 좋아해요." },
+        { "reviewer": 107, "rating": 3, "date": "2026-11-24", "content": "맛있지만 한 봉에 개수가 적어서 둘이 먹으면 금방 없어요." },
+        { "reviewer": 108, "rating": 4, "date": "2026-11-30", "content": "피가 얇고 터지지 않아요. 냉동실 자리를 꽤 차지해요." },
+        { "reviewer": 102, "rating": 5, "date": "2026-12-07", "content": "마트보다 저렴하고 품질은 같아요. 재구매했어요." }
+      ]
+    },
+    {
+      "product_id": 25,
+      "product_name": "커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩",
+      "reviews": [
+        { "reviewer": 103, "rating": 5, "date": "2026-11-03", "content": "36병이라 한동안 물 걱정이 없어요. 대행으로 문 앞까지 받아서 편했어요." },
+        { "reviewer": 104, "rating": 5, "date": "2026-11-09", "content": "2L 한 병 가격이 편의점의 반도 안 돼요." },
+        { "reviewer": 106, "rating": 4, "date": "2026-11-16", "content": "물맛은 무난해요. 베란다에 쌓아 둘 공간이 필요해요." },
+        { "reviewer": 107, "rating": 3, "date": "2026-11-23", "content": "엘리베이터 없는 집은 받기 힘들 것 같아요. 양이 정말 많아요." },
+        { "reviewer": 108, "rating": 5, "date": "2026-11-29", "content": "사무실용으로 샀는데 팀원들이 만족해요." },
+        { "reviewer": 105, "rating": 4, "date": "2026-12-05", "content": "포장이 튼튼해서 터진 병이 없었어요." }
+      ]
+    },
+    {
+      "product_id": 18,
+      "product_name": "커클랜드 시그니춰 콜럼비아 원두커피 1.36kg",
+      "reviews": [
+        { "reviewer": 102, "rating": 5, "date": "2026-11-02", "content": "산미가 적고 고소해요. 매일 핸드드립으로 마시는데 두 달은 가요." },
+        { "reviewer": 105, "rating": 4, "date": "2026-11-10", "content": "가격 대비 맛이 좋아요. 원두 상태라 그라인더가 꼭 있어야 해요." },
+        { "reviewer": 106, "rating": 3, "date": "2026-11-17", "content": "양이 많아서 후반에는 향이 많이 날아갔어요. 소분해서 냉동 보관하세요." },
+        { "reviewer": 107, "rating": 5, "date": "2026-11-24", "content": "라떼로 마시면 특히 맛있어요. 카페 원두값을 생각하면 저렴해요." },
+        { "reviewer": 108, "rating": 4, "date": "2026-11-30", "content": "무난하게 매일 마시기 좋은 원두예요." },
+        { "reviewer": 103, "rating": 5, "date": "2026-12-06", "content": "재구매 세 번째예요. 콜드브루로 내려도 좋아요." }
+      ]
+    },
+    {
+      "product_id": 124,
+      "product_name": "농심 신라면 120g x 30개",
+      "_comment": "일부러 4개만 둔다: 요약 카드가 숨겨지는지(5개 미만) 시연하고, 민지가 후기를 쓰면 5개가 되어 요약이 생성되는 흐름을 보여 준다.",
+      "reviews": [
+        { "reviewer": 104, "rating": 5, "date": "2026-11-06", "content": "30개 한 박스라 라면 떨어질 걱정이 없어요. 낱개보다 훨씬 싸요." },
+        { "reviewer": 106, "rating": 4, "date": "2026-11-15", "content": "익숙한 맛이에요. 박스가 커서 보관 자리가 필요해요." },
+        { "reviewer": 107, "rating": 4, "date": "2026-11-25", "content": "자취방에 쟁여 두기 좋아요. 무거워서 대행이 편해요." },
+        { "reviewer": 101, "rating": 3, "date": "2026-12-04", "content": "혼자 먹기엔 유통기한 안에 다 먹기 빠듯해요." }
+      ]
+    }
+  ]
+}

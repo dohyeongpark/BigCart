@@ -1,0 +1,454 @@
+# BigCart DB 설계
+
+Dec 11, 2026 · @박도형
+
+MySQL 8.4 스키마(테이블 13개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+
+## 1. 로컬 DB 띄우기
+
+MySQL은 Docker 컨테이너 하나로 띄우고, 서버(Spring Boot)는 호스트에서 실행한다. Mac은 OrbStack 또는 Docker Desktop을 설치한다.
+
+```bash
+cd server
+cp .env.example .env          # 비밀번호를 바꾼다 (.env 는 커밋하지 않음)
+docker compose up -d          # 처음 뜰 때 db/01~05 SQL 이 순서대로 실행됨
+docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
+```
+
+| 상황 | 명령 |
+| --- | --- |
+| SQL을 고친 뒤 처음부터 다시 만들기 | `docker compose down -v && docker compose up -d` |
+| 콘솔 접속 | `docker exec -it bigcart-mysql mysql -u bigcart -p bigcart` |
+| 중지 (데이터 유지) | `docker compose stop` |
+
+- init 스크립트는 **볼륨이 비어 있을 때 한 번만** 실행된다. SQL을 고쳤다면 `down -v` 로 볼륨까지 지워야 반영된다.
+- 서버 접속 정보는 `application-local.properties` 에 있다. `local` 프로필로 실행하고, `.env` 의 값을 환경 변수로 넘긴다.
+- IntelliJ Database 탭에서 `localhost:3306` / DB `bigcart` / `.env` 의 계정으로 접속하면 테이블을 볼 수 있다.
+
+### 시연 계정 (비밀번호는 모두 같고, 저장소에 적지 않고 팀 내부에서 따로 공유한다)
+
+| id | 이메일 | 역할 | 용도 |
+| --- | --- | --- | --- |
+| 1 | admin@bigcart.test | ADMIN | 관리자 웹 (회원권 승인·반려) |
+| 2 | minji@bigcart.test | CUSTOMER | 시연 고객 민지 (과거 주문 3건, Stamp 2개) |
+| 3 | shopper1@bigcart.test | SHOPPER | 승인된 쇼퍼 |
+| 4 | shopper2@bigcart.test | SHOPPER | 승인 대기 쇼퍼 ("인증 대기 중" 화면) |
+| 101~108 | reviewer01~08@bigcart.test | CUSTOMER | 가상 후기 작성자 (로그인용 아님) |
+
+## 2. ERD
+
+주요 컬럼만 표시했다. `PK` 기본키, `FK` 외래키, `UK` 유니크.
+
+```mermaid
+%%{init: {'layout': 'elk'}}%%
+erDiagram
+%% ==========================================
+%% 1. 관계 정의 (도메인별 그룹핑)
+%% ==========================================
+
+%% [회원 · 인증]
+    users ||--o{ shopper_membership : "제출 (user_id)"
+    users |o--o{ shopper_membership : "심사 (reviewed_by)"
+
+%% [매장 · 상품]
+    store ||--o{ pickup_locker : "보유 (store_id)"
+    product ||--o| review_summary : "AI 요약 (product_id)"
+
+%% [주문 · 결제]
+    users ||--o{ orders : "주문 (customer_id)"
+    users |o--o{ orders : "배정 (shopper_id)"
+    store ||--o{ orders : "대상 매장 (store_id)"
+    pickup_locker |o--o{ orders : "픽업 수령 (locker_id)"
+    orders ||--|{ order_item : "포함 (order_id)"
+    product ||--o{ order_item : "상품 참조 (product_id)"
+    orders ||--|{ order_status_history : "상태 이력 (order_id)"
+    users |o--o{ order_status_history : "변경 주체 (changed_by)"
+
+%% [후기]
+    users ||--o{ review : "작성 (user_id)"
+    product ||--o{ review : "대상 상품 (product_id)"
+    order_item |o--o| review : "구매 인증 (order_item_id)"
+
+%% [혜택 · 알림]
+    users ||--o{ stamp_history : "적립 (user_id)"
+    orders ||--o| stamp_history : "주문당 1회 (order_id)"
+    users ||--o{ notification : "수신 (user_id)"
+    orders |o--o{ notification : "관련 주문 (order_id)"
+
+%% ==========================================
+%% 2. 엔티티 정의
+%% ==========================================
+
+%% --- [도메인 1: 회원 · 인증] ---
+    users {
+        bigint id PK
+        varchar email UK "NOT NULL"
+        varchar password_hash "NOT NULL, BCrypt"
+        varchar name "NOT NULL"
+        varchar phone "NOT NULL"
+        varchar role "CHECK: CUSTOMER|SHOPPER|ADMIN"
+        int stamp_count "DEFAULT 0 (집계 캐시)"
+        varchar fcm_token "NULL"
+    }
+
+    shopper_membership {
+        bigint id PK
+        bigint user_id FK "NOT NULL, 제출 쇼퍼"
+        varchar card_image_url "NOT NULL"
+        varchar status "CHECK: PENDING|APPROVED|REJECTED"
+        varchar reject_reason "NULL"
+        bigint reviewed_by FK "NULL, 심사 관리자"
+    }
+
+%% --- [도메인 2: 매장 · 상품] ---
+    store {
+        bigint id PK
+        varchar name "NOT NULL"
+        varchar address "NOT NULL"
+        decimal lat "NOT NULL"
+        decimal lng "NOT NULL"
+        varchar tel "NOT NULL"
+        int arrive_radius_m "DEFAULT 200"
+        int delivery_radius_km "DEFAULT 20"
+    }
+
+    pickup_locker {
+        bigint id PK
+        bigint store_id FK "NOT NULL"
+        varchar code UK "NOT NULL, 예: A-01"
+        varchar name "NOT NULL"
+        varchar nfc_payload UK "NOT NULL, bigcart://pickup/..."
+    }
+
+    product {
+        bigint id PK
+        varchar name "NOT NULL"
+        varchar category "NOT NULL"
+        varchar zone "CHECK: 상온|냉장|냉동"
+        int price "NOT NULL"
+        varchar unit_desc "예: 1.36kg"
+        int unit_price "NULL 허용 (표시 생략)"
+        varchar unit_basis "예: 100g, 개, 캔"
+        varchar image "이미지 URL"
+        varchar tags "검색용 키워드"
+        int total_order_count "집계 캐시 (COMPLETED+PICKED)"
+        decimal rating_avg "집계 캐시"
+        int review_count "집계 캐시"
+    }
+
+%% --- [도메인 3: 주문 · 결제] ---
+    orders {
+        bigint id PK
+        bigint customer_id FK "NOT NULL"
+        bigint shopper_id FK "NULL (배정 전)"
+        bigint store_id FK "NOT NULL"
+        varchar status "CHECK: PLACED~COMPLETED|CANCELED"
+        varchar receive_type "CHECK: DELIVERY|PICKUP"
+        varchar address "NULL (DELIVERY 시 필수)"
+        bigint locker_id FK "NULL (PICKUP 시 필수)"
+        decimal fee_rate "스냅샷: 주문 시점 수수료율"
+        decimal discount_rate "스냅샷: 주문 시점 할인율"
+        boolean surcharge_applied "스냅샷: 할증 적용 여부"
+        int item_amount "상품 총액"
+        int fee "수수료"
+        int delivery_fee "배송비"
+        int approved_amount "모의 승인액"
+        int refund_amount "환불액 (<= approved_amount)"
+        int final_amount "최종 확정액 (PAID 시점)"
+        varchar cancel_reason "NULL, CHECK: CUSTOMER|ALL_SOLD_OUT"
+    }
+
+    order_item {
+        bigint id PK
+        bigint order_id FK "NOT NULL"
+        bigint product_id FK "NOT NULL"
+        varchar product_name "스냅샷: 주문 시점 상품명"
+        int quantity "NOT NULL"
+        int unit_price "스냅샷: 주문 시점 단가"
+        varchar status "CHECK: PENDING|PICKED|SOLD_OUT"
+        int receipt_price "NULL (SOLD_OUT 시 NULL)"
+    }
+
+    order_status_history {
+        bigint id PK
+        bigint order_id FK "NOT NULL"
+        varchar status "NOT NULL"
+        bigint changed_by FK "NULL (시스템 자동 변경)"
+        datetime changed_at "NOT NULL"
+    }
+
+%% --- [도메인 4: 후기 · AI] ---
+    review {
+        bigint id PK
+        bigint user_id FK "NOT NULL"
+        bigint product_id FK "NOT NULL"
+        bigint order_item_id FK, UK "NULL (is_seed=TRUE만 허용)"
+        tinyint rating "CHECK: 1~5"
+        varchar content "NOT NULL"
+        boolean is_seed "DEFAULT FALSE"
+        datetime created_at "NOT NULL"
+    }
+
+    review_summary {
+        bigint product_id PK, FK "1:1 식별 관계"
+        varchar pros "장점 요약"
+        varchar cons "단점 요약"
+        varchar recommended_for "추천 대상"
+        int based_on_count "요약 기준 후기 수"
+        varchar model "예: gemini-flash"
+    }
+
+%% --- [도메인 5: 혜택 · 알림 · 설정] ---
+    stamp_history {
+        bigint id PK
+        bigint user_id FK "NOT NULL"
+        bigint order_id FK, UK "NOT NULL (주문당 1회)"
+        datetime created_at "NOT NULL"
+    }
+
+    notification {
+        bigint id PK
+        bigint user_id FK "NOT NULL"
+        varchar type "CHECK: STATUS_CHANGED 등 6종"
+        varchar title "NOT NULL"
+        varchar body "NOT NULL"
+        bigint order_id FK "NULL (회원권 심사 알림 등)"
+    }
+
+    app_setting {
+        varchar setting_key PK "fee_rate, catalog_version 등"
+        varchar setting_value "NOT NULL"
+    }
+```
+
+## 3. 테이블 한눈에 보기
+
+| 테이블 | 역할 | 요구사항 | 시드 행 수 |
+| --- | --- | --- | --- |
+| `app_setting` | 수수료율·배송비·할증·카탈로그 버전 (코드에 고정하지 않는 값) | F06, A01 | 5 |
+| `users` | 고객·쇼퍼·관리자 | F02~F05, F07 | 12 |
+| `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정 | M01 | 2 |
+| `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
+| `pickup_locker` | 픽업존 보관함과 NFC 태그 값 | F19 | 5 |
+| `product` | 상품 (두 매장 공통) | F01, F09, A01 | 405 |
+| `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
+| `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
+| `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
+| `review` | 상품 후기 | F10~F13, A02 | 65 |
+| `review_summary` | Gemini 후기 요약 캐시 | A02 | 0 (서버가 생성) |
+| `stamp_history` | Stamp 적립 이력 | F14 | 2 |
+| `notification` | 알림함 | F17 | 4 |
+
+앱 로컬(Room)의 `catalog_cache`, `cart_item`, `my_order_history` 는 이 DB에 없다.
+
+## 4. 코드 값
+
+| 컬럼 | 값 |
+| --- | --- |
+| `users.role` | `CUSTOMER`, `SHOPPER`, `ADMIN` |
+| `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED` |
+| `orders.status` | `PLACED` 접수 → `ASSIGNED` 배정 → `SHOPPING` 장보기 → `PAID` 결제 → `DELIVERING` 배송 → `COMPLETED` 수령, 또는 `CANCELED` |
+| `orders.receive_type` | `DELIVERY` 문 앞 배송, `PICKUP` 픽업존 |
+| `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소 |
+| `order_item.status` | `PENDING` 대기, `PICKED` 담음, `SOLD_OUT` 품절 |
+| `notification.type` | `STATUS_CHANGED`, `ITEM_PICKED`, `ITEM_SOLD_OUT`, `AUTO_CANCELED`, `STORE_ARRIVED`, `MEMBERSHIP_RESULT` |
+| `product.zone` | `상온`, `냉장`, `냉동` (쇼퍼 화면의 구역 묶음) |
+
+값을 추가하려면 `01_schema.sql` 의 `CHECK` 제약과 서버 enum을 같이 고친다.
+
+## 5. DB가 막아 주는 것과 서버가 해야 하는 것
+
+### DB 제약으로 막힘 (잘못 넣으면 SQL 오류)
+
+| 규칙 | 제약 |
+| --- | --- |
+| 이메일 중복 가입 | `users.email` UNIQUE |
+| 정해진 값이 아닌 상태·역할·type | `CHECK` |
+| 주소 없는 문 앞 배송, 보관함 없는 픽업 | `ck_orders_receive_target` |
+| 승인 금액보다 큰 환불, 음수 금액 | `ck_orders_amounts` |
+| 같은 주문에 Stamp 두 번 | `stamp_history.order_id` UNIQUE |
+| 같은 주문 품목에 후기 두 번 | `review.order_item_id` UNIQUE (시드 후기의 NULL은 여러 개 허용) |
+| 주문 품목 없는 일반 후기 | `ck_review_source` (`is_seed = TRUE` 일 때만 NULL 허용) |
+| 별점 1~5 밖 | `ck_review_rating` |
+
+### 서버 코드가 맡아야 함
+
+- **동시 수락**: `UPDATE orders SET shopper_id=?, status='ASSIGNED' WHERE id=? AND status='PLACED'` 의 영향 행 수가 0이면 `ORDER_ALREADY_ASSIGNED`.
+- **상태 전이 순서**: DB는 값만 검사하고 순서는 검사하지 않는다. 전이할 때마다 `order_status_history` 에 한 행을 쌓는다.
+- **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
+- **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (주문 `COMPLETED` 때 `PICKED` 수량만), `users.stamp_count` (Stamp 적립 때).
+- **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
+
+### 금액 규칙 (원 단위 정수)
+
+```
+item_amount     = Σ(unit_price × quantity)
+fee             = item_amount × fee_rate × (1 − discount_rate)
+delivery_fee    = 3,500 (surcharge_on 이면 4,500)
+approved_amount = item_amount + fee + delivery_fee        ← 주문 시 모의 승인
+refund_amount   = 품절 품목 금액 합 (전 품목 품절·고객 취소면 approved_amount 전액)
+final_amount    = approved_amount − refund_amount         ← PAID 때 확정
+```
+
+## 6. 데이터 예시
+
+### app_setting
+
+| setting_key | setting_value |
+| --- | --- |
+| fee_rate | 0.10 |
+| delivery_fee | 3500 |
+| surcharge_fee | 4500 |
+| surcharge_on | false |
+| catalog_version | 7 |
+
+### store · pickup_locker
+
+| id | name | address | lat | lng | tel | arrive_radius_m | delivery_radius_km |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 코스트코 대구점 | 대구광역시 북구 검단로 97 (산격동 1817) | 35.9063933 | 128.6159164 | 1899-9900 | 200 | 20 |
+| 2 | 코스트코 대구혁신도시점 | 대구광역시 동구 첨단로 10 (신서동 1187) | 35.8770503 | 128.7307368 | 1899-9900 | 200 | 20 |
+
+| id | store_id | code | name | nfc_payload |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | A-01 | 대구점 픽업존 A-01 | bigcart://pickup/A-01 |
+| 4 | 2 | B-01 | 대구혁신도시점 픽업존 B-01 | bigcart://pickup/B-01 |
+
+매장 좌표와 주소는 코스트코코리아 매장 정보 기준이다. 1899-9900은 매장 직통이 아니라 대표번호다. 보관함은 시연용 가상 데이터다 (대구점 A-01~03, 혁신도시점 B-01~02).
+
+### users · shopper_membership
+
+| id | email | name | role | stamp_count |
+| --- | --- | --- | --- | --- |
+| 2 | minji@bigcart.test | 김민지 | CUSTOMER | 2 |
+| 3 | shopper1@bigcart.test | 이쇼퍼 | SHOPPER | 0 |
+| 4 | shopper2@bigcart.test | 박대기 | SHOPPER | 0 |
+
+| id | user_id | status | card_image_url | reviewed_by |
+| --- | --- | --- | --- | --- |
+| 1 | 3 | APPROVED | /uploads/membership/demo-shopper1.jpg | 1 |
+| 2 | 4 | PENDING | /uploads/membership/demo-shopper2.jpg | NULL |
+
+### product
+
+| id | name | category | zone | price | unit_desc | unit_price | unit_basis | tags | total_order_count | rating_avg | review_count |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 커클랜드 시그니춰 아몬드 1.36kg | 견과류 | 상온 | 21990 | 1.36kg | 1617 | 100g | 간식,안주,비건 | 1 | 4.4 | 8 |
+| 37 | 매일 바이오 그릭요거트 무가당 플레인 400G X 6 | 유제품 | 냉장 | 21990 | 400g x 6 | 92 | 10g | 아침,간식,요구르트,저당,다이어트,브런치 | 1 | 4.4 | 8 |
+| 124 | 농심 신라면 120g x 30개 | 간편식 | 상온 | 24990 | 120g x 30개 | 694 | 100g | 야식,혼밥,캠핑,대용량 | 1 | 4.0 | 4 |
+
+- 화면 표시 예: `1.36kg · 21,990원 · 100g당 1,617원`
+- `image` 컬럼(코스트코 이미지 URL)은 표에서 생략했다.
+- `unit_price` 가 NULL인 상품이 15개 있다 (푸드코트 14개, 1개입이라 단위 가격이 상품 가격과 같은 id 364). 이때는 단위당 가격을 숨긴다.
+- `unit_basis` 는 대개 `100g`, `10g`, `100㎖`, `10㎖` 처럼 숫자로 시작한다. 숫자 없이 `개`, `캔`, `장`, `미터` 인 상품이 31개 있다 (id 15, 88, 생활용품, 개입 단위 베이커리 등). 이때는 "1개당 783원"처럼 1을 붙여 표시한다.
+- 같은 카테고리 안에서는 단위 가격 기준을 맞춘다 (예: 가공육·과자·스낵은 `10g`, 정육·수산은 `100g`). 매장에서 수집해 단위 가격이 없던 상품은 `unit_desc` 의 총용량으로 계산해 넣었다.
+- 카테고리는 24개다 (소스·조미료 42, 간편식 39, 생활용품 39, 유제품 37, 생수·음료 27, 과일 20, 가공육 20, 채소 17, 오일 14, 정육 13 …).
+- DB 에는 하위 카테고리만 둔다. 앱 카테고리 탭은 아래 9개 상위 탭으로 묶는다 (최종 확정, 앱 반영 전). 푸드코트(14)는 카탈로그와 카테고리 탭에서 뺀다.
+
+| 상위 탭 | 하위 카테고리 (product.category) | 상품 수 |
+| --- | --- | --- |
+| 채소·과일 | 채소, 과일 | 37 |
+| 정육·수산 | 정육, 가공육, 수산, 계란 | 56 |
+| 유제품 | 유제품 | 37 |
+| 베이커리 | 베이커리, 시리얼 | 17 |
+| 간편식 | 간편식, 통조림, 두부·반찬, 면·곡물 | 62 |
+| 간식 | 과자·스낵, 견과류, 건과일, 디저트, 건강식품 | 43 |
+| 음료 | 생수·음료, 커피·차 | 44 |
+| 양념·오일 | 소스·조미료, 오일 | 56 |
+| 생활용품 | 생활용품 | 39 |
+
+### orders · order_item · order_status_history
+
+민지(2)의 과거 주문 3건이다. 담당 쇼퍼는 이쇼퍼(3), 매장은 대구점(1)이다.
+
+| id | status | receive_type | item_amount | fee | delivery_fee | approved_amount | refund_amount | final_amount | cancel_reason |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | COMPLETED | DELIVERY | 86970 | 8697 | 3500 | 99167 | 0 | 99167 | |
+| 2 | COMPLETED | DELIVERY | 58970 | 5897 | 3500 | 68367 | 16990 | 51377 | |
+| 3 | CANCELED | DELIVERY | 20990 | 2099 | 3500 | 26589 | 26589 | 0 | CUSTOMER |
+
+- #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남).
+- #2: 계란이 품절돼 16,990원을 환불했다 (아래 품목 표).
+- #3: 쇼퍼 배정 전에 고객이 취소해 전액 환불했다. `shopper_id` 는 NULL이다.
+
+주문 #2의 품목:
+
+| id | order_id | product_id | product_name | quantity | unit_price | status | receipt_price |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 2 | 37 | 매일 바이오 그릭요거트 무가당 플레인 400G X 6 | 1 | 21990 | PICKED | 21990 |
+| 5 | 2 | 63 | 칠레 블루베리 1kg x 2 | 1 | 19990 | PICKED | 19990 |
+| 6 | 2 | 61 | 한스팜 자연을품은동물복지란20ea x 2 | 1 | 16990 | SOLD_OUT | NULL |
+
+주문 #2의 상태 이력 (6단계 진행 바):
+
+| status | changed_by | changed_at |
+| --- | --- | --- |
+| PLACED | 2 (고객) | 2026-12-05 09:30 |
+| ASSIGNED | 3 (쇼퍼) | 2026-12-05 09:41 |
+| SHOPPING | 3 | 2026-12-05 10:25 |
+| PAID | 3 | 2026-12-05 11:05 |
+| DELIVERING | 3 | 2026-12-05 11:15 |
+| COMPLETED | 3 | 2026-12-05 11:50 |
+
+### review
+
+시연용 가상 후기 65개(상품 10개)가 있다. 모두 `is_seed = 1`, `order_item_id = NULL` 이다.
+
+| id | user_id | product_id | rating | content | is_seed | created_at |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 101 | 2 | 5 | 알이 크고 고소해요. 아침마다 한 줌씩 먹는데 한 달 넘게 먹어도 남아요. | 1 | 2026-11-02 12:00 |
+| 2 | 102 | 2 | 4 | 맛은 좋은데 양이 정말 많아요. 지퍼백이 아니라서 밀폐용기에 나눠 담았어요. | 1 | 2026-11-05 12:00 |
+| 4 | 104 | 2 | 3 | 혼자 먹기엔 너무 많아서 반은 눅눅해졌어요. 냉동 보관을 추천해요. | 1 | 2026-11-14 12:00 |
+
+후기가 있는 상품: 아몬드(2) 8개, 그릭요거트(37) 8개, 계란(61) 7개, 블루베리(63) 7개, 햇반(115) 7개, 그래놀라(107) 6개, 새우만두(72) 6개, 생수(25) 6개, 원두(18) 6개, 신라면(124) **4개** (요약 카드 숨김 시연용).
+
+### review_summary (서버가 생성)
+
+시드에는 없다. 서버가 Gemini로 만들어 넣는 행의 형태는 다음과 같다.
+
+| product_id | pros | cons | recommended_for | based_on_count | model |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 알이 크고 고소해 간식으로 좋아요 | 양이 많아 소분·냉동 보관이 필요해요 | 견과류를 매일 챙겨 먹는 분 | 8 | gemini-flash 계열 |
+
+`product.review_count - based_on_count >= 5` 가 되면 다시 생성한다.
+
+### stamp_history · notification
+
+| id | user_id | order_id | created_at |
+| --- | --- | --- | --- |
+| 1 | 2 | 1 | 2026-11-28 12:20 |
+| 2 | 2 | 2 | 2026-12-05 11:50 |
+
+| id | user_id | type | title | body | order_id |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 2 | ITEM_SOLD_OUT | 품절된 상품이 있어요 | 한스팜 자연을품은동물복지란20ea x 2 상품이 품절돼 16,990원을 환불해 드려요. | 2 |
+| 4 | 2 | STATUS_CHANGED | 주문이 취소됐어요 | 요청하신 주문이 취소돼 26,589원 전액 환불돼요. | 3 |
+
+## 7. SQL 파일과 시드 데이터 고치는 법
+
+| 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
+| --- | --- | --- |
+| `01_schema.sql` | 테이블 13개 (제출용 DDL) | 직접 수정 |
+| `02_seed_base.sql` | 설정값, 매장, 보관함, 시연 계정 | 직접 수정 |
+| `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
+| `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
+| `05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
+
+```bash
+python3 scripts/seed/build_seed.py --check   # 검증만
+python3 scripts/seed/build_seed.py           # 03, 04 생성
+cd server && docker compose down -v && docker compose up -d
+```
+
+- `products.csv` 의 `id` 는 후기와 주문이 참조하므로 한 번 정한 번호는 바꾸지 않는다.
+- 상품 데이터를 바꾸면 `02_seed_base.sql` 의 `catalog_version` 을 올린다.
+
+## 8. 미정 사항
+
+- [ ] 일부 품절 시 수수료를 다시 계산할지 (지금 시드는 다시 계산하지 않음)
+- [ ] 픽업존 수령에도 배송비를 받을지
+- [ ] JWT Refresh Token을 DB에 저장할지 (저장하면 `refresh_token` 테이블 추가)
+- [x] 카테고리 24개를 앱 탭으로 어떻게 묶을지 (6절 product 의 상위 탭 9개로 확정)
+- [ ] 상품 `tags` 를 상품별로 다듬을지 (지금은 수집 검색어 묶음 단위라 같은 묶음 상품의 태그가 거의 같음. 예: 견과류 12개 중 10개가 `간식,안주,비건`)
+- [ ] "지금 많이 담는 상품" 시연용 주문 데이터 보강 (지금은 주문 2건이라 1회 주문된 상품 5개뿐)
+- [ ] 회원권 사진·영수증 시연 이미지를 `server/uploads/` 에 준비
