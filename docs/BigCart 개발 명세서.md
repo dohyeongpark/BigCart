@@ -197,14 +197,16 @@ F21(Beacon 알림)은 사용하지 않는다.
 ```
 상품 금액      = Σ(단가 × 수량)
 대행 수수료    = 상품 금액 × 10% × (1 − 등급 할인율)
-배송비        = 3,500원 (악천후 등 도로 상황 할증 시 4,500원)
+배송비        = 문 앞 배송 3,500원 (악천후 등 도로 상황 할증 시 4,500원), 픽업존 0원
 결제 예정 금액 = 상품 금액 + 대행 수수료 + 배송비
 최종 결제 금액 = 결제 예정 금액 − 품절 차액
 ```
 
 - 수수료율(10%), 배송비(3,500원), 할증 배송비(4,500원), 할증 적용 여부는 바뀔 수 있으므로 코드에 고정하지 않고 서버 설정값으로 둔다.
 - 결제는 모의 결제다. 주문 시 결제 예정 금액을 승인하고, 결제 완료(`PAID`)에서 최종 금액으로 확정하며 차액은 부분 환불으로 처리한다.
-- 일부 품절: 품절 품목 금액을 환불한다.
+- 수수료는 원 미만을 버린다.
+- 일부 품절: 품절 품목 금액(단가 × 수량)만 환불한다. 수수료는 다시 계산하지 않는다.
+- 품목은 대기(PENDING)에서 담음·품절로 한 번만 처리하고 되돌리지 않는다.
 - 전 품목 품절: 주문을 자동 취소하고 수수료·배송비를 포함해 전액 환불한다.
 - 모든 금액 계산은 서버가 하고 앱은 표시만 한다. 주문서의 금액은 `POST /api/orders/quote` 로 받는다.
 
@@ -281,52 +283,72 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 모든 API는 `/api` 아래 JSON으로 주고받고, 인증은 `Authorization: Bearer {JWT}` 다. Swagger UI(`/swagger-ui.html`)로 문서를 제공한다(F15). 쇼퍼 API는 요청자가 승인된 쇼퍼이고 해당 주문의 담당자인지 검사한다.
 
+경로는 앱 `core/network/api` 의 Retrofit 인터페이스를 기준으로 맞췄다(2026-12-14). "앱 미연결"은 서버에는 두지만 앱 Retrofit 에 아직 없는 API 다.
+
 | Method | URI | 설명 | 요구사항 |
 | --- | --- | --- | --- |
-| POST | /api/users | 회원가입 | F02 |
-| GET | /api/users/check-email?email= | 이메일 중복 확인 | F03 |
+| POST | /api/auth/signup | 회원가입 | F02 |
+| GET | /api/auth/email-check?email= | 이메일 중복 확인 | F03 |
 | POST | /api/auth/login | 로그인 (JWT, role 반환) | F04 |
 | POST | /api/auth/logout | 로그아웃 (FCM 토큰 해제) | F05 |
-| GET | /api/users/me | 내 정보 + 등급·Stamp + 최근 주문 | F07, F14 |
-| PUT | /api/users/me/fcm-token | FCM 토큰 등록 | F17 |
-| POST | /api/shoppers/membership | 회원권 사진 제출(multipart) | F02, M01 |
+| POST | /api/auth/find-email, /password-reset/code, /password-reset/verify, /password-reset | 아이디 찾기·비밀번호 재설정 (TODO: 범위 확정 전) | — |
+| GET | /api/members/me | 내 정보 + 등급·Stamp + 최근 주문 | F07, F14 |
+| PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
+| GET | /api/notifications | 알림함 목록 | F17 |
+| DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
+| POST | /api/shoppers/membership | 회원권 사진 제출(multipart) (앱 미연결, 경로 TODO) | F02, M01 |
 | GET | /api/admin/memberships?status=PENDING | 승인 대기 목록 (관리자) | M01 |
 | POST | /api/admin/memberships/{id}/approve, /reject | 승인·반려(사유) (관리자) | M01 |
 | GET | /api/stores | 매장 목록(위치·전화 포함) | F16, F18 |
-| GET | /api/products?category=&sort=&page= | 상품 목록 (두 매장 공통) | F01 |
-| GET | /api/products/popular | 지금 많이 담는 상품 | F01 |
+| GET | /api/stores/{storeId}/lockers | 매장의 픽업 보관함 목록 | F06 |
+| GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304) | A01 |
-| GET | /api/products/{id} | 상품 상세 + AI 요약 | F09, A02 |
-| GET | /api/products/{id}/reviews?sort=&page= | 후기 목록 | F11 |
-| POST | /api/products/{id}/reviews | 후기 등록 (수령 완료 품목만) | F10 |
-| PUT / DELETE | /api/reviews/{reviewId} | 후기 수정·삭제(본인만) | F12, F13 |
+| GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
+| GET | /api/products/{id}/reviews?sort=&page= | 후기 목록 (앱 미연결) | F11 |
+| POST | /api/products/{id}/reviews | 후기 등록 (수령 완료 품목만) (앱 미연결) | F10 |
+| PUT / DELETE | /api/reviews/{reviewId} | 후기 수정·삭제(본인만) (앱 미연결) | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (수령 방식·거리·등급 할인·할증) | F06, F16 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
-| GET | /api/orders?status= | 내 주문 목록 | F07, F22 |
+| GET | /api/orders | 내 주문 목록 | F07, F22 |
 | GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력) | F08, O01 |
 | POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만) | O04 |
-| GET | /api/notifications | 알림함 목록 | F17 |
-| DELETE | /api/notifications/{id} | 알림 삭제 | F17 |
 | GET | /api/shopper/orders/available | 수락 대기 주문 | S01 |
+| GET | /api/shopper/orders | 내가 맡은 주문 | S01 |
+| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세 | S03 |
 | POST | /api/shopper/orders/{orderId}/accept | 수락 → `ASSIGNED` | S01 |
 | POST | /api/shopper/orders/{orderId}/arrive | \[장보기 시작\] + 좌표 → 반경 검증 후 `SHOPPING` | S02 |
-| PATCH | /api/shopper/orders/{orderId}/items/{itemId} | 품목 담음/품절 (전 품목 품절 시 자동 취소) | S03, O02, O03 |
-| POST | /api/shopper/orders/{orderId}/receipt | 잘라낸 영수증 이미지 + 대조 결과(multipart) → `PAID`, 차액 확정 | S04, A03 |
+| POST | /api/shopper/orders/{orderId}/items/{orderItemId}/pick | 품목 담음 | S03 |
+| POST | /api/shopper/orders/{orderId}/items/{orderItemId}/sold-out | 품목 품절 (차액 환불, 전 품목 품절 시 자동 취소) | S03, O02, O03 |
+| POST | /api/shopper/orders/{orderId}/receipt | 잘라낸 영수증 이미지(multipart) → 대조 결과 | S04, A03 |
+| POST | /api/shopper/orders/{orderId}/receipt/amount | 인식 금액 수정·직접 입력 → 다시 대조 | S04 |
+| POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
 | POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING` | O01 |
-| POST | /api/shopper/orders/{orderId}/complete | 문 앞 완료 또는 `{ lockerCode }`(NFC) → `COMPLETED`, Stamp 적립 | F19, F14 |
+| POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립 | O01, F14 |
+| POST | /api/shopper/orders/{orderId}/pickup/verify | 픽업존 NFC `{ lockerCode }` → `COMPLETED`, Stamp 적립 | F19, F14 |
 
 ### 오류 코드
 
+모든 오류 응답 본문은 `{ "code": "...", "message": "..." }` 다. 앱은 `code` 로 분기하고, 이름은 앱 `ApiErrorCode` 와 1:1 로 맞춘다.
+
 | 코드 | HTTP | 의미 |
 | --- | --- | --- |
+| INVALID\_INPUT | 400 | 요청 값 검증 실패·형식 오류 |
+| UNAUTHORIZED | 401 | 로그인 필요·토큰 만료 |
+| FORBIDDEN | 403 | 역할·권한 없음 |
+| NOT\_FOUND | 404 | 대상 없음 |
+| INTERNAL\_ERROR | 500 | 서버 내부 오류 |
 | EMAIL\_DUPLICATED | 409 | 이미 가입된 이메일 |
-| MEMBERSHIP\_NOT\_APPROVED | 403 | 인증 전 쇼퍼 |
-| ORDER\_ALREADY\_ASSIGNED | 409 | 다른 쇼퍼가 먼저 수락 |
-| CANCEL\_NOT\_ALLOWED | 409 | 쇼퍼 배정 후 취소 요청 |
-| NOT\_IN\_STORE\_RADIUS | 400 | 매장 반경 밖에서 장보기 시작 요청 |
+| INVALID\_CREDENTIALS | 401 | 이메일 또는 비밀번호 불일치 |
+| MEMBER\_NOT\_FOUND | 404 | 일치하는 회원 없음 (아이디·비밀번호 찾기) |
+| MEMBERSHIP\_NOT\_APPROVED | 403 | 인증 전 쇼퍼 (앱 추가 필요) |
+| ORDER\_NOT\_CANCELABLE | 409 | 쇼퍼 배정 후 취소 요청 |
 | OUT\_OF\_DELIVERY\_RANGE | 400 | 문 앞 배송 거리(20km) 밖 |
-| NFC\_TAG\_MISMATCH | 400 | 주문의 보관함과 다른 태그 |
-| INVALID\_STATUS\_TRANSITION | 409 | 허용되지 않는 상태 전이 |
+| INVALID\_STATUS | 409 | 허용되지 않는 상태 전이 |
+| ORDER\_ALREADY\_ASSIGNED | 409 | 다른 쇼퍼가 먼저 수락 (앱 추가 필요) |
+| NOT\_AT\_STORE | 400 | 매장 반경 밖에서 장보기 시작 요청 |
+| ITEMS\_PENDING | 409 | 처리하지 않은 품목이 남은 채 결제 요청 |
+| RECEIPT\_MISMATCH | 400 | 영수증과 주문 불일치 |
+| PICKUP\_LOCKER\_MISMATCH | 400 | 주문의 보관함과 다른 NFC 태그 |
 
 상태가 바뀌면 서버는 `order_status_history`를 쌓고, 저장이 끝난 뒤 고객에게 FCM을 보내며 알림함(`notification`)에도 기록한다.
 
