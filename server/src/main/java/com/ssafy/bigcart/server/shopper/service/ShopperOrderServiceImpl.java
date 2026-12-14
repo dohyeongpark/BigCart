@@ -14,9 +14,6 @@ import com.ssafy.bigcart.server.order.domain.RefundCalculator;
 import com.ssafy.bigcart.server.order.domain.RefundItem;
 import com.ssafy.bigcart.server.order.domain.RefundResult;
 import com.ssafy.bigcart.server.shopper.dto.ArriveRequestDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptAmountRequestDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptCheckDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptLineDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderDetailDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
@@ -32,7 +29,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -164,30 +160,30 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     // ---- 영수증 · 결제 ----
 
     /**
-     * 영수증에서 확인한 품목 금액을 저장하고 다시 대조한다.
-     * TODO(SCRUM-36): 영수증 사진 인식(POST .../receipt) 이 생기면 인식 결과와 합친다. 지금은 입력 금액만으로 대조한다.
+     * 영수증 업로드(A03): OCR 과 주문 대조는 폰에서만 한다(2026-12-14 확정).
+     * 서버는 잘라낸 사진을 분쟁 대비 증빙으로 저장하고, 폰이 보낸 요약 숫자는 검증 없이 기록만 한다. 다시 올리면 덮어쓴다.
      */
     @Override
-    public ReceiptCheckDto correctReceiptAmount(AuthUser user, long orderId, ReceiptAmountRequestDto request) {
+    public ShopperOrderDetailDto uploadReceipt(AuthUser user, long orderId, MultipartFile image,
+                                               Integer matchedCount, Integer recognizedTotal) {
         requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         if (status(order) != OrderStatus.SHOPPING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
-        ShopperOrderItemRowDto item = findItem(mapper.selectItems(orderId), request.orderItemId());
-        if (OrderItemStatus.valueOf(item.getStatus()) != OrderItemStatus.PICKED) {
-            throw new BusinessException(ErrorCode.INVALID_STATUS, "담은 품목만 영수증 금액을 입력할 수 있어요.");
+        if (image == null || image.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "영수증 사진이 필요해요.");
         }
-        mapper.updateItemReceiptPrice(orderId, item.getId(), request.amount());
-
-        ReceiptCheckDto check = receiptCheck(mapper.selectItems(orderId));
-        mapper.updateReceiptSummary(orderId, check.recognizedTotal(), check.matchedCount());
-        return check;
+        if ((matchedCount != null && matchedCount < 0) || (recognizedTotal != null && recognizedTotal < 0)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "일치 품목 수와 합계는 0 이상이어야 해요.");
+        }
+        mapper.updateReceipt(orderId, saveUpload("receipt", orderId, image), matchedCount, recognizedTotal);
+        return detail(orderId);
     }
 
     /**
      * 결제 완료: 모든 품목을 처리했으면 PAID 로 바꾸고 최종 결제 금액을 확정한다.
-     * TODO(SCRUM-36): 영수증 대조가 생기면 불일치일 때 RECEIPT_MISMATCH 로 막는다. 지금은 대조 결과를 보지 않는다.
+     * 영수증은 결제 조건이 아니다(결제 정책 B, 2026-12-14): 영수증을 올리지 않아도 결제된다.
      */
     @Override
     public ShopperOrderDetailDto pay(AuthUser user, long orderId) {
@@ -233,7 +229,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "배달 완료 사진이 필요해요.");
         }
         transition(() -> OrderStateMachine.complete(status(order)));
-        String photoUrl = saveDoorPhoto(orderId, photo);
+        String photoUrl = saveUpload("door", orderId, photo);
         if (mapper.markCompleted(orderId, photoUrl) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
@@ -316,18 +312,19 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
     }
 
-    /** 사진을 저장하고 내려줄 URL 경로(/uploads/door/파일명)를 돌려준다. */
-    private String saveDoorPhoto(long orderId, MultipartFile photo) {
+    /** 업로드 폴더의 folder 아래에 {주문id}-{uuid}.jpg 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다. */
+    private String saveUpload(String folder, long orderId, MultipartFile file) {
         try {
-            Path dir = uploadDir.resolve("door");
+            Path dir = uploadDir.resolve(folder);
             Files.createDirectories(dir);
             String fileName = orderId + "-" + UUID.randomUUID() + ".jpg";
-            photo.transferTo(dir.resolve(fileName).toAbsolutePath());
-            return UPLOAD_URL_PREFIX + "door/" + fileName;
+            file.transferTo(dir.resolve(fileName).toAbsolutePath());
+            return UPLOAD_URL_PREFIX + folder + "/" + fileName;
         } catch (IOException e) {
-            throw new UncheckedIOException("배달 완료 사진을 저장하지 못했습니다", e);
+            throw new UncheckedIOException("업로드 파일을 저장하지 못했습니다: " + folder, e);
         }
     }
+
 
     // ---- 변환 ----
 
@@ -358,7 +355,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return new ShopperOrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
                 o.getCustomerName(), o.getCustomerPhone(), o.getAddress(), null, null,
                 o.getRequestNote(), o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
-                o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt());
+                o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt(),
+                o.getReceiptImageUrl(), o.getReceiptMatchCount(), o.getReceiptTotal());
     }
 
     private ShopperOrderSummaryDto toSummary(ShopperOrderRowDto o) {
@@ -375,27 +373,4 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return words.length <= 2 ? String.join(" ", words) : words[0] + " " + words[1];
     }
 
-    /** 담은 품목만 대조한다. 영수증 금액이 아직 없으면 0 으로 보고 불일치로 표시한다. */
-    private static ReceiptCheckDto receiptCheck(List<ShopperOrderItemRowDto> items) {
-        List<ReceiptLineDto> lines = items.stream()
-                .filter(i -> OrderItemStatus.valueOf(i.getStatus()) == OrderItemStatus.PICKED)
-                .map(i -> {
-                    int recognized = i.getReceiptPrice() == null ? 0 : i.getReceiptPrice();
-                    return new ReceiptLineDto(i.getId(), i.getProductName(), recognized, i.amount(),
-                            i.getReceiptPrice() != null && recognized == i.amount());
-                })
-                .toList();
-        List<ShopperOrderItemRowDto> soldOut = items.stream()
-                .filter(i -> OrderItemStatus.valueOf(i.getStatus()) == OrderItemStatus.SOLD_OUT)
-                .toList();
-        String soldOutText = soldOut.isEmpty() ? null
-                : soldOut.stream()
-                        .map(i -> String.format("%s · %,d원", i.getProductName(), i.amount()))
-                        .collect(Collectors.joining(", ")) + " 자동 환불";
-        return new ReceiptCheckDto(lines,
-                (int) lines.stream().filter(ReceiptLineDto::matched).count(),
-                lines.stream().mapToInt(ReceiptLineDto::recognizedAmount).sum(),
-                lines.stream().mapToInt(ReceiptLineDto::orderAmount).sum(),
-                false, soldOutText);
-    }
 }

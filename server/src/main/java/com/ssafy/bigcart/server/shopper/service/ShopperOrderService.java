@@ -2,8 +2,6 @@ package com.ssafy.bigcart.server.shopper.service;
 
 import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.shopper.dto.ArriveRequestDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptAmountRequestDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptCheckDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderDetailDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderSummaryDto;
 import java.util.List;
@@ -29,7 +27,12 @@ public interface ShopperOrderService {
 
     ShopperOrderDetailDto soldOut(AuthUser user, long orderId, long orderItemId);
 
-    ReceiptCheckDto correctReceiptAmount(AuthUser user, long orderId, ReceiptAmountRequestDto request);
+    /**
+     * 잘라낸 영수증 사진을 증빙으로 저장하고, 폰이 계산한 요약(일치 품목 수, 인식 합계)을 검증 없이 기록한다.
+     * 대조는 폰이 한다. 다시 올리면 덮어쓴다.
+     */
+    ShopperOrderDetailDto uploadReceipt(AuthUser user, long orderId, MultipartFile image,
+                                        Integer matchedCount, Integer recognizedTotal);
 
     ShopperOrderDetailDto pay(AuthUser user, long orderId);
 

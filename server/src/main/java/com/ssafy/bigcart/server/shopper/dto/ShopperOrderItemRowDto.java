@@ -9,7 +9,6 @@ public class ShopperOrderItemRowDto {
     private int quantity;
     private int unitPrice;
     private String status;
-    private Integer receiptPrice;
     private String zone;
 
     public long getId() { return id; }
@@ -24,8 +23,6 @@ public class ShopperOrderItemRowDto {
     public void setUnitPrice(int unitPrice) { this.unitPrice = unitPrice; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
-    public Integer getReceiptPrice() { return receiptPrice; }
-    public void setReceiptPrice(Integer receiptPrice) { this.receiptPrice = receiptPrice; }
     public String getZone() { return zone; }
     public void setZone(String zone) { this.zone = zone; }
 

@@ -50,11 +50,9 @@ public interface ShopperOrderMapper {
     /** 품목 담음·품절. 대기(PENDING) 품목만 바뀐다. */
     int updateItemStatus(@Param("orderId") long orderId, @Param("itemId") long itemId, @Param("next") String next);
 
-    int updateItemReceiptPrice(@Param("orderId") long orderId, @Param("itemId") long itemId,
-                               @Param("receiptPrice") int receiptPrice);
-
-    int updateReceiptSummary(@Param("orderId") long orderId, @Param("receiptTotal") int receiptTotal,
-                             @Param("matchCount") int matchCount);
+    /** 영수증 사진 경로와 폰이 계산한 요약(일치 품목 수, 인식 합계)을 덮어쓴다. 검증하지 않는다. */
+    int updateReceipt(@Param("orderId") long orderId, @Param("receiptImageUrl") String receiptImageUrl,
+                      @Param("matchCount") Integer matchCount, @Param("receiptTotal") Integer receiptTotal);
 
     /** 상태 이력. changedBy 가 null 이면 시스템(자동 취소). */
     void insertStatusHistory(@Param("orderId") long orderId, @Param("status") String status,
