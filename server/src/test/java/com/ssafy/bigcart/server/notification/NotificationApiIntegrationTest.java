@@ -1,0 +1,132 @@
+package com.ssafy.bigcart.server.notification;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+
+import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
+import com.ssafy.bigcart.server.notification.domain.NotificationType;
+import com.ssafy.bigcart.server.notification.fcm.FcmSender;
+import com.ssafy.bigcart.server.notification.service.NotificationService;
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 내 정보·FCM 토큰·알림함 통합 테스트. 시드: 고객 2(민지), 승인 쇼퍼 3. FCM 발송기는 가짜로 바꾼다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainersConfig.class)
+class NotificationApiIntegrationTest {
+
+    static final long CUSTOMER = 2;
+    static final long SHOPPER = 3;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("bigcart.auth.dev-header-enabled", () -> "true");
+    }
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    NotificationService notificationService;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @MockitoBean
+    FcmSender fcmSender;
+
+    @Test
+    void 내_정보를_보고_FCM_토큰을_등록한다() {
+        assertThat(mvc.get().uri("/api/members/me").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.email").isEqualTo("minji@bigcart.test");
+                    json.assertThat().extractingPath("$.role").isEqualTo("CUSTOMER");
+                });
+
+        assertThat(mvc.put().uri("/api/members/me/fcm-token")
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"minji-device\"}"))
+                .hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(jdbc.queryForObject("SELECT fcm_token FROM users WHERE id = 2", String.class))
+                .isEqualTo("minji-device");
+    }
+
+    @Test
+    void 쇼퍼가_주문을_수락하면_고객_알림함에_쌓이고_커밋_뒤_FCM을_보낸다() {
+        jdbc.update("UPDATE users SET fcm_token = 'minji-device' WHERE id = 2");
+        long orderId = insertPlacedOrder();
+
+        assertThat(mvc.post().uri("/api/shopper/orders/" + orderId + "/accept")
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$[0].title").isEqualTo("쇼퍼가 배정됐어요");
+                    json.assertThat().extractingPath("$[0].orderId").isEqualTo((int) orderId);
+                    json.assertThat().extractingPath("$[0].read").isEqualTo(false);
+                });
+        verify(fcmSender, timeout(2000)).send("minji-device", Map.of(
+                "type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId),
+                "title", "쇼퍼가 배정됐어요", "body", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요."));
+    }
+
+    @Test
+    void 트랜잭션이_롤백되면_FCM을_보내지_않는다() {
+        jdbc.update("UPDATE users SET fcm_token = 'rollback-device' WHERE id = 2");
+
+        tx.executeWithoutResult(status -> {
+            notificationService.notify(CUSTOMER, NotificationType.STATUS_CHANGED, "롤백 알림", "보내지 않음", null);
+            status.setRollbackOnly();
+        });
+
+        verify(fcmSender, after(500).never()).send(eq("rollback-device"), any());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE title = '롤백 알림'", Integer.class))
+                .isZero();
+    }
+
+    private long insertPlacedOrder() {
+        Map<String, Object> order = new HashMap<>();
+        order.put("customer_id", CUSTOMER);
+        order.put("store_id", 1);
+        order.put("status", "PLACED");
+        order.put("address", "대구광역시 북구 복현로 100 (가상 주소)");
+        order.put("address_lat", new BigDecimal("35.8945000"));
+        order.put("address_lng", new BigDecimal("128.6205000"));
+        order.put("fee_rate", new BigDecimal("0.100"));
+        order.put("item_amount", 10000);
+        order.put("fee", 1000);
+        order.put("delivery_fee", 3500);
+        order.put("approved_amount", 14500);
+        long orderId = new SimpleJdbcInsert(jdbc).withTableName("orders")
+                .usingColumns(order.keySet().toArray(String[]::new))
+                .usingGeneratedKeyColumns("id")
+                .executeAndReturnKey(order).longValue();
+        jdbc.update("INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price) "
+                + "VALUES (?, 124, '테스트 상품', 1, 10000)", orderId);
+        return orderId;
+    }
+}

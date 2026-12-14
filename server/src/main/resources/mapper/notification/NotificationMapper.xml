@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.notification.mapper.NotificationMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO notification (user_id, type, title, body, order_id)
+        VALUES (#{userId}, #{type}, #{title}, #{body}, #{orderId})
+    </insert>
+
+    <select id="findByUserId" resultType="com.ssafy.bigcart.server.notification.dto.NotificationDto">
+        SELECT id, user_id, type, title, body, order_id, created_at
+        FROM notification
+        WHERE user_id = #{userId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findFcmToken" resultType="string">
+        SELECT fcm_token FROM users WHERE id = #{userId}
+    </select>
+
+    <select id="findCustomerIdByOrderId" resultType="long">
+        SELECT customer_id FROM orders WHERE id = #{orderId}
+    </select>
+</mapper>

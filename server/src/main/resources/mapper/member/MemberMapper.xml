@@ -8,6 +8,12 @@
         WHERE email = #{email}
     </select>
 
+    <select id="findById" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
+        SELECT id, email, password_hash, name, phone, role, stamp_count, fcm_token, created_at
+        FROM users
+        WHERE id = #{id}
+    </select>
+
     <select id="existsByEmail" resultType="boolean">
         SELECT EXISTS(SELECT 1 FROM users WHERE email = #{email})
     </select>

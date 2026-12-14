@@ -9,6 +9,8 @@ public interface MemberMapper {
 
     MemberDto findByEmail(@Param("email") String email);
 
+    MemberDto findById(@Param("id") long id);
+
     boolean existsByEmail(@Param("email") String email);
 
     /** 가입. 생성된 id 는 member.id 에 채워진다. */
