@@ -13,20 +13,24 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 /**
  * @LoginUser AuthUser 파라미터를 채운다.
  *
- * TODO(SCRUM-26): JWT 가 생기면 Authorization: Bearer 토큰에서 id·role 을 읽도록 바꾼다.
- * 그 전까지는 개발용 헤더(X-User-Id, X-User-Role)로 사용자를 정한다.
- * 개발용 헤더는 bigcart.auth.dev-header-enabled=true 일 때만 받는다(local 프로필·테스트).
- * 운영(master 자동 배포)에서는 꺼져 있어 인증이 필요한 API 는 모두 401 이 된다.
+ * 1. Authorization: Bearer {JWT} 가 있으면 토큰으로 사용자를 정한다(앱이 쓰는 방식).
+ * 2. 토큰이 없고 bigcart.auth.dev-header-enabled=true 이면 개발용 헤더(X-User-Id, X-User-Role)를 읽는다.
+ *    로컬 Swagger 와 테스트에서 로그인 없이 API 를 부르기 위한 것이고, 운영에서는 꺼져 있다.
+ * 3. 둘 다 없으면 UNAUTHORIZED(401).
  */
 @Component
 public class LoginUserArgumentResolver implements HandlerMethodArgumentResolver {
 
     static final String USER_ID_HEADER = "X-User-Id";
     static final String USER_ROLE_HEADER = "X-User-Role";
+    private static final String BEARER_PREFIX = "Bearer ";
 
+    private final JwtProvider jwtProvider;
     private final boolean devHeaderEnabled;
 
-    public LoginUserArgumentResolver(@Value("${bigcart.auth.dev-header-enabled:false}") boolean devHeaderEnabled) {
+    public LoginUserArgumentResolver(JwtProvider jwtProvider,
+                                     @Value("${bigcart.auth.dev-header-enabled:false}") boolean devHeaderEnabled) {
+        this.jwtProvider = jwtProvider;
         this.devHeaderEnabled = devHeaderEnabled;
     }
 
@@ -39,10 +43,14 @@ public class LoginUserArgumentResolver implements HandlerMethodArgumentResolver 
     @Override
     public AuthUser resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                     NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
-        if (!devHeaderEnabled) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        String authorization = webRequest.getHeader("Authorization");
+        if (authorization != null && authorization.startsWith(BEARER_PREFIX)) {
+            return jwtProvider.parse(authorization.substring(BEARER_PREFIX.length()).trim());
         }
-        return fromDevHeaders(webRequest.getHeader(USER_ID_HEADER), webRequest.getHeader(USER_ROLE_HEADER));
+        if (devHeaderEnabled) {
+            return fromDevHeaders(webRequest.getHeader(USER_ID_HEADER), webRequest.getHeader(USER_ROLE_HEADER));
+        }
+        throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
 
     /** 역할 헤더가 없으면 고객으로 본다. 값이 잘못되면 로그인하지 않은 것으로 본다. */

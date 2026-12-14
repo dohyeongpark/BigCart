@@ -38,6 +38,7 @@ vi .env
 
 - `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD`: 로컬과 다른 긴 비밀번호로 바꾼다.
 - `DOMAIN`: 고정 IP 가 `34.64.12.34` 이면 `34-64-12-34.sslip.io`. 도메인을 샀다면 A 레코드를 고정 IP 로 걸고 그 도메인을 쓴다.
+- `BIGCART_JWT_SECRET`: 로그인 토큰 서명 키. 32바이트 이상 임의 문자열(`openssl rand -base64 48`). 없으면 배포가 멈춘다. 바꾸면 기존 로그인이 모두 풀린다.
 - `.env` 는 VM 에만 둔다. 커밋하지 않는다.
 
 ## 4. 실행
