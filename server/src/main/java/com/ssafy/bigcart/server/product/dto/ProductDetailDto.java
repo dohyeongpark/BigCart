@@ -9,7 +9,7 @@ import java.util.List;
  * @param rating         평균 평점. 후기가 없으면 null
  * @param storeName      상품이 두 매장 공통이라 null (앱은 null 이면 "매장" 으로 표시)
  * @param unitPriceLabel "100g당 1,139원", "개당 749원" 같은 단위 가격 문구. 단위 가격이 없으면 null
- * @param reviewSummary  A02 요약. SCRUM-31 전까지 null
+ * @param reviewSummary  A02 요약. 후기 5개 미만이거나 아직 만들지 못했으면 null(앱은 카드를 숨긴다)
  * @param reviews        최신 후기 몇 개
  */
 public record ProductDetailDto(
