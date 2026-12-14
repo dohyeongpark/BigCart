@@ -1,0 +1,235 @@
+package com.ssafy.bigcart.server.shopper.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * 쇼퍼 주문 API 통합 테스트 (실제 MySQL). 핵심 흐름과 주요 예외만 확인한다.
+ * 시드: 매장 1 = 코스트코 대구점, 고객 2, 승인 쇼퍼 3, 승인 대기 쇼퍼 4.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainersConfig.class)
+class ShopperOrderApiIntegrationTest {
+
+    static final long SHOPPER = 3;
+    static final long PENDING_SHOPPER = 4;
+    static final double STORE_LAT = 35.9063933;
+    static final double STORE_LNG = 128.6159164;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) throws Exception {
+        registry.add("bigcart.auth.dev-header-enabled", () -> "true");
+        Path uploadDir = Files.createTempDirectory("bigcart-uploads");
+        registry.add("bigcart.upload-dir", uploadDir::toString);
+    }
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    void 수락부터_문_앞_배달_완료까지_한_흐름을_처리한다() {
+        long orderId = insertOrder("PLACED", null, 24990, 16990);
+        List<Long> items = itemIds(orderId);
+
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/accept"))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("ASSIGNED");
+        assertThat(postJson(SHOPPER, "/api/shopper/orders/" + orderId + "/arrive",
+                "{\"latitude\":" + STORE_LAT + ",\"longitude\":" + STORE_LNG + "}"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.status").isEqualTo("SHOPPING");
+                    json.assertThat().extractingPath("$.arrivedAt").isNotNull();
+                });
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + items.get(0) + "/pick"))
+                .hasStatusOk();
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + items.get(1) + "/sold-out"))
+                .hasStatusOk().bodyJson().extractingPath("$.refundAmount").isEqualTo(16990);
+
+        int approved = approvedAmount(orderId);
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/pay"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.status").isEqualTo("PAID");
+                    json.assertThat().extractingPath("$.paidAmount").isEqualTo(approved - 16990);
+                });
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/depart"))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("DELIVERING");
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        assertThat(mvc.post().uri("/api/shopper/orders/" + orderId + "/door-delivered").multipart().file(photo)
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.status").isEqualTo("COMPLETED");
+                    json.assertThat().extractingPath("$.receiveType").isEqualTo("DELIVERY");
+                    json.assertThat().extractingPath("$.requestNote").isEqualTo("문 앞에 두고 벨 눌러 주세요");
+                });
+
+        assertThat(jdbc.queryForObject("SELECT delivery_photo_url FROM orders WHERE id = ?", String.class, orderId))
+                .startsWith("/uploads/door/" + orderId + "-");
+        assertThat(jdbc.queryForList(
+                "SELECT status FROM order_status_history WHERE order_id = ? ORDER BY id", String.class, orderId))
+                .containsExactly("ASSIGNED", "SHOPPING", "PAID", "DELIVERING", "COMPLETED");
+    }
+
+    @Test
+    void 두_쇼퍼가_동시에_수락하면_한_명만_성공한다() throws Exception {
+        long otherShopper = insertApprovedShopper();
+        long orderId = insertOrder("PLACED", null, 24990);
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        List<Future<MvcTestResult>> results = new ArrayList<>();
+        for (long shopper : List.of(SHOPPER, otherShopper)) {
+            Callable<MvcTestResult> call = () -> {
+                start.await();
+                return mvc.post().uri("/api/shopper/orders/" + orderId + "/accept")
+                        .header("X-User-Id", shopper).header("X-User-Role", "SHOPPER").exchange();
+            };
+            results.add(pool.submit(call));
+        }
+        start.countDown();
+        List<MvcTestResult> done = new ArrayList<>();
+        for (Future<MvcTestResult> f : results) {
+            done.add(f.get());
+        }
+        pool.shutdown();
+
+        assertThat(done).filteredOn(r -> r.getResponse().getStatus() == 200).hasSize(1);
+        assertThat(done).filteredOn(r -> r.getResponse().getStatus() == 409).singleElement()
+                .satisfies(r -> assertThat(r.getResponse().getContentAsString()).contains("ORDER_ALREADY_ASSIGNED"));
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM order_status_history WHERE order_id = ?", Integer.class, orderId)).isEqualTo(1);
+    }
+
+    @Test
+    void 매장_반경_밖에서_장보기를_시작하면_NOT_AT_STORE_로_거부한다() {
+        long orderId = insertOrder("ASSIGNED", SHOPPER, 24990);
+
+        // 매장에서 약 1.4km 떨어진 곳
+        assertThat(postJson(SHOPPER, "/api/shopper/orders/" + orderId + "/arrive",
+                "{\"latitude\":35.8945,\"longitude\":128.6205}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("NOT_AT_STORE");
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId))
+                .isEqualTo("ASSIGNED");
+    }
+
+    @Test
+    void 모든_품목이_품절되면_주문을_자동_취소하고_전액_환불한다() {
+        long orderId = insertOrder("SHOPPING", SHOPPER, 24990, 16990);
+        List<Long> items = itemIds(orderId);
+
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + items.get(0) + "/sold-out"))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("SHOPPING");
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + items.get(1) + "/sold-out"))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("CANCELED");
+
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT cancel_reason, refund_amount, approved_amount, final_amount FROM orders WHERE id = ?", orderId);
+        assertThat(row.get("cancel_reason")).isEqualTo("ALL_SOLD_OUT");
+        assertThat(row.get("refund_amount")).isEqualTo(row.get("approved_amount"));
+        assertThat(row.get("final_amount")).isEqualTo(0);
+        assertThat(jdbc.queryForObject(
+                "SELECT changed_by FROM order_status_history WHERE order_id = ? AND status = 'CANCELED'",
+                Long.class, orderId)).isNull();
+    }
+
+    @Test
+    void 회원권_승인_전_쇼퍼는_MEMBERSHIP_NOT_APPROVED_로_거부한다() {
+        assertThat(mvc.get().uri("/api/shopper/orders/available")
+                .header("X-User-Id", PENDING_SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.code").isEqualTo("MEMBERSHIP_NOT_APPROVED");
+    }
+
+    // ---- 도우미 ----
+
+    private MvcTestResult post(long userId, String uri) {
+        return mvc.post().uri(uri).header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    private MvcTestResult postJson(long userId, String uri, String body) {
+        return mvc.post().uri(uri).header("X-User-Id", userId).header("X-User-Role", "SHOPPER")
+                .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+    }
+
+    /** 고객 2 의 문 앞 배송 주문을 만든다(매장 1 에서 약 1.4km). 단가만 다른 품목을 수량 1 로 넣는다. */
+    private long insertOrder(String status, Long shopperId, int... unitPrices) {
+        int itemAmount = 0;
+        for (int p : unitPrices) {
+            itemAmount += p;
+        }
+        int fee = itemAmount / 10;
+        int deliveryFee = 3500;
+        Map<String, Object> order = new java.util.HashMap<>();
+        order.put("customer_id", 2);
+        order.put("shopper_id", shopperId);
+        order.put("store_id", 1);
+        order.put("status", status);
+        order.put("address", "대구광역시 북구 복현로 100 (가상 주소)");
+        order.put("address_lat", new BigDecimal("35.8945000"));
+        order.put("address_lng", new BigDecimal("128.6205000"));
+        order.put("request_note", "문 앞에 두고 벨 눌러 주세요");
+        order.put("fee_rate", new BigDecimal("0.100"));
+        order.put("item_amount", itemAmount);
+        order.put("fee", fee);
+        order.put("delivery_fee", deliveryFee);
+        order.put("approved_amount", itemAmount + fee + deliveryFee);
+        long orderId = new SimpleJdbcInsert(jdbc).withTableName("orders")
+                .usingColumns(order.keySet().toArray(String[]::new))
+                .usingGeneratedKeyColumns("id")
+                .executeAndReturnKey(order).longValue();
+        for (int p : unitPrices) {
+            jdbc.update("INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price) "
+                    + "VALUES (?, 124, '테스트 상품', 1, ?)", orderId, p);
+        }
+        return orderId;
+    }
+
+    private long insertApprovedShopper() {
+        long id = new SimpleJdbcInsert(jdbc).withTableName("users")
+                .usingColumns("email", "password_hash", "name", "phone", "role")
+                .usingGeneratedKeyColumns("id")
+                .executeAndReturnKey(Map.of("email", "shopper-" + System.nanoTime() + "@bigcart.test",
+                        "password_hash", "x", "name", "테스트쇼퍼", "phone", "010-0000-9999", "role", "SHOPPER"))
+                .longValue();
+        jdbc.update("INSERT INTO shopper_membership (user_id, card_image_url, status) VALUES (?, '/x.jpg', 'APPROVED')",
+                id);
+        return id;
+    }
+
+    private List<Long> itemIds(long orderId) {
+        return jdbc.queryForList("SELECT id FROM order_item WHERE order_id = ? ORDER BY id", Long.class, orderId);
+    }
+
+    private int approvedAmount(long orderId) {
+        return jdbc.queryForObject("SELECT approved_amount FROM orders WHERE id = ?", Integer.class, orderId);
+    }
+}

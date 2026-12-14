@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.shopper.mapper.ShopperOrderMapper">
+
+    <select id="selectLatestMembershipStatus" resultType="string">
+        SELECT status
+          FROM shopper_membership
+         WHERE user_id = #{userId}
+         ORDER BY id DESC
+         LIMIT 1
+    </select>
+
+    <!-- 주문 + 매장 + 고객. 품목 수와 장보기 시작 시각은 하위 쿼리로 읽는다 -->
+    <sql id="orderSelect">
+        SELECT o.id, o.customer_id, o.shopper_id, o.status, o.address, o.request_note,
+               o.item_amount, o.approved_amount, o.refund_amount, o.final_amount,
+               o.paid_at, o.completed_at, o.created_at,
+               s.name AS store_name, s.lat AS store_lat, s.lng AS store_lng, s.arrive_radius_m,
+               u.name AS customer_name, u.phone AS customer_phone,
+               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
+               (SELECT MAX(h.changed_at) FROM order_status_history h
+                 WHERE h.order_id = o.id AND h.status = 'SHOPPING') AS arrived_at
+          FROM orders o
+          JOIN store s ON s.id = o.store_id
+          JOIN users u ON u.id = o.customer_id
+    </sql>
+
+    <select id="selectAvailableOrders" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto">
+        <include refid="orderSelect"/>
+         WHERE o.status = 'PLACED'
+         ORDER BY o.created_at, o.id
+    </select>
+
+    <select id="selectOrdersByShopper" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto">
+        <include refid="orderSelect"/>
+         WHERE o.shopper_id = #{shopperId}
+         ORDER BY o.created_at DESC, o.id DESC
+    </select>
+
+    <!-- FOR UPDATE 는 orders 행만 잠근다 -->
+    <select id="selectOrder" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto">
+        <include refid="orderSelect"/>
+         WHERE o.id = #{orderId}
+        <if test="forUpdate">FOR UPDATE OF o</if>
+    </select>
+
+    <select id="selectItems" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto">
+        SELECT oi.id, oi.product_id, oi.product_name, oi.quantity, oi.unit_price, oi.status, oi.receipt_price,
+               p.zone
+          FROM order_item oi
+          JOIN product p ON p.id = oi.product_id
+         WHERE oi.order_id = #{orderId}
+         ORDER BY p.zone, oi.id
+    </select>
+
+    <update id="assignShopper">
+        UPDATE orders
+           SET shopper_id = #{shopperId}, status = 'ASSIGNED'
+         WHERE id = #{orderId} AND status = 'PLACED' AND shopper_id IS NULL
+    </update>
+
+    <update id="updateStatus">
+        UPDATE orders
+           SET status = #{next}
+         WHERE id = #{orderId} AND status = #{expected}
+    </update>
+
+    <update id="updateRefund">
+        UPDATE orders
+           SET refund_amount = #{refundAmount}, final_amount = #{finalAmount}
+         WHERE id = #{orderId} AND status = 'SHOPPING'
+    </update>
+
+    <update id="markPaid">
+        UPDATE orders
+           SET status = 'PAID', refund_amount = #{refundAmount}, final_amount = #{finalAmount}, paid_at = NOW()
+         WHERE id = #{orderId} AND status = 'SHOPPING'
+    </update>
+
+    <update id="markCompleted">
+        UPDATE orders
+           SET status = 'COMPLETED', completed_at = NOW(), delivery_photo_url = #{deliveryPhotoUrl}
+         WHERE id = #{orderId} AND status = 'DELIVERING'
+    </update>
+
+    <update id="cancelAllSoldOut">
+        UPDATE orders
+           SET status = 'CANCELED', cancel_reason = 'ALL_SOLD_OUT',
+               refund_amount = approved_amount, final_amount = 0, canceled_at = NOW()
+         WHERE id = #{orderId} AND status = 'SHOPPING'
+    </update>
+
+    <update id="updateItemStatus">
+        UPDATE order_item
+           SET status = #{next}
+         WHERE id = #{itemId} AND order_id = #{orderId} AND status = 'PENDING'
+    </update>
+
+    <update id="updateItemReceiptPrice">
+        UPDATE order_item
+           SET receipt_price = #{receiptPrice}
+         WHERE id = #{itemId} AND order_id = #{orderId}
+    </update>
+
+    <update id="updateReceiptSummary">
+        UPDATE orders
+           SET receipt_total = #{receiptTotal}, receipt_match_count = #{matchCount}
+         WHERE id = #{orderId}
+    </update>
+
+    <insert id="insertStatusHistory">
+        INSERT INTO order_status_history (order_id, status, changed_by)
+        VALUES (#{orderId}, #{status}, #{changedBy})
+    </insert>
+</mapper>

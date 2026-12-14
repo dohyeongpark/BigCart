@@ -32,7 +32,7 @@ public class DeliveryRangeChecker {
     }
 
     /** 두 좌표 사이 직선거리 (하버사인 공식, km). */
-    static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+    public static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
         validate(lat1, lng1);
         validate(lat2, lng2);
         double phi1 = Math.toRadians(lat1);
