@@ -4,7 +4,7 @@ Dec 11, 2026 · @박도형
 
 ## 1. 프로젝트 개요
 
-BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가 창고형 매장에서 대신 장을 봐 문 앞 또는 픽업존으로 전달하는 O2O 장보기 대행 앱이다. 필수 구현은 **온디바이스 AI 1개 이상**과 **생성형 AI API 활용**이며, 나머지 기능은 팀 판단으로 범위를 정한다.
+BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가 창고형 매장에서 대신 장을 봐 문 앞으로 전달하는 O2O 장보기 대행 앱이다. 필수 구현은 **온디바이스 AI 1개 이상**과 **생성형 AI API 활용**이며, 나머지 기능은 팀 판단으로 범위를 정한다.
 
 | 항목 | 내용 |
 | --- | --- |
@@ -21,7 +21,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 - Gemma 기반 온디바이스 에이전트(도구 호출 + RAG + 출력 검증)로 자연어 요청을 실제 매장 상품 장바구니로 바꾸고, 대화와 구매 이력을 서버로 보내지 않는다.
 - 생성형 AI API로 상품 후기를 3줄(장점·아쉬운 점·추천 대상)로 요약해 대용량 구매 실패 부담을 줄인다.
 - 주문 → 쇼퍼 배정 → 품목별 장보기 → 결제·정산 → 배송 → 수령의 6단계를 FCM 푸시로 공유한다.
-- 기존 관통 과제의 회원·상품·주문·상품평·스탬프, NFC, 위치 기능을 BigCart 흐름에 맞게 재사용·변형한다.
+- 기존 관통 과제의 회원·상품·주문·상품평·스탬프, 위치 기능을 BigCart 흐름에 맞게 재사용·변형한다.
 
 ### 범위 밖
 
@@ -41,7 +41,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | --- | --- |
 | Android | Kotlin, Jetpack Compose, MVVM, Coroutines/Flow, Retrofit2, Room, Navigation, DataStore |
 | On-Device AI | MediaPipe LLM Inference API(또는 LiteRT-LM) + Gemma 계열 1B급 int4, RAG 검색(온디바이스 임베딩 또는 키워드 검색, 스파이크에서 결정), ML Kit Text Recognition(한국어) |
-| 모바일 특화 | Google Maps SDK, Fused Location·Geofencing, NFC(NDEF), Firebase Cloud Messaging |
+| 모바일 특화 | Google Maps SDK, Fused Location·Geofencing, Firebase Cloud Messaging |
 | Server | Java 17, Spring Boot 3, Spring Security + JWT, MyBatis(또는 JPA), springdoc-openapi(Swagger), Firebase Admin SDK |
 | 관리자 웹 | 서버에 포함한 단순 웹 페이지 (제안: Thymeleaf) — 쇼퍼 회원권 사진 승인·반려만 |
 | DB | MySQL 8 |
@@ -67,7 +67,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | F04 | 회원 | 로그인 유지 | JWT를 발급하고 로그아웃 전까지 자동 로그인을 유지한다 | 기본 |
 | F05 | 회원 | 로그아웃 | 토큰을 지우고 FCM 토큰을 서버에서 해제한다 | 기본 |
 | M01 | 관리자 | 회원권 사진 인증 | 관리자 웹에서 쇼퍼가 제출한 사진을 보고 승인·반려한다 | 기본 |
-| F06 | 주문 | 장바구니·주문 | 수령 방식(문 앞 배송/픽업존)을 고르고, 결제 예정 금액(상품+수수료+배송비)을 모의 승인해 주문한다 | 기본 |
+| F06 | 주문 | 장바구니·주문 | 문 앞 배송지를 정하고, 결제 예정 금액(상품+수수료+배송비)을 모의 승인해 주문한다 | 기본 |
 | F07 | 회원 | 회원 정보 조회 | 회원 정보, 등급·Stamp, 최근 주문을 함께 조회한다 | 기본 |
 | F08 | 주문 | 주문 상세 조회 | 상태, 품목별 진행(대기/담음/품절), 금액 내역(상품·수수료·배송비·품절 환불·최종)을 보여준다 | 기본 |
 | F09 | 상품 | 상품 상세 조회 | 이름, 이미지, 단가, 용량, 단위당 가격, 누적 주문 수를 출력한다 | 기본 |
@@ -84,9 +84,9 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | F15 | 비기능 | API 문서 | Swagger(springdoc)로 REST API 문서를 제공한다 | 기본 |
 | F16 | 모바일 | 위치 판정 | 매장 위치·거리 표시, 문 앞 배송 가능 거리(직선 20km) 판정 | 기본 |
 | F17 | 모바일 | FCM 알림 | 상태 변경·품절·자동 취소를 FCM으로 보내고, 알림함은 서버에 저장한다 | 기본 |
-| F18 | 모바일 | 길 찾기·전화 | Intent로 매장·픽업존 길 찾기와 전화 걸기를 제공한다 | 추가 |
-| F19 | Network | 픽업존 NFC 배달 인증 | 쇼퍼가 픽업 보관함 NFC 태그를 찍으면 배달 완료 처리되고 고객에게 알린다 | 기본 |
-| F20 | Network | NFC 태깅 시 앱 실행 | 백그라운드에서 BigCart 태그를 찍으면 앱이 인증 화면으로 열린다 | 추가 |
+| F18 | 모바일 | 길 찾기·전화 | Intent로 매장 길 찾기와 전화 걸기를 제공한다 | 추가 |
+| F19 | Network | ~~픽업존 NFC 배달 인증~~ | 제외 (2026-12-14 픽업 수령 제거) | — |
+| F20 | Network | ~~NFC 태깅 시 앱 실행~~ | 제외 (2026-12-14 픽업 수령 제거) | — |
 | F22 | 주문 | 재주문 | 최근 주문을 장바구니로 다시 담는다 (같은 상품은 수량만 증가) | 추가 |
 
 F21(Beacon 알림)은 사용하지 않는다.
@@ -197,7 +197,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 ```
 상품 금액      = Σ(단가 × 수량)
 대행 수수료    = 상품 금액 × 10% × (1 − 등급 할인율)
-배송비        = 문 앞 배송 3,500원 (악천후 등 도로 상황 할증 시 4,500원), 픽업존 0원
+배송비        = 3,500원 (악천후 등 도로 상황 할증 시 4,500원)
 결제 예정 금액 = 상품 금액 + 대행 수수료 + 배송비
 최종 결제 금액 = 결제 예정 금액 − 품절 차액
 ```
@@ -213,10 +213,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 ### 장바구니·주문 (F06, F08, O01\~O04)
 
 - 장바구니는 로컬(Room)에 두고 주문 시 서버로 보낸다.
-- 수령 방식은 두 가지다.
-  - 문 앞 배송: 배송지가 선택한 매장에서 **직선거리 20km(약 30분) 이내**일 때만 가능하다. 창고형 매장이 외곽에 있는 점을 반영한 값이다. 범위 밖이면 옵션을 비활성화하고 사유를 보여준다.
-  - 픽업존: 보관함을 고른다.
-- 주문 상세 화면은 6단계 진행 바, 품목별 상태(대기/담음/품절), 금액 내역, 담당 쇼퍼, 주문번호, 수령 방식을 보여준다.
+- 수령 방식은 문 앞 배송 하나다(2026-12-14 픽업존 수령 제거). 배송지가 선택한 매장에서 **직선거리 20km(약 30분) 이내**일 때만 가능하다. 창고형 매장이 외곽에 있는 점을 반영한 값이다. 범위 밖이면 주문할 수 없고 사유를 보여준다(`OUT_OF_DELIVERY_RANGE`).
+- 주문 상세 화면은 6단계 진행 바, 품목별 상태(대기/담음/품절), 금액 내역, 담당 쇼퍼, 주문번호, 배송지를 보여준다.
 - 품절 처리 원칙: 대체 상품은 두지 않는다. 대체하면 추가 결제나 가격 변동이 생길 수 있기 때문이다. 품목이 품절되면 주문에서 빼고 환불 금액을 갱신한 뒤 고객에게 푸시를 보낸다.
 - 모든 품목이 품절이면 주문을 자동 취소하고 "모든 상품이 품절돼 주문이 취소됐어요 · 전액 환불돼요" 알림을 보낸다.
 - 고객은 쇼퍼 배정 전(접수 상태)에만 주문을 취소할 수 있다. 그 뒤에는 취소 버튼을 숨긴다.
@@ -224,11 +222,11 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ### 쇼퍼 (S01\~S04)
 
-- 쇼퍼 홈은 수락 대기 주문 목록(매장, 품목 수, 금액, 수령 방식)이다. 수락하면 `ASSIGNED`가 되고, 동시 수락은 조건부 업데이트(`WHERE status='PLACED'`)로 한 명만 성공시킨다. 실패한 쇼퍼에게는 "이미 배정된 주문이에요"를 보여준다.
+- 쇼퍼 홈은 수락 대기 주문 목록(매장, 품목 수, 금액, 배송 지역)이다. 수락하면 `ASSIGNED`가 되고, 동시 수락은 조건부 업데이트(`WHERE status='PLACED'`)로 한 명만 성공시킨다. 실패한 쇼퍼에게는 "이미 배정된 주문이에요"를 보여준다.
 - 매장 도착: 쇼퍼 앱이 GPS 지오펜스(매장 반경, 제안 200m) 진입을 감지하면 "매장에 도착했어요 · 장보기를 시작할까요?" 알림을 띄운다. 쇼퍼가 \[장보기 시작\]을 누르면 서버가 좌표를 다시 검증한 뒤 `SHOPPING`으로 바꾼다. 이 GPS 기능은 추후 배송 위치 추적에도 쓴다.
 - 품목은 매장 구역(냉장·유제품, 베이커리 등)별로 묶여 표시되고, 품목마다 \[담음\] \[품절\] 버튼이 있다. \[품절\]은 확인 후 처리한다.
 - 모든 품목을 처리하면 \[영수증 찍기\]가 열리고, A03 대조 결과를 확인해 \[결제 완료 처리\]하면 `PAID`가 된다.
-- &#91;배송 출발\]로 `DELIVERING`, 문 앞 배송은 \[배달 완료\], 픽업존은 NFC 태그(F19)로 `COMPLETED` 처리한다.
+- &#91;배송 출발\]로 `DELIVERING`, \[배달 완료\](문 앞 사진)로 `COMPLETED` 처리한다.
 
 ## 6. 주문 상태 흐름
 
@@ -242,8 +240,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 기본 기능과 A01·A02가 끝난 뒤 아래 순서로 진행한다. 일정이 부족하면 아래쪽부터 뺀다.
 
-1. **픽업존 NFC (F19 기본, F20 추가)**: 보관함마다 NFC 태그에 `bigcart://pickup/{lockerCode}` 를 NDEF로 기록한다. 쇼퍼가 태그를 찍으면 서버가 주문의 보관함 코드와 일치하는지 확인한 뒤 `COMPLETED` 처리하고 고객에게 보관 위치·인증 시각을 푸시한다. 다른 보관함 태그면 "이 주문의 픽업존이 아니에요"를 보여준다. 앱이 꺼져 있어도 태그를 찍으면 인텐트 필터로 인증 화면이 열린다(F20).
-2. **길 찾기·전화 (F18)**: 매장·픽업존 상세에서 길 찾기(지도 앱 Intent)와 전화 걸기를 연다.
+1. ~~픽업존 NFC (F19, F20)~~: 2026-12-14 픽업 수령을 없애면서 제외했다.
+2. **길 찾기·전화 (F18)**: 매장 상세에서 길 찾기(지도 앱 Intent)와 전화 걸기를 연다.
 3. **상품평 CRUD (F10\~F13)**: 수령 완료한 주문의 품목에만 후기를 쓸 수 있다. 후기 개수 변화는 A02 요약 재생성 조건에 반영된다.
 4. **재주문 (F22)**: 주문내역에서 \[다시 담기\]를 누르면 해당 주문 품목을 장바구니에 넣는다. 같은 상품은 수량만 더한다.
 5. **Stamp 등급 (F14)**: 주문 1건이 `COMPLETED`가 될 때마다 Stamp 1개를 쌓는다. 취소된 주문은 적립하지 않는다. 등급별 수수료 할인율은 아래 제안값을 쓰고, 구현 전에는 할인율 0%로 둔다.
@@ -267,8 +265,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
 | product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
-| pickup\_locker | id(PK), code(예: A-03), address, lat, lng, nfc\_payload | 태그에 기록할 값 |
-| orders | id(PK), customer\_id, shopper\_id, store\_id, status, receive\_type(DELIVERY/PICKUP), address, address\_lat, address\_lng, locker\_id, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_image\_url, created\_at | 금액은 원 단위 정수, receipt\_image\_url은 잘라낸 영역 |
+| orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_image\_url, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_image\_url은 잘라낸 영역 |
 | order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT), receipt\_price | 주문 시점 단가를 복사해 보관 |
 | order\_status\_history | id(PK), order\_id, status, changed\_by, changed\_at | 6단계 진행 바 시각 표시 |
 | review | id(PK), user\_id, product\_id, order\_item\_id, rating, content, is\_seed, created\_at, updated\_at | is\_seed는 가상 후기 표시 |
@@ -300,14 +297,13 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/admin/memberships?status=PENDING | 승인 대기 목록 (관리자) | M01 |
 | POST | /api/admin/memberships/{id}/approve, /reject | 승인·반려(사유) (관리자) | M01 |
 | GET | /api/stores | 매장 목록(위치·전화 포함) | F16, F18 |
-| GET | /api/stores/{storeId}/lockers | 매장의 픽업 보관함 목록 | F06 |
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304) | A01 |
 | GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
 | GET | /api/products/{id}/reviews?sort=&page= | 후기 목록 (앱 미연결) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 (수령 완료 품목만) (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정·삭제(본인만) (앱 미연결) | F12, F13 |
-| POST | /api/orders/quote | 결제 예정 금액 계산 (수령 방식·거리·등급 할인·할증) | F06, F16 |
+| POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증) | F06, F16 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
 | GET | /api/orders | 내 주문 목록 | F07, F22 |
 | GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력) | F08, O01 |
@@ -324,7 +320,6 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
 | POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING` | O01 |
 | POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립 | O01, F14 |
-| POST | /api/shopper/orders/{orderId}/pickup/verify | 픽업존 NFC `{ lockerCode }` → `COMPLETED`, Stamp 적립 | F19, F14 |
 
 ### 오류 코드
 
@@ -348,7 +343,6 @@ F21(Beacon 알림)은 사용하지 않는다.
 | NOT\_AT\_STORE | 400 | 매장 반경 밖에서 장보기 시작 요청 |
 | ITEMS\_PENDING | 409 | 처리하지 않은 품목이 남은 채 결제 요청 |
 | RECEIPT\_MISMATCH | 400 | 영수증과 주문 불일치 |
-| PICKUP\_LOCKER\_MISMATCH | 400 | 주문의 보관함과 다른 NFC 태그 |
 
 상태가 바뀌면 서버는 `order_status_history`를 쌓고, 저장이 끝난 뒤 고객에게 FCM을 보내며 알림함(`notification`)에도 기록한다.
 
@@ -359,7 +353,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 - **가용성**: 네트워크가 끊겨도 AI 장보기와 장바구니는 동작한다. 주문은 연결 후 다시 시도하도록 안내한다.
 - **응답성**: 일반 API는 로컬 환경에서 1초 이내. 후기 요약은 캐시를 먼저 돌려주고 생성은 비동기로 한다. Gemma 추론은 메인 스레드를 막지 않고 생성 중 표시를 보여준다.
 - **개인정보**: AI 장보기 대화와 내 주문 이력은 기기 밖으로 보내지 않는다. 영수증은 원본을 올리지 않고 품목·가격·합계 영역만 올린다. 화면에서 고객·쇼퍼 이름은 마스킹한다.
-- **보안**: JWT 만료(제안: 1시간)와 재발급, 비밀번호 BCrypt, 관리자 API는 ADMIN 역할만 허용한다. Gemini API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 관리하고 Git에 올리지 않는다.
+- **보안**: JWT 유효 기간 7일(앱에 재발급 흐름이 없어 자동 로그인을 위해 길게 둔다, 설정값 `bigcart.jwt.expiration`), 비밀번호 BCrypt, 관리자 API는 ADMIN 역할만 허용한다. Gemini API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 관리하고 Git에 올리지 않는다.
 - **정합성·신뢰성**: 상태 전이와 금액 계산은 서버에서만 한다. FCM은 DB 저장이 끝난 뒤 보내고, 실패하면 1회 재시도한다.
 - **사용자 편의성**: 화면 디자인은 평가 대상이 아니므로 기본 Material 3 컴포넌트를 쓴다.
 
@@ -370,7 +364,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | 12.10 \~ 12.11 | 기획·설계 확정 | 본 명세서, DB DDL, API 목록, 화면 흐름 확정 |
 | 12.12 | ★ AI 스파이크 | A01 중요 검증 항목(Gemma 로딩·도구 호출·RAG) 결과로 구조 확정 |
 | 12.12 \~ 12.16 | 주문 기능 구현 | 회원·JWT·상품·장바구니·금액 계산·주문·쇼퍼 수락/품목 처리까지 연결 |
-| 12.17 \~ 12.22 | 수령·AI 연동 | FCM 알림·알림함, NFC 픽업 인증, 관리자 웹, A01·A02·A03 완료 |
+| 12.17 \~ 12.22 | 수령·AI 연동 | FCM 알림·알림함, 관리자 웹, A01·A02·A03 완료 |
 | 12.23 \~ 12.24 | 최종 점검·제출 | 시연 시나리오(29세 민지의 토요일 장보기) 전 과정 통과, 보고서 완성 |
 
 ### 제출물
@@ -383,8 +377,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 - [ ] 명세서 양식의 제출 기한은 11/24로 적혀 있어 최종 제출·발표 일시를 다시 확인한다.
 - [ ] 팀원별 담당 영역(앱/서버·관리자 웹/AI)을 정한다.
-- [ ] A01 시연 기기(모델 구동 가능 여부)와 NFC 태그 수량을 확보한다.
+- [ ] A01 시연 기기(모델 구동 가능 여부)를 확보한다.
 - [ ] 일부 품절 시 수수료를 최종 상품 금액 기준으로 다시 계산할지 정한다.
-- [ ] 픽업존 수령에도 배송비를 받을지 정한다.
 - [ ] 악천후 할증을 누가 켜고 끌지 정한다 (설정값 직접 수정 / 관리자 웹에 토글 추가).
 - [ ] Stamp 등급 구간·할인율과 매장 도착 반경(제안 200m)을 확정한다.
