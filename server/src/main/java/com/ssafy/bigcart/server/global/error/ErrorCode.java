@@ -32,8 +32,7 @@ public enum ErrorCode {
     ORDER_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "이미 배정된 주문이에요."),
     NOT_AT_STORE(HttpStatus.BAD_REQUEST, "매장 근처에서 다시 눌러 주세요."),
     ITEMS_PENDING(HttpStatus.CONFLICT, "아직 처리하지 않은 품목이 있어요."),
-    RECEIPT_MISMATCH(HttpStatus.BAD_REQUEST, "영수증과 주문이 일치하지 않아요."),
-    PICKUP_LOCKER_MISMATCH(HttpStatus.BAD_REQUEST, "이 주문의 픽업존이 아니에요.");
+    RECEIPT_MISMATCH(HttpStatus.BAD_REQUEST, "영수증과 주문이 일치하지 않아요.");
 
     // TODO: 아이디·비밀번호 찾기 코드(INVALID_VERIFICATION_CODE, VERIFICATION_CODE_EXPIRED)는 범위를 A와 확정한 뒤 추가한다.
 

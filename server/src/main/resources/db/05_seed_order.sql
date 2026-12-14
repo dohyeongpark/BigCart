@@ -10,7 +10,7 @@
 -- 금액 규칙 (명세서 5. 금액 규칙), 설정값은 02_seed_base.sql 기준:
 --   fee = item_amount × 0.10 × (1 − 0), delivery_fee = 3,500 (할증 없음)
 --   approved_amount = item_amount + fee + delivery_fee
---   일부 품절: refund = 품절 품목 금액 (수수료는 다시 계산하지 않음: 명세서 미정 항목)
+--   일부 품절: refund = 품절 품목 금액 (수수료·배송비는 다시 계산하지 않음, 2026-12-14 확정)
 --   취소: refund = approved_amount, final_amount = 0
 --
 -- 배송지는 가상 주소로, 코스트코 대구점에서 1.4km 거리다 (배송 가능 범위 20km 안).
@@ -23,26 +23,26 @@ SET NAMES utf8mb4;
 -- ---------------------------------------------------------------------
 -- 주문 (고객 2 = 민지, 쇼퍼 3 = 이쇼퍼, 매장 1 = 코스트코 대구점)
 -- ---------------------------------------------------------------------
-INSERT INTO orders (id, customer_id, shopper_id, store_id, status, receive_type,
-                    address, address_lat, address_lng, locker_id,
+INSERT INTO orders (id, customer_id, shopper_id, store_id, status,
+                    address, address_lat, address_lng,
                     fee_rate, discount_rate, surcharge_applied,
                     item_amount, fee, delivery_fee, approved_amount, refund_amount, final_amount,
                     receipt_image_url, receipt_total, receipt_match_count, cancel_reason,
                     created_at, updated_at, paid_at, completed_at, canceled_at) VALUES
-  (1, 2, 3, 1, 'COMPLETED', 'DELIVERY',
-   '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000, NULL,
+  (1, 2, 3, 1, 'COMPLETED',
+   '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000,
    0.100, 0.000, FALSE,
    86970, 8697, 3500, 99167, 0, 99167,
    '/uploads/receipts/demo-order-1.jpg', 86970, 3, NULL,
    '2026-11-28 10:00:00', '2026-11-28 12:20:00', '2026-11-28 11:30:00', '2026-11-28 12:20:00', NULL),
-  (2, 2, 3, 1, 'COMPLETED', 'DELIVERY',
-   '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000, NULL,
+  (2, 2, 3, 1, 'COMPLETED',
+   '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000,
    0.100, 0.000, FALSE,
    58970, 5897, 3500, 68367, 16990, 51377,
    '/uploads/receipts/demo-order-2.jpg', 41980, 2, NULL,
    '2026-12-05 09:30:00', '2026-12-05 11:50:00', '2026-12-05 11:05:00', '2026-12-05 11:50:00', NULL),
-  (3, 2, NULL, 1, 'CANCELED', 'DELIVERY',
-   '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000, NULL,
+  (3, 2, NULL, 1, 'CANCELED',
+   '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000,
    0.100, 0.000, FALSE,
    20990, 2099, 3500, 26589, 26589, 0,
    NULL, NULL, NULL, 'CUSTOMER',

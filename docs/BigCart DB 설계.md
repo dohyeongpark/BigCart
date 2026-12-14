@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 13개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 12개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -51,14 +51,12 @@ erDiagram
     users |o--o{ shopper_membership : "심사 (reviewed_by)"
 
 %% [매장 · 상품]
-    store ||--o{ pickup_locker : "보유 (store_id)"
     product ||--o| review_summary : "AI 요약 (product_id)"
 
 %% [주문 · 결제]
     users ||--o{ orders : "주문 (customer_id)"
     users |o--o{ orders : "배정 (shopper_id)"
     store ||--o{ orders : "대상 매장 (store_id)"
-    pickup_locker |o--o{ orders : "픽업 수령 (locker_id)"
     orders ||--|{ order_item : "포함 (order_id)"
     product ||--o{ order_item : "상품 참조 (product_id)"
     orders ||--|{ order_status_history : "상태 이력 (order_id)"
@@ -112,14 +110,6 @@ erDiagram
         int delivery_radius_km "DEFAULT 20"
     }
 
-    pickup_locker {
-        bigint id PK
-        bigint store_id FK "NOT NULL"
-        varchar code UK "NOT NULL, 예: A-01"
-        varchar name "NOT NULL"
-        varchar nfc_payload UK "NOT NULL, bigcart://pickup/..."
-    }
-
     product {
         bigint id PK
         varchar name "NOT NULL"
@@ -143,9 +133,8 @@ erDiagram
         bigint shopper_id FK "NULL (배정 전)"
         bigint store_id FK "NOT NULL"
         varchar status "CHECK: PLACED~COMPLETED|CANCELED"
-        varchar receive_type "CHECK: DELIVERY|PICKUP"
-        varchar address "NULL (DELIVERY 시 필수)"
-        bigint locker_id FK "NULL (PICKUP 시 필수)"
+        varchar address "NOT NULL, 문 앞 배송지"
+        varchar request_note "NULL, 고객 요청 사항"
         decimal fee_rate "스냅샷: 주문 시점 수수료율"
         decimal discount_rate "스냅샷: 주문 시점 할인율"
         boolean surcharge_applied "스냅샷: 할증 적용 여부"
@@ -155,6 +144,7 @@ erDiagram
         int approved_amount "모의 승인액"
         int refund_amount "환불액 (<= approved_amount)"
         int final_amount "최종 확정액 (PAID 시점)"
+        varchar delivery_photo_url "NULL, 문 앞 배달 완료 사진"
         varchar cancel_reason "NULL, CHECK: CUSTOMER|ALL_SOLD_OUT"
     }
 
@@ -229,7 +219,6 @@ erDiagram
 | `users` | 고객·쇼퍼·관리자 | F02~F05, F07 | 12 |
 | `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
-| `pickup_locker` | 픽업존 보관함과 NFC 태그 값 | F19 | 5 |
 | `product` | 상품 (두 매장 공통) | F01, F09, A01 | 405 |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
@@ -248,7 +237,6 @@ erDiagram
 | `users.role` | `CUSTOMER`, `SHOPPER`, `ADMIN` |
 | `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED` |
 | `orders.status` | `PLACED` 접수 → `ASSIGNED` 배정 → `SHOPPING` 장보기 → `PAID` 결제 → `DELIVERING` 배송 → `COMPLETED` 수령, 또는 `CANCELED` |
-| `orders.receive_type` | `DELIVERY` 문 앞 배송, `PICKUP` 픽업존 |
 | `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소 |
 | `order_item.status` | `PENDING` 대기, `PICKED` 담음, `SOLD_OUT` 품절 |
 | `notification.type` | `STATUS_CHANGED`, `ITEM_PICKED`, `ITEM_SOLD_OUT`, `AUTO_CANCELED`, `STORE_ARRIVED`, `MEMBERSHIP_RESULT` |
@@ -264,7 +252,7 @@ erDiagram
 | --- | --- |
 | 이메일 중복 가입 | `users.email` UNIQUE |
 | 정해진 값이 아닌 상태·역할·type | `CHECK` |
-| 주소 없는 문 앞 배송, 보관함 없는 픽업 | `ck_orders_receive_target` |
+| 주소 없는 주문 | `orders.address`·`address_lat`·`address_lng` NOT NULL |
 | 승인 금액보다 큰 환불, 음수 금액 | `ck_orders_amounts` |
 | 같은 주문에 Stamp 두 번 | `stamp_history.order_id` UNIQUE |
 | 같은 주문 품목에 후기 두 번 | `review.order_item_id` UNIQUE (시드 후기의 NULL은 여러 개 허용) |
@@ -302,19 +290,14 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | surcharge_on | false |
 | catalog_version | 7 |
 
-### store · pickup_locker
+### store
 
 | id | name | address | lat | lng | tel | arrive_radius_m | delivery_radius_km |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 코스트코 대구점 | 대구광역시 북구 검단로 97 (산격동 1817) | 35.9063933 | 128.6159164 | 1899-9900 | 200 | 20 |
 | 2 | 코스트코 대구혁신도시점 | 대구광역시 동구 첨단로 10 (신서동 1187) | 35.8770503 | 128.7307368 | 1899-9900 | 200 | 20 |
 
-| id | store_id | code | name | nfc_payload |
-| --- | --- | --- | --- | --- |
-| 1 | 1 | A-01 | 대구점 픽업존 A-01 | bigcart://pickup/A-01 |
-| 4 | 2 | B-01 | 대구혁신도시점 픽업존 B-01 | bigcart://pickup/B-01 |
-
-매장 좌표와 주소는 코스트코코리아 매장 정보 기준이다. 1899-9900은 매장 직통이 아니라 대표번호다. 보관함은 시연용 가상 데이터다 (대구점 A-01~03, 혁신도시점 B-01~02).
+매장 좌표와 주소는 코스트코코리아 매장 정보 기준이다. 1899-9900은 매장 직통이 아니라 대표번호다.
 
 ### users · shopper_membership
 
@@ -361,11 +344,11 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 민지(2)의 과거 주문 3건이다. 담당 쇼퍼는 이쇼퍼(3), 매장은 대구점(1)이다.
 
-| id | status | receive_type | item_amount | fee | delivery_fee | approved_amount | refund_amount | final_amount | cancel_reason |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | COMPLETED | DELIVERY | 86970 | 8697 | 3500 | 99167 | 0 | 99167 | |
-| 2 | COMPLETED | DELIVERY | 58970 | 5897 | 3500 | 68367 | 16990 | 51377 | |
-| 3 | CANCELED | DELIVERY | 20990 | 2099 | 3500 | 26589 | 26589 | 0 | CUSTOMER |
+| id | status | item_amount | fee | delivery_fee | approved_amount | refund_amount | final_amount | cancel_reason |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | COMPLETED | 86970 | 8697 | 3500 | 99167 | 0 | 99167 | |
+| 2 | COMPLETED | 58970 | 5897 | 3500 | 68367 | 16990 | 51377 | |
+| 3 | CANCELED | 20990 | 2099 | 3500 | 26589 | 26589 | 0 | CUSTOMER |
 
 - #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남).
 - #2: 계란이 품절돼 16,990원을 환불했다 (아래 품목 표).
@@ -428,8 +411,8 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 13개 (제출용 DDL) | 직접 수정 |
-| `02_seed_base.sql` | 설정값, 매장, 보관함, 시연 계정 | 직접 수정 |
+| `01_schema.sql` | 테이블 12개 (제출용 DDL) | 직접 수정 |
+| `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
 | `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
 | `05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
@@ -445,8 +428,8 @@ cd server && docker compose down -v && docker compose up -d
 
 ## 8. 미정 사항
 
-- [ ] 일부 품절 시 수수료를 다시 계산할지 (지금 시드는 다시 계산하지 않음)
-- [ ] 픽업존 수령에도 배송비를 받을지
+- [x] 일부 품절 시 수수료를 다시 계산할지 (다시 계산하지 않음, 2026-12-14 확정)
+- [x] 픽업존 수령 (2026-12-14 픽업 수령 자체를 제거. 운영 DB 는 `server/db-migration/2026-12-14_remove_pickup.sql` 로 변경)
 - [ ] JWT Refresh Token을 DB에 저장할지 (저장하면 `refresh_token` 테이블 추가)
 - [x] 카테고리 24개를 앱 탭으로 어떻게 묶을지 (6절 product 의 상위 탭 9개로 확정)
 - [ ] 상품 `tags` 를 상품별로 다듬을지 (지금은 수집 검색어 묶음 단위라 같은 묶음 상품의 태그가 거의 같음. 예: 견과류 12개 중 10개가 `간식,안주,비건`)
