@@ -76,7 +76,6 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.dto.ReceiptCheckDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
@@ -636,9 +635,8 @@ private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
-        val pickup = o.receiveType == ReceiveType.PICKUP
-        Text(if (pickup) "픽업존 배달" else "문 앞 배송", style = BcType.label12, color = BcColor.Primary)
-        Text((if (pickup) o.lockerName else o.address).orEmpty(), style = BcType.title18, color = BcColor.Navy)
+        Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
+        Text(o.address.orEmpty(), style = BcType.title18, color = BcColor.Navy)
         Text("주문 #${o.id} · ${NameMasker.mask(o.customerName)} 님", style = BcType.body14Regular, color = BcColor.Sub)
     }
 }

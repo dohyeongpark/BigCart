@@ -28,9 +28,3 @@ enum class ItemStatus(val label: String) {
     PICKED("담음"),
     SOLD_OUT("품절 (차액 환불)"),
 }
-
-@Serializable
-enum class ReceiveType(val label: String) {
-    DELIVERY("배달"),
-    PICKUP("픽업존 보관함"),
-}

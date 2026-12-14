@@ -22,7 +22,6 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -38,9 +37,6 @@ fun formatHm(iso: String?): String = iso?.let { runCatching { LocalDateTime.pars
 /** 서버 ISO 시각 → "오후 6:02". */
 fun formatKoreanTime(iso: String?): String =
     iso?.let { runCatching { LocalDateTime.parse(it).format(koreanTime) }.getOrDefault(it) }.orEmpty()
-
-val ReceiveType.shopperLabel: String
-    get() = if (this == ReceiveType.DELIVERY) "문 앞 배송" else "픽업존 보관"
 
 /** 서버 status 를 쇼퍼 입장 문구로 바꾼다(표시만). */
 val OrderStatus.shopperLabel: String

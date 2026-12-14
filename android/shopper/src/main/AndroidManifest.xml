@@ -6,12 +6,9 @@
     <!-- 매장 도착 확인용 위치. 판단(매장 반경)은 서버가 한다. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- 픽업존 보관함 NFC 태그 인증(리더 모드). 설치 시 자동 허용되는 일반 권한. -->
-    <uses-permission android:name="android.permission.NFC" />
 
     <!-- 고객 앱과 같은 APK 라서 기능이 없는 기기에도 설치되게 required=false. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- 전화 앱(ACTION_DIAL)·시스템 카메라 호출을 Android 11 패키지 가시성에서 허용. -->

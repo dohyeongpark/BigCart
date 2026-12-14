@@ -153,7 +153,7 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
                 }
                 Text("${o.storeName} · 상품 ${o.itemCount}개 · ${formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(o.receiveType.shopperLabel, style = BcType.label12, color = BcColor.Primary)
+                    Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     o.destination?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
                 Text("고객 ${NameMasker.mask(o.customerName)}님", style = BcType.caption12, color = BcColor.Sub)

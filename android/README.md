@@ -29,11 +29,11 @@ Gradle 8.x 는 JBR 25 에서 실행되지 않는다. Paparazzi 2.0.0-alpha05 이
 | `core` | A | 경로(`navigation/Routes.kt`), Retrofit 인터페이스·DTO(`network/`), 오류 코드 매핑, DataStore 토큰(`datastore/TokenStore`), 테마, FCM 수신 서비스(type 분기), 이름 마스킹 |
 | `customer` | A | 회원·상품·장바구니(Room `cart_item`)·주문서(quote)·주문 상세(6단계)·내 정보·알림함·AI 장보기 진입 |
 | `ai` | A | A01 온디바이스 AI 하네스, 카탈로그 캐시(Room `catalog_cache`), AI 장보기 화면 |
-| `shopper` | A | 쇼퍼 하단 탭(오늘 주문·피킹·배달·마이)·주문 수락·매장 도착·품목별 장보기(⑤)·영수증 촬영/대조·결제 완료·배송·문 앞 배달 사진·픽업존 NFC 인증(⑥)·승인 대기 |
+| `shopper` | A | 쇼퍼 하단 탭(오늘 주문·피킹·배달·마이)·주문 수락·매장 도착·품목별 장보기(⑤)·영수증 촬영/대조·결제 완료·배송·문 앞 배달 사진·승인 대기 |
 
 의존 방향: `app → customer → ai → core`, `app → shopper → core`.
 
-담당(2026-12-13 변경): Android 앱(화면 + 버튼 동작·API 연결·NFC·카메라·갤러리·위치·전화)은 전부 A(국가희). 서버·A02·A03 서버 처리는 B(박도형). 서버가 필요한 자리는 `TODO(B-서버)`.
+담당(2026-12-13 변경): Android 앱(화면 + 버튼 동작·API 연결·카메라·갤러리·위치·전화)은 전부 A(국가희). 서버·A02·A03 서버 처리는 B(박도형). 서버가 필요한 자리는 `TODO(B-서버)`.
 
 ## 디자인 시스템 (`core/.../designsystem`)
 
@@ -57,6 +57,20 @@ Gradle 8.x 는 JBR 25 에서 실행되지 않는다. Paparazzi 2.0.0-alpha05 이
 ```
 bigcart.baseUrl=http://10.0.2.2:8080/
 ```
+
+2026-12-14 기준 서버에 열린 API 는 `GET /api/catalog` 하나다(AI 장보기 카탈로그 동기화, 이미 실제 서버로 호출). 나머지(로그인·상품·주문·회원·쇼퍼)는 서버 API 가 생길 때까지 가짜 저장소를 쓴다.
+
+### AI 장보기 모델 (SSAFY GMS · GPT mini)
+
+AI 장보기는 `ai/.../engine/GmsLlmEngine.kt` 가 SSAFY GMS 게이트웨이(OpenAI 호환 Chat Completions)로 GPT mini 를 부른다. 키는 `local.properties` 에만 둔다.
+
+```
+bigcart.gmsApiKey=발급받은_GMS_키
+# 선택(기본값): bigcart.gmsModel=gpt-5.4-nano
+# 선택(기본값): bigcart.gmsUrl=https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions
+```
+
+키가 없거나 네트워크가 끊기면 규칙 기반 추천으로 동작한다. 키는 BuildConfig 로 APK 에 들어가므로 개발·시연용이다.
 
 ## 비밀값
 
@@ -86,4 +100,4 @@ FCM 을 쓰려면 Firebase 콘솔에서 받은 `google-services.json` 을 `andro
 - `TODO(명세 9장)`: API 경로·필드명·오류 코드를 명세서 9장과 대조 (현재는 CLAUDE.md 기준 추정)
 - `TODO(A01)`: MediaPipe 의존성 추가와 추론 연결, 프롬프트 원문을 `docs/prompts/` 에 기록
 - `TODO(F22)`: 재주문, 상품평, 길찾기
-- `TODO(B-서버)`: 쇼퍼 동작 API(수락·매장 도착·담음/품절·영수증 인식/금액 수정·결제 완료·배송 출발·문 앞 배달 완료·NFC 인증)는 앱에서 `core/network/api/ShopperApi.kt` 경로로 부른다(경로는 추정, `TODO(명세 9장)`). 서버가 같은 경로를 열면 `ShopperRepositoryModule` 바인딩을 Remote 로 바꾼다.
+- `TODO(B-서버)`: 쇼퍼 동작 API(수락·매장 도착·담음/품절·영수증 인식/금액 수정·결제 완료·배송 출발·문 앞 배달 완료)는 앱에서 `core/network/api/ShopperApi.kt` 경로로 부른다(경로는 추정, `TODO(명세 9장)`). 서버가 같은 경로를 열면 `ShopperRepositoryModule` 바인딩을 Remote 로 바꾼다.

@@ -5,11 +5,9 @@ import com.bigcart.core.datastore.Session
 import com.bigcart.core.datastore.TokenStore
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CreateOrderRequest
-import com.bigcart.core.network.dto.LockerDto
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
@@ -220,10 +218,6 @@ private const val FAKE_CODE_SECONDS = 180
 class FakeProductRepository @Inject constructor() : ProductRepository {
     override suspend fun getStores() = Result.success(FakeData.stores)
 
-    override suspend fun getLockers(storeId: Long) = Result.success(
-        listOf(LockerDto(1, "A-01 (냉장)", true), LockerDto(2, "A-02", true), LockerDto(3, "B-01", false)),
-    )
-
     override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> {
         delay(FAKE_DELAY)
         val list = FakeData.products
@@ -259,7 +253,7 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
     private var nextId = 1025L
     private val orders = mutableMapOf(
         1024L to OrderDetailDto(
-            id = 1024, storeName = "코스트코 대구점", status = OrderStatus.SHOPPING, receiveType = ReceiveType.DELIVERY,
+            id = 1024, storeName = "코스트코 대구점", status = OrderStatus.SHOPPING,
             shopperName = "박도형", shopperPhone = "010-0000-0000",
             items = listOf(
                 OrderItemDto(2, "무항생제 특란 30구", 1, 9_490, ItemStatus.PICKED),
@@ -286,14 +280,14 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
         val id = nextId++
         orders[id] = OrderDetailDto(
             id = id, storeName = FakeData.stores.first { it.id == request.storeId }.name,
-            status = OrderStatus.PLACED, receiveType = request.receiveType,
+            status = OrderStatus.PLACED,
             items = request.items.map { i ->
                 val p = FakeData.products.first { it.id == i.productId }
                 OrderItemDto(p.id, p.name, i.quantity, p.price, ItemStatus.PENDING)
             },
-            itemsAmount = quote(QuoteRequest(request.storeId, request.receiveType, request.items)).getOrThrow().itemsAmount,
+            itemsAmount = quote(QuoteRequest(request.storeId, request.items)).getOrThrow().itemsAmount,
             serviceFee = 0, deliveryFee = 0,
-            totalAmount = quote(QuoteRequest(request.storeId, request.receiveType, request.items)).getOrThrow().totalAmount,
+            totalAmount = quote(QuoteRequest(request.storeId, request.items)).getOrThrow().totalAmount,
             address = request.address, createdAt = "2026-12-12T12:00:00",
         )
         return Result.success(id)

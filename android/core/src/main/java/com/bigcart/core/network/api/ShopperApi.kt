@@ -1,8 +1,6 @@
 package com.bigcart.core.network.api
 
 import com.bigcart.core.network.dto.ArriveRequest
-import com.bigcart.core.network.dto.PickupVerifyRequest
-import com.bigcart.core.network.dto.PickupVerifyResponse
 import com.bigcart.core.network.dto.ReceiptAmountRequest
 import com.bigcart.core.network.dto.ReceiptCheckDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
@@ -67,8 +65,4 @@ interface ShopperApi {
     @Multipart
     @POST("api/shopper/orders/{orderId}/door-delivered")
     suspend fun doorDelivered(@Path("orderId") orderId: Long, @Part photo: MultipartBody.Part): ShopperOrderDetailDto
-
-    /** 픽업존 NFC 인증. 다른 보관함 태그면 오류 코드 PICKUP_LOCKER_MISMATCH. */
-    @POST("api/shopper/orders/{orderId}/pickup/verify")
-    suspend fun verifyPickup(@Path("orderId") orderId: Long, @Body body: PickupVerifyRequest): PickupVerifyResponse
 }

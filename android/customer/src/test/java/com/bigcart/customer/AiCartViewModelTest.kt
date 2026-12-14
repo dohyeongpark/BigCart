@@ -1,7 +1,6 @@
 package com.bigcart.customer
 
 import com.bigcart.ai.harness.Candidate
-import com.bigcart.core.network.dto.LockerDto
 import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
@@ -78,7 +77,6 @@ private class MemoryCartDao : CartDao {
 
 private class Stores : ProductRepository {
     override suspend fun getStores(): Result<List<StoreDto>> = Result.success(FakeData.stores)
-    override suspend fun getLockers(storeId: Long): Result<List<LockerDto>> = Result.success(emptyList())
     override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> =
         Result.failure(UnsupportedOperationException())
     override suspend fun getProduct(productId: Long): Result<ProductDetailDto> = Result.failure(UnsupportedOperationException())

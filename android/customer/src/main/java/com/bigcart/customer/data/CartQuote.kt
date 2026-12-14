@@ -1,6 +1,5 @@
 package com.bigcart.customer.data
 
-import com.bigcart.core.model.ReceiveType
 import com.bigcart.core.network.dto.OrderItemRequest
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.customer.data.cart.CartItemEntity
@@ -22,7 +21,7 @@ fun Flow<List<CartItemEntity>>.quoted(orders: OrderRepository, storeId: () -> Lo
     debounce(250).mapLatest { items ->
         if (items.isEmpty()) return@mapLatest CartSummary(0, null)
         val amount = orders.quote(
-            QuoteRequest(storeId(), ReceiveType.PICKUP, items.map { OrderItemRequest(it.productId, it.quantity) }),
+            QuoteRequest(storeId(), items.map { OrderItemRequest(it.productId, it.quantity) }),
         ).getOrNull()?.itemsAmount
         CartSummary(items.sumOf { it.quantity }, amount)
     }

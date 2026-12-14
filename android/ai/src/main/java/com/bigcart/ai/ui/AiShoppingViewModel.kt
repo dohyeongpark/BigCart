@@ -39,6 +39,8 @@ data class AiShoppingUiState(
     val offlineCatalog: Boolean = false,
     /** 추천 도중 예외가 나면 오류 카드(피그마 aiShoppingErrorScreen)를 보여 준다. */
     val error: String? = null,
+    /** 상단 안내 카드 문구. 엔진이 기기 밖(GMS)으로 보내면 클라우드용 문구. */
+    val privacyNotice: String = ShoppingAgent.PRIVACY_NOTICE,
 ) {
     /** 담은 후보의 카탈로그 가격 합(표시용 추정치, 출력 검증에서 덮어쓴 값). 주문 금액은 서버 quote 가 정한다. */
     val selectedTotal: Int get() = candidates.filter { it.productId in selectedIds }.sumOf { it.unitPrice * it.quantity }
@@ -54,7 +56,11 @@ class AiShoppingViewModel @Inject constructor(
     private val engine: LlmEngine,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(AiShoppingUiState())
+    private val _state = MutableStateFlow(
+        AiShoppingUiState(
+            privacyNotice = if (engine.runsOnDevice) ShoppingAgent.PRIVACY_NOTICE else ShoppingAgent.PRIVACY_NOTICE_CLOUD,
+        ),
+    )
     val state: StateFlow<AiShoppingUiState> = _state.asStateFlow()
 
     private var agent: ShoppingAgent? = null
@@ -148,6 +154,6 @@ class AiShoppingViewModel @Inject constructor(
     fun reset() {
         agent?.resetSession()
         lastRequest = null
-        _state.update { AiShoppingUiState(isReady = it.isReady, offlineCatalog = it.offlineCatalog) }
+        _state.update { AiShoppingUiState(isReady = it.isReady, offlineCatalog = it.offlineCatalog, privacyNotice = it.privacyNotice) }
     }
 }

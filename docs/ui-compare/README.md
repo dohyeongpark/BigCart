@@ -3,12 +3,13 @@
 - 작성: 2026-12-13 · 피그마 `qPeFxeC0zpyrEPQokUEX5q` 에서 내보낸 PNG(`docs/figma/`) ↔ Compose 스냅샷(`code/`)
 - 스냅샷은 Paparazzi(Pixel 5)로 찍었다: `./gradlew :customer:recordPaparazziDebug :shopper:recordPaparazziDebug :ai:recordPaparazziDebug`
 - 수정 전 스냅샷은 `code-before/` 에 그대로 두었다(1차 비교 기준).
+- 상품 카테고리 탭(서버 DB 기준 상위 탭 9개·하위 카테고리) 전후 비교: [category-tabs.md](category-tabs.md) (전 스냅샷은 `category-before/`)
 - (2026-12-13 갱신) 역할 변경으로 버튼 동작·API 연결·기기 기능도 A 가 넣었다. 서버가 아직 없는 자리는 `TODO(B-서버)`. 아래 표의 "남은 차이"에 있던 `TODO(B)` 는 대부분 해결됐다.
 
 ## 요약
 
-- 피그마 화면 기준 짝: 고객 10 · 쇼퍼 21(영수증 15 포함). 피그마에만 있던 화면(AI 오류·저장된 상품·장바구니 펼침, 품절 확인 시트, 피킹 완료, NFC 불일치, 영수증 흐름 전체)을 모두 코드로 만들었다.
-- 스냅샷: 고객 42 + AI 10 + 쇼퍼 40 = 92장. (추가: 마이 이용 매장·개인정보 시트, 쇼퍼 정산 내역 시트, NFC 꺼짐·확인 중·디버그 가짜 태그, 주문 처리 중 버튼, 로그인 고객/쇼퍼 탭·자동 로그인·아이디/비밀번호 찾기·쇼퍼 지원, 서버 DB 상위 탭 9개·하위 카테고리 글자 탭 category_snack, category_snack_nut)
+- 피그마 화면 기준 짝: 고객 10 · 쇼퍼 18(영수증 15 포함). 피그마에만 있던 화면(AI 오류·저장된 상품·장바구니 펼침, 품절 확인 시트, 피킹 완료, 영수증 흐름 전체)을 모두 코드로 만들었다.
+- 스냅샷: 고객 41 + AI 10 + 쇼퍼 32 = 83장(2026-12-14 픽업존 제거로 고객 1장·쇼퍼 8장 삭제). (추가: 마이 이용 매장·개인정보 시트, 쇼퍼 정산 내역 시트, 주문 처리 중 버튼, 로그인 고객/쇼퍼 탭·자동 로그인·아이디/비밀번호 찾기·쇼퍼 지원, 서버 DB 상위 탭 9개·하위 카테고리 글자 탭 category_snack, category_snack_nut)
 - 디자인 시스템 변경(`core/designsystem`)
   - 이모지 → Material Symbols 선 아이콘: `BcIcons`(새로 추가), `ProductArt(icon, background)`, `ProductVisual.art(name, category)`. `ProductVisual.emoji / categoryEmoji / background(id)` 는 삭제.
   - 색: `BcColor.Scrim`(시트 뒤 어둡게, #172354 30%) 추가. 나머지 23색·글자 크기는 피그마와 원래 같았다.
@@ -17,7 +18,7 @@
 - 남은 차이(이유)
   1. 피그마 화면의 상태 표시줄·시스템 푸시 알림(`orderDetailScreen` 상단 품절 푸시)은 시스템 UI라 스냅샷에 없다.
   2. 이름 가리기: 피그마 "민** 님", 코드 "한○○ 님"(`NameMasker` 규칙). util 은 바꾸지 않았다 — 팀 결정 필요.
-  3. 픽업존 이름: 피그마 "수성 픽업존 / A-03 보관함 · 1층", 가짜 데이터는 "BigCart 픽업존 A-03 / 주소". 서버 `lockerName`·`lockerAddress` 를 그대로 표시하므로 실제 값이 오면 맞춰진다.
+  3. (2026-12-14) 픽업존 기능을 없앴다. 피그마 nfcWaitingScreen·nfcSuccessScreen·nfcMismatchScreen·pickupSection 은 비교 대상에서 뺐다(피그마 쪽 정리는 별도).
   4. AI 화면 오른쪽 위: 피그마는 알림 버튼, 코드는 "새 대화" 버튼(이 화면에서 대화를 비울 다른 자리가 없어서 유지).
   5. 주문 상세 "오늘 오후 6시 예정": 예상 시각 필드가 API 에 없어 비움 `TODO(명세 9장)`.
   6. 피그마 이미지 영역은 실제 사진 자리다. 기기에서는 CameraX 미리보기·Photo Picker 로 고른 실제 사진 썸네일이 들어간다(스냅샷은 권한·사진이 없어 그림으로 그린다).
@@ -53,9 +54,6 @@
 | <img src="../figma/shopper/pickingScreen.png" width="220"> | <img src="code/shopper/order_shopping.png" width="220"><br>`order_shopping` | 없음 |
 | <img src="../figma/shopper/pickingReadyScreen.png" width="220"> | <img src="code/shopper/picking_ready.png" width="220"><br>`picking_ready` | 없음 |
 | <img src="../figma/shopper/pickingOutOfStockConfirmScreen.png" width="220"> | <img src="code/shopper/picking_soldOutConfirm.png" width="220"><br>`picking_soldOutConfirm` | 없음. 품절 버튼 → 확인 시트 → 서버 품절 API |
-| <img src="../figma/shopper/nfcWaitingScreen.png" width="220"> | <img src="code/shopper/pickupNfc_waiting.png" width="220"><br>`pickupNfc_waiting` | 보관함 이름·고객 이름 표기(남은 차이 2·3) |
-| <img src="../figma/shopper/nfcSuccessScreen.png" width="220"> | <img src="code/shopper/pickupNfc_done.png" width="220"><br>`pickupNfc_done` | 이름 표기(남은 차이 2) |
-| <img src="../figma/shopper/nfcMismatchScreen.png" width="220"> | <img src="code/shopper/pickupNfc_mismatch.png" width="220"><br>`pickupNfc_mismatch` | 보관함 이름(남은 차이 3) |
 | <img src="../figma/shopper/receiptCaptureScreen.png" width="220"> | <img src="code/shopper/receipt_capture.png" width="220"><br>`receipt_capture` | 카메라 미리보기 자리(남은 차이 6) |
 | <img src="../figma/shopper/receiptCaptureNextScreen.png" width="220"><br>(`receiptCaptureThirdScreen` 같은 형태) | <img src="code/shopper/receipt_captureNext.png" width="220"><br>`receipt_captureNext` | 위와 같음 |
 | <img src="../figma/shopper/receiptGalleryMultiSelectScreen.png" width="220"> | <img src="code/shopper/receipt_galleryMulti.png" width="220"><br>`receipt_galleryMulti` | 실제 사진 썸네일(남은 차이 6) |
@@ -71,7 +69,7 @@
 
 ### 쇼퍼 하단 탭(2026-12-13 결정: 탭 구조로 변경)
 
-피그마 `BottomNavigation` Role=Shopper(오늘 주문 · 피킹 · 배달 · 마이)를 `ShopperMainScreen` 에 붙였다. 탭 화면 자체는 피그마에 없어 디자인 시스템 컴포넌트로 구성했다. 주문 상세·영수증·NFC 는 탭 위에 쌓이는 화면이라 피그마처럼 탭 바가 보이지 않는다.
+피그마 `BottomNavigation` Role=Shopper(오늘 주문 · 피킹 · 배달 · 마이)를 `ShopperMainScreen` 에 붙였다. 탭 화면 자체는 피그마에 없어 디자인 시스템 컴포넌트로 구성했다. 주문 상세·영수증은 탭 위에 쌓이는 화면이라 피그마처럼 탭 바가 보이지 않는다.
 
 | 피그마 탭 바 | 오늘 주문 | 피킹 | 배달 | 마이 |
 |---|---|---|---|---|
@@ -88,7 +86,7 @@
 | | | | |
 |---|---|---|---|
 | <img src="code/shopper/order_placed.png" width="180"><br>`order_placed` | <img src="code/shopper/order_assigned.png" width="180"><br>`order_assigned` | <img src="code/shopper/order_paid.png" width="180"><br>`order_paid` | <img src="code/shopper/home_error.png" width="180"><br>`home_error` |
-| <img src="code/shopper/order_delivering_pickup.png" width="180"><br>`order_delivering_pickup` | <img src="code/shopper/order_delivering_door.png" width="180"><br>`order_delivering_door` | <img src="code/shopper/order_completed.png" width="180"><br>`order_completed` | <img src="code/shopper/pending.png" width="180"><br>`pending` |
+| | <img src="code/shopper/order_delivering_door.png" width="180"><br>`order_delivering_door` | <img src="code/shopper/order_completed.png" width="180"><br>`order_completed` | <img src="code/shopper/pending.png" width="180"><br>`pending` |
 
 ## 디자인 시스템(피그마 Design System 페이지)
 

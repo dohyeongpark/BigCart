@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
@@ -9,12 +11,26 @@ plugins {
     alias(libs.plugins.paparazzi)
 }
 
+// SSAFY GMS(GPT mini) 설정. local.properties 에만 둔다(커밋 안 됨). 키가 없으면 규칙 기반 추천으로 동작.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun gmsProp(key: String, default: String) = localProps.getProperty(key, default).trim().replace("\"", "")
+
 android {
     namespace = "com.bigcart.ai"
     compileSdk = 36
 
     defaultConfig {
         minSdk = 26
+        buildConfigField("String", "GMS_API_KEY", "\"${gmsProp("bigcart.gmsApiKey", "")}\"")
+        // TODO(GMS): 모델명·엔드포인트는 SSAFY GMS 안내 문서 값으로 확인.
+        buildConfigField("String", "GMS_MODEL", "\"${gmsProp("bigcart.gmsModel", "gpt-5.4-nano")}\"")
+        buildConfigField(
+            "String", "GMS_URL",
+            "\"${gmsProp("bigcart.gmsUrl", "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions")}\"",
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }
@@ -24,6 +40,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
