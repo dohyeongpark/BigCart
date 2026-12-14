@@ -1,6 +1,6 @@
 # BigCart Android 코드 정리
 
-> 기준: `D:\final_project_8\android` 작업 폴더, 2026-12-14 시점(커밋 전 변경 포함: 피그마 UI 반영, 쇼퍼 하단 탭, 영수증·NFC·품절 흐름, AI 담기).
+> 기준: `D:\final_project_8\android` 작업 폴더, 2026-12-14 시점(커밋 전 변경 포함: 피그마 UI 반영, 쇼퍼 하단 탭, 영수증·품절 흐름, AI 담기, 픽업존 제거).
 > 코드는 수정하지 않고 읽어서 정리한 문서다. 코드 전문은 각 파일을 참고한다.
 
 ## 목차
@@ -31,7 +31,7 @@
 | `core` | 경로(Route), Retrofit API·DTO, 오류 코드, 토큰 저장소, 디자인 시스템, FCM, 공통 유틸 |
 | `customer` | 고객 앱: 로그인·회원가입, 홈, 카테고리, 상품 상세, 장바구니(Room), 주문서, 주문내역·상세, 알림함, 마이, AI 장보기 진입 |
 | `ai` | A01 온디바이스 AI 하네스, 카탈로그 캐시(Room), AI 장보기 화면 |
-| `shopper` | 쇼퍼 앱: 하단 탭 4개, 주문 진행(수락→도착→장보기→영수증→결제→배송→완료), 영수증 촬영·대조, 픽업존 NFC 인증, 승인 대기 |
+| `shopper` | 쇼퍼 앱: 하단 탭 4개, 주문 진행(수락→도착→장보기→영수증→결제→배송→완료), 영수증 촬영·대조, 문 앞 배달 사진, 승인 대기 |
 
 - **의존 방향**: `app → customer → ai → core`, `app → shopper → core`
 - **역할**: 앱 화면과 버튼 동작·API 연결·기기 기능은 A(국가희), 서버·A02·A03 서버 처리는 B(박도형). 서버를 기다리는 자리는 `TODO(B-서버)`.
@@ -42,7 +42,7 @@ android/
 ├─ core/       datastore, designsystem, di, fcm, model, navigation, network(api·dto), util
 ├─ customer/   data(cart·fake·remote·repository), di, navigation, ui(ai·auth·cart·category·common·home·main·mypage·notification·order·product)
 ├─ ai/         data(Room 캐시), di, engine(MediaPipe), harness(순수 Kotlin), ui
-└─ shopper/    data(fake·remote·repository), device(카메라·NFC·위치·전화), di, navigation, ui(common·home·main·order·pending·pickup·receipt)
+└─ shopper/    data(fake·remote·repository), device(카메라·위치·전화), di, navigation, ui(common·home·main·order·pending·receipt)
 ```
 
 ---
@@ -129,9 +129,7 @@ flowchart TD
     ShopperOrder -->|모든 품목 처리 후: 영수증 사진 추가| Receipt[ShopperReceipt]
     Receipt -->|촬영/갤러리 → 인식 → 금액 수정 → 결제 완료 → 배송 출발| ShopperOrder
     ShopperOrder -->|PAID: 배송 출발| ShopperOrder
-    ShopperOrder -->|DELIVERING, 배달: 문 앞 사진 찍고 배달 완료| ShopperOrder
-    ShopperOrder -->|DELIVERING, 픽업: 픽업존 NFC 인증| Nfc[ShopperPickupNfc]
-    Nfc -->|인증 완료| ShopperHome
+    ShopperOrder -->|DELIVERING: 문 앞 사진 찍고 배달 완료| ShopperOrder
 ```
 
 쇼퍼 주문 화면 하단 버튼(`ShopperOrderScreen.kt`의 `BottomBar`):
@@ -142,8 +140,7 @@ flowchart TD
 | ASSIGNED | 매장 도착 · 장보기 시작 | 위치 권한 → 현재 위치(최대 5초) → `arrive` (실패해도 좌표 없이 전송, 판단은 서버) |
 | SHOPPING | 영수증 찍기(비활성) / 영수증 사진 추가 | PENDING 품목이 남아 있으면 비활성, 없으면 영수증 화면으로 |
 | PAID | 배송 출발 | `depart` |
-| DELIVERING + DELIVERY | 문 앞 사진 찍고 배달 완료 | 카메라 권한 → 시스템 카메라 → `doorDelivered` |
-| DELIVERING + PICKUP | 픽업존 NFC 인증 | NFC 화면으로 |
+| DELIVERING | 문 앞 사진 찍고 배달 완료 | 카메라 권한 → 시스템 카메라 → `doorDelivered` |
 | COMPLETED / CANCELED | 목록으로 | 뒤로 |
 
 ---
@@ -201,28 +198,28 @@ flowchart TD
 
 | 파일 | 역할 |
 |---|---|
-| `ApiResult.kt` | `ApiErrorCode`(이메일 중복, 로그인 실패, 권한, 주문 취소 불가, 배달 거리 초과, 매장 밖, 미처리 품목, 영수증 불일치, 픽업 보관함 불일치, 상태 오류, 네트워크, 알 수 없음 + 사용자 문구), `ApiException`, `apiCall {}` (HttpException·IOException → ApiErrorCode) |
+| `ApiResult.kt` | `ApiErrorCode`(이메일 중복, 로그인 실패, 권한, 주문 취소 불가, 배달 거리 초과, 매장 밖, 미처리 품목, 영수증 불일치, 상태 오류, 네트워크, 알 수 없음 + 사용자 문구), `ApiException`, `apiCall {}` (HttpException·IOException → ApiErrorCode) |
 | `AuthInterceptor.kt` | 모든 요청에 `Authorization: Bearer {JWT}` |
 | `api/AuthApi.kt` | 회원가입·이메일 중복 확인·로그인·로그아웃 |
-| `api/ProductApi.kt` | 매장·픽업 보관함·상품 목록(페이지)·상품 상세 |
+| `api/ProductApi.kt` | 매장·상품 목록(페이지)·상품 상세 |
 | `api/OrderApi.kt` | 견적(quote)·주문 생성·내 주문·주문 상세·취소 |
 | `api/MemberApi.kt` | 내 정보·FCM 토큰 등록·알림함 |
 | `api/CatalogApi.kt` | A01 카탈로그(304 구분 위해 `Response`로 감쌈) |
-| `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세와 동작 API(수락·도착·담음·품절·영수증·금액 수정·결제·출발·문 앞 배달·NFC 인증). 경로는 추정 |
+| `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세와 동작 API(수락·도착·담음·품절·영수증·금액 수정·결제·출발·문 앞 배달). 경로는 추정 |
 | `dto/AuthDto.kt` | `SignupRequest`, `EmailCheckResponse`, `LoginRequest`, `LoginResponse(accessToken, role, approved)`, `Role { CUSTOMER, SHOPPER }`, `FcmTokenRequest` |
-| `dto/ProductDto.kt` | `StoreDto`, `ProductDto`, `ProductDetailDto`(A02 `reviewSummary` 포함), `ReviewSummaryDto`, `ReviewDto`, `LockerDto`, `PageResponse` |
+| `dto/ProductDto.kt` | `StoreDto`, `ProductDto`, `ProductDetailDto`(A02 `reviewSummary` 포함), `ReviewSummaryDto`, `ReviewDto`, `PageResponse` |
 | `dto/OrderDto.kt` | `OrderItemRequest`, `QuoteRequest/Response`, `CreateOrderRequest/Response`, `OrderSummaryDto`, `OrderDetailDto`, `OrderItemDto` |
 | `dto/MemberDto.kt` | `MemberDto`, `NotificationDto`, `ErrorResponse` |
 | `dto/CatalogDto.kt` | `CatalogResponse(version, items)`, `CatalogItemDto` |
-| `dto/ShopperDto.kt` | `ShopperOrderSummaryDto`, `ShopperOrderDetailDto`, `ShopperOrderItemDto`, `PickupVerifyRequest/Response`, `ArriveRequest`, `ReceiptAmountRequest`, `ReceiptCheckDto`, `ReceiptLineDto` |
+| `dto/ShopperDto.kt` | `ShopperOrderSummaryDto`, `ShopperOrderDetailDto`, `ShopperOrderItemDto`, `ArriveRequest`, `ReceiptAmountRequest`, `ReceiptCheckDto`, `ReceiptLineDto` |
 
 ### 6.4 그 밖
 
 | 파일 | 역할 |
 |---|---|
 | `di/NetworkModule.kt` | Json(ignoreUnknownKeys), OkHttp(인터셉터·로깅), Retrofit(baseUrl = BuildConfig), 각 Api 제공 |
-| `model/OrderStatus.kt` | `OrderStatus`(라벨 + 진행 단계 0~5, 취소 -1, `progressSteps`), `ItemStatus`(담기 전/담음/품절), `ReceiveType`(배달/픽업존 보관함) |
-| `navigation/Routes.kt` | `sealed interface Route` — Splash, Login, Signup, ShopperPending, ShopperHome, CustomerHome, ProductList, ProductDetail, Cart, Checkout, OrderList, OrderDetail, MyPage, Notifications, AiShopping, ShopperOrder, ShopperPickupNfc, ShopperReceipt |
+| `model/OrderStatus.kt` | `OrderStatus`(라벨 + 진행 단계 0~5, 취소 -1, `progressSteps`), `ItemStatus`(담기 전/담음/품절) |
+| `navigation/Routes.kt` | `sealed interface Route` — Splash, Login, Signup, ShopperPending, ShopperHome, CustomerHome, ProductList, ProductDetail, Cart, Checkout, OrderList, OrderDetail, MyPage, Notifications, AiShopping, ShopperOrder, ShopperReceipt |
 | `fcm/FcmEvents.kt` | `FcmType`(주문 상태 변경·품목 상태 변경·공지), `FcmEvent`, `FcmEventBus`(SharedFlow) |
 | `fcm/BigCartMessagingService.kt` | FCM 수신 → `data["type"]` 분기 → 이벤트 버스 발행 + 알림 표시. 새 토큰은 서버에 등록 |
 | `util/NameMasker.kt` | 이름 마스킹("김민지" → "김*지" 형태) |
@@ -257,7 +254,7 @@ flowchart TD
 | `ui/product/ProductDetailScreen.kt` | 기획서 ④ 상품 상세: 가격·단위 가격·평점, AI 후기 3줄 요약 카드(A02 결과 표시만), 후기, 장바구니 담기 |
 | `ui/product/ProductScreens.kt` | 비어 있음(ProductDetailScreen.kt로 옮겨서 삭제해도 되는 파일) |
 | `ui/cart/CartScreen.kt` | `CartViewModel`, 수량 +/- · 삭제, 합계는 서버 견적 값, 주문하기 |
-| `ui/order/CheckoutScreen.kt` | `CheckoutViewModel`: 수령 방식(배달/픽업존) 선택, 주소·보관함 선택, 견적 새로 받기, 주문 생성(성공 시 장바구니 비우고 주문 상세로). 20km 밖이면 배달 비활성 |
+| `ui/order/CheckoutScreen.kt` | `CheckoutViewModel`: 문 앞 배송 주소 입력, 견적 새로 받기, 주문 생성(성공 시 장바구니 비우고 주문 상세로). 20km 밖이면 사유 표시 + 결제 버튼 비활성 |
 | `ui/order/OrderScreens.kt` | `OrderListScreen`(주문내역 탭), `OrderDetailScreen`(기획서 ③ 실시간 주문 현황: 상태 배너 → 주문 번호·수령 방식 → `OrderStepper` → 품목 카드(배지) → 금액·환불액 → 하단 버튼). FCM 이벤트로 재조회, PLACED일 때만 취소 |
 | `ui/notification/NotificationScreen.kt` | 알림함. 주문 알림을 누르면 주문 상세 |
 | `ui/mypage/MyPageScreen.kt` | 마이 탭: 마스킹된 이름, 주문내역·알림함·이용 매장 시트(매장 목록 + 20km 안내)·개인정보 처리 요약 시트·로그아웃 |
@@ -318,11 +315,11 @@ flowchart LR
 
 | 파일 | 역할 |
 |---|---|
-| `data/repository/ShopperRepository.kt` | 조회(`getAvailableOrders`, `getMyOrders`, `getOrder`, `getProfile`)와 동작(`accept`, `arrive`, `pick`, `soldOut`, `recognizeReceipt`, `correctReceiptAmount`, `pay`, `depart`, `doorDelivered`, `verifyPickup`). 동작은 서버가 바꾼 주문을 돌려줌 |
-| `data/fake/FakeShopperRepository.kt` | `FakeShopperData`(주문 #1024 코스트코 대구점, 픽업존 A-03 등 가상 데이터)와 가짜 "서버": 상태 전이·환불액·대조를 흉내 냄. 영수증 1장이면 "일부 누락", 2장 이상이면 마지막 품목을 600원 적게 읽음. 가짜 NFC UID(맞는 보관함/다른 보관함) |
+| `data/repository/ShopperRepository.kt` | 조회(`getAvailableOrders`, `getMyOrders`, `getOrder`, `getProfile`)와 동작(`accept`, `arrive`, `pick`, `soldOut`, `recognizeReceipt`, `correctReceiptAmount`, `pay`, `depart`, `doorDelivered`). 동작은 서버가 바꾼 주문을 돌려줌 |
+| `data/fake/FakeShopperRepository.kt` | `FakeShopperData`(주문 #1024 코스트코 대구점 등 가상 데이터)와 가짜 "서버": 상태 전이·환불액·대조를 흉내 냄. 영수증 1장이면 "일부 누락", 2장 이상이면 마지막 품목을 600원 적게 읽음 |
 | `data/remote/RemoteShopperRepository.kt` | Retrofit 구현. 사진은 multipart JPEG(`images`, `photo`) |
 | `di/ShopperRepositoryModule.kt` | Fake ↔ Remote 교체 지점 (현재 Fake) |
-| `navigation/ShopperNavigation.kt` | `shopperGraph()` — ShopperPending, ShopperHome(하단 탭), ShopperOrder, ShopperReceipt(배송 출발 후 주문 화면으로), ShopperPickupNfc(완료 시 홈으로) |
+| `navigation/ShopperNavigation.kt` | `shopperGraph()` — ShopperPending, ShopperHome(하단 탭), ShopperOrder, ShopperReceipt(배송 출발 후 주문 화면으로) |
 
 ### 9.2 device (기기 기능)
 
@@ -330,8 +327,7 @@ flowchart LR
 |---|---|
 | `device/DeviceActions.kt` | `dial()`(ACTION_DIAL, 통화 권한 불필요), `hasPermission()`, 현재 위치(최대 5초, 실패 시 null), 사진 JPEG 변환(EXIF 회전 보정, 긴 변 1600px, `toUploadJpeg`, `sampleSize`, `decodeThumb`), `rememberPermissionRequest()`, `rememberPhotoCapture()`(시스템 카메라 + FileProvider) |
 | `device/ReceiptCamera.kt` | CameraX `ReceiptCameraState.capture()`, `ReceiptCameraPreview`. 원본은 저장하지 않음 |
-| `device/NfcReader.kt` | `nfcAvailability()`(Ready/Disabled/Unsupported), `ByteArray.toTagUid()`(16진수 대문자), `NfcReaderEffect`(화면에 있는 동안만 리더 모드) |
-| `AndroidManifest.xml` | CAMERA, 위치(FINE/COARSE), NFC 권한, 카메라·NFC·GPS `required=false`, FileProvider(`res/xml/shopper_file_paths.xml`) |
+| `AndroidManifest.xml` | CAMERA, 위치(FINE/COARSE) 권한, 카메라·GPS `required=false`, FileProvider(`res/xml/shopper_file_paths.xml`) |
 
 ### 9.3 ui
 
@@ -342,7 +338,6 @@ flowchart LR
 | `ui/home/ShopperHomeScreen.kt` | `ShopperHomeViewModel`(프로필·내 주문·수락 대기 주문 로드), "오늘 주문" 탭 본문: 인사 카드, 진행 중 주문, 새 주문 요청, 완료 주문. 공용 `OrderCard`, `StatusPill`, `EmptyLine` |
 | `ui/order/ShopperOrderScreen.kt` | `ShopperOrderActions`, `ShopperOrderViewModel`(`act {}`로 요청 중 버튼 막기·오류 토스트, 위치 확인 중 표시). 상태 카드, 기획서 ⑤ 품목별 장보기(구역별 묶음·진행 바·담음/품절 버튼), 품절 확인 시트(확인 전 서버 전송 없음), 읽기 전용 품목·금액·배송지 카드(고객 전화), 상태별 하단 버튼 |
 | `ui/receipt/ReceiptScreen.kt` | 피그마 receipt 흐름. `ReceiptStep` = Capture → Gallery(Photo Picker 여러 장, 빼기/추가) → Queue(사진 모음) → Result(대조 결과, 금액 수정 시트) / MissingPart(일부 누락, 다시 찍기) → Paid(결제 완료, 배송 출발). `ReceiptViewModel`이 사진 모음 관리·인식·금액 수정·결제·출발 요청. 대조 결과는 서버 값 표시만 |
-| `ui/pickup/PickupNfcScreen.kt` | 기획서 ⑥. `PickupNfcViewModel`(태그 UID → `verifyPickup`, 불일치 시 mismatch 상태, 다시 태그하기). 보관함 카드, 동심원 대기 카드, NFC 꺼짐 안내, 완료 시트. NFC 없는 디버그 기기에서는 가짜 태그 버튼 표시 |
 | `ui/pending/ShopperPendingScreen.kt` | 쇼퍼 가입 후 관리자 승인 전 화면, 로그아웃 |
 
 ---
@@ -354,12 +349,12 @@ flowchart LR
 | 구분 | 메서드·경로 |
 |---|---|
 | 인증 | `POST api/auth/signup`, `GET api/auth/email-check`, `POST api/auth/login`, `POST api/auth/logout` |
-| 상품 | `GET api/stores`, `GET api/stores/{storeId}/lockers`, `GET api/products`, `GET api/products/{productId}` |
+| 상품 | `GET api/stores`, `GET api/products`, `GET api/products/{productId}` |
 | 주문 | `POST api/orders/quote`, `POST api/orders`, `GET api/orders`, `GET api/orders/{orderId}`, `POST api/orders/{orderId}/cancel` |
 | 회원 | `GET api/members/me`, `PUT api/members/me/fcm-token`, `GET api/notifications` |
 | A01 | `GET api/catalog?version=` (304 지원) |
 | 쇼퍼 조회 | `GET api/shopper/orders/available`, `GET api/shopper/orders`, `GET api/shopper/orders/{orderId}` |
-| 쇼퍼 동작 | `POST api/shopper/orders/{orderId}/` + `accept`, `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart images), `receipt/amount`, `pay`, `depart`, `door-delivered`(multipart photo), `pickup/verify` |
+| 쇼퍼 동작 | `POST api/shopper/orders/{orderId}/` + `accept`, `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart images), `receipt/amount`, `pay`, `depart`, `door-delivered`(multipart photo) |
 
 ---
 
@@ -374,8 +369,8 @@ flowchart LR
 | ai | `ui/AiShoppingScreenshotTest` | AI 장보기 화면 스냅샷(기본·로딩·결과·장바구니 상태·펼침·오프라인·오류·거절 등) |
 | customer | `AiCartViewModelTest` | AI 후보 담기/빼기 → 장바구니 반영 |
 | customer | `CustomerScreenshotTest` | 고객 화면 스냅샷(로그인·가입·홈·카테고리·상품 상세·장바구니·주문서·주문내역·주문 상세 단계별·알림함·마이 시트) |
-| shopper | `ShopperActionsTest` | 쇼퍼 버튼 동작(수락→도착→담음/품절→영수증→결제→배송→완료, NFC 불일치 등) |
-| shopper | `ShopperScreenshotTest` | 쇼퍼 화면 스냅샷(탭 4개·주문 단계별·품절 확인·영수증 15단계·NFC 대기/불일치/완료/꺼짐) |
+| shopper | `ShopperActionsTest` | 쇼퍼 버튼 동작(수락→도착→담음/품절→영수증→결제→배송→완료 등) |
+| shopper | `ShopperScreenshotTest` | 쇼퍼 화면 스냅샷(탭 4개·주문 단계별·품절 확인·영수증 15단계) |
 
 스냅샷 PNG는 각 모듈 `src/test/snapshots/images`, 피그마 비교표는 `docs/ui-compare/README.md`.
 

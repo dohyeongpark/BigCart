@@ -68,7 +68,6 @@ import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderDetailDto
@@ -227,8 +226,7 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
             canceled -> NoticeCard("주문이 취소됐어요", "결제된 금액은 자동 환불돼요.", NoticeTone.Neutral, large = true)
             else -> Unit // 진행 중 안내는 FCM 푸시(시스템 알림)로 받는다.
         }
-        val receive = if (o.receiveType == ReceiveType.PICKUP) "픽업존 ${o.lockerName.orEmpty()}".trim() else "문 앞 배송"
-        Text("주문 #${o.id} · $receive", style = BcType.body14Medium, color = BcColor.Text)
+        Text("주문 #${o.id} · 문 앞 배송", style = BcType.body14Medium, color = BcColor.Text)
         // TODO(명세 9장): 피그마 오른쪽 "오늘 오후 6시 예정" 은 예상 시각 필드가 API 에 없어 비워 둔다.
         if (!canceled) OrderStepper(stepperLabels, o.status.step)
 

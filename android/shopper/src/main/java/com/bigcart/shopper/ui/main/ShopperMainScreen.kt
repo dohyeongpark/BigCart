@@ -71,14 +71,14 @@ import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 
 /*
  * 쇼퍼 메인: 피그마 BottomNavigation Role=Shopper(오늘 주문 · 피킹 · 배달 · 마이).
- * 고객 CustomerMainScreen 과 같은 구조. 주문 상세·영수증·NFC 는 NavHost 로 위에 쌓이고, 피그마처럼 탭 바가 보이지 않는다.
+ * 고객 CustomerMainScreen 과 같은 구조. 주문 상세·영수증은 NavHost 로 위에 쌓이고, 피그마처럼 탭 바가 보이지 않는다.
  * 탭별 목록은 서버가 준 status 로 나눠 보여 주기만 한다(상태를 판단·변경하지 않음).
  */
 
 /** 피킹 탭: 매장에서 장보는 중인 내 주문. */
 private val pickingStatuses = setOf(OrderStatus.SHOPPING)
 
-/** 배달 탭: 결제를 마치고 배송 출발 전이거나 배송 중인 내 주문(문 앞·픽업존). */
+/** 배달 탭: 결제를 마치고 배송 출발 전이거나 배송 중인 내 주문(문 앞 배송). */
 private val deliveryStatuses = setOf(OrderStatus.PAID, OrderStatus.DELIVERING)
 
 /** 마이 탭 버튼. ShopperMainScreen 이 기기 설정·전화에 연결한다. */

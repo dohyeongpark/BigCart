@@ -426,13 +426,13 @@ fun ShopperApplyScreen(onBack: () -> Unit, onApply: () -> Unit = {}, applied: Bo
         Column(Modifier.weight(1f)) {
             AuthBody {
                 Text("BigCart 쇼퍼가 되어\n장보기를 대신해 주세요", style = BcType.title20, color = BcColor.Navy)
-                Text("회원권 없는 고객의 주문을 받아 창고형 매장에서 장을 보고 문 앞·픽업존으로 전달해요.", style = BcType.body14Regular, color = BcColor.NeutralText)
+                Text("회원권 없는 고객의 주문을 받아 창고형 매장에서 장을 보고 문 앞으로 전달해요.", style = BcType.body14Regular, color = BcColor.NeutralText)
                 Spacer(Modifier.height(BcSpace.sm.dp))
                 ApplySection(
                     "지원 자격",
                     listOf(
                         BcIcons.store to "코스트코 대구점·대구혁신도시점으로 이동할 수 있어요",
-                        BcIcons.nfc to "NFC·카메라가 되는 휴대폰이 있어요(픽업존 인증·영수증 촬영)",
+                        BcIcons.camera to "카메라가 되는 휴대폰이 있어요(영수증 촬영)",
                         BcIcons.location to "매장 도착 확인을 위해 위치 권한을 허용할 수 있어요",
                     ),
                 )

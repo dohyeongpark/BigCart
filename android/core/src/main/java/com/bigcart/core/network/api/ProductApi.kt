@@ -1,6 +1,5 @@
 package com.bigcart.core.network.api
 
-import com.bigcart.core.network.dto.LockerDto
 import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
@@ -12,9 +11,6 @@ import retrofit2.http.Query
 interface ProductApi {
     @GET("api/stores")
     suspend fun getStores(): List<StoreDto>
-
-    @GET("api/stores/{storeId}/lockers")
-    suspend fun getLockers(@Path("storeId") storeId: Long): List<LockerDto>
 
     @GET("api/products")
     suspend fun getProducts(

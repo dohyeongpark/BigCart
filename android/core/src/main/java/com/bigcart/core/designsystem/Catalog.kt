@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalDrink
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
@@ -82,7 +81,6 @@ object BcIcons {
     val warning: ImageVector = Icons.Outlined.WarningAmber
     val refresh: ImageVector = Icons.Outlined.Refresh
     val inventory: ImageVector = Icons.Outlined.AssignmentTurnedIn
-    val nfc: ImageVector = Icons.Outlined.Nfc
     val checkCircle: ImageVector = Icons.Outlined.CheckCircle
     val receipt: ImageVector = Icons.Outlined.Receipt
     val location: ImageVector = Icons.Outlined.LocationOn

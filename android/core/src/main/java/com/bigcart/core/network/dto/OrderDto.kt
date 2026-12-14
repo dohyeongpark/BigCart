@@ -2,7 +2,6 @@ package com.bigcart.core.network.dto
 
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -14,12 +13,10 @@ data class OrderItemRequest(
 @Serializable
 data class QuoteRequest(
     val storeId: Long,
-    val receiveType: ReceiveType,
     val items: List<OrderItemRequest>,
     val address: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val lockerId: Long? = null,
 )
 
 /**
@@ -39,12 +36,10 @@ data class QuoteResponse(
 @Serializable
 data class CreateOrderRequest(
     val storeId: Long,
-    val receiveType: ReceiveType,
     val items: List<OrderItemRequest>,
     val address: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val lockerId: Long? = null,
     val requestNote: String? = null,
 )
 
@@ -68,7 +63,6 @@ data class OrderDetailDto(
     val id: Long,
     val storeName: String,
     val status: OrderStatus,
-    val receiveType: ReceiveType,
     val shopperName: String? = null,
     val shopperPhone: String? = null,
     val items: List<OrderItemDto>,
@@ -78,7 +72,6 @@ data class OrderDetailDto(
     val refundAmount: Int = 0,
     val totalAmount: Int,
     val address: String? = null,
-    val lockerName: String? = null,
     val createdAt: String,
 )
 

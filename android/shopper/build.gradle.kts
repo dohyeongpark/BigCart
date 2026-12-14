@@ -1,4 +1,4 @@
-// 쇼퍼 앱 모듈(화면 + 버튼 동작·NFC·카메라·위치·전화). A(국가희). 서버 API 는 B(박도형).
+// 쇼퍼 앱 모듈(화면 + 버튼 동작·카메라·위치·전화). A(국가희). 서버 API 는 B(박도형).
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
@@ -25,7 +25,6 @@ android {
     }
     buildFeatures {
         compose = true
-        // PickupNfcScreen 의 디버그용 가짜 태그 버튼(BuildConfig.DEBUG).
         buildConfig = true
     }
 }

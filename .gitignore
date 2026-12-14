@@ -1,9 +1,14 @@
 .idea
 .DS_Store
 
-# 비밀 값
+# 비밀 값 (GMS 키 등 API 키는 android/local.properties 또는 .env 에만 둔다)
 .env
+.env.*
+*.env
 !.env.example
+**/local.properties
+secrets.properties
+**/secrets.properties
 # Firebase 서비스 계정 키 등 비밀 파일
 server/secrets/
 *firebase-adminsdk*.json

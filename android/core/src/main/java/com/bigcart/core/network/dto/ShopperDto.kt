@@ -2,12 +2,11 @@ package com.bigcart.core.network.dto
 
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import kotlinx.serialization.Serializable
 
 /*
  * 쇼퍼 앱 DTO. 상태(status)·금액은 전부 서버 값이며 앱은 표시만 한다.
- * 동작 API(수락·담음·품절·영수증·배송·NFC 인증)의 요청·응답도 여기 둔다. 서버 구현은 B(TODO(B-서버)).
+ * 동작 API(수락·담음·품절·영수증·배송)의 요청·응답도 여기 둔다. 서버 구현은 B(TODO(B-서버)).
  * TODO(명세 9장): 경로·필드명은 명세서 9장 쇼퍼 API 표와 대조한다(현재는 기획서 화면 기준 추정).
  */
 
@@ -17,12 +16,11 @@ data class ShopperOrderSummaryDto(
     val id: Long,
     val storeName: String,
     val status: OrderStatus,
-    val receiveType: ReceiveType,
     /** 원본 이름. 화면에서는 NameMasker 로 가려서 보여 준다. */
     val customerName: String,
     val itemCount: Int,
     val createdAt: String,
-    /** 배송지 동네(예: "대구 수성구") 또는 픽업존 이름. */
+    /** 배송지 동네(예: "대구 수성구"). */
     val destination: String? = null,
 )
 
@@ -32,12 +30,9 @@ data class ShopperOrderDetailDto(
     val id: Long,
     val storeName: String,
     val status: OrderStatus,
-    val receiveType: ReceiveType,
     val customerName: String,
     val customerPhone: String? = null,
     val address: String? = null,
-    val lockerName: String? = null,
-    val lockerAddress: String? = null,
     val requestNote: String? = null,
     /** 매장 도착(GPS 확인) 시각. null 이면 아직 도착 전. */
     val arrivedAt: String? = null,
@@ -64,19 +59,6 @@ data class ShopperOrderItemDto(
     val zone: String,
     val status: ItemStatus,
 )
-
-/** 픽업존 NFC 인증 완료 시트(기획서 ⑥)에 보여 줄 값. */
-@Serializable
-data class PickupVerifyResponse(
-    val orderId: Long,
-    val lockerName: String,
-    val customerName: String,
-    val verifiedAt: String,
-)
-
-/** POST .../pickup/verify. 보관함 NFC 태그 UID(16진수 대문자). */
-@Serializable
-data class PickupVerifyRequest(val tagUid: String)
 
 /** POST .../arrive. 위치 권한이 없거나 위치를 못 얻으면 null 로 보내고 서버가 판단한다. */
 @Serializable

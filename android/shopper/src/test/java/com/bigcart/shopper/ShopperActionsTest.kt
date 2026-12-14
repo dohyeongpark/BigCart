@@ -6,14 +6,10 @@ import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
-import com.bigcart.shopper.data.fake.FAKE_LOCKER_TAG
-import com.bigcart.shopper.data.fake.FAKE_WRONG_LOCKER_TAG
 import com.bigcart.shopper.data.fake.FakeShopperRepository
 import com.bigcart.shopper.device.sampleSize
-import com.bigcart.shopper.device.toTagUid
 import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 import com.bigcart.shopper.ui.order.ShopperOrderViewModel
-import com.bigcart.shopper.ui.pickup.PickupNfcViewModel
 import com.bigcart.shopper.ui.receipt.ReceiptStep
 import com.bigcart.shopper.ui.receipt.ReceiptViewModel
 import com.bigcart.shopper.ui.receipt.receiptPhotoLabel
@@ -55,7 +51,6 @@ class ShopperActionsTest {
 
     private fun orderVm(id: Long) = ShopperOrderViewModel(SavedStateHandle(mapOf("orderId" to id)), repo)
     private fun receiptVm(id: Long) = ReceiptViewModel(SavedStateHandle(mapOf("orderId" to id)), repo)
-    private fun nfcVm(id: Long) = PickupNfcViewModel(SavedStateHandle(mapOf("orderId" to id)), repo)
 
     private fun ShopperOrderViewModel.order(): ShopperOrderDetailDto = (state.value as UiState.Success).data
 
@@ -219,45 +214,7 @@ class ShopperActionsTest {
         assertEquals(0, vm.photoCount)
     }
 
-    // ---------------- NFC ----------------
-
-    @Test fun `다른 보관함 태그면 불일치로 멈추고 다시 태그하면 인증된다`() = runTest(dispatcher) {
-        val vm = nfcVm(1019)
-        advanceUntilIdle()
-        assertTrue(vm.waiting)
-
-        vm.onTag(FAKE_WRONG_LOCKER_TAG); advanceUntilIdle()
-        assertTrue(vm.mismatch.value)
-        assertFalse("불일치 화면에서는 리더 모드를 끈다", vm.waiting)
-        assertNull(vm.result.value)
-
-        vm.retry()
-        assertTrue(vm.waiting)
-        vm.onTag(FAKE_LOCKER_TAG); advanceUntilIdle()
-        val r = vm.result.first { it != null }!!
-        assertEquals(1019L, r.orderId)
-        assertFalse(vm.waiting)
-
-        val done = orderVm(1019).also { it.load() }
-        advanceUntilIdle()
-        assertEquals(OrderStatus.COMPLETED, done.order().status)
-    }
-
-    @Test fun `인증 중에 또 태그해도 한 번만 보낸다`() = runTest(dispatcher) {
-        val vm = nfcVm(1019)
-        advanceUntilIdle()
-        vm.onTag(FAKE_LOCKER_TAG)
-        vm.onTag(FAKE_WRONG_LOCKER_TAG)
-        advanceUntilIdle()
-        assertNotNull(vm.result.value)
-        assertFalse(vm.mismatch.value)
-    }
-
     // ---------------- 순수 함수 ----------------
-
-    @Test fun `NFC 태그 UID 는 16진수 대문자로 보낸다`() {
-        assertEquals("04A1FF00", byteArrayOf(0x04, 0xA1.toByte(), 0xFF.toByte(), 0x00).toTagUid())
-    }
 
     @Test fun `업로드 사진은 긴 변이 기준의 2배를 넘지 않게 줄여 읽는다`() {
         assertEquals(1, sampleSize(1200, 900, 1600))

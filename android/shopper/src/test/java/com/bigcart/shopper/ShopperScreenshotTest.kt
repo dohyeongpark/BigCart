@@ -5,15 +5,12 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.UiState
-import com.bigcart.core.network.dto.PickupVerifyResponse
 import com.bigcart.shopper.data.fake.FakeShopperData
-import com.bigcart.shopper.device.NfcAvailability
 import com.bigcart.shopper.ui.main.ShopperMainContent
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.shopper.ui.home.ShopperHomeData
 import com.bigcart.shopper.ui.order.ShopperOrderContent
 import com.bigcart.shopper.ui.pending.ShopperPendingScreen
-import com.bigcart.shopper.ui.pickup.PickupNfcContent
 import com.bigcart.shopper.ui.receipt.FakeReceiptData
 import com.bigcart.shopper.ui.receipt.ReceiptContent
 import com.bigcart.shopper.ui.receipt.ReceiptStep
@@ -53,22 +50,15 @@ class ShopperScreenshotTest {
     @Test fun tab_my() = shot("tab_my") { ShopperMainContent(ShopperTab.My, UiState.Success(homeData), {}, {}, {}) }
 
     @Test fun order_placed() = shot("order_placed") { ShopperOrderContent(order(1025), onBack = {}) }
-    @Test fun order_placed_pickup() = shot("order_placed_pickup") { ShopperOrderContent(order(1026), onBack = {}) }
     @Test fun order_assigned() = shot("order_assigned") { ShopperOrderContent(order(1027), onBack = {}) }
     @Test fun order_shopping() = shot("order_shopping") { ShopperOrderContent(order(1024), onBack = {}) }
     @Test fun order_paid() = shot("order_paid") { ShopperOrderContent(order(1021), onBack = {}) }
-    @Test fun order_delivering_pickup() = shot("order_delivering_pickup") { ShopperOrderContent(order(1019), onBack = {}) }
     @Test fun order_delivering_door() = shot("order_delivering_door") { ShopperOrderContent(order(1018), onBack = {}) }
     @Test fun order_completed() = shot("order_completed") { ShopperOrderContent(order(1012), onBack = {}) }
 
-    @Test fun pickupNfc_waiting() = shot("pickupNfc_waiting") { PickupNfcContent(order(1019), null, {}, {}) }
-    @Test fun pickupNfc_done() = shot("pickupNfc_done") {
-        PickupNfcContent(order(1019), PickupVerifyResponse(1019, "A-03 보관함", "한지우", "2026-12-12T18:02:00"), {}, {})
-    }
-
     @Test fun pending() = shot("pending") { ShopperPendingScreen(onLogout = {}) }
 
-    // ---------------- 피그마 picking · nfc · receipt 화면 ----------------
+    // ---------------- 피그마 picking · receipt 화면 ----------------
 
     /** 피그마 pickingReadyScreen: 남은 품목 없음 → "영수증 사진 추가". 표시만 확인하려고 우유를 담음으로 바꾼 가짜 주문. */
     private val readyOrder get() = order(1024).let { o ->
@@ -78,12 +68,6 @@ class ShopperScreenshotTest {
     @Test fun picking_ready() = shot("picking_ready") { ShopperOrderContent(readyOrder, onBack = {}) }
     @Test fun picking_soldOutConfirm() = shot("picking_soldOutConfirm") { ShopperOrderContent(order(1024), onBack = {}, initialSoldOutConfirm = 3) }
 
-    @Test fun pickupNfc_mismatch() = shot("pickupNfc_mismatch") { PickupNfcContent(order(1019), null, {}, {}, mismatch = true) }
-    @Test fun pickupNfc_nfcOff() = shot("pickupNfc_nfcOff") { PickupNfcContent(order(1019), null, {}, {}, nfc = NfcAvailability.Disabled) }
-    @Test fun pickupNfc_verifying() = shot("pickupNfc_verifying") { PickupNfcContent(order(1019), null, {}, {}, verifying = true) }
-    @Test fun pickupNfc_debugTags() = shot("pickupNfc_debugTags") {
-        PickupNfcContent(order(1019), null, {}, {}, nfc = NfcAvailability.Unsupported, onTestTag = {})
-    }
     @Test fun tab_my_settlement() = shot("tab_my_settlement") {
         ShopperMainContent(ShopperTab.My, UiState.Success(homeData), {}, {}, {}, initialSettlementOpen = true)
     }
@@ -111,6 +95,6 @@ class ShopperScreenshotTest {
     /** 서버가 PAID 로 바꾼 뒤라고 가정한 가짜 주문(금액은 피그마 예시 값). */
     @Test fun receipt_paid() = receipt(
         "receipt_paid", ReceiptStep.Paid,
-        readyOrder.copy(status = OrderStatus.PAID, paidAmount = 25_450, lockerName = "수성 픽업존 · A-03 보관함"),
+        readyOrder.copy(status = OrderStatus.PAID, paidAmount = 25_450),
     )
 }

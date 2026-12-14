@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.bigcart.ai.data.AiDatabase
 import com.bigcart.ai.data.CatalogDao
-import com.bigcart.ai.engine.MediaPipeLlmEngine
+import com.bigcart.ai.engine.GmsLlmEngine
 import com.bigcart.ai.harness.LlmEngine
 import dagger.Binds
 import dagger.Module
@@ -31,7 +31,10 @@ object AiDatabaseModule {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AiEngineModule {
-    /** 엔진 교체 지점. 테스트·시연용 가짜 엔진으로 바꾸려면 이 바인딩만 바꾼다. */
+    /**
+     * 엔진 교체 지점. 2026-12-14 온디바이스 Gemma(MediaPipeLlmEngine) → SSAFY GMS GPT mini(GmsLlmEngine).
+     * 온디바이스로 되돌리려면 impl 타입을 MediaPipeLlmEngine 으로 바꾼다.
+     */
     @Binds
-    abstract fun bindLlmEngine(impl: MediaPipeLlmEngine): LlmEngine
+    abstract fun bindLlmEngine(impl: GmsLlmEngine): LlmEngine
 }

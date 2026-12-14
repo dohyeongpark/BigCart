@@ -115,5 +115,7 @@ class ShoppingAgent(
         const val MAX_TOOL_CALLS = 8
         const val MAX_FORMAT_RETRIES = 3
         const val PRIVACY_NOTICE = "기기 안에서 처리돼요 · 대화 내용은 서버로 보내지 않아요"
+        /** GMS(GPT mini) 엔진을 쓸 때. 요청 문장과 매장 상품 목록만 AI 로 보내고 주문 이력은 보내지 않는다. */
+        const val PRIVACY_NOTICE_CLOUD = "AI가 추천을 도와요 · 요청 문장만 보내고 주문 이력은 보내지 않아요"
     }
 }

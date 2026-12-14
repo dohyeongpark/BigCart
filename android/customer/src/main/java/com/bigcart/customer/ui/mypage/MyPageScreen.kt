@@ -189,7 +189,7 @@ private fun StoresSheet(stores: UiState<List<StoreDto>>, onRetry: () -> Unit, on
                 }
             }
         }
-        NoticeCard("문 앞 배송은 매장에서 20km 이내", "범위 밖이면 픽업존 보관함으로 받아 주세요.", NoticeTone.Info, icon = BcIcons.truck)
+        NoticeCard("문 앞 배송은 매장에서 20km 이내", "범위 밖이면 더 가까운 매장을 선택해 주세요.", NoticeTone.Info, icon = BcIcons.truck)
         BcButton("닫기", onDismiss, Modifier.fillMaxWidth(), type = BcButtonType.Text)
     }
 }

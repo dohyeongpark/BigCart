@@ -4,7 +4,6 @@ import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.ShopperApi
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.ArriveRequest
-import com.bigcart.core.network.dto.PickupVerifyRequest
 import com.bigcart.core.network.dto.ReceiptAmountRequest
 import com.bigcart.shopper.data.repository.ShopperRepository
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,7 +40,6 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun depart(orderId: Long) = apiCall { api.depart(orderId) }
     override suspend fun doorDelivered(orderId: Long, photo: ByteArray) =
         apiCall { api.doorDelivered(orderId, jpegPart("photo", "door.jpg", photo)) }
-    override suspend fun verifyPickup(orderId: Long, tagUid: String) = apiCall { api.verifyPickup(orderId, PickupVerifyRequest(tagUid)) }
 
     private fun jpegPart(name: String, fileName: String, bytes: ByteArray) =
         MultipartBody.Part.createFormData(name, fileName, bytes.toRequestBody("image/jpeg".toMediaType()))

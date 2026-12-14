@@ -1,7 +1,6 @@
 package com.bigcart.customer.data.repository
 
 import com.bigcart.core.network.dto.CreateOrderRequest
-import com.bigcart.core.network.dto.LockerDto
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.Role
@@ -48,7 +47,6 @@ interface AuthRepository {
 
 interface ProductRepository {
     suspend fun getStores(): Result<List<StoreDto>>
-    suspend fun getLockers(storeId: Long): Result<List<LockerDto>>
     suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>>
     suspend fun getProduct(productId: Long): Result<ProductDetailDto>
 }

@@ -1,7 +1,6 @@
 package com.bigcart.shopper.data.repository
 
 import com.bigcart.core.network.dto.MemberDto
-import com.bigcart.core.network.dto.PickupVerifyResponse
 import com.bigcart.core.network.dto.ReceiptCheckDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
@@ -31,5 +30,4 @@ interface ShopperRepository {
 
     suspend fun depart(orderId: Long): Result<ShopperOrderDetailDto>
     suspend fun doorDelivered(orderId: Long, photo: ByteArray): Result<ShopperOrderDetailDto>
-    suspend fun verifyPickup(orderId: Long, tagUid: String): Result<PickupVerifyResponse>
 }

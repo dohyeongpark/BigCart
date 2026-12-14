@@ -46,7 +46,7 @@ fun ShopperPendingScreen(onLogout: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("인증 쇼퍼가 하는 일", style = BcType.label12, color = BcColor.Primary)
                     Text("① 주문 수락 → ② 매장에서 품목별 담음·품절 표시", style = BcType.caption12, color = BcColor.Text)
-                    Text("③ 영수증 촬영으로 결제 완료 → ④ 문 앞 배송 또는 픽업존 NFC 인증", style = BcType.caption12, color = BcColor.Text)
+                    Text("③ 영수증 촬영으로 결제 완료 → ④ 문 앞 배송", style = BcType.caption12, color = BcColor.Text)
                 }
             }
         }

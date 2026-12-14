@@ -65,7 +65,6 @@ import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
@@ -81,7 +80,6 @@ import com.bigcart.shopper.device.rememberPhotoCapture
 import com.bigcart.shopper.ui.common.ShopperTopBar
 import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.groupByZone
-import com.bigcart.shopper.ui.common.shopperLabel
 import com.bigcart.shopper.ui.common.withObjectParticle
 import com.bigcart.shopper.ui.common.zoneTitle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -172,7 +170,6 @@ class ShopperOrderViewModel @Inject constructor(
 @Composable
 fun ShopperOrderScreen(
     onBack: () -> Unit,
-    onOpenPickupNfc: (Long) -> Unit,
     onOpenReceipt: (Long) -> Unit = {},
     vm: ShopperOrderViewModel = hiltViewModel(),
 ) {
@@ -216,7 +213,6 @@ fun ShopperOrderScreen(
             )
             ShopperOrderContent(
                 d.data, onBack, actions,
-                onOpenPickupNfc = { onOpenPickupNfc(d.data.id) },
                 onOpenReceipt = { onOpenReceipt(d.data.id) },
                 busy = busy,
             )
@@ -231,7 +227,6 @@ fun ShopperOrderContent(
     o: ShopperOrderDetailDto,
     onBack: () -> Unit,
     actions: ShopperOrderActions = ShopperOrderActions(),
-    onOpenPickupNfc: () -> Unit = {},
     onOpenReceipt: () -> Unit = {},
     initialSoldOutConfirm: Long? = null,
     busy: Boolean = false,
@@ -256,7 +251,7 @@ fun ShopperOrderContent(
                 if (o.status != OrderStatus.SHOPPING) DestinationCard(o, actions.onCallCustomer)
                 Spacer(Modifier.height(BcSpace.lg.dp))
             }
-            BottomBar(o, actions, onOpenPickupNfc, onOpenReceipt, onBack, busy)
+            BottomBar(o, actions, onOpenReceipt, onBack, busy)
         }
         val target = o.items.firstOrNull { it.orderItemId == soldOutTarget }
         if (target != null) {
@@ -274,7 +269,7 @@ fun ShopperOrderContent(
 @Composable
 private fun StatusCard(o: ShopperOrderDetailDto) {
     when (o.status) {
-        OrderStatus.PLACED -> NoticeCard("새 주문 요청", "${o.storeName} · 상품 ${o.items.size}개 · ${o.receiveType.shopperLabel}", NoticeTone.Info)
+        OrderStatus.PLACED -> NoticeCard("새 주문 요청", "${o.storeName} · 상품 ${o.items.size}개 · 문 앞 배송", NoticeTone.Info)
         OrderStatus.ASSIGNED -> NoticeCard("${o.storeName}(으)로 이동해 주세요", "매장에 도착하면 GPS로 확인 후 장보기가 시작돼요", NoticeTone.Info, icon = BcIcons.location)
         OrderStatus.SHOPPING -> NoticeCard(
             "${o.storeName}에 도착했어요", "GPS로 확인했어요 · ${formatHm(o.arrivedAt)} 장보기 시작", NoticeTone.Success, icon = BcIcons.check,
@@ -286,7 +281,7 @@ private fun StatusCard(o: ShopperOrderDetailDto) {
         )
         OrderStatus.DELIVERING -> NoticeCard(
             "배송 중",
-            if (o.receiveType == ReceiveType.PICKUP) "픽업존 보관함에 넣고 NFC 태그로 인증해 주세요" else "고객 문 앞에 두고 사진으로 배달을 완료해 주세요",
+            "고객 문 앞에 두고 사진으로 배달을 완료해 주세요",
             NoticeTone.Info, icon = BcIcons.truck,
         )
         OrderStatus.COMPLETED -> NoticeCard("배달 완료", "고객에게 수령 알림을 보냈어요 · ${formatHm(o.completedAt)}", NoticeTone.Success, icon = BcIcons.checkCircle)
@@ -401,22 +396,17 @@ private fun AmountBox(o: ShopperOrderDetailDto) {
     }
 }
 
-/** 피그마 receiptPaidScreen 의 "픽업존 배달 / 수성 픽업존 · A-03 보관함" 카드 형태. */
+/** 피그마 receiptPaidScreen 의 배송지 카드 형태(문 앞 배송). */
 @Composable
 private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit) {
     BcCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                Icon(if (o.receiveType == ReceiveType.PICKUP) BcIcons.location else BcIcons.truck, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
-                Text(if (o.receiveType == ReceiveType.PICKUP) "픽업존 배달" else "문 앞 배송", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                Icon(BcIcons.truck, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
+                Text("문 앞 배송", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                 Text("고객 ${NameMasker.mask(o.customerName)}님", style = BcType.caption12, color = BcColor.Sub)
             }
-            if (o.receiveType == ReceiveType.PICKUP) {
-                o.lockerName?.let { Text(it, style = BcType.body14Regular, color = BcColor.Text) }
-                o.lockerAddress?.let { Text(it, style = BcType.caption12, color = BcColor.Sub) }
-            } else {
-                o.address?.let { Text(it, style = BcType.body14Regular, color = BcColor.Text) }
-            }
+            o.address?.let { Text(it, style = BcType.body14Regular, color = BcColor.Text) }
             o.requestNote?.let { Text("요청사항 · $it", style = BcType.caption12, color = BcColor.Primary) }
             // 수락 전에는 고객 연락처를 보여 주지 않는다.
             if (o.customerPhone != null && o.status != OrderStatus.PLACED && o.status != OrderStatus.COMPLETED) {
@@ -433,7 +423,6 @@ private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit) {
 private fun BottomBar(
     o: ShopperOrderDetailDto,
     actions: ShopperOrderActions,
-    onOpenPickupNfc: () -> Unit,
     onOpenReceipt: () -> Unit,
     onBack: () -> Unit,
     busy: Boolean = false,
@@ -455,11 +444,7 @@ private fun BottomBar(
         }
         OrderStatus.PAID -> BottomActionBar { BcButton("배송 출발", actions.onStartDelivery, wide, enabled = !busy, leadingIcon = BcIcons.truck) }
         OrderStatus.DELIVERING -> BottomActionBar {
-            if (o.receiveType == ReceiveType.PICKUP) {
-                BcButton("픽업존 NFC 인증", onOpenPickupNfc, wide, leadingIcon = BcIcons.nfc)
-            } else {
-                BcButton(if (busy) "사진 올리는 중…" else "문 앞 사진 찍고 배달 완료", actions.onDoorDelivered, wide, enabled = !busy, leadingIcon = BcIcons.camera)
-            }
+            BcButton(if (busy) "사진 올리는 중…" else "문 앞 사진 찍고 배달 완료", actions.onDoorDelivered, wide, enabled = !busy, leadingIcon = BcIcons.camera)
         }
         OrderStatus.COMPLETED, OrderStatus.CANCELED -> BottomActionBar { BcButton("목록으로", onBack, wide, type = BcButtonType.Secondary) }
     }

@@ -146,7 +146,7 @@ fun AiShoppingContent(
         DetailTopAppBar("AI 장보기", onBack, actions = { IconBox(BcIcons.refresh, "새 대화", onReset) })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
-                PrivacyCard(state.offlineCatalog)
+                PrivacyCard(state.privacyNotice, state.offlineCatalog)
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
                     state = listState,
@@ -209,8 +209,8 @@ private fun todayLabel(): String {
 
 /** 피그마: 연파랑 둥근 카드 + 방패 아이콘, 두 줄. 오프라인이면 "저장된 상품으로 추천해요". */
 @Composable
-private fun PrivacyCard(offline: Boolean) {
-    val (title, body) = ShoppingAgent.PRIVACY_NOTICE.split(" · ").let { it.first() to it.getOrElse(1) { "" } }
+private fun PrivacyCard(notice: String, offline: Boolean) {
+    val (title, body) = notice.split(" · ").let { it.first() to it.getOrElse(1) { "" } }
     Row(
         Modifier.padding(horizontal = BcSpace.lg.dp).fillMaxWidth().clip(RoundedCornerShape(BcRadius.thumbnail.dp))
             .background(BcColor.InfoSurface).padding(horizontal = BcSpace.md.dp, vertical = BcSpace.sm.dp),

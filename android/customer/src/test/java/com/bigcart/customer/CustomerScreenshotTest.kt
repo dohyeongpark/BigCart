@@ -14,11 +14,9 @@ import com.bigcart.core.designsystem.CustomerBottomNavigation
 import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.model.ReceiveType
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CreateOrderRequest
-import com.bigcart.core.network.dto.LockerDto
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
@@ -139,9 +137,6 @@ class CustomerScreenshotTest {
 
     private class Products(private val fail: Boolean = false, private val empty: Boolean = false) : ProductRepository {
         override suspend fun getStores(): Result<List<StoreDto>> = Result.success(FakeData.stores)
-        override suspend fun getLockers(storeId: Long): Result<List<LockerDto>> = Result.success(
-            listOf(LockerDto(1, "A-01 (냉장)", true), LockerDto(2, "A-02", true), LockerDto(3, "B-01", false)),
-        )
         override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> {
             if (fail) return Result.failure(ApiException(ApiErrorCode.NETWORK))
             val list = if (empty) emptyList() else FakeData.products.filter { ProductVisual.matches(category, it.category) }
@@ -175,8 +170,8 @@ class CustomerScreenshotTest {
             val items = request.items.sumOf { i -> (FakeData.products.firstOrNull { it.id == i.productId }?.price ?: 0) * i.quantity }
             return Result.success(
                 QuoteResponse(
-                    itemsAmount = items, serviceFee = 3_000, deliveryFee = if (request.receiveType == ReceiveType.DELIVERY) 3_000 else 0,
-                    totalAmount = items + 3_000 + if (request.receiveType == ReceiveType.DELIVERY) 3_000 else 0,
+                    itemsAmount = items, serviceFee = 3_000, deliveryFee = 3_000,
+                    totalAmount = items + 3_000 + 3_000,
                     deliveryAvailable = deliveryAvailable,
                 ),
             )
@@ -225,7 +220,7 @@ class CustomerScreenshotTest {
 
         private fun order(status: OrderStatus, items: List<OrderItemDto> = items1024, refund: Int = 8_990, total: Int = 25_450, shopper: Boolean = true) =
             OrderDetailDto(
-                id = 1024, storeName = "코스트코 대구점", status = status, receiveType = ReceiveType.DELIVERY,
+                id = 1024, storeName = "코스트코 대구점", status = status,
                 shopperName = if (shopper) "박도형" else null, shopperPhone = if (shopper) "010-0000-0000" else null,
                 items = items, itemsAmount = 34_440, serviceFee = 0, deliveryFee = 0, refundAmount = refund, totalAmount = total,
                 address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00",
@@ -303,15 +298,10 @@ class CustomerScreenshotTest {
     @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection())) }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), Products(), StoreSelection())) }
-
-    @Test fun checkout_pickup() {
-        val vm = CheckoutViewModel(cartRepo(), Orders(), Products(), StoreSelection()).also { it.setReceiveType(ReceiveType.PICKUP); it.setLocker(1) }
-        shot("checkout_pickup") { CheckoutScreen({}, {}, vm) }
-    }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection())) }
 
     @Test fun checkout_outOfRange() = shot("checkout_outOfRange") {
-        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), Products(), StoreSelection()))
+        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), StoreSelection()))
     }
 
     private fun detailVm(o: OrderDetailDto) =

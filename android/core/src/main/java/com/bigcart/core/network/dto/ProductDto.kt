@@ -68,10 +68,3 @@ data class PageResponse<T>(
     val totalElements: Long,
     val last: Boolean,
 )
-
-@Serializable
-data class LockerDto(
-    val id: Long,
-    val name: String,
-    val available: Boolean,
-)
