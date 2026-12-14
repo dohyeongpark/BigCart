@@ -44,6 +44,8 @@ services:
       # FCM 서비스 계정 키(JSON) 의 컨테이너 안 경로. 비어 있으면 알림함에만 저장하고 FCM 은 보내지 않는다.
       # 키 파일은 /srv/bigcart/secrets/ 에 두고 아래 secrets 볼륨으로 읽기 전용 마운트한다.
       BIGCART_FCM_CREDENTIALS: ${BIGCART_FCM_CREDENTIALS:-}
+      # A02 후기 요약용 Gemini API 키. 비어 있으면 요약 카드를 숨긴다.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(Swagger 서버 주소 등).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       TZ: Asia/Seoul

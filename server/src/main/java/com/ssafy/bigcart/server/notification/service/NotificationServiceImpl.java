@@ -3,6 +3,7 @@ package com.ssafy.bigcart.server.notification.service;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.dto.NotificationDto;
 import com.ssafy.bigcart.server.notification.dto.NotificationResponseDto;
+import com.ssafy.bigcart.server.notification.fcm.FcmConfig;
 import com.ssafy.bigcart.server.notification.fcm.FcmSender;
 import com.ssafy.bigcart.server.notification.mapper.NotificationMapper;
 import com.ssafy.bigcart.server.order.domain.OrderStatus;
@@ -31,7 +32,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final Executor executor;
 
     public NotificationServiceImpl(NotificationMapper mapper, FcmSender fcmSender,
-                                   @Qualifier("applicationTaskExecutor") Executor executor) {
+                                   @Qualifier(FcmConfig.EXECUTOR) Executor executor) {
         this.mapper = mapper;
         this.fcmSender = fcmSender;
         this.executor = executor;

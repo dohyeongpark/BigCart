@@ -4,6 +4,7 @@ import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.Role;
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.notification.service.NotificationService;
 import com.ssafy.bigcart.server.order.domain.DeliveryAvailability;
 import com.ssafy.bigcart.server.order.domain.DeliveryRangeChecker;
 import com.ssafy.bigcart.server.order.domain.OrderStateMachine;
@@ -49,12 +50,15 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderMapper mapper;
     private final AppSettingMapper settingMapper;
+    private final NotificationService notificationService;
     private final PriceCalculator priceCalculator = new PriceCalculator();
     private final DeliveryRangeChecker deliveryRangeChecker = new DeliveryRangeChecker();
 
-    public OrderServiceImpl(OrderMapper mapper, AppSettingMapper settingMapper) {
+    public OrderServiceImpl(OrderMapper mapper, AppSettingMapper settingMapper,
+                            NotificationService notificationService) {
         this.mapper = mapper;
         this.settingMapper = settingMapper;
+        this.notificationService = notificationService;
     }
 
     // ---- 견적 · 주문 ----
@@ -112,7 +116,7 @@ public class OrderServiceImpl implements OrderService {
             mapper.insertItem(orderId, p.getId(), p.getName(), item.quantity(), p.getPrice());
         }
         mapper.insertStatusHistory(orderId, OrderStatus.PLACED.name(), user.id());
-        // TODO(SCRUM-29): 쇼퍼에게 새 주문 알림
+        // TODO: 쇼퍼에게 새 주문 알림(어느 쇼퍼에게 보낼지 정한 뒤 추가)
         // TODO: product.total_order_count 집계는 이번 범위가 아니다 (언제 올릴지 정한 뒤 추가)
         return new CreateOrderResponseDto(orderId);
     }
@@ -152,7 +156,7 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(ErrorCode.ORDER_NOT_CANCELABLE);
         }
         mapper.insertStatusHistory(orderId, OrderStatus.CANCELED.name(), user.id());
-        // TODO(SCRUM-29): 고객 알림(취소·전액 환불)
+        notificationService.notifyOrderStatus(orderId, OrderStatus.CANCELED);
         return detail(mapper.selectOrder(orderId, false));
     }
 
