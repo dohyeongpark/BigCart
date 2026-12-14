@@ -1,0 +1,55 @@
+package com.ssafy.bigcart.server.global.error;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * 서버가 돌려주는 오류 코드.
+ * 이름은 앱 core/network/ApiResult.kt 의 ApiErrorCode 와 1:1 로 맞춘다. 앱은 code 문자열로 분기하므로 이름을 바꾸면 앱도 같이 바꿔야 한다.
+ */
+public enum ErrorCode {
+
+    // 공통
+    INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않아요."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없어요."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없어요."),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
+
+    // 회원
+    EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일이에요."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않아요."),
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "일치하는 회원이 없어요."),
+    // TODO: 앱에 MEMBERSHIP_NOT_APPROVED 가 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.
+    MEMBERSHIP_NOT_APPROVED(HttpStatus.FORBIDDEN, "회원권 인증이 끝난 뒤에 이용할 수 있어요."),
+
+    // 주문
+    ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "지금은 주문을 취소할 수 없어요."),
+    OUT_OF_DELIVERY_RANGE(HttpStatus.BAD_REQUEST, "배달 가능 거리(20km)를 벗어났어요."),
+    INVALID_STATUS(HttpStatus.CONFLICT, "지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
+
+    // 쇼퍼
+    // TODO: 앱에 ORDER_ALREADY_ASSIGNED 가 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.
+    ORDER_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "이미 배정된 주문이에요."),
+    NOT_AT_STORE(HttpStatus.BAD_REQUEST, "매장 근처에서 다시 눌러 주세요."),
+    ITEMS_PENDING(HttpStatus.CONFLICT, "아직 처리하지 않은 품목이 있어요."),
+    RECEIPT_MISMATCH(HttpStatus.BAD_REQUEST, "영수증과 주문이 일치하지 않아요."),
+    PICKUP_LOCKER_MISMATCH(HttpStatus.BAD_REQUEST, "이 주문의 픽업존이 아니에요.");
+
+    // TODO: 아이디·비밀번호 찾기 코드(INVALID_VERIFICATION_CODE, VERIFICATION_CODE_EXPIRED)는 범위를 A와 확정한 뒤 추가한다.
+
+    private final HttpStatus status;
+    private final String message;
+
+    ErrorCode(HttpStatus status, String message) {
+        this.status = status;
+        this.message = message;
+    }
+
+    public HttpStatus getStatus() {
+        return status;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+}
