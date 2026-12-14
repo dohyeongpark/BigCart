@@ -99,6 +99,34 @@ class ShopperOrderApiIntegrationTest {
     }
 
     @Test
+    void 영수증_사진과_요약을_올리면_저장되고_영수증_없이도_결제된다() {
+        long withReceipt = insertOrder("SHOPPING", SHOPPER, 21990, 39990);
+        long withoutReceipt = insertOrder("SHOPPING", SHOPPER, 21990);
+        for (long orderId : List.of(withReceipt, withoutReceipt)) {
+            for (long itemId : itemIds(orderId)) {
+                assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + itemId + "/pick")).hasStatusOk();
+            }
+        }
+
+        // 폰이 계산한 숫자는 검증 없이 그대로 기록한다(주문 합계와 달라도 된다)
+        assertThat(uploadReceipt(withReceipt, "1", "61380"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.receiptImageUrl").asString()
+                            .startsWith("/uploads/receipt/" + withReceipt + "-");
+                    json.assertThat().extractingPath("$.receiptMatchCount").isEqualTo(1);
+                    json.assertThat().extractingPath("$.receiptTotal").isEqualTo(61380);
+                });
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + withReceipt + "/pay"))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PAID");
+
+        assertThat(post(SHOPPER, "/api/shopper/orders/" + withoutReceipt + "/pay"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.status").isEqualTo("PAID");
+                    json.assertThat().extractingPath("$.receiptImageUrl").isNull();
+                });
+    }
+
+    @Test
     void 두_쇼퍼가_동시에_수락하면_한_명만_성공한다() throws Exception {
         long otherShopper = insertApprovedShopper();
         long orderId = insertOrder("PLACED", null, 24990);
@@ -170,6 +198,14 @@ class ShopperOrderApiIntegrationTest {
     }
 
     // ---- 도우미 ----
+
+    /** 영수증 업로드: image(잘라낸 사진) + matchedCount·recognizedTotal(폰이 계산한 요약). */
+    private MvcTestResult uploadReceipt(long orderId, String matchedCount, String recognizedTotal) {
+        MockMultipartFile image = new MockMultipartFile("image", "receipt.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        return mvc.post().uri("/api/shopper/orders/" + orderId + "/receipt").multipart().file(image)
+                .param("matchedCount", matchedCount).param("recognizedTotal", recognizedTotal)
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER").exchange();
+    }
 
     private MvcTestResult post(long userId, String uri) {
         return mvc.post().uri(uri).header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();

@@ -22,6 +22,12 @@ public class ShopperOrderRowDto {
     private int approvedAmount;
     private int refundAmount;
     private Integer finalAmount;
+    /** 잘라낸 영수증 이미지 경로. 한 번도 안 올렸으면 null. */
+    private String receiptImageUrl;
+    /** 폰이 인식한 영수증 합계(검증 없이 기록). */
+    private Integer receiptTotal;
+    /** 폰이 대조한 일치 품목 수(검증 없이 기록). */
+    private Integer receiptMatchCount;
     private int itemCount;
     /** 상태 이력에서 SHOPPING 이 된 시각. */
     private LocalDateTime arrivedAt;
@@ -61,6 +67,12 @@ public class ShopperOrderRowDto {
     public void setRefundAmount(int refundAmount) { this.refundAmount = refundAmount; }
     public Integer getFinalAmount() { return finalAmount; }
     public void setFinalAmount(Integer finalAmount) { this.finalAmount = finalAmount; }
+    public String getReceiptImageUrl() { return receiptImageUrl; }
+    public void setReceiptImageUrl(String receiptImageUrl) { this.receiptImageUrl = receiptImageUrl; }
+    public Integer getReceiptTotal() { return receiptTotal; }
+    public void setReceiptTotal(Integer receiptTotal) { this.receiptTotal = receiptTotal; }
+    public Integer getReceiptMatchCount() { return receiptMatchCount; }
+    public void setReceiptMatchCount(Integer receiptMatchCount) { this.receiptMatchCount = receiptMatchCount; }
     public int getItemCount() { return itemCount; }
     public void setItemCount(int itemCount) { this.itemCount = itemCount; }
     public LocalDateTime getArrivedAt() { return arrivedAt; }

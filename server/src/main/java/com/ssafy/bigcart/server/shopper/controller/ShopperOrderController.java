@@ -3,14 +3,11 @@ package com.ssafy.bigcart.server.shopper.controller;
 import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.LoginUser;
 import com.ssafy.bigcart.server.shopper.dto.ArriveRequestDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptAmountRequestDto;
-import com.ssafy.bigcart.server.shopper.dto.ReceiptCheckDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderDetailDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderSummaryDto;
 import com.ssafy.bigcart.server.shopper.service.ShopperOrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,7 +23,6 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * 쇼퍼 앱 API. 경로는 앱 core/network/api/ShopperApi.kt 와 같다.
  * 동작 API 는 바뀐 주문 전체를 돌려주고, 앱은 그 값을 표시만 한다.
- * TODO(SCRUM-36): 영수증 사진 인식 POST /{orderId}/receipt (multipart images) 는 A03 에서 만든다.
  */
 @Tag(name = "Shopper Order", description = "쇼퍼 주문 수락·장보기·결제·문 앞 배송")
 @RestController
@@ -83,14 +80,19 @@ public class ShopperOrderController {
         return service.soldOut(user, orderId, orderItemId);
     }
 
-    @Operation(summary = "영수증 품목 금액 입력·수정 (S04)", description = "입력 금액으로 다시 대조한 결과를 돌려준다")
-    @PostMapping("/{orderId}/receipt/amount")
-    public ReceiptCheckDto correctReceiptAmount(@LoginUser AuthUser user, @PathVariable long orderId,
-                                                @Valid @RequestBody ReceiptAmountRequestDto request) {
-        return service.correctReceiptAmount(user, orderId, request);
+    @Operation(summary = "영수증 사진 업로드 (S04, A03)",
+            description = "multipart: image(잘라낸 영수증 사진, 필수), matchedCount·recognizedTotal(폰이 계산한 일치 품목 수·인식 합계, 선택). "
+                    + "대조는 폰이 하고 서버는 사진을 증빙으로 저장, 숫자는 검증 없이 기록한다. 바뀐 주문 상세를 돌려준다")
+    @PostMapping(value = "/{orderId}/receipt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ShopperOrderDetailDto uploadReceipt(@LoginUser AuthUser user, @PathVariable long orderId,
+                                               @RequestPart("image") MultipartFile image,
+                                               @RequestParam(required = false) Integer matchedCount,
+                                               @RequestParam(required = false) Integer recognizedTotal) {
+        return service.uploadReceipt(user, orderId, image, matchedCount, recognizedTotal);
     }
 
-    @Operation(summary = "결제 완료 SHOPPING → PAID (S04)", description = "대기 품목이 남아 있으면 ITEMS_PENDING")
+    @Operation(summary = "결제 완료 SHOPPING → PAID (S04)",
+            description = "대기 품목이 남아 있으면 ITEMS_PENDING. 영수증은 결제 조건이 아니다")
     @PostMapping("/{orderId}/pay")
     public ShopperOrderDetailDto pay(@LoginUser AuthUser user, @PathVariable long orderId) {
         return service.pay(user, orderId);
