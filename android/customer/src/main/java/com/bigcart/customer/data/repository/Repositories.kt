@@ -2,7 +2,9 @@ package com.bigcart.customer.data.repository
 
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.LockerDto
+import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.OrderDetailDto
@@ -22,12 +24,26 @@ import com.bigcart.core.network.dto.StoreDto
  * 모든 메서드는 Result 로 감싸 오류 코드(ApiErrorCode)를 그대로 전달한다.
  */
 
+/** 고객 탭에서 쇼퍼 계정으로(또는 반대로) 로그인했다. [actual] 은 서버가 준 실제 역할. */
+class RoleMismatchException(val actual: Role) : Exception("role mismatch: $actual")
+
 interface AuthRepository {
     suspend fun signup(request: SignupRequest): Result<Unit>
     suspend fun isEmailAvailable(email: String): Result<Boolean>
-    /** 성공 시 토큰·역할 저장까지 끝낸다. */
-    suspend fun login(email: String, password: String): Result<LoginResponse>
+    /**
+     * 성공 시 토큰·역할 저장까지 끝낸다. [autoLogin] 이 false 면 다음 실행 때는 로그인 화면부터.
+     * [expectedRole] 은 로그인 화면에서 고른 탭. 서버가 준 role 이 다르면 저장하지 않고 [RoleMismatchException].
+     */
+    suspend fun login(email: String, password: String, autoLogin: Boolean = true, expectedRole: Role? = null): Result<LoginResponse>
     suspend fun logout(): Result<Unit>
+
+    /** 아이디(이메일) 찾기. 서버가 가린 이메일과 가입일. */
+    suspend fun findEmail(name: String, phone: String): Result<FindEmailResponse>
+    /** 비밀번호 재설정 인증번호 요청. 유효 시간(초)을 돌려준다. */
+    suspend fun requestPasswordResetCode(email: String, name: String): Result<Int>
+    /** 인증번호 확인. 재설정 토큰을 돌려준다. */
+    suspend fun verifyPasswordResetCode(email: String, code: String): Result<String>
+    suspend fun resetPassword(resetToken: String, newPassword: String): Result<Unit>
 }
 
 interface ProductRepository {

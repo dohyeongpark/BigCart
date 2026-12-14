@@ -9,6 +9,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.LockerDto
+import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NotificationDto
@@ -26,6 +27,7 @@ import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.repository.AuthRepository
+import com.bigcart.customer.data.repository.RoleMismatchException
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
@@ -80,7 +82,7 @@ class FakeAuthRepository @Inject constructor(
     }
 
     /** shopper 로 시작하는 이메일은 승인된 쇼퍼, pending 으로 시작하면 승인 대기 쇼퍼로 로그인된다. */
-    override suspend fun login(email: String, password: String): Result<LoginResponse> {
+    override suspend fun login(email: String, password: String, autoLogin: Boolean, expectedRole: Role?): Result<LoginResponse> {
         delay(FAKE_DELAY)
         if (password.length < 4) return Result.failure(ApiException(ApiErrorCode.INVALID_CREDENTIALS))
         val res = when {
@@ -88,7 +90,8 @@ class FakeAuthRepository @Inject constructor(
             email.startsWith("pending") -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
             else -> LoginResponse("fake-token", Role.CUSTOMER)
         }
-        tokenStore.saveSession(Session(res.accessToken, res.role, res.approved))
+        if (expectedRole != null && res.role != expectedRole) return Result.failure(RoleMismatchException(res.role))
+        tokenStore.saveSession(Session(res.accessToken, res.role, res.approved), autoLogin)
         return Result.success(res)
     }
 
@@ -96,7 +99,44 @@ class FakeAuthRepository @Inject constructor(
         tokenStore.clear()
         return Result.success(Unit)
     }
+
+    /*
+     * 아이디·비밀번호 찾기 가짜 규칙(서버 없이 모든 상태를 눌러 보기 위함):
+     * - 휴대폰 번호가 0000 으로 끝나거나 이메일이 none 으로 시작하면 "회원 없음".
+     * - 인증번호는 FAKE_VERIFICATION_CODE(123456)만 통과, 000000 은 "시간 초과", 그 밖은 "틀림".
+     */
+    override suspend fun findEmail(name: String, phone: String): Result<FindEmailResponse> {
+        delay(FAKE_DELAY)
+        if (phone.filter(Char::isDigit).endsWith("0000")) return Result.failure(ApiException(ApiErrorCode.MEMBER_NOT_FOUND))
+        return Result.success(FindEmailResponse(maskedEmail = "bi***@gmail.com", joinedAt = "2026-12-11"))
+    }
+
+    override suspend fun requestPasswordResetCode(email: String, name: String): Result<Int> {
+        delay(FAKE_DELAY)
+        if (email.startsWith("none")) return Result.failure(ApiException(ApiErrorCode.MEMBER_NOT_FOUND))
+        return Result.success(FAKE_CODE_SECONDS)
+    }
+
+    override suspend fun verifyPasswordResetCode(email: String, code: String): Result<String> {
+        delay(FAKE_DELAY)
+        return when (code) {
+            FAKE_VERIFICATION_CODE -> Result.success("fake-reset-token")
+            FAKE_EXPIRED_CODE -> Result.failure(ApiException(ApiErrorCode.VERIFICATION_CODE_EXPIRED))
+            else -> Result.failure(ApiException(ApiErrorCode.INVALID_VERIFICATION_CODE))
+        }
+    }
+
+    override suspend fun resetPassword(resetToken: String, newPassword: String): Result<Unit> {
+        delay(FAKE_DELAY)
+        return Result.success(Unit)
+    }
 }
+
+/** 가짜 저장소에서 통과하는 비밀번호 재설정 인증번호. */
+const val FAKE_VERIFICATION_CODE = "123456"
+/** 가짜 저장소에서 "시간 초과"를 돌려주는 인증번호. */
+const val FAKE_EXPIRED_CODE = "000000"
+private const val FAKE_CODE_SECONDS = 180
 
 @Singleton
 class FakeProductRepository @Inject constructor() : ProductRepository {

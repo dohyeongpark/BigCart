@@ -1,5 +1,15 @@
 package com.bigcart.core.designsystem
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -759,5 +769,134 @@ fun BcTextField(
             errorSupportingTextColor = BcColor.ErrorText,
         ),
         modifier = modifier,
+    )
+}
+
+/**
+ * 밑줄형 입력칸(로그인 화면). 테두리 없이 아래 선만 있고, 포커스면 선이 Primary 로 두꺼워진다.
+ * 값이 비어 있으면 [label] 을 회색 안내 글자로 보여 준다.
+ */
+@Composable
+fun BcUnderlineTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    password: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    onImeAction: () -> Unit = {},
+    isError: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val lineColor = when {
+        isError -> BcColor.Error
+        focused -> BcColor.Primary
+        else -> BcColor.Line
+    }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = BcType.body15Regular.copy(color = BcColor.Text),
+        cursorBrush = SolidColor(BcColor.Primary),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
+        keyboardActions = KeyboardActions(onAny = { onImeAction() }),
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
+        decorationBox = { inner ->
+            Column {
+                Row(Modifier.heightIn(min = 48.dp).padding(vertical = BcSpace.md.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty()) Text(label, style = BcType.body15Regular, color = BcColor.Disabled)
+                        inner()
+                    }
+                    trailing?.invoke()
+                }
+                Box(Modifier.fillMaxWidth().height(if (focused || isError) 2.dp else 1.dp).background(lineColor))
+            }
+        },
+    )
+}
+
+/** 동그란 체크(로그인 "자동 로그인"). 선택되면 Primary 원 + 흰 체크, 아니면 회색 테두리 원. 글자까지 눌린다. */
+@Composable
+fun BcCheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(BcRadius.thumbnail.dp))
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(vertical = BcSpace.xs.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Box(
+            Modifier.size(22.dp).clip(CircleShape)
+                .background(if (checked) BcColor.Primary else BcColor.Background)
+                .border(1.5.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(14.dp))
+        }
+        Text(label, style = BcType.body14Regular, color = BcColor.Text)
+    }
+}
+
+/** 작은 회색 글자 링크를 세로 구분선으로 잇는다(로그인 "아이디 찾기 | 비밀번호 찾기 | 회원가입"). */
+@Composable
+fun BcLinkRow(links: List<Pair<String, () -> Unit>>, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        links.forEachIndexed { i, (label, onClick) ->
+            if (i > 0) Box(Modifier.width(1.dp).height(12.dp).background(BcColor.Line))
+            Text(
+                label, style = BcType.caption12, color = BcColor.Sub,
+                modifier = Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable(onClick = onClick)
+                    .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.sm.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 로그인 화면의 회원 종류 탭(고객 회원 | 쇼퍼 회원). 선택된 탭은 위·양옆 테두리만 있고 아래가 열려 본문과 이어지는
+ * 폴더 탭 모양, 선택 안 된 탭은 회색 바탕에 아래 선만 있다.
+ */
+@Composable
+fun BcLoginTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(52.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .background(if (on) BcColor.Background else BcColor.Surface)
+                    .drawBehind {
+                        val w = 1.dp.toPx()
+                        if (on) {
+                            drawLine(BcColor.Navy, Offset(0f, w / 2), Offset(size.width, w / 2), w)
+                            drawLine(BcColor.Navy, Offset(w / 2, 0f), Offset(w / 2, size.height), w)
+                            drawLine(BcColor.Navy, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
+                        } else {
+                            drawLine(BcColor.Navy, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
+                        }
+                    }
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = if (on) BcType.body15Medium else BcType.body15Regular, color = if (on) BcColor.Navy else BcColor.Sub)
+            }
+        }
+    }
+}
+
+/** 고객/쇼퍼 구분 배지(쇼퍼는 쇼퍼 모드 배지와 같은 연분홍 + 남색). 아이디·비밀번호 찾기 화면 제목 옆에 둔다. */
+@Composable
+fun BcRoleBadge(shopper: Boolean, modifier: Modifier = Modifier) {
+    Text(
+        if (shopper) "쇼퍼 회원" else "고객 회원",
+        style = BcType.label12,
+        color = if (shopper) BcColor.Navy else BcColor.Primary,
+        modifier = modifier.clip(CircleShape).background(if (shopper) BcColor.PinkSurface else BcColor.InfoSurface)
+            .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
     )
 }

@@ -8,7 +8,7 @@
 ## 요약
 
 - 피그마 화면 기준 짝: 고객 10 · 쇼퍼 21(영수증 15 포함). 피그마에만 있던 화면(AI 오류·저장된 상품·장바구니 펼침, 품절 확인 시트, 피킹 완료, NFC 불일치, 영수증 흐름 전체)을 모두 코드로 만들었다.
-- 스냅샷: 고객 27 + AI 10 + 쇼퍼 40 = 77장. (추가: 마이 이용 매장·개인정보 시트, 쇼퍼 정산 내역 시트, NFC 꺼짐·확인 중·디버그 가짜 태그, 주문 처리 중 버튼)
+- 스냅샷: 고객 40 + AI 10 + 쇼퍼 40 = 90장. (추가: 마이 이용 매장·개인정보 시트, 쇼퍼 정산 내역 시트, NFC 꺼짐·확인 중·디버그 가짜 태그, 주문 처리 중 버튼, 로그인 고객/쇼퍼 탭·자동 로그인·아이디/비밀번호 찾기·쇼퍼 지원)
 - 디자인 시스템 변경(`core/designsystem`)
   - 이모지 → Material Symbols 선 아이콘: `BcIcons`(새로 추가), `ProductArt(icon, background)`, `ProductVisual.art(name, category)`. `ProductVisual.emoji / categoryEmoji / background(id)` 는 삭제.
   - 색: `BcColor.Scrim`(시트 뒤 어둡게, #172354 30%) 추가. 나머지 23색·글자 크기는 피그마와 원래 같았다.
@@ -102,3 +102,12 @@
 | <img src="../figma/design set/BottomSheet.png" width="300"> | `BcBottomSheet` + `SheetResultHeader` |
 | <img src="../figma/design set/BottomNavigation.png" width="300"> | `CustomerBottomNavigation` / `ShopperBottomNavigation`(`ShopperMainScreen` 에 붙임) |
 | <img src="../figma/design set/TopAppBar.png" width="300"> | `StoreTopAppBar` / `DetailTopAppBar` / `ShopperTopBar`(쇼퍼 모드 배지: 연분홍 + 남색 글자) |
+
+## 로그인 · 아이디/비밀번호 찾기 (2026-12-14)
+
+| | | | |
+|---|---|---|---|
+| <img src="code/customer/login.png" width="180"><br>`login` | <img src="code/customer/login_autoOff.png" width="180"><br>`login_autoOff` | <img src="code/customer/login_shopper.png" width="180"><br>`login_shopper` | <img src="code/customer/login_roleMismatch.png" width="180"><br>`login_roleMismatch` |
+| <img src="code/customer/findId.png" width="180"><br>`findId` | <img src="code/customer/findId_result.png" width="180"><br>`findId_result` | <img src="code/customer/findId_notFound.png" width="180"><br>`findId_notFound` | <img src="code/customer/shopperApply.png" width="180"><br>`shopperApply` |
+| <img src="code/customer/findPw_request.png" width="180"><br>`findPw_request` | <img src="code/customer/findPw_code.png" width="180"><br>`findPw_code` | <img src="code/customer/findPw_codeExpired.png" width="180"><br>`findPw_codeExpired` | <img src="code/customer/findPw_reset.png" width="180"><br>`findPw_reset` |
+| <img src="code/customer/findPw_done.png" width="180"><br>`findPw_done` | | | |

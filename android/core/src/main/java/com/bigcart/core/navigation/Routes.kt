@@ -10,6 +10,12 @@ sealed interface Route {
     @Serializable data object Splash : Route
     @Serializable data object Login : Route
     @Serializable data object Signup : Route
+    /** 아이디(이메일) 찾기: 이름 + 휴대폰 번호. */
+    @Serializable data class FindId(val shopper: Boolean = false) : Route
+    /** 비밀번호 찾기: 이메일 + 이름 → 인증번호 → 새 비밀번호. */
+    @Serializable data class FindPassword(val shopper: Boolean = false) : Route
+    /** 쇼퍼 지원 안내(로그인 화면 쇼퍼 회원 탭). */
+    @Serializable data object ShopperApply : Route
     @Serializable data object ShopperPending : Route
     @Serializable data object ShopperHome : Route
 

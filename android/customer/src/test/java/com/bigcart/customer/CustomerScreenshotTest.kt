@@ -18,6 +18,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.LockerDto
+import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NotificationDto
@@ -44,7 +45,15 @@ import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.ui.auth.FindIdContent
+import com.bigcart.customer.ui.auth.FindIdUiState
+import com.bigcart.customer.ui.auth.FindPasswordContent
+import com.bigcart.customer.ui.auth.FindPasswordStep
+import com.bigcart.customer.ui.auth.FindPasswordUiState
+import com.bigcart.customer.ui.auth.LoginContent
 import com.bigcart.customer.ui.auth.LoginScreen
+import com.bigcart.customer.ui.auth.LoginUiState
+import com.bigcart.customer.ui.auth.ShopperApplyScreen
 import com.bigcart.customer.ui.auth.LoginViewModel
 import com.bigcart.customer.ui.auth.SignupScreen
 import com.bigcart.customer.ui.auth.SignupViewModel
@@ -187,8 +196,12 @@ class CustomerScreenshotTest {
     private class Auth : AuthRepository {
         override suspend fun signup(request: SignupRequest) = Result.success(Unit)
         override suspend fun isEmailAvailable(email: String) = Result.success(true)
-        override suspend fun login(email: String, password: String) = Result.success(LoginResponse("t", Role.CUSTOMER))
+        override suspend fun login(email: String, password: String, autoLogin: Boolean, expectedRole: Role?) = Result.success(LoginResponse("t", Role.CUSTOMER))
         override suspend fun logout() = Result.success(Unit)
+        override suspend fun findEmail(name: String, phone: String) = Result.success(FindEmailResponse("bi***@gmail.com", "2026-12-11"))
+        override suspend fun requestPasswordResetCode(email: String, name: String) = Result.success(180)
+        override suspend fun verifyPasswordResetCode(email: String, code: String) = Result.success("t")
+        override suspend fun resetPassword(resetToken: String, newPassword: String) = Result.success(Unit)
     }
 
     /** 로딩 상태 확인용: 응답이 오지 않는 저장소. */
@@ -304,6 +317,35 @@ class CustomerScreenshotTest {
 
     // ---------- 인증 ----------
 
-    @Test fun login() = shot("login") { LoginScreen({}, {}, LoginViewModel(Auth())) }
+    @Test fun login() = shot("login") { LoginScreen({}, {}, vm = LoginViewModel(Auth())) }
+
+    private fun loginShot(name: String, s: LoginUiState) = shot(name) { LoginContent(s, {}, {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun login_autoOff() = loginShot("login_autoOff", LoginUiState(email = "bigcart@gmail.com", password = "bigcart1", autoLogin = false))
+    @Test fun login_shopper() = loginShot("login_shopper", LoginUiState(role = Role.SHOPPER))
+    @Test fun login_roleMismatch() = loginShot(
+        "login_roleMismatch",
+        LoginUiState(email = "shopper@gmail.com", password = "bigcart1", error = "쇼퍼 계정이에요. 쇼퍼 회원 탭에서 로그인해 주세요."),
+    )
+
+    private fun findIdShot(name: String, s: FindIdUiState, shopper: Boolean = false) =
+        shot(name) { FindIdContent(s, shopper, {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun findId() = findIdShot("findId", FindIdUiState(name = "김빅카", phone = "01012345678"))
+    @Test fun findId_result() = findIdShot("findId_result", FindIdUiState(result = FindEmailResponse("bi***@gmail.com", "2026-12-11")))
+    @Test fun findId_notFound() = findIdShot("findId_notFound", FindIdUiState(notFound = true), shopper = true)
+
+    private fun findPwShot(name: String, s: FindPasswordUiState, shopper: Boolean = false) = shot(name) { FindPasswordContent(s, shopper, {}) }
+    @Test fun findPw_request() = findPwShot("findPw_request", FindPasswordUiState(email = "bigcart@gmail.com", name = "김빅카"))
+    @Test fun findPw_code() = findPwShot(
+        "findPw_code", FindPasswordUiState(step = FindPasswordStep.Code, email = "bigcart@gmail.com", code = "1234", remainingSeconds = 165),
+    )
+    @Test fun findPw_codeExpired() = findPwShot(
+        "findPw_codeExpired",
+        FindPasswordUiState(step = FindPasswordStep.Code, email = "bigcart@gmail.com", code = "123456", remainingSeconds = 0, error = "인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
+    )
+    @Test fun findPw_reset() = findPwShot(
+        "findPw_reset", FindPasswordUiState(step = FindPasswordStep.Reset, newPassword = "bigcart12", confirmPassword = "bigcart1"), shopper = true,
+    )
+    @Test fun findPw_done() = findPwShot("findPw_done", FindPasswordUiState(step = FindPasswordStep.Done))
+    @Test fun shopperApply() = shot("shopperApply") { ShopperApplyScreen({}) }
     @Test fun signup() = shot("signup") { SignupScreen({}, SignupViewModel(Auth())) }
 }

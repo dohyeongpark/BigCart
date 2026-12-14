@@ -12,6 +12,10 @@ import java.io.IOException
 enum class ApiErrorCode(val message: String) {
     EMAIL_DUPLICATED("이미 가입된 이메일이에요."),
     INVALID_CREDENTIALS("이메일 또는 비밀번호가 맞지 않아요."),
+    // 아이디·비밀번호 찾기. TODO(명세 9장): 코드 이름을 서버와 맞춘다(추정).
+    MEMBER_NOT_FOUND("일치하는 회원이 없어요."),
+    INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
+    VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
     UNAUTHORIZED("다시 로그인해 주세요."),
     FORBIDDEN("권한이 없어요."),
     NOT_FOUND("찾을 수 없어요."),

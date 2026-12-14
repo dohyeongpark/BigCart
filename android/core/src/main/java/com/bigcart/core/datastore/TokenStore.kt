@@ -41,6 +41,8 @@ class TokenStore @Inject constructor(
         val ROLE = stringPreferencesKey("role")
         val APPROVED = booleanPreferencesKey("approved")
         val FCM_TOKEN = stringPreferencesKey("fcm_token")
+        /** 로그인 화면의 "자동 로그인" 체크. false 면 다음 실행 때 저장된 토큰을 쓰지 않는다. */
+        val AUTO_LOGIN = booleanPreferencesKey("auto_login")
     }
 
     val session: Flow<Session?> = context.authDataStore.data.map { p ->
@@ -58,19 +60,39 @@ class TokenStore @Inject constructor(
 
     suspend fun currentSession(): Session? = session.first()
 
-    suspend fun saveSession(session: Session) {
+    /**
+     * 로그인 성공 시 저장한다. [autoLogin] 이 false 여도 이번 실행 동안은 토큰을 쓰고(API 인증),
+     * 다음 실행의 [restoreSession] 에서 지운다.
+     */
+    suspend fun saveSession(session: Session, autoLogin: Boolean = true) {
         context.authDataStore.edit {
             it[Keys.ACCESS_TOKEN] = session.accessToken
             it[Keys.ROLE] = session.role.name
             it[Keys.APPROVED] = session.approved
+            it[Keys.AUTO_LOGIN] = autoLogin
         }
     }
 
+    /**
+     * 앱 시작(스플래시) 때 부른다. 자동 로그인을 켜고 로그인했으면 그 세션을, 아니면 남은 토큰을 지우고 null.
+     * 자동 로그인 값이 없던 예전 설치는 켜진 것으로 본다.
+     */
+    suspend fun restoreSession(): Session? {
+        val prefs = context.authDataStore.data.first()
+        if (prefs[Keys.AUTO_LOGIN] == false) {
+            clear()
+            return null
+        }
+        return currentSession()
+    }
+
+    /** 로그아웃: 세션과 자동 로그인 설정을 함께 지운다. */
     suspend fun clear() {
         context.authDataStore.edit {
             it.remove(Keys.ACCESS_TOKEN)
             it.remove(Keys.ROLE)
             it.remove(Keys.APPROVED)
+            it.remove(Keys.AUTO_LOGIN)
         }
     }
 

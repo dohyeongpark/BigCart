@@ -9,13 +9,19 @@ import com.bigcart.core.network.api.ProductApi
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
+import com.bigcart.core.network.dto.FindEmailRequest
 import com.bigcart.core.network.dto.LoginRequest
+import com.bigcart.core.network.dto.PasswordResetCodeRequest
+import com.bigcart.core.network.dto.PasswordResetRequest
+import com.bigcart.core.network.dto.PasswordResetVerifyRequest
 import com.bigcart.core.network.dto.QuoteRequest
+import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.data.repository.RoleMismatchException
 import javax.inject.Inject
 
 /** 실제 서버 구현. 서버(B)가 API 를 열면 RepositoryModule 바인딩을 여기로 바꾼다. */
@@ -29,10 +35,14 @@ class RemoteAuthRepository @Inject constructor(
 
     override suspend fun isEmailAvailable(email: String) = apiCall { api.checkEmail(email).available }
 
-    override suspend fun login(email: String, password: String) = apiCall {
+    override suspend fun login(email: String, password: String, autoLogin: Boolean, expectedRole: Role?) = apiCall {
         api.login(LoginRequest(email, password))
+    }.mapCatching { res ->
+        // 고른 탭과 계정 역할이 다르면 토큰을 저장하지 않는다(서버 판단 role 은 그대로 신뢰).
+        if (expectedRole != null && res.role != expectedRole) throw RoleMismatchException(res.role)
+        res
     }.onSuccess { res ->
-        tokenStore.saveSession(Session(res.accessToken, res.role, res.approved))
+        tokenStore.saveSession(Session(res.accessToken, res.role, res.approved), autoLogin)
         tokenStore.fcmToken()?.let { apiCall { memberApi.updateFcmToken(FcmTokenRequest(it)) } }
     }
 
@@ -41,6 +51,15 @@ class RemoteAuthRepository @Inject constructor(
         tokenStore.clear() // 서버 실패와 상관없이 로컬 세션은 지운다
         return result
     }
+
+    // TODO(B-서버): 아이디·비밀번호 찾기 API 가 서버에 아직 없다(경로는 AuthApi 의 추정값).
+    override suspend fun findEmail(name: String, phone: String) = apiCall { api.findEmail(FindEmailRequest(name, phone)) }
+    override suspend fun requestPasswordResetCode(email: String, name: String) =
+        apiCall { api.requestPasswordResetCode(PasswordResetCodeRequest(email, name)).expiresInSeconds }
+    override suspend fun verifyPasswordResetCode(email: String, code: String) =
+        apiCall { api.verifyPasswordResetCode(PasswordResetVerifyRequest(email, code)).resetToken }
+    override suspend fun resetPassword(resetToken: String, newPassword: String) =
+        apiCall { api.resetPassword(PasswordResetRequest(resetToken, newPassword)) }
 }
 
 class RemoteProductRepository @Inject constructor(private val api: ProductApi) : ProductRepository {
