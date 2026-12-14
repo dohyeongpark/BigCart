@@ -46,6 +46,9 @@ services:
       BIGCART_FCM_CREDENTIALS: ${BIGCART_FCM_CREDENTIALS:-}
       # A02 후기 요약용 Gemini API 키. 비어 있으면 요약 카드를 숨긴다.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # 비밀번호 재설정 인증번호 메일(Gmail 계정, Gmail 앱 비밀번호). 비어 있으면 메일 대신 서버 로그에 남긴다.
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(Swagger 서버 주소 등).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       TZ: Asia/Seoul

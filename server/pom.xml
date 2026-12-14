@@ -57,6 +57,11 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
+        <!-- 비밀번호 재설정 인증번호 메일(Gmail SMTP, SCRUM-51) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!-- 비밀번호 BCrypt 해시만 쓴다(Spring Security 필터 체인은 쓰지 않는다). -->
         <dependency>
             <groupId>org.springframework.security</groupId>

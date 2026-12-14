@@ -1,7 +1,14 @@
 package com.ssafy.bigcart.server.auth.service;
 
+import com.ssafy.bigcart.server.auth.dto.FindEmailRequestDto;
+import com.ssafy.bigcart.server.auth.dto.FindEmailResponseDto;
 import com.ssafy.bigcart.server.auth.dto.LoginRequestDto;
 import com.ssafy.bigcart.server.auth.dto.LoginResponseDto;
+import com.ssafy.bigcart.server.auth.dto.PasswordResetCodeRequestDto;
+import com.ssafy.bigcart.server.auth.dto.PasswordResetCodeResponseDto;
+import com.ssafy.bigcart.server.auth.dto.PasswordResetRequestDto;
+import com.ssafy.bigcart.server.auth.dto.PasswordResetVerifyRequestDto;
+import com.ssafy.bigcart.server.auth.dto.PasswordResetVerifyResponseDto;
 import com.ssafy.bigcart.server.auth.dto.SignupRequestDto;
 import com.ssafy.bigcart.server.global.auth.JwtProvider;
 import com.ssafy.bigcart.server.global.auth.Role;
@@ -21,11 +28,16 @@ public class AuthServiceImpl implements AuthService {
     private final MemberMapper memberMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final PasswordResetStore passwordResetStore;
+    private final VerificationCodeSender verificationCodeSender;
 
-    public AuthServiceImpl(MemberMapper memberMapper, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
+    public AuthServiceImpl(MemberMapper memberMapper, PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
+                           PasswordResetStore passwordResetStore, VerificationCodeSender verificationCodeSender) {
         this.memberMapper = memberMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
+        this.passwordResetStore = passwordResetStore;
+        this.verificationCodeSender = verificationCodeSender;
     }
 
     @Override
@@ -80,7 +92,48 @@ public class AuthServiceImpl implements AuthService {
         memberMapper.updateFcmToken(userId, null);
     }
 
+    @Override
+    public FindEmailResponseDto findEmail(FindEmailRequestDto request) {
+        String phoneDigits = request.phone().replaceAll("[^0-9]", "");
+        MemberDto member = memberMapper.findLatestByNameAndPhone(request.name().trim(), phoneDigits);
+        if (member == null) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+        return new FindEmailResponseDto(maskEmail(member.getEmail()), member.getCreatedAt().toLocalDate());
+    }
+
+    @Override
+    public PasswordResetCodeResponseDto sendPasswordResetCode(PasswordResetCodeRequestDto request) {
+        String email = normalize(request.email());
+        MemberDto member = memberMapper.findByEmail(email);
+        if (member == null || !member.getName().equals(request.name().trim())) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+        String code = passwordResetStore.issueCode(email, member.getId());
+        verificationCodeSender.send(email, code);
+        return new PasswordResetCodeResponseDto((int) PasswordResetStore.CODE_TTL.toSeconds());
+    }
+
+    @Override
+    public PasswordResetVerifyResponseDto verifyPasswordResetCode(PasswordResetVerifyRequestDto request) {
+        String resetToken = passwordResetStore.verify(normalize(request.email()), request.code().trim());
+        return new PasswordResetVerifyResponseDto(resetToken);
+    }
+
+    @Override
+    public void resetPassword(PasswordResetRequestDto request) {
+        long memberId = passwordResetStore.consumeResetToken(request.resetToken());
+        memberMapper.updatePasswordHash(memberId, passwordEncoder.encode(request.newPassword()));
+    }
+
     private static String normalize(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** 이메일 앞부분을 두 글자만 남기고 가린다(두 글자 이하면 한 글자). 예: bigcart@gmail.com → bi***@gmail.com */
+    private static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        int visible = at <= 2 ? 1 : 2;
+        return email.substring(0, visible) + "***" + email.substring(at);
     }
 }
