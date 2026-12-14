@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>회원권 승인 대기</title>
+    <style>
+        body { font-family: sans-serif; max-width: 960px; margin: 32px auto; color: #222; }
+        header { display: flex; justify-content: space-between; align-items: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        th, td { border-bottom: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: top; }
+        img { width: 160px; border: 1px solid #ccc; }
+        form { display: inline-block; margin: 0 4px 4px 0; }
+        input[type=text] { width: 200px; padding: 4px; }
+        .message { color: #2e7d32; }
+        .error { color: #c62828; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>회원권 승인 대기</h1>
+    <form method="post" th:action="@{/admin/logout}">
+        <input type="hidden" name="_csrf" th:value="${csrf}">
+        <button type="submit">로그아웃</button>
+    </form>
+</header>
+<p class="message" th:if="${message}" th:text="${message}"></p>
+<p class="error" th:if="${error}" th:text="${error}"></p>
+<p th:if="${#lists.isEmpty(memberships)}">승인 대기 중인 신청이 없어요.</p>
+<table th:unless="${#lists.isEmpty(memberships)}">
+    <thead>
+    <tr><th>회원권 사진</th><th>쇼퍼</th><th>제출 시각</th><th>처리</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="m : ${memberships}">
+        <td><a th:href="${m.cardImageUrl}" target="_blank"><img th:src="${m.cardImageUrl}" alt="회원권 사진"></a></td>
+        <td>
+            <div th:text="${m.userName}">이름</div>
+            <div th:text="${m.userEmail}">이메일</div>
+            <div th:text="${m.userPhone}">전화</div>
+        </td>
+        <td th:text="${#temporals.format(m.submittedAt, 'yyyy-MM-dd HH:mm')}">제출 시각</td>
+        <td>
+            <form method="post" th:action="@{/admin/memberships/{id}/approve(id=${m.id})}">
+                <input type="hidden" name="_csrf" th:value="${csrf}">
+                <button type="submit">승인</button>
+            </form>
+            <form method="post" th:action="@{/admin/memberships/{id}/reject(id=${m.id})}">
+                <input type="hidden" name="_csrf" th:value="${csrf}">
+                <input type="text" name="reason" maxlength="255" placeholder="반려 사유" required>
+                <button type="submit">반려</button>
+            </form>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.membership.mapper.MembershipMapper">
+
+    <sql id="membershipSelect">
+        SELECT m.id, m.user_id, m.card_image_url, m.status, m.reject_reason, m.submitted_at, m.reviewed_at,
+               u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+          FROM shopper_membership m
+          JOIN users u ON u.id = m.user_id
+    </sql>
+
+    <select id="lockUser" resultType="long">
+        SELECT id FROM users WHERE id = #{userId} FOR UPDATE
+    </select>
+
+    <select id="selectLatestByUser" resultType="com.ssafy.bigcart.server.membership.dto.MembershipRowDto">
+        <include refid="membershipSelect"/>
+         WHERE m.user_id = #{userId}
+         ORDER BY m.id DESC
+         LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO shopper_membership (user_id, card_image_url, status)
+        VALUES (#{userId}, #{cardImageUrl}, 'PENDING')
+    </insert>
+
+    <select id="selectPending" resultType="com.ssafy.bigcart.server.membership.dto.MembershipRowDto">
+        <include refid="membershipSelect"/>
+         WHERE m.status = 'PENDING'
+         ORDER BY m.submitted_at, m.id
+    </select>
+
+    <select id="selectById" resultType="com.ssafy.bigcart.server.membership.dto.MembershipRowDto">
+        <include refid="membershipSelect"/>
+         WHERE m.id = #{id}
+    </select>
+
+    <update id="approve">
+        UPDATE shopper_membership
+           SET status = 'APPROVED', reviewed_at = NOW(), reviewed_by = #{adminId}
+         WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+    <update id="reject">
+        UPDATE shopper_membership
+           SET status = 'REJECTED', reject_reason = #{reason}, reviewed_at = NOW(), reviewed_by = #{adminId}
+         WHERE id = #{id} AND status = 'PENDING'
+    </update>
+</mapper>
