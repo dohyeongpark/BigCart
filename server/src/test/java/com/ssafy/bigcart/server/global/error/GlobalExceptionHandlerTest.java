@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.global.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ssafy.bigcart.server.global.auth.JwtProvider;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
-@Import(GlobalExceptionHandlerTest.TestController.class)
+@Import({GlobalExceptionHandlerTest.TestController.class, JwtProvider.class})
 class GlobalExceptionHandlerTest {
 
     @Autowired

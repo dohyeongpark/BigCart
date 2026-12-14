@@ -22,7 +22,7 @@ class PriceCalculatorTest {
         // 05_seed_order.sql 주문 #1: 86,970 + 8,697 + 3,500 = 99,167
         PriceQuote quote = calculator.quote(
                 List.of(new PriceItem(24990, 1), new PriceItem(39990, 1), new PriceItem(21990, 1)),
-                ReceiveType.DELIVERY, BigDecimal.ZERO, 기본설정(false));
+                BigDecimal.ZERO, 기본설정(false));
 
         assertThat(quote.itemAmount()).isEqualTo(86970);
         assertThat(quote.fee()).isEqualTo(8697);
@@ -33,21 +33,11 @@ class PriceCalculatorTest {
     @Test
     void 할증이면_배송비는_4500원이다() {
         PriceQuote quote = calculator.quote(List.of(new PriceItem(10000, 1)),
-                ReceiveType.DELIVERY, BigDecimal.ZERO, 기본설정(true));
+                BigDecimal.ZERO, 기본설정(true));
 
         assertThat(quote.deliveryFee()).isEqualTo(4500);
         assertThat(quote.surchargeApplied()).isTrue();
         assertThat(quote.approvedAmount()).isEqualTo(10000 + 1000 + 4500);
-    }
-
-    @Test
-    void 픽업은_할증이_켜져_있어도_배송비가_0원이고_할증이_적용되지_않는다() {
-        PriceQuote quote = calculator.quote(List.of(new PriceItem(10000, 1)),
-                ReceiveType.PICKUP, BigDecimal.ZERO, 기본설정(true));
-
-        assertThat(quote.deliveryFee()).isZero();
-        assertThat(quote.surchargeApplied()).isFalse();
-        assertThat(quote.approvedAmount()).isEqualTo(10000 + 1000);
     }
 
     @Test

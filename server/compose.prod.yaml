@@ -39,6 +39,8 @@ services:
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-bigcart}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
       SPRING_SQL_INIT_MODE: never
+      # 로그인 토큰 서명 키(32바이트 이상). 없으면 배포가 멈춘다.
+      BIGCART_JWT_SECRET: ${BIGCART_JWT_SECRET:?set BIGCART_JWT_SECRET in /srv/bigcart/.env}
       # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(Swagger 서버 주소 등).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       TZ: Asia/Seoul

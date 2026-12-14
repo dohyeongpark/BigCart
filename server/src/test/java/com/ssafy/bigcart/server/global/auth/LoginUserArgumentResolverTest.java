@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -31,11 +32,23 @@ class LoginUserArgumentResolverTest {
 
     @Nested
     @WebMvcTest(controllers = TestController.class)
+    @Import(JwtProvider.class)
     @TestPropertySource(properties = "bigcart.auth.dev-header-enabled=true")
     class 개발용_헤더가_켜져_있으면 {
 
         @Autowired
         MockMvcTester mvc;
+
+        @Autowired
+        JwtProvider jwtProvider;
+
+        @Test
+        void Bearer_토큰으로_로그인_사용자를_만든다() {
+            String token = jwtProvider.issue(5, Role.SHOPPER);
+            assertThat(mvc.get().uri("/test/me").header("Authorization", "Bearer " + token))
+                    .hasStatusOk()
+                    .hasBodyTextEqualTo("5:SHOPPER");
+        }
 
         @Test
         void 헤더의_id_와_역할로_로그인_사용자를_만든다() {
@@ -61,6 +74,7 @@ class LoginUserArgumentResolverTest {
 
     @Nested
     @WebMvcTest(controllers = TestController.class)
+    @Import(JwtProvider.class)
     class 개발용_헤더가_꺼져_있으면 {
 
         @Autowired

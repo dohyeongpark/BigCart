@@ -1,0 +1,19 @@
+package com.ssafy.bigcart.server.auth.dto;
+
+import com.ssafy.bigcart.server.global.auth.Role;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+/**
+ * 회원가입 요청. 비밀번호 8자 이상은 앱 가입 화면과 같은 규칙이다.
+ * TODO: 앱 SignupRequest 에 아직 role 이 없다. 앱이 보내기 전까지는 생략하면 고객(CUSTOMER)으로 가입한다.
+ */
+public record SignupRequestDto(
+        @NotBlank @Email @Size(max = 100) String email,
+        @NotBlank @Size(min = 8, max = 64) String password,
+        @NotBlank @Size(max = 50) String name,
+        @NotBlank @Size(max = 20) String phone,
+        @Schema(description = "CUSTOMER 또는 SHOPPER. 생략하면 CUSTOMER") Role role) {
+}

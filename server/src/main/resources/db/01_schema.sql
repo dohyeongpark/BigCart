@@ -80,26 +80,7 @@ CREATE TABLE store (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 5. 픽업 보관함 (NFC 태그 값: bigcart://pickup/{code})
--- ---------------------------------------------------------------------
-CREATE TABLE pickup_locker (
-  id          BIGINT        NOT NULL AUTO_INCREMENT,
-  store_id    BIGINT        NOT NULL,
-  code        VARCHAR(20)   NOT NULL COMMENT '예: A-03',
-  name        VARCHAR(50)   NOT NULL,
-  address     VARCHAR(255)  NOT NULL,
-  lat         DECIMAL(10,7) NOT NULL,
-  lng         DECIMAL(10,7) NOT NULL,
-  nfc_payload VARCHAR(100)  NOT NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_locker_code (code),
-  UNIQUE KEY uk_locker_nfc (nfc_payload),
-  KEY idx_locker_store (store_id),
-  CONSTRAINT fk_locker_store FOREIGN KEY (store_id) REFERENCES store (id)
-) ENGINE=InnoDB;
-
--- ---------------------------------------------------------------------
--- 6. 상품 (두 매장 공통. zone 은 쇼퍼 화면에서 상품을 구역별로 묶는 값)
+-- 5. 상품 (두 매장 공통. zone 은 쇼퍼 화면에서 상품을 구역별로 묶는 값)
 -- ---------------------------------------------------------------------
 CREATE TABLE product (
   id                BIGINT       NOT NULL AUTO_INCREMENT,
@@ -126,7 +107,7 @@ CREATE TABLE product (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 7. 주문
+-- 6. 주문
 --    상태: PLACED -> ASSIGNED -> SHOPPING -> PAID -> DELIVERING -> COMPLETED, 또는 CANCELED
 --    fee_rate / discount_rate / surcharge_applied 는 주문 시점 값을 복사해 둔다.
 -- ---------------------------------------------------------------------
@@ -136,11 +117,10 @@ CREATE TABLE orders (
   shopper_id          BIGINT        NULL,
   store_id            BIGINT        NOT NULL,
   status              VARCHAR(20)   NOT NULL DEFAULT 'PLACED',
-  receive_type        VARCHAR(20)   NOT NULL,
-  address             VARCHAR(255)  NULL COMMENT '배송(DELIVERY)일 때만',
-  address_lat         DECIMAL(10,7) NULL,
-  address_lng         DECIMAL(10,7) NULL,
-  locker_id           BIGINT        NULL COMMENT '픽업(PICKUP)일 때만',
+  address             VARCHAR(255)  NOT NULL COMMENT '문 앞 배송 주소 (수령 방식은 문 앞 배송 하나)',
+  address_lat         DECIMAL(10,7) NOT NULL,
+  address_lng         DECIMAL(10,7) NOT NULL,
+  request_note        VARCHAR(255)  NULL     COMMENT '고객 요청 사항 (쇼퍼 화면에 표시)',
   fee_rate            DECIMAL(4,3)  NOT NULL COMMENT '예: 0.100',
   discount_rate       DECIMAL(4,3)  NOT NULL DEFAULT 0.000 COMMENT '등급별 수수료 할인율',
   surcharge_applied   BOOLEAN       NOT NULL DEFAULT FALSE,
@@ -153,6 +133,7 @@ CREATE TABLE orders (
   receipt_image_url   VARCHAR(500)  NULL     COMMENT '상품명·가격·합계 부분만 잘라낸 영수증 이미지',
   receipt_total       INT           NULL     COMMENT 'OCR 로 읽은 합계',
   receipt_match_count INT           NULL     COMMENT '주문과 일치한 품목 수',
+  delivery_photo_url  VARCHAR(500)  NULL     COMMENT '문 앞 배달 완료 사진',
   cancel_reason       VARCHAR(20)   NULL,
   created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -166,13 +147,8 @@ CREATE TABLE orders (
   CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES users (id),
   CONSTRAINT fk_orders_shopper  FOREIGN KEY (shopper_id)  REFERENCES users (id),
   CONSTRAINT fk_orders_store    FOREIGN KEY (store_id)    REFERENCES store (id),
-  CONSTRAINT fk_orders_locker   FOREIGN KEY (locker_id)   REFERENCES pickup_locker (id),
   CONSTRAINT ck_orders_status CHECK (status IN
     ('PLACED', 'ASSIGNED', 'SHOPPING', 'PAID', 'DELIVERING', 'COMPLETED', 'CANCELED')),
-  CONSTRAINT ck_orders_receive_type CHECK (receive_type IN ('DELIVERY', 'PICKUP')),
-  CONSTRAINT ck_orders_receive_target CHECK (
-    (receive_type = 'DELIVERY' AND address IS NOT NULL AND address_lat IS NOT NULL AND address_lng IS NOT NULL)
-    OR (receive_type = 'PICKUP' AND locker_id IS NOT NULL)),
   CONSTRAINT ck_orders_cancel_reason CHECK (cancel_reason IS NULL OR cancel_reason IN ('CUSTOMER', 'ALL_SOLD_OUT')),
   CONSTRAINT ck_orders_amounts CHECK (
     item_amount >= 0 AND fee >= 0 AND delivery_fee >= 0 AND approved_amount >= 0
@@ -181,7 +157,7 @@ CREATE TABLE orders (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 8. 주문 품목 (상품명과 단가는 주문 시점 값을 복사)
+-- 7. 주문 품목 (상품명과 단가는 주문 시점 값을 복사)
 -- ---------------------------------------------------------------------
 CREATE TABLE order_item (
   id            BIGINT       NOT NULL AUTO_INCREMENT,
@@ -203,7 +179,7 @@ CREATE TABLE order_item (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 9. 주문 상태 이력 (6단계 진행 바의 시각). changed_by 가 NULL 이면 시스템
+-- 8. 주문 상태 이력 (6단계 진행 바의 시각). changed_by 가 NULL 이면 시스템
 -- ---------------------------------------------------------------------
 CREATE TABLE order_status_history (
   id         BIGINT      NOT NULL AUTO_INCREMENT,
@@ -220,7 +196,7 @@ CREATE TABLE order_status_history (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 10. 후기. 시드 후기는 주문 품목이 없다 (is_seed = TRUE).
+-- 9. 후기. 시드 후기는 주문 품목이 없다 (is_seed = TRUE).
 --     주문 품목당 후기 1개: UNIQUE 는 NULL 을 여러 개 허용한다.
 -- ---------------------------------------------------------------------
 CREATE TABLE review (
@@ -245,7 +221,7 @@ CREATE TABLE review (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 11. AI 후기 요약 캐시 (A02)
+-- 10. AI 후기 요약 캐시 (A02)
 -- ---------------------------------------------------------------------
 CREATE TABLE review_summary (
   product_id      BIGINT      NOT NULL,
@@ -260,7 +236,7 @@ CREATE TABLE review_summary (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 12. Stamp 이력: 수령 완료된 주문당 1개
+-- 11. Stamp 이력: 수령 완료된 주문당 1개
 -- ---------------------------------------------------------------------
 CREATE TABLE stamp_history (
   id         BIGINT   NOT NULL AUTO_INCREMENT,
@@ -275,7 +251,7 @@ CREATE TABLE stamp_history (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 13. 알림함 (type 에 따라 앱의 FCM 처리가 갈린다)
+-- 12. 알림함 (type 에 따라 앱의 FCM 처리가 갈린다)
 -- ---------------------------------------------------------------------
 CREATE TABLE notification (
   id         BIGINT       NOT NULL AUTO_INCREMENT,
