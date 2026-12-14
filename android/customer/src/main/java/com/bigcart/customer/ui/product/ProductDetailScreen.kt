@@ -52,6 +52,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.ProductThumb
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
@@ -113,16 +115,16 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         when (val d = s) {
             UiState.Loading -> LoadingBox()
-            is UiState.Error -> ContentState("😥", "상품을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
+            is UiState.Error -> ContentState(BcIcons.warning, "상품을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> {
                 val p = d.data
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     // 상품 이미지 영역 (복숭아색 배경 + 페이지 점)
-                    Box(Modifier.fillMaxWidth().height(300.dp).background(BcColor.PeachSurface)) {
+                    Box(Modifier.fillMaxWidth().height(300.dp).background(ProductVisual.art(p.name, p.category).background)) {
                         Box(Modifier.statusBarsPadding()) {
-                            IconBox(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "뒤로", onBack)
+                            IconBox(BcIcons.back, "뒤로", onBack)
                         }
-                        Text(ProductVisual.emoji(p.name, p.category), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center))
+                        ProductThumb(ProductVisual.art(p.name, p.category), Modifier.align(Alignment.Center).size(160.dp), iconSize = 56)
                         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box(Modifier.width(14.dp).height(4.dp).clip(CircleShape).background(BcColor.Text))
                             repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(BcColor.Disabled)) }
@@ -137,7 +139,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             p.rating?.let {
-                                Text("★", style = BcType.caption12, color = Color(0xFFFFB400))
+                                Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(14.dp))
                                 Text("$it (${p.reviewCount})", style = BcType.caption12, color = BcColor.Text)
                             }
                             orderCountText(p.orderCount)?.let {
@@ -187,7 +189,7 @@ private fun ReviewSummaryCard(summary: ReviewSummaryDto) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(listOf(BcColor.InfoSurface, BcColor.PinkSurface)))
+            .background(BcColor.InfoSurface)
             .border(1.dp, BcColor.Primary.copy(alpha = 0.15f), shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -1,0 +1,199 @@
+package com.bigcart.shopper.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.bigcart.core.designsystem.BcButton
+import com.bigcart.core.designsystem.BcButtonType
+import com.bigcart.core.designsystem.BcCard
+import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcRadius
+import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.BigCartTheme
+import com.bigcart.core.designsystem.ContentState
+import com.bigcart.core.designsystem.LoadingBox
+import com.bigcart.core.designsystem.SectionHeader
+import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.core.util.NameMasker
+import com.bigcart.shopper.data.fake.FakeShopperData
+import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.ui.common.ShopperTopBar
+import com.bigcart.shopper.ui.common.formatHm
+import com.bigcart.shopper.ui.common.shopperLabel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class ShopperHomeData(
+    val myOrders: List<ShopperOrderSummaryDto>,
+    val available: List<ShopperOrderSummaryDto>,
+)
+
+@HiltViewModel
+class ShopperHomeViewModel @Inject constructor(private val repo: ShopperRepository) : ViewModel() {
+    private val _state = MutableStateFlow<UiState<ShopperHomeData>>(UiState.Loading)
+    val state = _state.asStateFlow()
+
+    /** 마이 탭 프로필(GET /api/members/me). 실패하면 null 로 두고 기본 문구를 보여 준다. */
+    private val _profile = MutableStateFlow<MemberDto?>(null)
+    val profile = _profile.asStateFlow()
+
+    fun loadProfile() = viewModelScope.launch {
+        repo.getProfile().onSuccess { _profile.value = it }
+    }
+
+    fun load() = viewModelScope.launch {
+        val mine = async { repo.getMyOrders() }
+        val available = async { repo.getAvailableOrders() }
+        val m = mine.await()
+        val a = available.await()
+        _state.value = if (m.isSuccess && a.isSuccess) {
+            UiState.Success(ShopperHomeData(m.getOrThrow(), a.getOrThrow()))
+        } else {
+            UiState.Error((m.exceptionOrNull() ?: a.exceptionOrNull())?.message ?: "주문을 불러오지 못했어요.")
+        }
+    }
+}
+
+/**
+ * "오늘 주문" 탭: 진행 중인 내 주문 + 새 주문 요청 + 완료한 주문.
+ * 하단 탭은 [com.bigcart.shopper.ui.main.ShopperMainScreen] 이 붙인다. 로그아웃은 마이 탭으로 옮겼다.
+ */
+@Composable
+fun ShopperHomeContent(state: UiState<ShopperHomeData>, onOrder: (Long) -> Unit, onRetry: () -> Unit = {}) {
+    Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
+        ShopperTopBar("오늘 주문", onBack = null)
+        when (state) {
+            UiState.Loading -> LoadingBox()
+            is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
+            is UiState.Success -> {
+                val inProgress = state.data.myOrders.filter { it.status != OrderStatus.COMPLETED && it.status != OrderStatus.CANCELED }
+                val finished = state.data.myOrders - inProgress.toSet()
+                LazyColumn(contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                    item { GreetingCard(inProgress.size, state.data.available.size) }
+                    item { SectionHeader("진행 중인 주문", Modifier.padding(top = 8.dp), trailing = "${inProgress.size}건") }
+                    if (inProgress.isEmpty()) item { EmptyLine("진행 중인 주문이 없어요") }
+                    items(inProgress, key = { "my-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
+
+                    item { SectionHeader("새 주문 요청", Modifier.padding(top = 8.dp), trailing = "${state.data.available.size}건") }
+                    if (state.data.available.isEmpty()) item { EmptyLine("지금은 새 주문이 없어요") }
+                    items(state.data.available, key = { "new-${it.id}" }) {
+                        OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기")
+                    }
+
+                    if (finished.isNotEmpty()) {
+                        item { SectionHeader("완료한 주문", Modifier.padding(top = 8.dp)) }
+                        items(finished, key = { "done-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GreetingCard(inProgress: Int, available: Int) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BcColor.Navy).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("오늘도 안전한 장보기 부탁드려요", style = BcType.title18, color = BcColor.OnPrimary)
+        Text("진행 중 ${inProgress}건 · 새 요청 ${available}건", style = BcType.caption12, color = BcColor.OnPrimary.copy(alpha = 0.8f))
+    }
+}
+
+@Composable
+internal fun EmptyLine(text: String) {
+    Text(text, style = BcType.body14Regular, color = BcColor.Sub, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+}
+
+@Composable
+internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null) {
+    Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClick = onClick)) {
+        BcCard {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                    StatusPill(o.status)
+                }
+                Text("${o.storeName} · 상품 ${o.itemCount}개 · ${formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(o.receiveType.shopperLabel, style = BcType.label12, color = BcColor.Primary)
+                    o.destination?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
+                }
+                Text("고객 ${NameMasker.mask(o.customerName)}님", style = BcType.caption12, color = BcColor.Sub)
+                if (actionLabel != null) {
+                    Spacer(Modifier.height(8.dp))
+                    BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StatusPill(status: OrderStatus) {
+    val (bg, fg) = when (status) {
+        OrderStatus.PLACED -> BcColor.PinkSurface to BcColor.Accent
+        OrderStatus.COMPLETED -> BcColor.SuccessSurface to BcColor.SuccessText
+        OrderStatus.CANCELED -> BcColor.ErrorSurface to BcColor.ErrorText
+        else -> BcColor.InfoSurface to BcColor.Primary
+    }
+    Row(
+        Modifier.clip(CircleShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Spacer(Modifier.size(6.dp).clip(CircleShape).background(fg))
+        Text(status.shopperLabel, style = BcType.label12, color = fg)
+    }
+}
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun ShopperHomePreview() = BigCartTheme {
+    ShopperHomeContent(
+        UiState.Success(
+            ShopperHomeData(
+                FakeShopperData.myOrders.map(FakeShopperData::summary),
+                FakeShopperData.available.map(FakeShopperData::summary),
+            ),
+        ),
+        onOrder = {},
+    )
+}

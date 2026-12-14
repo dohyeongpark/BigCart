@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,16 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,54 +37,104 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bigcart.ai.harness.Candidate
 import com.bigcart.ai.harness.InputGuard
-import com.bigcart.ai.harness.RecommendationSource
 import com.bigcart.ai.harness.ShoppingAgent
-import com.bigcart.core.designsystem.BcButton
+import com.bigcart.core.designsystem.AddCartButton
 import com.bigcart.core.designsystem.BcChip
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcRadius
+import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.FloatingCartBar
 import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.ProductThumb
 import com.bigcart.core.designsystem.ProductVisual
+import com.bigcart.core.designsystem.SkeletonCard
 import com.bigcart.core.designsystem.toWon
+import java.time.LocalTime
 
 /** 기획서 ②의 후속 요청 칩. 누르면 그대로 다음 요청으로 보낸다(세션 제약은 ShoppingAgent 가 이어 받음). */
 private val FOLLOW_UPS = listOf("더 저렴하게", "과일 추가", "다시 추천")
 
+private val CardShape = RoundedCornerShape(BcRadius.card.dp)
+
 /**
- * AI 장보기 화면 (기획서 ②). 장바구니 담기는 호출하는 쪽(customer)이 [onAddToCart] 로 처리한다.
- * 대화 내용은 이 화면·기기 안에서만 쓰고 서버로 보내지 않는다.
+ * AI 장보기 화면 (피그마 aiShoppingScreen 외). 후보의 담기 버튼을 누르면 바로 로컬 장바구니에 넣고([onCandidateAdded]),
+ * 다시 누르면 뺀다([onCandidateRemoved]). 하단 "장바구니 확인" 바는 장바구니로 가서 확인만 한다([onGoCart]).
+ * 장바구니 저장은 호출하는 쪽(customer)이 한다. 대화 내용은 이 화면·기기 안에서만 쓰고 서버로 보내지 않는다.
  *
  * @param onBack 하단 탭에서 열 때는 null(뒤로 버튼 숨김).
  */
 @Composable
 fun AiShoppingScreen(
-    onAddToCart: (List<Candidate>) -> Unit,
+    onCandidateAdded: (Candidate) -> Unit,
+    onCandidateRemoved: (Candidate) -> Unit,
+    onGoCart: () -> Unit,
     onBack: (() -> Unit)?,
     storeName: String = "매장",
     viewModel: AiShoppingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
-    val listState = rememberLazyListState()
     viewModel.storeName = storeName
 
-    val send: (String) -> Unit = { text ->
-        if (text.isNotBlank() && state.isReady && !state.isGenerating) {
-            viewModel.send(text.trim()); input = ""
-        }
-    }
-    val itemCount = state.messages.size + (if (state.candidates.isNotEmpty()) 2 else 0)
-    LaunchedEffect(itemCount) { if (itemCount > 0) listState.animateScrollToItem(itemCount - 1) }
+    AiShoppingContent(
+        state = state,
+        input = input,
+        onInput = { if (it.length <= InputGuard.MAX_LENGTH) input = it },
+        onSend = { text ->
+            if (text.isNotBlank() && state.isReady && !state.isGenerating) {
+                viewModel.send(text.trim()); input = ""
+            }
+        },
+        onToggle = { id ->
+            val c = state.candidates.firstOrNull { it.productId == id }
+            if (c != null) {
+                val adding = id !in state.selectedIds
+                viewModel.toggle(id)
+                if (adding) onCandidateAdded(c) else onCandidateRemoved(c)
+            }
+        },
+        onGoCart = onGoCart,
+        onRetry = viewModel::retry,
+        onReset = viewModel::reset,
+        onBack = onBack,
+    )
+}
+
+/**
+ * 상태 없는 본문(미리보기·스냅샷용). [timeLabel] 은 피그마 "오늘 오전 10:02" 자리.
+ * [initialCartExpanded] 는 피그마 aiShoppingCartExpandedExample 처럼 장바구니 시트를 펼친 채로 그릴 때.
+ */
+@Composable
+fun AiShoppingContent(
+    state: AiShoppingUiState,
+    input: String,
+    onInput: (String) -> Unit,
+    onSend: (String) -> Unit,
+    onToggle: (Long) -> Unit,
+    onGoCart: () -> Unit,
+    onRetry: () -> Unit,
+    onReset: () -> Unit,
+    onBack: (() -> Unit)?,
+    timeLabel: String = todayLabel(),
+    initialCartExpanded: Boolean = false,
+) {
+    var cartExpanded by rememberSaveable { mutableStateOf(initialCartExpanded) }
+    val listState = rememberLazyListState()
+    val itemCount = state.messages.size + (if (state.candidates.isNotEmpty()) 2 else 0) + (if (state.isGenerating || state.error != null) 1 else 0)
+    LaunchedEffect(itemCount) { if (itemCount > 0) listState.animateScrollToItem(itemCount) }
 
     Column(
         Modifier.fillMaxSize().background(BcColor.Background)
@@ -101,86 +142,101 @@ fun AiShoppingScreen(
             .then(if (onBack != null) Modifier.navigationBarsPadding() else Modifier)
             .imePadding(),
     ) {
-        DetailTopAppBar("AI 장보기", onBack, actions = { IconBox(Icons.Outlined.Refresh, "새 대화", viewModel::reset) })
-        PrivacyBanner()
-        if (state.isGenerating) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = BcColor.Primary, trackColor = BcColor.InfoSurface)
-
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { DatePill() }
-            if (state.messages.isEmpty()) item { Greeting(onExample = send) }
-            items(state.messages) { m -> if (m.fromUser) UserBubble(m.text) else AiBubble(m.text) }
-            if (state.candidates.isNotEmpty()) {
-                item {
-                    CandidateCard(
-                        candidates = state.candidates,
-                        selectedIds = state.selectedIds,
-                        total = state.estimatedTotal,
-                        budget = state.budget,
-                        percent = state.budgetUsagePercent,
-                        ruleBased = state.source == RecommendationSource.RULE_BASED,
-                        onToggle = viewModel::toggle,
-                    )
-                }
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(FOLLOW_UPS) { BcChip(it, onClick = { send(it) }, enabled = !state.isGenerating) }
+        // 피그마는 오른쪽에 알림 버튼이지만, 이 화면은 알림함으로 갈 길이 없어 "새 대화"를 둔다.
+        DetailTopAppBar("AI 장보기", onBack, actions = { IconBox(BcIcons.refresh, "새 대화", onReset) })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize()) {
+                PrivacyCard(state.offlineCatalog)
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+                    verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                ) {
+                    item { TimeLabel(timeLabel) }
+                    if (state.messages.isEmpty()) item { Greeting(onExample = onSend) }
+                    items(state.messages) { m -> if (m.fromUser) UserBubble(m.text) else AiMessage(m.text) }
+                    when {
+                        state.isGenerating -> item {
+                            Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                                AiNotice("매장에서 살 수 있는 상품을 찾고 있어요")
+                                SkeletonCard()
+                            }
+                        }
+                        state.error != null -> item {
+                            ContentStateCard(BcIcons.warning, "상품을 불러오지 못했어요", state.error, "다시 시도", onRetry)
+                        }
+                        state.candidates.isNotEmpty() -> {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                                    state.candidates.forEach { c -> CandidateRow(c, c.productId in state.selectedIds) { onToggle(c.productId) } }
+                                    BudgetCard(state.estimatedTotal, state.budget, state.budgetUsagePercent, state.budgetLeft)
+                                }
+                            }
+                            item {
+                                Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                                    FOLLOW_UPS.forEach { BcChip(it, onClick = { onSend(it) }, enabled = !state.isGenerating, modifier = Modifier.weight(1f)) }
+                                }
+                            }
+                        }
                     }
                 }
+                InputBar(value = input, onValueChange = onInput, enabled = state.isReady && !state.isGenerating, onSend = { onSend(input) })
             }
+            if (cartExpanded) CartSheet(state, Modifier.align(Alignment.BottomCenter))
         }
-
-        if (state.candidates.isNotEmpty()) {
-            BcButton(
-                label = "장바구니에 ${state.selectedIds.size}개 담기",
-                onClick = { onAddToCart(viewModel.selectedCandidates()) },
-                enabled = state.selectedIds.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        InputBar(
-            value = input,
-            onValueChange = { if (it.length <= InputGuard.MAX_LENGTH) input = it },
-            enabled = state.isReady && !state.isGenerating,
-            onSend = { send(input) },
+        val count = state.selectedIds.size
+        FloatingCartBar(
+            count = count,
+            amountText = state.selectedTotal.toWon(),
+            // 담기 버튼에서 이미 장바구니에 넣었으므로, 여기서는 장바구니 화면으로 가서 확인만 한다.
+            onClick = { if (count > 0) onGoCart() else cartExpanded = !cartExpanded },
+            title = "장바구니 확인",
+            countText = "${count}개",
+            trailingIcon = if (cartExpanded) BcIcons.down else BcIcons.up,
+            onTrailingClick = { cartExpanded = !cartExpanded },
+            modifier = Modifier.padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
         )
     }
 }
 
+private fun todayLabel(): String {
+    val t = LocalTime.now()
+    val ampm = if (t.hour < 12) "오전" else "오후"
+    val h = (t.hour % 12).let { if (it == 0) 12 else it }
+    return "오늘 $ampm $h:%02d".format(t.minute)
+}
+
+/** 피그마: 연파랑 둥근 카드 + 방패 아이콘, 두 줄. 오프라인이면 "저장된 상품으로 추천해요". */
 @Composable
-private fun PrivacyBanner() {
+private fun PrivacyCard(offline: Boolean) {
+    val (title, body) = ShoppingAgent.PRIVACY_NOTICE.split(" · ").let { it.first() to it.getOrElse(1) { "" } }
     Row(
-        Modifier.fillMaxWidth().background(BcColor.InfoSurface).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.padding(horizontal = BcSpace.lg.dp).fillMaxWidth().clip(RoundedCornerShape(BcRadius.thumbnail.dp))
+            .background(BcColor.InfoSurface).padding(horizontal = BcSpace.md.dp, vertical = BcSpace.sm.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        Icon(Icons.Outlined.Lock, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
-        Text(ShoppingAgent.PRIVACY_NOTICE, style = BcType.caption12, color = BcColor.Primary)
+        Icon(BcIcons.shield, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp))
+        Column {
+            Text(if (offline) "저장된 상품으로 추천해요" else title, style = BcType.label12, color = BcColor.Primary)
+            Text(body, style = BcType.caption11, color = BcColor.NeutralText)
+        }
     }
 }
 
 @Composable
-private fun DatePill() {
+private fun TimeLabel(text: String) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Text(
-            "오늘",
-            style = BcType.caption11,
-            color = BcColor.Sub,
-            modifier = Modifier.clip(CircleShape).background(BcColor.Surface).padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+        Text(text, style = BcType.caption11, color = BcColor.Sub)
     }
 }
 
 @Composable
 private fun Greeting(onExample: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AiBubble("무엇을 담아 드릴까요? 기간·인원·예산을 함께 말해 주시면 더 잘 골라요.")
-        Row(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+        AiMessage("무엇을 담아 드릴까요? 기간·인원·예산을 함께 말해 주시면 더 잘 골라요.")
+        Row(Modifier.padding(start = 36.dp)) {
             BcChip("일주일 아침거리, 5만 원 이내로 담아줘", onClick = { onExample("일주일 아침거리, 5만 원 이내로 담아줘") })
         }
     }
@@ -191,13 +247,13 @@ private fun UserBubble(text: String) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Text(
             text,
-            style = BcType.body14Regular,
+            style = BcType.body15Regular,
             color = BcColor.OnPrimary,
             modifier = Modifier
-                .widthIn(max = 280.dp)
-                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
+                .widthIn(max = 300.dp)
+                .clip(RoundedCornerShape(BcRadius.card.dp))
                 .background(BcColor.Primary)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.md.dp),
         )
     }
 }
@@ -205,122 +261,141 @@ private fun UserBubble(text: String) {
 @Composable
 private fun AiAvatar() {
     Box(
-        Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(listOf(BcColor.Primary, BcColor.Purple))),
+        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(BcColor.InfoSurface),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.AutoAwesome, null, tint = BcColor.OnPrimary, modifier = Modifier.size(18.dp)) }
+    ) { Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp)) }
 }
 
+/** 피그마: 말풍선 없이 별 아이콘 + 본문. */
 @Composable
-private fun AiBubble(text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun AiMessage(text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp), verticalAlignment = Alignment.Top) {
         AiAvatar()
-        Text(
-            text,
-            style = BcType.body14Regular,
-            color = BcColor.Text,
-            modifier = Modifier
-                .widthIn(max = 280.dp)
-                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                .background(BcColor.Surface)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+        Text(text, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
+/** 피그마 로딩: 연파랑 카드 안 별 아이콘 + 안내. */
 @Composable
-private fun CandidateCard(
-    candidates: List<Candidate>,
-    selectedIds: Set<Long>,
-    total: Int,
-    budget: Int?,
-    percent: Int?,
-    ruleBased: Boolean,
-    onToggle: (Long) -> Unit,
-) {
-    Column(
-        Modifier
-            .padding(start = 40.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, BcColor.Line, RoundedCornerShape(16.dp))
-            .background(BcColor.Background)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+private fun AiNotice(text: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(BcColor.InfoSurface).padding(BcSpace.md.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (ruleBased) "추천 후보 · 인기순" else "추천 후보", style = BcType.label12, color = BcColor.Sub)
-        candidates.forEach { c ->
-            val checked = c.productId in selectedIds
-            Row(
-                Modifier.fillMaxWidth().clickable { onToggle(c.productId) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ProductThumb(ProductVisual.emoji(c.name, c.category), ProductVisual.background(c.productId), Modifier.size(44.dp), emojiSize = 22)
-                Column(Modifier.weight(1f)) {
-                    Text(c.name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1)
-                    // 가격은 카탈로그 값(출력 검증에서 덮어쓴 값)만 표시한다.
-                    Text(
-                        if (c.quantity > 1) "${c.unitPrice.toWon()} × ${c.quantity}" else c.unitPrice.toWon(),
-                        style = BcType.caption12, color = BcColor.Sub,
-                    )
-                }
-                Icon(
-                    if (checked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                    if (checked) "선택됨" else "선택 안 됨",
-                    tint = if (checked) BcColor.Primary else BcColor.Disabled,
-                )
-            }
+        Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp))
+        Text(text, style = BcType.caption12, color = BcColor.Primary)
+    }
+}
+
+/** 피그마 AiCandidateRow: 테두리 카드 · 파스텔 아이콘 · 이름/가격 · 담기 버튼(담으면 초록 체크). */
+@Composable
+private fun CandidateRow(c: Candidate, added: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
+            .padding(BcSpace.sm.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+    ) {
+        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 22, inCircle = false)
+        Column(Modifier.weight(1f)) {
+            Text(c.name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 가격은 카탈로그 값(출력 검증에서 덮어쓴 값)만 표시한다.
+            Text(
+                if (c.quantity > 1) "${c.unitPrice.toWon()} × ${c.quantity}" else c.unitPrice.toWon(),
+                style = BcType.caption12, color = BcColor.Sub,
+            )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("합계", style = BcType.body14Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
-            Text(total.toWon(), style = BcType.price, color = BcColor.Primary)
+        AddCartButton(added, onToggle)
+    }
+}
+
+/** 피그마 예산 카드: 합계 · "예산 50,000원 중 69%" · 진행 바 · "예산이 15,560원 남았어요". */
+@Composable
+private fun BudgetCard(total: Int, budget: Int?, percent: Int?, left: Int?) {
+    Column(
+        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.InfoSurface).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(total.toWon(), style = BcType.title20, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            if (budget != null && percent != null) Text("예산 ${budget.toWon()} 중 $percent%", style = BcType.caption12, color = BcColor.NeutralText)
         }
         if (budget != null && percent != null) {
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(BcColor.Surface)) {
-                Box(
-                    Modifier.fillMaxWidth(percent / 100f).height(8.dp).clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(BcColor.Primary, BcColor.Purple))),
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(BcColor.Background)) {
+                Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(BcColor.Primary))
+            }
+            if (left != null) {
+                Text(
+                    if (left >= 0) "예산이 ${left.toWon()} 남았어요" else "예산보다 ${(-left).toWon()} 많아요",
+                    style = BcType.caption11, color = BcColor.NeutralText,
                 )
             }
-            Text("예산 ${budget.toWon()} 중 $percent% 사용", style = BcType.caption12, color = BcColor.Sub)
+        } else {
+            Text("실제 결제 금액은 주문서에서 확인해요", style = BcType.caption11, color = BcColor.NeutralText)
         }
-        Text("실제 결제 금액은 주문서에서 확인해요", style = BcType.caption11, color = BcColor.Neutral)
     }
 }
 
+/** 피그마 입력창: 둥근 회색 칸 + 오른쪽 보내기 아이콘. */
 @Composable
 private fun InputBar(value: String, onValueChange: (String) -> Unit, enabled: Boolean, onSend: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(BcColor.Background).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp).height(48.dp)
+            .clip(RoundedCornerShape(BcRadius.button.dp)).background(BcColor.Surface).padding(start = BcSpace.md.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier.weight(1f).height(48.dp).clip(CircleShape).background(BcColor.Surface).padding(start = 18.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) Text("예) 4인 가족 일주일 장보기 15만원", style = BcType.body14Regular, color = BcColor.Disabled, maxLines = 1)
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle = BcType.body14Regular.copy(color = BcColor.Text),
-                    cursorBrush = SolidColor(BcColor.Primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { onSend() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            // TODO: 음성 입력(SpeechRecognizer, 온디바이스) — 아직 미구현
-            IconBox(Icons.Outlined.Mic, "음성 입력", onClick = {}, tint = BcColor.Sub)
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text("원하는 장보기를 말해 주세요", style = BcType.body14Regular, color = BcColor.Sub, maxLines = 1)
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                enabled = enabled,
+                textStyle = BcType.body14Regular.copy(color = BcColor.Text),
+                cursorBrush = SolidColor(BcColor.Primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+        // TODO: 음성 입력(SpeechRecognizer, 온디바이스) — 피그마에 없어 버튼을 뺐다.
         val canSend = enabled && value.isNotBlank()
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(if (canSend) BcColor.Primary else BcColor.Disabled)
-                .clickable(enabled = canSend, onClick = onSend),
+            Modifier.size(48.dp).clip(CircleShape).clickable(enabled = canSend, onClick = onSend),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.AutoMirrored.Filled.Send, "보내기", tint = BcColor.OnPrimary, modifier = Modifier.size(20.dp)) }
+        ) { Icon(BcIcons.send, "보내기", tint = BcColor.Primary, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+/** 피그마 aiCartOverlay: 장바구니 바를 펼치면 담은 상품 · 수량 · 가격 · 상품 합계. */
+@Composable
+private fun CartSheet(state: AiShoppingUiState, modifier: Modifier) {
+    val picked = state.candidates.filter { it.productId in state.selectedIds }
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(topStart = BcRadius.card.dp, topEnd = BcRadius.card.dp))
+            .clip(RoundedCornerShape(topStart = BcRadius.card.dp, topEnd = BcRadius.card.dp))
+            .background(BcColor.Background)
+            .padding(BcSpace.lg.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("장바구니", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            Text("상품 합계", style = BcType.caption12, color = BcColor.Sub)
+            Spacer(Modifier.size(BcSpace.sm.dp))
+            Text(state.selectedTotal.toWon(), style = BcType.title18, color = BcColor.Navy)
+        }
+        if (picked.isEmpty()) {
+            Text("담은 상품이 없어요. 추천 상품의 담기 버튼을 눌러 주세요.", style = BcType.body14Regular, color = BcColor.Sub)
+        }
+        picked.forEach { c ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(c.name, style = BcType.body14Regular, color = BcColor.Text)
+                Text("  ${c.quantity}개", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+                Text((c.unitPrice * c.quantity).toWon(), style = BcType.body14Regular, color = BcColor.Text)
+            }
+        }
+        Spacer(Modifier.height(BcSpace.lg.dp))
     }
 }

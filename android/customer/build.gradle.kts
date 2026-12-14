@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.kotlin.serialization)
+    // 화면 PNG 스냅샷: ./gradlew :customer:recordPaparazziDebug (src/test 의 *ScreenshotTest)
+    alias(libs.plugins.paparazzi)
 }
 
 android {

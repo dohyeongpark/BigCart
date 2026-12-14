@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.kotlin.serialization)
+    // 화면 PNG 스냅샷: ./gradlew :ai:recordPaparazziDebug (src/test 의 *ScreenshotTest)
+    alias(libs.plugins.paparazzi)
 }
 
 android {
@@ -49,6 +51,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // 스냅샷 테스트의 가짜 CatalogApi 가 retrofit Response 를 쓴다.
+    testImplementation(libs.retrofit)
 }
 
 kotlin {

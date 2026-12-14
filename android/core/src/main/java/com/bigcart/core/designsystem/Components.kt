@@ -3,6 +3,7 @@ package com.bigcart.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -43,8 +45,11 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,7 +149,7 @@ fun StatusBadge(state: BadgeState, modifier: Modifier = Modifier, label: String 
     }
     Row(
         modifier.height(28.dp).clip(CircleShape).background(bg).padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
@@ -188,43 +196,61 @@ fun BcSearchBar(
 
 // ---------------- TopAppBar ----------------
 
-/** Layout=Store: 위치 아이콘 + 매장명 ▼ + 알림. */
+/** Layout=Store: 위치 아이콘 · 가운데 매장명 ▼ · 알림 (피그마 TopAppBar 1행). */
 @Composable
 fun StoreTopAppBar(storeName: String, onStoreClick: () -> Unit, onNotifications: () -> Unit, hasUnread: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding().height(56.dp).padding(horizontal = BcSpace.sm.dp),
+        Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding().height(56.dp).padding(horizontal = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconBox(BcIcons.location, "매장 위치", onStoreClick)
         Row(
-            Modifier.weight(1f).clip(ButtonShape).clickable(onClick = onStoreClick).padding(BcSpace.sm.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(Icons.Outlined.LocationOn, null, tint = BcColor.Accent, modifier = Modifier.size(22.dp))
-            Text(storeName, style = BcType.title18, color = BcColor.Text)
-            Icon(Icons.Default.KeyboardArrowDown, "매장 변경", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
+            Row(
+                Modifier.clip(ButtonShape).clickable(onClick = onStoreClick).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+            ) {
+                Text(storeName, style = BcType.title18, color = BcColor.Text)
+                Icon(BcIcons.down, "매장 변경", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
+            }
         }
-        IconBox(Icons.Outlined.Notifications, "알림함", onNotifications, badge = hasUnread)
+        IconBox(BcIcons.notifications, "알림함", onNotifications, badge = hasUnread)
     }
 }
 
-/** Layout=Detail: 뒤로 + 가운데 제목 + (선택) 동작. */
+/**
+ * Layout=Detail: ← 뒤로 + 왼쪽 정렬 제목 + 오른쪽 동작(알림·쇼퍼 모드 배지 등).
+ * 피그마 TopAppBar 2·3행. [centerTitle] 은 피그마에 없는 예전 배치(로그인 등)용.
+ */
 @Composable
 fun DetailTopAppBar(
     title: String,
     onBack: (() -> Unit)?,
     actions: @Composable () -> Unit = { Spacer(Modifier.size(48.dp)) },
     containerColor: Color = BcColor.Background,
+    centerTitle: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().background(containerColor).statusBarsPadding().height(56.dp).padding(horizontal = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconBox(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "뒤로", onBack) else Spacer(Modifier.size(48.dp))
-        Text(title, style = BcType.title18, color = BcColor.Text, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (onBack != null) IconBox(BcIcons.back, "뒤로", onBack) else Spacer(Modifier.size(if (centerTitle) 48.dp else BcSpace.md.dp))
+        Text(
+            title, style = BcType.title18, color = BcColor.Text, modifier = Modifier.weight(1f).padding(start = if (centerTitle) 0.dp else BcSpace.sm.dp),
+            textAlign = if (centerTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         actions()
     }
 }
+
+/** 상세 화면 오른쪽 알림 버튼(피그마 고객 상세 화면 공통). */
+@Composable
+fun NotificationAction(onClick: () -> Unit = {}, hasUnread: Boolean = false) =
+    IconBox(BcIcons.notifications, "알림함", onClick, badge = hasUnread)
 
 @Composable
 fun IconBox(icon: ImageVector, description: String?, onClick: () -> Unit, tint: Color = BcColor.Text, badge: Boolean = false) {
@@ -234,57 +260,79 @@ fun IconBox(icon: ImageVector, description: String?, onClick: () -> Unit, tint: 
     }
 }
 
-// ---------------- BottomNavigation (Role=Customer) ----------------
+// ---------------- BottomNavigation (Role=Customer / Shopper) ----------------
 
 enum class CustomerTab(val label: String, val icon: ImageVector) {
-    Home("홈", Icons.Outlined.Home),
-    Category("카테고리", Icons.Outlined.Category),
-    AiShopping("AI 장보기", Icons.Outlined.AutoAwesome),
-    Orders("주문내역", Icons.AutoMirrored.Outlined.ReceiptLong),
-    My("마이", Icons.Outlined.Person),
+    Home("홈", BcIcons.home),
+    Category("카테고리", BcIcons.category),
+    AiShopping("AI 장보기", BcIcons.sparkle),
+    Orders("주문내역", BcIcons.orders),
+    My("마이", BcIcons.person),
+}
+
+/** 피그마 BottomNavigation Role=Shopper. shopper 모듈 ShopperMainScreen 이 붙인다. */
+enum class ShopperTab(val label: String, val icon: ImageVector) {
+    Today("오늘 주문", BcIcons.store),
+    Picking("피킹", BcIcons.inventory),
+    Delivery("배달", BcIcons.truck),
+    My("마이", BcIcons.person),
 }
 
 @Composable
-fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) {
+private fun BottomNavItem(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.height(62.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier.width(48.dp).height(28.dp).clip(CircleShape)
+                .background(if (active) BcColor.InfoSurface else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, modifier = Modifier.size(24.dp), tint = if (active) BcColor.Primary else BcColor.NeutralText)
+        }
+        Text(label, style = BcType.caption11, color = if (active) BcColor.Primary else BcColor.Text)
+    }
+}
+
+@Composable
+private fun BottomNavContainer(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(BcColor.Background)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            CustomerTab.entries.forEach { tab ->
-                val active = tab == selected
-                Column(
-                    Modifier.weight(1f).height(62.dp).clickable { onSelect(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterVertically),
-                ) {
-                    Box(
-                        Modifier.width(48.dp).height(28.dp).clip(CircleShape)
-                            .background(if (active) BcColor.InfoSurface else Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            tab.icon, null, modifier = Modifier.size(24.dp),
-                            tint = when {
-                                active -> BcColor.Primary
-                                tab == CustomerTab.AiShopping -> BcColor.Purple
-                                else -> BcColor.NeutralText
-                            },
-                        )
-                    }
-                    Text(tab.label, style = BcType.caption11, color = if (active) BcColor.Primary else BcColor.Text)
-                }
-            }
-        }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically, content = content)
     }
+}
+
+@Composable
+fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) = BottomNavContainer {
+    CustomerTab.entries.forEach { tab -> BottomNavItem(tab.label, tab.icon, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
+}
+
+@Composable
+fun ShopperBottomNavigation(selected: ShopperTab, onSelect: (ShopperTab) -> Unit) = BottomNavContainer {
+    ShopperTab.entries.forEach { tab -> BottomNavItem(tab.label, tab.icon, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
 }
 
 // ---------------- FloatingCartBar ----------------
 
 /**
- * 기획서 홈 하단 바: "③ 장바구니 보기 | 34,440원 주문하기".
- * [amountText] 는 서버 견적(quote) 값만 넣는다. null 이면 금액 없이 "주문하기".
+ * 피그마 FloatingCartBar: 카트 아이콘 · "장바구니 4개" · 금액 · →.
+ * [amountText] 는 서버 견적(quote) 값만 넣는다(AI 장보기는 카탈로그 가격 합계). null 이면 금액 칸을 비운다.
+ * [title]·[countText] 로 AI 장보기의 "장바구니 확인 0개" 를, [trailingIcon] 으로 ∧/∨ 를 바꾼다.
  */
 @Composable
-fun FloatingCartBar(count: Int, amountText: String?, onClick: () -> Unit, modifier: Modifier = Modifier, updating: Boolean = false) {
+fun FloatingCartBar(
+    count: Int,
+    amountText: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    updating: Boolean = false,
+    title: String = "장바구니 ${count}개",
+    countText: String? = null,
+    trailingIcon: ImageVector = BcIcons.arrow,
+    onTrailingClick: (() -> Unit)? = null,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -293,73 +341,79 @@ fun FloatingCartBar(count: Int, amountText: String?, onClick: () -> Unit, modifi
             .clip(CardShape)
             .background(BcColor.Navy)
             .clickable(onClick = onClick)
-            .padding(horizontal = BcSpace.md.dp),
+            .padding(start = BcSpace.lg.dp, end = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        Box(Modifier.size(20.dp).clip(CircleShape).background(BcColor.Accent), contentAlignment = Alignment.Center) {
-            Text("$count", style = BcType.label12.copy(fontSize = 11.sp, lineHeight = 14.sp), color = BcColor.OnPrimary)
-        }
-        Text("장바구니 보기", style = BcType.body14Medium, color = BcColor.OnPrimary, modifier = Modifier.weight(1f))
-        if (updating) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = BcColor.OnPrimary, strokeWidth = 2.dp)
-        }
-        Text(
-            if (amountText != null) "$amountText 주문하기" else "주문하기",
-            style = BcType.body15Medium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            color = BcColor.OnPrimary,
-        )
+        Icon(BcIcons.cart, null, tint = BcColor.OnPrimary, modifier = Modifier.size(24.dp))
+        Text(title, style = BcType.body14Medium, color = BcColor.OnPrimary)
+        if (countText != null) Text(countText, style = BcType.label12, color = BcColor.OnPrimary)
+        Spacer(Modifier.weight(1f))
+        if (updating) CircularProgressIndicator(Modifier.size(16.dp), color = BcColor.OnPrimary, strokeWidth = 2.dp)
+        if (amountText != null) Text(amountText, style = BcType.body15Medium, color = BcColor.OnPrimary)
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).then(if (onTrailingClick != null) Modifier.clickable(onClick = onTrailingClick) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { Icon(trailingIcon, null, tint = BcColor.OnPrimary, modifier = Modifier.size(24.dp)) }
     }
 }
 
-// ---------------- 상품 썸네일 (기획서: 파스텔 배경 + 이모지) ----------------
+// ---------------- 상품 썸네일 (피그마: 파스텔 배경 + 흰 원 + 선 아이콘) ----------------
 
+/**
+ * [inCircle] 이 true 면 피그마 ProductCard·ItemRow 처럼 흰 원 안에 아이콘을 둔다.
+ * false 면 AI 장보기 후보 행처럼 파스텔 사각에 아이콘만 둔다.
+ */
 @Composable
-fun ProductThumb(emoji: String, background: Color, modifier: Modifier = Modifier, emojiSize: Int = 40) {
-    Box(modifier.clip(ThumbShape).background(background), contentAlignment = Alignment.Center) {
-        Text(emoji, fontSize = emojiSize.sp)
+fun ProductThumb(art: ProductArt, modifier: Modifier = Modifier, iconSize: Int = 24, inCircle: Boolean = true) {
+    Box(modifier.clip(ThumbShape).background(art.background), contentAlignment = Alignment.Center) {
+        if (inCircle) {
+            // 가로로 긴 썸네일에서도 원이 찌그러지지 않게 높이 기준 정사각형으로 둔다.
+            Box(Modifier.fillMaxHeight(0.66f).aspectRatio(1f).clip(CircleShape).background(BcColor.Background), contentAlignment = Alignment.Center) {
+                Icon(art.icon, null, tint = BcColor.Navy, modifier = Modifier.size(iconSize.dp))
+            }
+        } else {
+            Icon(art.icon, null, tint = BcColor.Navy, modifier = Modifier.size(iconSize.dp))
+        }
     }
 }
 
 // ---------------- ProductCard (Grid / List) ----------------
 
+/** 피그마 ProductCard Grid: 테두리 카드 + 썸네일 + 이름 · 가격 · 누적 주문. 담기 버튼은 없다(상세에서 담는다). */
 @Composable
 fun ProductCardGrid(
     name: String,
     priceText: String,
     orderCountText: String?,
-    emoji: String,
-    thumbBackground: Color,
+    art: ProductArt,
     onClick: () -> Unit,
-    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.clip(CardShape).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-        Box {
-            ProductThumb(emoji, thumbBackground, Modifier.fillMaxWidth().aspectRatio(1.1f), emojiSize = 56)
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(BcSpace.sm.dp).size(32.dp)
-                    .shadow(2.dp, CircleShape).clip(CircleShape).background(BcColor.Background).clickable(onClick = onAdd),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Add, "장바구니 담기", tint = BcColor.Text, modifier = Modifier.size(18.dp)) }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(name, style = BcType.body14Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(priceText, style = BcType.price, color = BcColor.Text)
-        if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Primary)
+    Column(
+        modifier.clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
+            .clickable(onClick = onClick).padding(BcSpace.sm.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ProductThumb(art, Modifier.fillMaxWidth().aspectRatio(1.4f), iconSize = 36)
+        Spacer(Modifier.height(BcSpace.sm.dp))
+        Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
+        if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
     }
 }
 
+/** 피그마 ProductCard List: 썸네일 · 이름/가격/누적 · 카트 담기 버튼. */
 @Composable
 fun ProductCardList(
     name: String,
     priceText: String,
     orderCountText: String?,
-    emoji: String,
-    thumbBackground: Color,
+    art: ProductArt,
     onClick: () -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    added: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
@@ -367,108 +421,114 @@ fun ProductCardList(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        ProductThumb(emoji, thumbBackground, Modifier.size(76.dp), emojiSize = 36)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        ProductThumb(art, Modifier.size(76.dp), iconSize = 28)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(priceText, style = BcType.body15Medium, color = BcColor.Text)
+            Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
             if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
         }
-        Box(
-            Modifier.size(48.dp).clip(ButtonShape).background(BcColor.InfoSurface).clickable(onClick = onAdd),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.ShoppingCart, "장바구니 담기", tint = BcColor.Primary) }
+        AddCartButton(added, onAdd)
     }
 }
 
-// ---------------- ItemRow (Usage=Order) ----------------
+/** 피그마 IconButton: 연파랑 사각 + 카트 담기, 담은 뒤에는 연초록 + 체크. */
+@Composable
+fun AddCartButton(added: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(44.dp).clip(ButtonShape).background(if (added) BcColor.SuccessSurface else BcColor.InfoSurface).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (added) BcIcons.check else BcIcons.addCart,
+            if (added) "담음" else "장바구니 담기",
+            tint = if (added) BcColor.SuccessText else BcColor.Primary,
+        )
+    }
+}
 
+// ---------------- ItemRow (Usage=Order / Picking) ----------------
+
+/**
+ * 피그마 ItemRow: 품목마다 테두리 카드. 품절도 이름은 그대로 두고 배지로만 알린다.
+ * [actions] 는 쇼퍼 장보기의 "담음 / 품절" 버튼처럼 카드 아래쪽에 붙는 영역.
+ */
 @Composable
 fun ItemRow(
     name: String,
     detail: String,
-    emoji: String,
-    thumbBackground: Color,
+    art: ProductArt,
     badge: BadgeState?,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
-    val struck = badge == BadgeState.OutOfStock
-    Row(
-        modifier.fillMaxWidth().padding(vertical = BcSpace.sm.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+    val thumb = if (badge == BadgeState.OutOfStock) art.copy(background = BcColor.ErrorSurface) else art
+    Column(
+        modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        ProductThumb(emoji, thumbBackground, Modifier.size(48.dp), emojiSize = 24)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                name, style = BcType.body14Medium,
-                color = if (struck) BcColor.Disabled else BcColor.Text,
-                textDecoration = if (struck) TextDecoration.LineThrough else null,
-            )
-            Text(detail, style = BcType.caption12, color = BcColor.Sub)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+            ProductThumb(thumb, Modifier.size(48.dp), iconSize = 18)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = BcType.caption12, color = BcColor.Sub)
+            }
+            when {
+                trailing != null -> trailing()
+                badge != null -> StatusBadge(badge, Modifier.width(96.dp))
+            }
         }
-        when {
-            trailing != null -> trailing()
-            badge != null -> StatusBadge(badge, label = if (badge == BadgeState.OutOfStock) "품절 · 제외" else badge.label)
-        }
+        if (actions != null) actions()
     }
 }
 
 // ---------------- OrderStepper (6단계) ----------------
 
 /**
+ * 피그마 OrderStepper: 흰 카드 안 제목(현재 단계) + "n / 6" + 번호 원 6개.
+ * 지난 단계 = 연파랑 원 + 체크, 현재 = 파랑 원 + 흰 숫자, 남은 단계 = 회색 원 + 숫자.
  * 서버 status 를 그대로 표시한다. [currentStep] 은 0~5, [labels] 는 6개.
- * [onDark] 가 true 면 파란 헤더 카드 안(기획서 주문 상세)에서 쓰는 흰색 버전.
  */
 @Composable
-fun OrderStepper(labels: List<String>, currentStep: Int, modifier: Modifier = Modifier, onDark: Boolean = false) {
-    val done = if (onDark) BcColor.OnPrimary else BcColor.Primary
-    val todo = if (onDark) BcColor.OnPrimary.copy(alpha = 0.35f) else BcColor.Line
-    Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
-            // 연결선
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                labels.indices.drop(1).forEach { i ->
-                    Box(Modifier.weight(1f).height(2.dp).background(if (i <= currentStep) done else todo))
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                labels.forEachIndexed { i, _ ->
-                    Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                        val current = i == currentStep
-                        Box(
-                            Modifier.size(if (current) 14.dp else 10.dp).clip(CircleShape)
-                                .background(
-                                    when {
-                                        current -> BcColor.Accent
-                                        i < currentStep -> done
-                                        else -> if (onDark) BcColor.Primary else BcColor.Surface
-                                    },
-                                )
-                                .then(if (i > currentStep) Modifier.border(2.dp, todo, CircleShape) else Modifier)
-                                .then(if (current) Modifier.border(3.dp, BcColor.OnPrimary, CircleShape) else Modifier),
-                        )
-                    }
-                }
-            }
+fun OrderStepper(labels: List<String>, currentStep: Int, modifier: Modifier = Modifier, title: String? = labels.getOrNull(currentStep)) {
+    Column(
+        modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
+            .padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = BcSpace.xs.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title.orEmpty(), style = BcType.title20, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            Text("${currentStep + 1} / ${labels.size}", style = BcType.caption12, color = BcColor.Sub)
         }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, label ->
                 val current = i == currentStep
-                Text(
-                    label,
-                    modifier = Modifier.width(48.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    style = if (current) BcType.label12.copy(fontSize = 11.sp) else BcType.caption11,
-                    color = when {
-                        onDark && current -> BcColor.OnPrimary
-                        onDark -> BcColor.OnPrimary.copy(alpha = 0.75f)
-                        current -> BcColor.Primary
-                        i < currentStep -> BcColor.Text
-                        else -> BcColor.NeutralText
-                    },
-                )
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+                    Box(
+                        Modifier.size(24.dp).clip(CircleShape).background(
+                            when {
+                                current -> BcColor.Primary
+                                i < currentStep -> BcColor.InfoSurface
+                                else -> BcColor.Surface
+                            },
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (i < currentStep) {
+                            Icon(BcIcons.check, null, tint = BcColor.Primary, modifier = Modifier.size(14.dp))
+                        } else {
+                            Text("${i + 1}", style = BcType.label12, color = if (current) BcColor.OnPrimary else BcColor.NeutralText)
+                        }
+                    }
+                    Text(
+                        label, style = BcType.caption11, maxLines = 1,
+                        color = when {
+                            current -> BcColor.Primary
+                            i < currentStep -> BcColor.Text
+                            else -> BcColor.NeutralText
+                        },
+                    )
+                }
             }
         }
     }
@@ -485,10 +545,45 @@ fun BcCard(modifier: Modifier = Modifier, background: Color = BcColor.Background
     ) { content() }
 }
 
+/** 상태 안내 카드의 색 조합. 피그마: 접수=Info, 도착·결제 완료=Success, 품절 취소·불일치=Error, 일반 안내=Neutral. */
+enum class NoticeTone(val background: Color, val title: Color, val body: Color) {
+    Info(BcColor.InfoSurface, BcColor.Primary, BcColor.NeutralText),
+    Success(BcColor.SuccessSurface, BcColor.SuccessText, BcColor.NeutralText),
+    Error(BcColor.ErrorSurface, BcColor.ErrorText, BcColor.NeutralText),
+    Neutral(BcColor.Surface, BcColor.Text, BcColor.NeutralText),
+}
+
+/**
+ * 피그마 화면 곳곳의 둥근 안내 카드(“주문을 접수했어요”, “코스트코 대구점에 도착했어요”, “태그하기 전에 확인해요” 등).
+ * [large] 면 제목을 title20 으로(주문 상세 상단 배너), 아니면 body15Medium.
+ */
+@Composable
+fun NoticeCard(
+    title: String,
+    body: String? = null,
+    tone: NoticeTone = NoticeTone.Info,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    large: Boolean = false,
+    content: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier.fillMaxWidth().clip(CardShape).background(tone.background).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+            if (icon != null) Icon(icon, null, tint = tone.title, modifier = Modifier.size(if (large) 24.dp else 20.dp))
+            Text(title, style = if (large) BcType.title20 else BcType.body15Medium, color = tone.title)
+        }
+        if (body != null) Text(body, style = if (large) BcType.body14Regular else BcType.caption12, color = tone.body)
+        if (content != null) content()
+    }
+}
+
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String? = null, onTrailing: (() -> Unit)? = null, style: TextStyle = BcType.title18) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = style, color = BcColor.Text, modifier = Modifier.weight(1f))
+        Text(title, style = style, color = BcColor.Navy, modifier = Modifier.weight(1f))
         if (trailing != null) {
             Text(
                 trailing, style = BcType.caption12, color = BcColor.Sub,
@@ -500,37 +595,169 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String
 
 @Composable
 fun AmountLine(label: String, value: String, modifier: Modifier = Modifier, emphasize: Boolean = false, valueColor: Color = BcColor.Text, labelColor: Color = BcColor.Sub) {
-    Row(modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = if (emphasize) BcType.body14Medium else BcType.caption12, color = if (emphasize) BcColor.Text else labelColor)
-        Text(value, style = if (emphasize) BcType.title18 else BcType.caption12, color = valueColor)
+    Row(modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = if (emphasize) BcType.body15Medium else BcType.caption12, color = if (emphasize) BcColor.Navy else labelColor)
+        Text(value, style = if (emphasize) BcType.title18 else BcType.caption12, color = if (emphasize) BcColor.Navy else valueColor)
     }
 }
 
-/** Figma ContentState (Empty / Error). */
+/**
+ * 피그마 ContentState (Empty / Error): 원 아이콘 + 제목 + 설명 + Primary 버튼.
+ * 경고 아이콘이면 오류 색(연빨강 원)으로 그린다.
+ */
 @Composable
-fun ContentState(emoji: String, title: String, body: String? = null, actionLabel: String? = null, onAction: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun ContentState(
+    icon: ImageVector,
+    title: String,
+    body: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    error: Boolean = icon == BcIcons.warning,
+) {
     Column(
         modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp, Alignment.CenterVertically),
     ) {
-        Text(emoji, fontSize = 40.sp)
-        Text(title, style = BcType.title18, color = BcColor.Text)
-        if (body != null) Text(body, style = BcType.body14Regular, color = BcColor.Sub)
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(BcSpace.sm.dp))
-            BcButton(actionLabel, onAction, type = BcButtonType.Secondary)
+        ContentStateBody(icon, title, body, actionLabel, onAction, error)
+    }
+}
+
+/** ContentState 를 테두리 카드 안에 그린다(AI 장보기 오류 카드). */
+@Composable
+fun ContentStateCard(
+    icon: ImageVector,
+    title: String,
+    body: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    error: Boolean = icon == BcIcons.warning,
+) {
+    Column(
+        modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.lg.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        ContentStateBody(icon, title, body, actionLabel, onAction, error)
+    }
+}
+
+@Composable
+private fun ContentStateBody(icon: ImageVector, title: String, body: String?, actionLabel: String?, onAction: (() -> Unit)?, error: Boolean) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(if (error) BcColor.ErrorSurface else BcColor.InfoSurface),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = if (error) BcColor.ErrorText else BcColor.Primary, modifier = Modifier.size(24.dp)) }
+    Text(title, style = BcType.title18, color = BcColor.Text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    if (body != null) Text(body, style = BcType.body14Regular, color = BcColor.Sub, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    if (actionLabel != null && onAction != null) {
+        BcButton(actionLabel, onAction, Modifier.width(144.dp))
+    }
+}
+
+/** 피그마 ContentState Loading: 회색 막대 스켈레톤 카드. */
+@Composable
+fun SkeletonCard(modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.lg.dp + BcSpace.lg.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(60.dp).clip(ButtonShape).background(BcColor.Surface))
+        Spacer(Modifier.height(BcSpace.xs.dp))
+        Box(Modifier.fillMaxWidth(0.66f).height(14.dp).clip(CircleShape).background(BcColor.Surface))
+        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(CircleShape).background(BcColor.Surface))
+        Spacer(Modifier.height(BcSpace.xs.dp))
+        Box(Modifier.width(144.dp).height(40.dp).clip(ButtonShape).background(BcColor.Surface))
+    }
+}
+
+/** 화면 하단 고정 영역(버튼 바). 피그마는 구분선 없이 흰 바탕 위 버튼. */
+@Composable
+fun BottomActionBar(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding().padding(PaddingValues(BcSpace.lg.dp, BcSpace.md.dp))) { content() }
+}
+
+// ---------------- BottomSheet ----------------
+
+/**
+ * 피그마 BottomSheet: 딤(Scrim) 위에 위쪽만 둥근 흰 시트 + 손잡이.
+ * Material ModalBottomSheet 대신 화면 위에 겹쳐 그리는 정적 시트(미리보기·스냅샷에서도 그대로 보인다).
+ */
+@Composable
+fun BcBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(BcColor.Scrim).clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss,
+        ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(BcColor.Background)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                .navigationBarsPadding()
+                .padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.md.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(32.dp).height(4.dp).clip(CircleShape).background(BcColor.Line))
+            content()
         }
     }
 }
 
-/** 화면 하단 고정 영역(버튼 바). */
+/** 바텀시트 결과 머리(원 아이콘 + 제목 + 설명), 피그마 "배달 인증 완료" 시트. */
 @Composable
-fun BottomActionBar(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(BcColor.Background)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
-        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(PaddingValues(BcSpace.lg.dp, BcSpace.md.dp))) { content() }
+fun SheetResultHeader(icon: ImageVector, title: String, body: String?, tone: NoticeTone = NoticeTone.Success) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(tone.background), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tone.title, modifier = Modifier.size(24.dp))
+        }
+        Text(title, style = BcType.title20, color = BcColor.Text)
+        if (body != null) Text(body, style = BcType.body14Regular, color = BcColor.Sub)
     }
 }
 
-val ArrowForwardIcon: ImageVector get() = Icons.AutoMirrored.Filled.ArrowForward
+// ---------------- 입력칸 ----------------
+
+/** Figma 토큰을 입힌 입력칸(라운드 button, 라인 색 테두리). 로그인·회원가입·영수증 금액 수정에서 쓴다. */
+@Composable
+fun BcTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    password: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    suffix: String? = null,
+    isError: Boolean = false,
+    supportingText: String? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, style = BcType.body14Regular) },
+        singleLine = true,
+        textStyle = BcType.body15Regular,
+        shape = RoundedCornerShape(BcRadius.button.dp),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
+        suffix = suffix?.let { { Text(it, style = BcType.body15Regular, color = BcColor.Sub) } },
+        isError = isError,
+        supportingText = supportingText?.let { { Text(it, style = BcType.caption12) } },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = BcColor.Primary,
+            unfocusedBorderColor = BcColor.Line,
+            focusedLabelColor = BcColor.Primary,
+            unfocusedLabelColor = BcColor.Sub,
+            cursorColor = BcColor.Primary,
+            errorBorderColor = BcColor.Error,
+            errorLabelColor = BcColor.ErrorText,
+            errorSupportingTextColor = BcColor.ErrorText,
+        ),
+        modifier = modifier,
+    )
+}

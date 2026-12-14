@@ -17,6 +17,12 @@ enum class ApiErrorCode(val message: String) {
     NOT_FOUND("찾을 수 없어요."),
     ORDER_NOT_CANCELABLE("지금은 주문을 취소할 수 없어요."),
     OUT_OF_DELIVERY_RANGE("배달 가능 거리(20km)를 벗어났어요."),
+    // 쇼퍼 동작 오류. TODO(명세 9장): 코드 이름을 서버와 맞춘다(추정).
+    NOT_AT_STORE("매장 근처에서 다시 눌러 주세요."),
+    ITEMS_PENDING("아직 처리하지 않은 품목이 있어요."),
+    RECEIPT_MISMATCH("영수증과 주문이 일치하지 않아요."),
+    PICKUP_LOCKER_MISMATCH("이 주문의 픽업존이 아니에요."),
+    INVALID_STATUS("지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
     NETWORK("네트워크 연결을 확인해 주세요."),
     UNKNOWN("잠시 후 다시 시도해 주세요.");
 

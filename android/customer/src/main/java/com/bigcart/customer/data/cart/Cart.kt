@@ -84,6 +84,12 @@ class CartRepository @Inject constructor(private val dao: CartDao) {
         if (quantity <= 0) dao.delete(productId) else dao.upsert(existing.copy(quantity = quantity))
     }
 
+    /** [quantity] 만큼 줄이고 0 이하면 지운다. */
+    suspend fun decrease(productId: Long, quantity: Int) {
+        val existing = dao.find(productId) ?: return
+        setQuantity(productId, existing.quantity - quantity)
+    }
+
     suspend fun remove(productId: Long) = dao.delete(productId)
     suspend fun getAll() = dao.getAll()
     suspend fun clear() = dao.clear()

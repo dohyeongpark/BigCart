@@ -1,0 +1,695 @@
+package com.bigcart.shopper.ui.receipt
+
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import com.bigcart.core.designsystem.BcBottomSheet
+import com.bigcart.core.designsystem.BcButton
+import com.bigcart.core.designsystem.BcButtonType
+import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcRadius
+import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.BcTextField
+import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.BigCartTheme
+import com.bigcart.core.designsystem.BottomActionBar
+import com.bigcart.core.designsystem.ContentState
+import com.bigcart.core.designsystem.LoadingBox
+import com.bigcart.core.designsystem.NoticeCard
+import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.designsystem.SectionHeader
+import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.designsystem.toWon
+import com.bigcart.core.model.ItemStatus
+import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.model.ReceiveType
+import com.bigcart.core.navigation.Route
+import com.bigcart.core.network.dto.ReceiptCheckDto
+import com.bigcart.core.network.dto.ShopperOrderDetailDto
+import com.bigcart.core.util.NameMasker
+import com.bigcart.shopper.data.fake.FakeShopperData
+import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.device.ReceiptCameraPreview
+import com.bigcart.shopper.device.decodeThumb
+import com.bigcart.shopper.device.hasPermission
+import com.bigcart.shopper.device.readJpeg
+import com.bigcart.shopper.device.rememberReceiptCameraState
+import com.bigcart.shopper.ui.common.ShopperTopBar
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/*
+ * 피그마 receipt 흐름(15장). 촬영(CameraX)·갤러리(Photo Picker)·사진 모음은 앱에서,
+ * 영수증 읽기(A03 OCR)·대조·결제 완료 판단은 서버(B)가 한다. 대조 결과(일치 여부·인식 금액)는 서버 값을 표시만 한다.
+ */
+
+/** 영수증 사진 한 장. [label] "1 · 윗부분", [caption] "카메라 촬영". [image] 는 서버 전송용 JPEG(미리보기에선 null). */
+data class ReceiptPhoto(val label: String, val caption: String, val selected: Boolean = false, val image: ByteArray? = null)
+
+/** 품목 대조 한 줄. [matched] 는 서버(A03)가 판단한 값. */
+data class ReceiptLine(val name: String, val recognizedAmount: Int, val orderAmount: Int, val matched: Boolean, val orderItemId: Long = 0)
+
+/** 영수증 대조 결과. 숫자는 전부 서버가 넘겨 준 값을 표시만 한다. */
+data class ReceiptCheck(
+    val lines: List<ReceiptLine>,
+    val matchedCount: Int,
+    val recognizedTotal: Int,
+    val orderTotal: Int,
+    val soldOutText: String?,
+) {
+    val allMatched: Boolean get() = matchedCount == lines.size
+}
+
+fun ReceiptCheckDto.toUi() = ReceiptCheck(
+    lines = lines.map { ReceiptLine(it.name, it.recognizedAmount, it.orderAmount, it.matched, it.orderItemId) },
+    matchedCount = matchedCount,
+    recognizedTotal = recognizedTotal,
+    orderTotal = orderTotal,
+    soldOutText = soldOutText,
+)
+
+/** n 번째(1부터) 사진 이름. 위에서 아래 순서로 찍는다는 안내에 맞춘다. */
+fun receiptPhotoLabel(n: Int) = "$n · " + when (n) {
+    1 -> "윗부분"
+    2 -> "아랫부분"
+    else -> "추가 부분"
+}
+
+/** 화면 단계. */
+sealed interface ReceiptStep {
+    /** 피그마 receiptCaptureScreen(첫 장) / receiptCaptureNextScreen·ThirdScreen(이어 찍기). */
+    data class Capture(val continued: Boolean) : ReceiptStep
+    /** 피그마 receiptGalleryMultiSelectScreen / receiptGalleryAppend1·2Screen. Photo Picker 로 고른 사진을 한 번 더 확인한다. */
+    data class Gallery(val photos: List<ReceiptPhoto>, val appending: Boolean) : ReceiptStep
+    /** 피그마 receiptPhotoQueueOne·Two·ThreeScreen. */
+    data class Queue(val photos: List<ReceiptPhoto>) : ReceiptStep
+    /** 피그마 receiptResultScreen(일치) / receiptMismatchScreen(불일치). [editing] 이면 receiptAmountEditScreen 시트. */
+    data class Result(val check: ReceiptCheck, val editing: ReceiptLine? = null) : ReceiptStep
+    /** 피그마 receiptMissingPartScreen. */
+    data object MissingPart : ReceiptStep
+    /** 피그마 receiptPaidScreen. 서버가 PAID 로 바꾼 주문을 표시한다. */
+    data object Paid : ReceiptStep
+}
+
+/** 영수증 화면 버튼. ReceiptScreen 이 ViewModel·카메라·Photo Picker 에 연결한다. */
+data class ReceiptActions(
+    val onCamera: () -> Unit = {},
+    val onGallery: () -> Unit = {},
+    val onTogglePhoto: (index: Int) -> Unit = {},
+    val onCancelSelection: () -> Unit = {},
+    val onAddSelected: () -> Unit = {},
+    val onRecognize: () -> Unit = {},
+    val onEditAmount: (ReceiptLine) -> Unit = {},
+    val onApplyAmount: (amount: Int) -> Unit = {},
+    val onCancelEdit: () -> Unit = {},
+    val onRetake: () -> Unit = {},
+    val onPaid: () -> Unit = {},
+    val onStartDelivery: () -> Unit = {},
+)
+
+@HiltViewModel
+class ReceiptViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val repo: ShopperRepository,
+) : ViewModel() {
+    val orderId = savedStateHandle.toRoute<Route.ShopperReceipt>().orderId
+    private val _order = MutableStateFlow<UiState<ShopperOrderDetailDto>>(UiState.Loading)
+    val order = _order.asStateFlow()
+
+    private val _step = MutableStateFlow<ReceiptStep>(ReceiptStep.Capture(continued = false))
+    val step = _step.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    val busy = _busy.asStateFlow()
+
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** 모아 둔 영수증 사진(위→아래 순서). */
+    private val photos = mutableListOf<ReceiptPhoto>()
+    val photoCount get() = photos.size
+
+    init { load() }
+
+    fun load() = viewModelScope.launch {
+        repo.getOrder(orderId)
+            .onSuccess {
+                _order.value = UiState.Success(it)
+                // 이미 결제 완료된 주문으로 다시 들어오면 결제 완료 화면을 보여 준다.
+                if (it.status != OrderStatus.SHOPPING && it.paidAt != null) _step.value = ReceiptStep.Paid
+            }
+            .onFailure { _order.value = UiState.Error(it.message ?: "주문을 불러오지 못했어요.") }
+    }
+
+    fun onCaptured(image: ByteArray) {
+        photos += ReceiptPhoto(receiptPhotoLabel(photos.size + 1), "카메라 촬영", image = image)
+        _step.value = ReceiptStep.Queue(photos.toList())
+    }
+
+    /** Photo Picker 에서 고른 사진. 확인 단계(Gallery)에서 빼거나 추가한다. */
+    fun onPicked(images: List<ByteArray>) {
+        if (images.isEmpty()) return
+        _step.value = ReceiptStep.Gallery(
+            images.mapIndexed { i, img -> ReceiptPhoto(receiptPhotoLabel(photos.size + i + 1), "갤러리", selected = true, image = img) },
+            appending = photos.isNotEmpty(),
+        )
+    }
+
+    fun togglePhoto(index: Int) {
+        val g = _step.value as? ReceiptStep.Gallery ?: return
+        _step.value = g.copy(photos = g.photos.mapIndexed { i, p -> if (i == index) p.copy(selected = !p.selected) else p })
+    }
+
+    fun cancelSelection() {
+        _step.value = if (photos.isEmpty()) ReceiptStep.Capture(false) else ReceiptStep.Queue(photos.toList())
+    }
+
+    fun addSelected() {
+        val g = _step.value as? ReceiptStep.Gallery ?: return
+        g.photos.filter { it.selected }.forEach { photos += it.copy(label = receiptPhotoLabel(photos.size + 1), selected = false) }
+        _step.value = if (photos.isEmpty()) ReceiptStep.Capture(false) else ReceiptStep.Queue(photos.toList())
+    }
+
+    /** 이어서 촬영(카메라 미리보기로). */
+    fun continueCapture() {
+        _step.value = ReceiptStep.Capture(continued = photos.isNotEmpty())
+    }
+
+    fun recognize() = request {
+        repo.recognizeReceipt(orderId, photos.mapNotNull { it.image })
+            .onSuccess { _step.value = if (it.missingPart) ReceiptStep.MissingPart else ReceiptStep.Result(it.toUi()) }
+    }
+
+    fun editAmount(line: ReceiptLine) {
+        val r = _step.value as? ReceiptStep.Result ?: return
+        _step.value = r.copy(editing = line)
+    }
+
+    fun cancelEdit() {
+        val r = _step.value as? ReceiptStep.Result ?: return
+        _step.value = r.copy(editing = null)
+    }
+
+    fun applyAmount(amount: Int) {
+        val r = _step.value as? ReceiptStep.Result ?: return
+        val line = r.editing ?: return
+        request {
+            repo.correctReceiptAmount(orderId, line.orderItemId, amount)
+                .onSuccess { _step.value = ReceiptStep.Result(it.toUi()) }
+        }
+    }
+
+    /** "영수증 사진 다시 추가": 모은 사진을 비우고 처음부터 찍는다. */
+    fun retake() {
+        photos.clear()
+        _step.value = ReceiptStep.Capture(false)
+    }
+
+    fun pay() = request {
+        repo.pay(orderId).onSuccess {
+            _order.value = UiState.Success(it)
+            _step.value = ReceiptStep.Paid
+        }
+    }
+
+    fun depart(onDone: () -> Unit) = request { repo.depart(orderId).onSuccess { onDone() } }
+
+    /** 시스템 뒤로 가기. 화면 안에서 처리했으면 true. */
+    fun back(): Boolean {
+        when (val s = _step.value) {
+            is ReceiptStep.Gallery -> cancelSelection()
+            is ReceiptStep.Result -> if (s.editing != null) cancelEdit() else return false
+            is ReceiptStep.Capture -> if (photos.isNotEmpty()) _step.value = ReceiptStep.Queue(photos.toList()) else return false
+            ReceiptStep.MissingPart -> _step.value = ReceiptStep.Queue(photos.toList())
+            else -> return false
+        }
+        return true
+    }
+
+    private fun request(block: suspend () -> Result<*>) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            block().onFailure { messages.tryEmit(it.message ?: "처리하지 못했어요. 다시 시도해 주세요.") }
+            _busy.value = false
+        }
+    }
+}
+
+@Composable
+fun ReceiptScreen(onBack: () -> Unit, onDeparted: () -> Unit = onBack, vm: ReceiptViewModel = hiltViewModel()) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val o by vm.order.collectAsStateWithLifecycle()
+    val step by vm.step.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    BackHandler { if (!vm.back()) onBack() }
+
+    // 카메라 권한: 촬영 단계에 들어오면 묻고, 허용되면 CameraX 미리보기를 띄운다.
+    var cameraGranted by remember { mutableStateOf(context.hasPermission(Manifest.permission.CAMERA)) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { cameraGranted = it }
+    val isCapture = step is ReceiptStep.Capture
+    LaunchedEffect(isCapture) { if (isCapture && !cameraGranted) cameraPermission.launch(Manifest.permission.CAMERA) }
+    val camera = rememberReceiptCameraState()
+
+    // 갤러리: 시스템 Photo Picker(권한 불필요)로 여러 장을 고른 뒤 서버 전송용으로 줄인다.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_GALLERY_PICK)) { uris ->
+        if (uris.isNotEmpty()) scope.launch { vm.onPicked(uris.mapNotNull { readJpeg(context, it) }) }
+    }
+
+    val actions = ReceiptActions(
+        onCamera = {
+            when {
+                step !is ReceiptStep.Capture -> vm.continueCapture()
+                !cameraGranted -> cameraPermission.launch(Manifest.permission.CAMERA)
+                else -> camera.capture(context, vm::onCaptured) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            }
+        },
+        onGallery = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onTogglePhoto = vm::togglePhoto,
+        onCancelSelection = vm::cancelSelection,
+        onAddSelected = vm::addSelected,
+        onRecognize = { vm.recognize() },
+        onEditAmount = vm::editAmount,
+        onApplyAmount = vm::applyAmount,
+        onCancelEdit = vm::cancelEdit,
+        onRetake = vm::retake,
+        onPaid = { vm.pay() },
+        onStartDelivery = { vm.depart(onDeparted) },
+    )
+
+    when (val d = o) {
+        UiState.Loading -> Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+            ShopperTopBar("영수증 촬영", onBack)
+            LoadingBox()
+        }
+        is UiState.Error -> Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+            ShopperTopBar("영수증 촬영", onBack)
+            ContentState(BcIcons.warning, "주문을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
+        }
+        is UiState.Success -> ReceiptContent(
+            d.data, step, { if (!vm.back()) onBack() }, actions,
+            busy = busy,
+            cameraPreview = if (cameraGranted) {
+                { ReceiptCameraPreview(camera, Modifier.fillMaxSize()) }
+            } else null,
+        )
+    }
+}
+
+/** Photo Picker 한 번에 고를 수 있는 최대 장수. */
+private const val MAX_GALLERY_PICK = 6
+@Composable
+fun ReceiptContent(
+    order: ShopperOrderDetailDto,
+    step: ReceiptStep,
+    onBack: () -> Unit,
+    actions: ReceiptActions = ReceiptActions(),
+    busy: Boolean = false,
+    /** 카메라 권한을 받았을 때의 CameraX 미리보기. null 이면 피그마 모양(영수증 그림)을 그린다. */
+    cameraPreview: (@Composable () -> Unit)? = null,
+) {
+    val title = when (step) {
+        is ReceiptStep.Capture -> "영수증 촬영"
+        is ReceiptStep.Gallery -> "갤러리에서 추가"
+        is ReceiptStep.Queue -> "영수증 사진 확인"
+        is ReceiptStep.Result, ReceiptStep.MissingPart -> "영수증 확인"
+        ReceiptStep.Paid -> "결제 완료"
+    }
+    Box(Modifier.fillMaxSize().background(BcColor.Background)) {
+        Column(Modifier.fillMaxSize()) {
+            ShopperTopBar(title, onBack)
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+                verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+            ) {
+                when (step) {
+                    is ReceiptStep.Capture -> CaptureBody(step, cameraPreview)
+                    is ReceiptStep.Gallery -> GalleryBody(step, actions)
+                    is ReceiptStep.Queue -> QueueBody(step, actions)
+                    is ReceiptStep.Result -> ResultBody(order, step.check, actions)
+                    ReceiptStep.MissingPart -> MissingPartBody(actions)
+                    ReceiptStep.Paid -> PaidBody(order)
+                }
+            }
+            BottomActionBar {
+                val wide = Modifier.fillMaxWidth()
+                when (step) {
+                    is ReceiptStep.Capture -> Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                        BcButton("카메라 촬영", actions.onCamera, Modifier.weight(1f), leadingIcon = BcIcons.camera)
+                        BcButton("갤러리에서 추가", actions.onGallery, Modifier.weight(1f), type = BcButtonType.Secondary)
+                    }
+                    is ReceiptStep.Gallery -> {
+                        val n = step.photos.count { it.selected }
+                        BcButton("사진 ${n}장 추가", actions.onAddSelected, wide, enabled = n > 0)
+                    }
+                    is ReceiptStep.Queue -> BcButton(if (busy) "영수증 읽는 중…" else "사진 ${step.photos.size}장 인식하기", actions.onRecognize, wide, enabled = !busy)
+                    // 결제 완료 버튼의 활성화도 서버가 준 대조 결과를 그대로 반영한다(최종 확인도 서버).
+                    is ReceiptStep.Result -> BcButton("결제 완료 처리", actions.onPaid, wide, enabled = step.check.allMatched && !busy)
+                    ReceiptStep.MissingPart -> BcButton("아랫부분 이어서 촬영", actions.onCamera, wide)
+                    ReceiptStep.Paid -> BcButton("배송 출발", actions.onStartDelivery, wide, enabled = !busy, leadingIcon = BcIcons.truck)
+                }
+            }
+        }
+        if (step is ReceiptStep.Result && step.editing != null) AmountEditSheet(step.editing, actions, busy)
+    }
+}
+
+// ---------------- 촬영 ----------------
+
+@Composable
+private fun ColumnScope.CaptureBody(step: ReceiptStep.Capture, cameraPreview: (@Composable () -> Unit)?) {
+    Text("영수증을 찍어 주세요", style = BcType.title20, color = BcColor.Navy)
+    Text(
+        if (step.continued) "앞 사진의 마지막 줄이 보이게 이어서 찍어 주세요."
+        else "영수증이 길면 여러 장으로 나눠 찍어 주세요.\n이어지는 사진은 한 줄 정도 겹치게 찍어 주세요.",
+        style = BcType.body14Regular, color = BcColor.NeutralText,
+    )
+    CameraFrame(cameraPreview)
+    // TODO(명세 9장): A03 은 원본 사진을 기기에 두고 품목·가격·합계 영역만 전송한다는 전제. 실제 전송 범위는 B 와 확인.
+    NoticeCard("영수증은 기기에서 읽어요", "품목·가격·합계 영역만 전송해요. 원본 사진은 기기에 남아요.", NoticeTone.Info, icon = BcIcons.shield)
+    if (!step.continued) {
+        NoticeCard("갤러리 사진도 한 번에 추가할 수 있어요", "여러 장을 위에서 아래 순서로 모아 보내 주세요.", NoticeTone.Neutral)
+    }
+}
+
+/** 피그마: 남색 카메라 영역 + 흰 점선 가이드. 권한이 있으면 가이드 아래에 CameraX 미리보기를 깐다. */
+@Composable
+private fun CameraFrame(cameraPreview: (@Composable () -> Unit)?) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Navy),
+        contentAlignment = Alignment.Center,
+    ) {
+        cameraPreview?.invoke()
+        Box(
+            Modifier.fillMaxSize(0.74f).drawBehind {
+                drawRoundRect(
+                    color = BcColor.OnPrimary,
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+                    cornerRadius = CornerRadius(BcRadius.card.dp.toPx()),
+                )
+            },
+            contentAlignment = Alignment.Center,
+        ) { if (cameraPreview == null) ReceiptMock(Modifier.fillMaxSize(0.84f)) }
+    }
+}
+
+@Composable
+private fun ReceiptMock(modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(BcColor.Background).padding(BcSpace.md.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Icon(BcIcons.receipt, null, tint = BcColor.Primary, modifier = Modifier.size(24.dp))
+        Text("영수증", style = BcType.body15Medium, color = BcColor.Navy)
+        listOf(1f, 0.7f, 0.85f, 0.6f).forEach { Box(Modifier.fillMaxWidth(it).height(4.dp).clip(CircleShape).background(BcColor.Line).align(Alignment.Start)) }
+        HorizontalDivider(color = BcColor.Line)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("합계", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+            Text(25_450.toWon(), style = BcType.body15Medium, color = BcColor.Text)
+        }
+    }
+}
+
+// ---------------- 갤러리 선택 ----------------
+
+@Composable
+private fun ColumnScope.GalleryBody(step: ReceiptStep.Gallery, actions: ReceiptActions) {
+    Text("영수증 사진을 골라 주세요", style = BcType.title20, color = BcColor.Navy)
+    Text("여러 장을 한 번에 선택할 수 있어요.", style = BcType.body14Regular, color = BcColor.NeutralText)
+    PhotoGrid(step.photos, onClick = actions.onTogglePhoto)
+    val n = step.photos.count { it.selected }
+    NoticeCard(
+        "사진 ${n}장을 선택했어요",
+        if (step.appending) "선택한 사진을 기존 영수증에 이어 붙여요." else "위에서 아래 순서로 사진을 모아요.",
+        NoticeTone.Info,
+    )
+    TextAction("사진 선택 취소", actions.onCancelSelection)
+}
+
+@Composable
+private fun PhotoGrid(photos: List<ReceiptPhoto>, onClick: ((Int) -> Unit)? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+        photos.chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                pair.forEachIndexed { col, p -> PhotoCard(p, Modifier.weight(1f), onClick?.let { { it(row * 2 + col) } }) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoCard(p: ReceiptPhoto, modifier: Modifier, onClick: (() -> Unit)?) {
+    val shape = RoundedCornerShape(BcRadius.card.dp)
+    Column(
+        modifier.clip(shape).background(if (p.selected) BcColor.InfoSurface else BcColor.Background)
+            .border(1.dp, if (p.selected) BcColor.InfoSurface else BcColor.Line, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(BcSpace.sm.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(BcColor.Surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            val thumb = remember(p.image) { p.image?.let { decodeThumb(it)?.asImageBitmap() } }
+            if (thumb != null) {
+                Image(thumb, p.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Column(
+                    Modifier.width(56.dp).height(64.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(BcColor.Background).padding(BcSpace.sm.dp),
+                    verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+                ) { listOf(1f, 0.8f, 1f, 0.7f).forEach { Box(Modifier.fillMaxWidth(it).height(3.dp).background(BcColor.Line)) } }
+            }
+        }
+        Row(Modifier.padding(horizontal = BcSpace.xs.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(p.label, style = BcType.body14Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            if (p.selected) Icon(BcIcons.check, "선택됨", tint = BcColor.Primary, modifier = Modifier.size(16.dp))
+        }
+        Text(p.caption, style = BcType.caption11, color = BcColor.Sub, modifier = Modifier.padding(horizontal = BcSpace.xs.dp))
+    }
+}
+
+// ---------------- 사진 모음 ----------------
+
+@Composable
+private fun ColumnScope.QueueBody(step: ReceiptStep.Queue, actions: ReceiptActions) {
+    SectionHeader("영수증 사진", trailing = "${step.photos.size}장", style = BcType.title20)
+    Text("영수증의 모든 품목과 합계가 보이는지 확인해 주세요.", style = BcType.body14Regular, color = BcColor.NeutralText)
+    PhotoGrid(step.photos)
+    Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+        BcButton("이어서 촬영", actions.onCamera, Modifier.weight(1f), type = BcButtonType.Secondary)
+        BcButton("갤러리에서 추가", actions.onGallery, Modifier.weight(1f), type = BcButtonType.Secondary)
+    }
+    NoticeCard("여러 장을 한 건으로 읽어요", "겹쳐 찍힌 줄은 한 번만 대조해요. 원본 사진은 기기에 두고 품목·가격·합계 영역만 전송해요.", NoticeTone.Info)
+}
+
+// ---------------- 대조 결과 ----------------
+
+@Composable
+private fun ColumnScope.ResultBody(order: ShopperOrderDetailDto, check: ReceiptCheck, actions: ReceiptActions) {
+    val tone = if (check.allMatched) NoticeTone.Info else NoticeTone.Error
+    NoticeCard(
+        if (check.allMatched) "영수증과 주문이 일치해요" else "${check.lines.size - check.matchedCount}개 품목 확인이 필요해요",
+        tone = tone,
+        icon = if (check.allMatched) BcIcons.check else BcIcons.warning,
+        large = true,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("일치 ${check.matchedCount} / ${check.lines.size}", style = BcType.body15Medium, color = tone.title, modifier = Modifier.weight(1f))
+                Text(check.recognizedTotal.toWon(), style = BcType.title20, color = BcColor.Navy)
+            }
+            Text(
+                if (check.allMatched) "여러 장의 사진을 한 건으로 대조했어요." else "인식 합계예요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요.",
+                style = BcType.caption12, color = BcColor.NeutralText,
+            )
+        }
+    }
+    SectionHeader("품목 대조", trailing = "주문 #${order.id}")
+    check.lines.forEach { LineCard(it, actions) }
+    check.soldOutText?.let { NoticeCard("품절로 제외한 상품 ${order.items.count { i -> i.status == ItemStatus.SOLD_OUT }}개", it, NoticeTone.Neutral) }
+    NoticeCard("품목·가격·합계만 전송해요", "결제 완료 처리 전 다시 촬영할 수 있어요.", NoticeTone.Neutral)
+    TextAction("영수증 사진 다시 추가", actions.onRetake)
+}
+
+@Composable
+private fun LineCard(line: ReceiptLine, actions: ReceiptActions) {
+    val shape = RoundedCornerShape(BcRadius.card.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(if (line.matched) BcColor.Background else BcColor.ErrorSurface)
+            .border(1.dp, if (line.matched) BcColor.Line else BcColor.ErrorSurface, shape).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(line.name, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.weight(1f))
+            Text(line.recognizedAmount.toWon(), style = BcType.body15Medium, color = if (line.matched) BcColor.Navy else BcColor.ErrorText)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("주문 금액 ${line.orderAmount.toWon()}", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+            Text(if (line.matched) "일치" else "금액 불일치", style = BcType.label12, color = if (line.matched) BcColor.SuccessText else BcColor.ErrorText)
+        }
+        if (!line.matched) BcButton("인식 금액 수정", { actions.onEditAmount(line) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+    }
+}
+
+/** 피그마 receiptAmountEditScreen. 입력한 금액을 서버에 보내 다시 대조한 결과를 받는다. */
+@Composable
+private fun AmountEditSheet(line: ReceiptLine, actions: ReceiptActions, busy: Boolean = false) {
+    var text by remember(line) { mutableStateOf(line.recognizedAmount.toString()) }
+    val amount = text.toIntOrNull()
+    BcBottomSheet(onDismiss = actions.onCancelEdit) {
+        Text("인식 금액 수정", style = BcType.title20, color = BcColor.Navy)
+        Text(line.name, style = BcType.body15Medium, color = BcColor.Navy)
+        Text("영수증에서 품목의 실제 금액을 확인해 주세요.", style = BcType.body14Regular, color = BcColor.NeutralText)
+        BcTextField(
+            value = text,
+            onValueChange = { v -> text = v.filter { it.isDigit() }.take(MAX_AMOUNT_DIGITS) },
+            label = "영수증 금액",
+            keyboardType = KeyboardType.Number,
+            suffix = "원",
+        )
+        Text("주문 금액 ${line.orderAmount.toWon()}", style = BcType.caption12, color = BcColor.Sub)
+        BcButton("수정 금액 적용", { amount?.let(actions.onApplyAmount) }, Modifier.fillMaxWidth(), enabled = amount != null && !busy)
+        BcButton("취소", actions.onCancelEdit, Modifier.fillMaxWidth(), type = BcButtonType.Text)
+    }
+}
+
+/** 금액 입력 최대 자릿수(1억 원 미만). */
+private const val MAX_AMOUNT_DIGITS = 8
+// ---------------- 일부 누락 · 결제 완료 ----------------
+
+@Composable
+private fun ColumnScope.MissingPartBody(actions: ReceiptActions) {
+    NoticeCard("영수증 일부가 더 필요해요", "합계가 보이지 않아요. 이미 추가한 사진은 그대로 둘게요.", NoticeTone.Error, large = true)
+    BcButton("갤러리에서 추가", actions.onGallery, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+}
+
+@Composable
+private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
+    NoticeCard(
+        "결제 완료 처리했어요",
+        "상품 금액 ${(o.paidAmount ?: o.itemsAmount).toWon()}" + (if (o.refundAmount > 0) " · 품절 환불 ${o.refundAmount.toWon()}" else ""),
+        NoticeTone.Success, icon = BcIcons.check,
+    )
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        val pickup = o.receiveType == ReceiveType.PICKUP
+        Text(if (pickup) "픽업존 배달" else "문 앞 배송", style = BcType.label12, color = BcColor.Primary)
+        Text((if (pickup) o.lockerName else o.address).orEmpty(), style = BcType.title18, color = BcColor.Navy)
+        Text("주문 #${o.id} · ${NameMasker.mask(o.customerName)} 님", style = BcType.body14Regular, color = BcColor.Sub)
+    }
+}
+
+@Composable
+private fun TextAction(label: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BcButton(label, onClick, type = BcButtonType.Text)
+    }
+}
+
+// ---------------- 미리보기용 가짜 결과 ----------------
+
+/** 피그마 화면과 같은 가상 데이터(주문 #1024). 미리보기·스냅샷용. */
+object FakeReceiptData {
+    val upper = ReceiptPhoto("1 · 윗부분", "구매 품목")
+    val lower = ReceiptPhoto("2 · 아랫부분", "이어지는 품목 · 합계")
+    val extra = ReceiptPhoto("3 · 추가 부분", "겹친 줄 확인")
+
+    val matched = ReceiptCheck(
+        lines = listOf(
+            ReceiptLine("무항생제 특란 30구", 9_490, 9_490, true),
+            ReceiptLine("그릭요거트 1kg", 7_980, 7_980, true),
+            ReceiptLine("우유 2.3L × 2", 7_980, 7_980, true),
+        ),
+        matchedCount = 3, recognizedTotal = 25_450, orderTotal = 25_450,
+        soldOutText = "플레인 베이글 12입 · 8,990원 자동 환불",
+    )
+
+    val mismatch = matched.copy(
+        lines = matched.lines.dropLast(1) + ReceiptLine("우유 2.3L × 2", 7_380, 7_980, false),
+        matchedCount = 2, recognizedTotal = 24_850, soldOutText = null,
+    )
+}
+
+private val previewOrder get() = FakeShopperData.myOrders.first { it.id == 1024L }
+
+@Preview(showBackground = true, heightDp = 860, name = "영수증 촬영")
+@Composable
+private fun CapturePreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Capture(false), {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "사진 2장")
+@Composable
+private fun QueuePreview() = BigCartTheme {
+    ReceiptContent(previewOrder, ReceiptStep.Queue(listOf(FakeReceiptData.upper, FakeReceiptData.lower)), {})
+}
+
+@Preview(showBackground = true, heightDp = 860, name = "대조 일치")
+@Composable
+private fun ResultPreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.matched), {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "대조 불일치")
+@Composable
+private fun MismatchPreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.mismatch), {}) }

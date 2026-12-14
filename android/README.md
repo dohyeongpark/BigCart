@@ -7,12 +7,19 @@ Kotlin + Jetpack Compose(Material 3) + Hilt 멀티 모듈 스타터.
 1. Android Studio 에서 **`android/` 폴더**를 연다 (저장소 루트 아님).
 2. Gradle Sync → `app` 실행. 서버 없이 가짜 저장소로 전체 흐름이 돈다.
    - 로그인: 아무 이메일 + 4자 이상 비밀번호 → 고객 홈
-   - `shopper` 로 시작하는 이메일 → 쇼퍼 "인증 대기 중" 화면
+   - `shopper` 로 시작하는 이메일 → 쇼퍼 홈 / `pending` 으로 시작하는 이메일 → 쇼퍼 "인증 대기" 화면
 3. 명령줄
    - 빌드: `./gradlew assembleDebug`
    - 단위 테스트: `./gradlew testDebugUnitTest` (A01 하네스 테스트는 `./gradlew :ai:testDebugUnitTest`)
 
-요구 사항: JDK 17 이상(Android Studio 내장 JBR 사용 가능), Android SDK 36.
+요구 사항: Android SDK 36, Gradle JDK 는 Android Studio 내장 JBR(별도 JDK 설치 불필요).
+
+버전은 팀 PC에 설치된 Android Studio 2026.1.4(내장 JBR 25) 이하로만 쓴다(2026-12-13 기준).
+Gradle 9.1.0(Java 25 에서 실행되는 최소 버전) · AGP 8.13.0 · Kotlin 2.2.21 · Paparazzi 2.0.0-alpha02.
+Gradle 8.x 는 JBR 25 에서 실행되지 않는다. Paparazzi 2.0.0-alpha05 이상은 AGP 8.13 과 충돌해 빌드가 깨진다.
+
+화면 PNG(피그마 비교용): `./gradlew :customer:recordPaparazziDebug :shopper:recordPaparazziDebug :ai:recordPaparazziDebug`
+→ 각 모듈 `src/test/snapshots/images`. 비교 문서는 `docs/ui-compare/README.md`.
 
 ## 모듈
 
@@ -22,9 +29,11 @@ Kotlin + Jetpack Compose(Material 3) + Hilt 멀티 모듈 스타터.
 | `core` | A | 경로(`navigation/Routes.kt`), Retrofit 인터페이스·DTO(`network/`), 오류 코드 매핑, DataStore 토큰(`datastore/TokenStore`), 테마, FCM 수신 서비스(type 분기), 이름 마스킹 |
 | `customer` | A | 회원·상품·장바구니(Room `cart_item`)·주문서(quote)·주문 상세(6단계)·내 정보·알림함·AI 장보기 진입 |
 | `ai` | A | A01 온디바이스 AI 하네스, 카탈로그 캐시(Room `catalog_cache`), AI 장보기 화면 |
-| `shopper` | **B** | 빈 자리. A는 작성하지 않음 |
+| `shopper` | A | 쇼퍼 하단 탭(오늘 주문·피킹·배달·마이)·주문 수락·매장 도착·품목별 장보기(⑤)·영수증 촬영/대조·결제 완료·배송·문 앞 배달 사진·픽업존 NFC 인증(⑥)·승인 대기 |
 
-의존 방향: `app → customer → ai → core`, `shopper → core`.
+의존 방향: `app → customer → ai → core`, `app → shopper → core`.
+
+담당(2026-12-13 변경): Android 앱(화면 + 버튼 동작·API 연결·NFC·카메라·갤러리·위치·전화)은 전부 A(국가희). 서버·A02·A03 서버 처리는 B(박도형). 서버가 필요한 자리는 `TODO(B-서버)`.
 
 ## 디자인 시스템 (`core/.../designsystem`)
 
@@ -40,7 +49,7 @@ Kotlin + Jetpack Compose(Material 3) + Hilt 멀티 모듈 스타터.
 
 ## 가짜 ↔ 실제 저장소 교체
 
-`customer/.../di/RepositoryModule.kt` 의 `@Binds` 대상만 `Fake*Repository` → `Remote*Repository` 로 바꾼다.
+`customer/.../di/RepositoryModule.kt`, `shopper/.../di/ShopperRepositoryModule.kt` 의 `@Binds` 대상만 `Fake*Repository` → `Remote*Repository` 로 바꾼다.
 인터페이스(`data/repository/Repositories.kt`)는 명세서 9장 API 와 1:1 이다.
 
 서버 주소는 `android/local.properties` 에 넣는다(커밋 안 됨). 기본값은 에뮬레이터용 `http://10.0.2.2:8080/`.
@@ -77,4 +86,4 @@ FCM 을 쓰려면 Firebase 콘솔에서 받은 `google-services.json` 을 `andro
 - `TODO(명세 9장)`: API 경로·필드명·오류 코드를 명세서 9장과 대조 (현재는 CLAUDE.md 기준 추정)
 - `TODO(A01)`: MediaPipe 의존성 추가와 추론 연결, 프롬프트 원문을 `docs/prompts/` 에 기록
 - `TODO(F22)`: 재주문, 상품평, 길찾기
-- `TODO(B)`: 쇼퍼 그래프 연결
+- `TODO(B-서버)`: 쇼퍼 동작 API(수락·매장 도착·담음/품절·영수증 인식/금액 수정·결제 완료·배송 출발·문 앞 배달 완료·NFC 인증)는 앱에서 `core/network/api/ShopperApi.kt` 경로로 부른다(경로는 추정, `TODO(명세 9장)`). 서버가 같은 경로를 열면 `ShopperRepositoryModule` 바인딩을 Remote 로 바꾼다.

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,8 +27,17 @@ fun CustomerMainScreen(
     onOrder: (Long) -> Unit,
     onNotifications: () -> Unit,
     onLoggedOut: () -> Unit,
+    /** 다른 화면이 요청한 탭(예: 취소된 주문의 "주문내역 보기"). 열고 나면 [onTabConsumed] 로 지운다. */
+    requestedTab: CustomerTab? = null,
+    onTabConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(CustomerTab.Home) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            tab = requestedTab
+            onTabConsumed()
+        }
+    }
     var category by rememberSaveable { mutableStateOf(ProductVisual.categories.first().first) }
 
     Column(Modifier.fillMaxSize()) {

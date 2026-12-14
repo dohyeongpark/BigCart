@@ -47,6 +47,13 @@ import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcRadius
+import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.NoticeCard
+import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.designsystem.NotificationAction
+import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
@@ -100,9 +107,9 @@ fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewMo
         DetailTopAppBar("주문내역", onBack = null)
         when (val d = s) {
             UiState.Loading -> LoadingBox()
-            is UiState.Error -> ContentState("😥", "주문내역을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
+            is UiState.Error -> ContentState(BcIcons.warning, "주문내역을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> if (d.data.isEmpty()) {
-                ContentState("🧾", "아직 주문한 내역이 없어요", "AI 장보기로 1분 만에 주문해 보세요")
+                ContentState(BcIcons.orders, "아직 주문한 내역이 없어요", "AI 장보기로 1분 만에 주문해 보세요")
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(d.data, key = { it.id }) { o ->
@@ -159,80 +166,42 @@ class OrderDetailViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 주문 상세 (피그마 orderReceivedScreen · orderDetailScreen · orderAllOutOfStockScreen).
+ * 상태 배너 → "주문 #id · 수령 방식" → 스테퍼 카드 → 품목 카드 → 금액 → 하단 버튼 1개.
+ */
 @Composable
-fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewModel()) {
+fun OrderDetailScreen(
+    onBack: () -> Unit,
+    onNotifications: () -> Unit = {},
+    onOrderList: () -> Unit = onBack,
+    vm: OrderDetailViewModel = hiltViewModel(),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 재진입 시 재조회
     val context = LocalContext.current
-    var deliverySheet by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        DetailTopAppBar("주문 상세", onBack)
+        DetailTopAppBar("주문 상세", onBack, actions = { NotificationAction(onNotifications) })
         when (val d = s) {
             UiState.Loading -> LoadingBox()
-            is UiState.Error -> ContentState("😥", "주문을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
+            is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> {
                 val o = d.data
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    StatusHero(o)
-                    Spacer(Modifier.height(20.dp))
-                    val picked = o.items.count { it.status == ItemStatus.PICKED }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("품목 진행 현황", style = BcType.body15Medium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = BcColor.Text, modifier = Modifier.weight(1f))
-                        Text("$picked / ${o.items.size} 담음", style = BcType.caption12, color = BcColor.Sub)
-                    }
-                    o.items.forEachIndexed { i, item ->
-                        if (i > 0) HorizontalDivider(color = BcColor.Line)
-                        ItemRow(
-                            name = item.name,
-                            detail = "${item.quantity}개 · ${item.price.toWon()}",
-                            emoji = ProductVisual.emoji(item.name, ""),
-                            thumbBackground = ProductVisual.background(item.productId),
-                            badge = item.status.badge(o.status),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BcColor.Surface).padding(14.dp)) {
-                        AmountLine("상품 금액", o.itemsAmount.toWon())
-                        if (o.serviceFee > 0) AmountLine("대행 수수료", o.serviceFee.toWon())
-                        if (o.deliveryFee > 0) AmountLine("배송비", o.deliveryFee.toWon())
-                        if (o.refundAmount > 0) {
-                            AmountLine("품절 환불", "−${o.refundAmount.toWon()}", valueColor = BcColor.ErrorText, labelColor = BcColor.ErrorText)
-                        }
-                        AmountLine(if (o.status.step >= OrderStatus.PAID.step) "결제 금액" else "결제 예정", o.totalAmount.toWon(), emphasize = true)
-                    }
-                    // 고객 취소는 PLACED 에서만 노출. 실제 허용 여부는 서버가 판단한다.
-                    if (o.status == OrderStatus.PLACED) {
-                        Spacer(Modifier.height(12.dp))
-                        BcButton("주문 취소", { vm.cancel() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
-                    }
-                    error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText, modifier = Modifier.padding(top = 8.dp)) }
-                    Spacer(Modifier.height(16.dp))
-                    // TODO: COMPLETED 면 상품평 작성 진입
-                }
+                OrderDetailBody(o, error, Modifier.weight(1f))
                 BottomActionBar {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BcButton(
+                    when {
+                        // 고객 취소는 PLACED 에서만 노출. 실제 허용 여부는 서버가 판단한다.
+                        o.status == OrderStatus.PLACED ->
+                            BcButton("주문 취소", { vm.cancel() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                        o.status == OrderStatus.CANCELED ->
+                            BcButton("주문내역 보기", onOrderList, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                        else -> BcButton(
                             "쇼퍼에게 문의",
                             { o.shopperPhone?.let { context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$it".toUri())) } },
-                            Modifier.weight(1f), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
+                            Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
                         )
-                        BcButton("배송 정보", { deliverySheet = true }, Modifier.weight(1f))
-                    }
-                }
-                if (deliverySheet) {
-                    ModalBottomSheet(onDismissRequest = { deliverySheet = false }, containerColor = BcColor.Background) {
-                        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(if (o.receiveType == ReceiveType.DELIVERY) "배송 정보" else "픽업 정보", style = BcType.title18, color = BcColor.Text)
-                            AmountLine("주문번호", "${o.id}")
-                            AmountLine("수령 방식", o.receiveType.label)
-                            o.address?.let { AmountLine("배송지", it) }
-                            o.lockerName?.let { AmountLine("보관함", it) }
-                            o.shopperName?.let { AmountLine("쇼퍼", "${NameMasker.mask(it)}님") }
-                            // TODO: 길찾기(Google Maps SDK) — 추가 기능
-                        }
                     }
                 }
             }
@@ -240,30 +209,62 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
     }
 }
 
-/** 파란 헤더 카드: "주문번호 1024 · 문 앞 배송 / 장보는 중이에요 / 쇼퍼 박○○님이 …" + 6단계. */
 @Composable
-private fun StatusHero(o: OrderDetailDto) {
+private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifier) {
     val canceled = o.status == OrderStatus.CANCELED
+    val allSoldOut = o.items.isNotEmpty() && o.items.all { it.status == ItemStatus.SOLD_OUT }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(if (canceled) BcColor.NeutralText else BcColor.Primary)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        val receive = if (o.receiveType == ReceiveType.DELIVERY) "문 앞 배송" else "픽업존 수령"
-        Text("주문번호 ${o.id} · $receive", style = BcType.caption11, color = BcColor.OnPrimary.copy(alpha = 0.8f))
-        Text(o.status.headline(), style = BcType.title20, color = BcColor.OnPrimary)
-        val sub = when {
-            canceled -> "결제된 금액은 자동 환불돼요"
-            o.shopperName != null && o.status == OrderStatus.SHOPPING -> "쇼퍼 ${NameMasker.mask(o.shopperName)}님이 ${o.storeName}에서 담고 있어요"
-            o.shopperName != null -> "쇼퍼 ${NameMasker.mask(o.shopperName)}님이 맡았어요"
-            else -> "곧 인증 쇼퍼가 배정돼요"
+        when {
+            o.status == OrderStatus.PLACED -> NoticeCard(
+                "주문을 접수했어요", "인증된 쇼퍼를 배정하고 있어요. 배정 전에 주문을 취소할 수 있어요.", NoticeTone.Info, large = true,
+            )
+            canceled && allSoldOut -> NoticeCard(
+                "품절로 주문이 취소됐어요", "모든 상품이 품절됐어요. 상품 금액과 수수료·배송비를 포함해 전액 환불돼요.", NoticeTone.Error, large = true,
+            )
+            canceled -> NoticeCard("주문이 취소됐어요", "결제된 금액은 자동 환불돼요.", NoticeTone.Neutral, large = true)
+            else -> Unit // 진행 중 안내는 FCM 푸시(시스템 알림)로 받는다.
         }
-        Text(sub, style = BcType.caption12, color = BcColor.OnPrimary.copy(alpha = 0.85f))
-        if (!canceled) {
-            Spacer(Modifier.height(12.dp))
-            OrderStepper(stepperLabels, o.status.step, onDark = true)
+        val receive = if (o.receiveType == ReceiveType.PICKUP) "픽업존 ${o.lockerName.orEmpty()}".trim() else "문 앞 배송"
+        Text("주문 #${o.id} · $receive", style = BcType.body14Medium, color = BcColor.Text)
+        // TODO(명세 9장): 피그마 오른쪽 "오늘 오후 6시 예정" 은 예상 시각 필드가 API 에 없어 비워 둔다.
+        if (!canceled) OrderStepper(stepperLabels, o.status.step)
+
+        val picked = o.items.count { it.status == ItemStatus.PICKED }
+        when {
+            o.status == OrderStatus.PLACED -> SectionHeader("주문한 상품")
+            canceled && allSoldOut -> SectionHeader("품절 상품")
+            else -> SectionHeader("품목별 진행 현황", trailing = "${o.items.size}개 중 ${picked}개 담음")
         }
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+            o.items.forEach { item ->
+                ItemRow(
+                    name = item.name,
+                    detail = "${item.quantity}개 · ${item.price.toWon()}",
+                    art = ProductVisual.art(item.name),
+                    badge = item.status.badge(o.status),
+                )
+            }
+        }
+        if (o.status != OrderStatus.PLACED && !canceled) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp)) {
+                AmountLine("상품 금액", o.itemsAmount.toWon())
+                if (o.serviceFee > 0) AmountLine("대행 수수료", o.serviceFee.toWon())
+                if (o.deliveryFee > 0) AmountLine("배송비", o.deliveryFee.toWon())
+                if (o.refundAmount > 0) {
+                    AmountLine("품절 자동 환불", "−${o.refundAmount.toWon()}", valueColor = BcColor.ErrorText, labelColor = BcColor.ErrorText)
+                }
+                val label = when {
+                    o.status.step >= OrderStatus.PAID.step -> "결제 금액"
+                    o.refundAmount > 0 -> "환불 반영 상품 금액"
+                    else -> "결제 예정 금액"
+                }
+                AmountLine(label, o.totalAmount.toWon(), emphasize = true)
+            }
+        }
+        error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
+        // TODO: COMPLETED 면 상품평 작성 진입
     }
 }
-

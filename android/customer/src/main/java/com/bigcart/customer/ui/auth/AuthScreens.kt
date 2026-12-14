@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -36,6 +31,7 @@ import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcRadius
+import com.bigcart.core.designsystem.BcTextField
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.DetailTopAppBar
@@ -111,40 +107,10 @@ fun LoginScreen(
         BcButton("회원가입", onSignup, Modifier.fillMaxWidth(), type = BcButtonType.Text)
         Spacer(Modifier.height(24.dp))
         Text(
-            "가짜 저장소: 아무 이메일 + 4자 이상 비밀번호. shopper 로 시작하면 쇼퍼(승인 대기).",
+            "가짜 저장소: 아무 이메일 + 4자 이상 비밀번호. shopper 로 시작하면 쇼퍼, pending 으로 시작하면 쇼퍼(승인 대기).",
             style = BcType.caption11, color = BcColor.Neutral,
         )
     }
-}
-
-/** Figma 토큰을 입힌 입력칸(라운드 14, 라인 색 테두리). */
-@Composable
-private fun BcTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-    password: Boolean = false,
-    keyboardType: KeyboardType = KeyboardType.Text,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, style = BcType.body14Regular) },
-        singleLine = true,
-        textStyle = BcType.body15Regular,
-        shape = RoundedCornerShape(BcRadius.button.dp),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BcColor.Primary,
-            unfocusedBorderColor = BcColor.Line,
-            focusedLabelColor = BcColor.Primary,
-            unfocusedLabelColor = BcColor.Sub,
-            cursorColor = BcColor.Primary,
-        ),
-        modifier = modifier,
-    )
 }
 
 // ---------------- 회원가입 ----------------

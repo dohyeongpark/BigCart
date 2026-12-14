@@ -24,7 +24,7 @@ data class ChatMessage(val fromUser: Boolean, val text: String)
 data class AiShoppingUiState(
     val messages: List<ChatMessage> = emptyList(),
     val candidates: List<Candidate> = emptyList(),
-    /** 사용자 확인 단계: 체크된 후보만 장바구니에 담는다. */
+    /** 사용자 확인 단계: 상품마다 담기 버튼으로 고른 후보만 장바구니에 담는다. */
     val selectedIds: Set<Long> = emptySet(),
     val source: RecommendationSource? = null,
     val isGenerating: Boolean = false,
@@ -35,7 +35,17 @@ data class AiShoppingUiState(
     val budgetUsagePercent: Int? = null,
     val days: Int? = null,
     val people: Int? = null,
-)
+    /** 카탈로그 동기화가 안 돼서(비행기 모드 등) 기기에 저장된 상품으로 추천 중. 피그마 aiShoppingCatalogFallbackScreen. */
+    val offlineCatalog: Boolean = false,
+    /** 추천 도중 예외가 나면 오류 카드(피그마 aiShoppingErrorScreen)를 보여 준다. */
+    val error: String? = null,
+) {
+    /** 담은 후보의 카탈로그 가격 합(표시용 추정치, 출력 검증에서 덮어쓴 값). 주문 금액은 서버 quote 가 정한다. */
+    val selectedTotal: Int get() = candidates.filter { it.productId in selectedIds }.sumOf { it.unitPrice * it.quantity }
+
+    /** 예산 대비 남은 금액(카탈로그 가격 기준 추정치). 예산이 없으면 null. */
+    val budgetLeft: Int? get() = budget?.let { it - estimatedTotal }
+}
 
 @HiltViewModel
 class AiShoppingViewModel @Inject constructor(
@@ -48,23 +58,41 @@ class AiShoppingViewModel @Inject constructor(
     val state: StateFlow<AiShoppingUiState> = _state.asStateFlow()
 
     private var agent: ShoppingAgent? = null
+    private var lastRequest: String? = null
 
     init {
         viewModelScope.launch {
-            catalogRepository.sync() // 오프라인이면 기존 캐시 사용
+            val sync = catalogRepository.sync() // 오프라인이면 기존 캐시 사용
             FakeCatalogSeeder.seedIfEmpty(catalogDao) // TODO: 서버 준비 후 제거
             agent = ShoppingAgent(engine, catalogRepository.items())
-            _state.update { it.copy(isReady = true) }
+            _state.update { it.copy(isReady = true, offlineCatalog = sync == CatalogRepository.SyncResult.OFFLINE) }
         }
     }
 
     fun send(text: String) {
         val a = agent ?: return
         if (_state.value.isGenerating) return
-        _state.update { it.copy(messages = it.messages + ChatMessage(true, text), isGenerating = true) }
+        lastRequest = text
+        _state.update { it.copy(messages = it.messages + ChatMessage(true, text), isGenerating = true, error = null) }
+        run(a, text)
+    }
+
+    /** 오류 카드의 "다시 시도": 같은 요청을 말풍선 추가 없이 다시 돌린다. */
+    fun retry() {
+        val a = agent ?: return
+        val text = lastRequest ?: return
+        if (_state.value.isGenerating) return
+        _state.update { it.copy(isGenerating = true, error = null) }
+        run(a, text)
+    }
+
+    private fun run(a: ShoppingAgent, text: String) {
         viewModelScope.launch {
             // 추론은 메인 스레드를 막지 않는다.
-            val outcome = withContext(Dispatchers.Default) { a.run(text) }
+            val outcome = runCatching { withContext(Dispatchers.Default) { a.run(text) } }.getOrElse {
+                _state.update { s -> s.copy(isGenerating = false, error = "잠시 후 다시 요청해 주세요.") }
+                return@launch
+            }
             _state.update { s ->
                 when (outcome) {
                     is ShoppingAgent.Outcome.Rejected -> s.copy(
@@ -83,7 +111,8 @@ class AiShoppingViewModel @Inject constructor(
                         days = outcome.constraints.days,
                         people = outcome.constraints.people,
                         candidates = outcome.candidates,
-                        selectedIds = outcome.candidates.map { it.productId }.toSet(),
+                        // 처음에는 아무것도 담지 않는다. 상품마다 담기 버튼으로 고른다(피그마 aiCartState01~15).
+                        selectedIds = emptySet(),
                         source = outcome.source,
                         isGenerating = false,
                     )
@@ -92,12 +121,16 @@ class AiShoppingViewModel @Inject constructor(
         }
     }
 
-    /** 기획서 ② 문구: "{매장}에 있는 상품으로 N개를 골랐어요. 1인 기준 일주일 분량이에요." */
+    /**
+     * 피그마 문구: "{매장}에서 판매하는 상품으로 N개를 골랐어요. 1인 기준 일주일 분량이에요."
+     * 오프라인(저장된 카탈로그): "기기에 저장된 매장 상품에서 N개를 골랐어요."
+     */
     private fun recommendMessage(o: ShoppingAgent.Outcome.Recommended): String {
         val people = o.constraints.people ?: 1
         val days = o.constraints.days
         val period = when (days) { null -> null; 7 -> "일주일"; else -> "${days}일" }
-        val head = "${storeName}에 있는 상품으로 ${o.candidates.size}개를 골랐어요."
+        val head = if (_state.value.offlineCatalog) "기기에 저장된 매장 상품에서 ${o.candidates.size}개를 골랐어요."
+        else "${storeName}에서 판매하는 상품으로 ${o.candidates.size}개를 골랐어요."
         return if (period == null) head else "$head ${people}인 기준 $period 분량이에요."
     }
 
@@ -114,6 +147,7 @@ class AiShoppingViewModel @Inject constructor(
 
     fun reset() {
         agent?.resetSession()
-        _state.update { AiShoppingUiState(isReady = it.isReady) }
+        lastRequest = null
+        _state.update { AiShoppingUiState(isReady = it.isReady, offlineCatalog = it.offlineCatalog) }
     }
 }

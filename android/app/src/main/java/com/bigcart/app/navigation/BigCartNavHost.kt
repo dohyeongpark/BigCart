@@ -1,19 +1,9 @@
 package com.bigcart.app.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavHostController
@@ -27,6 +17,7 @@ import com.bigcart.core.network.dto.Role
 import com.bigcart.customer.navigation.customerGraph
 import com.bigcart.customer.ui.auth.LoginScreen
 import com.bigcart.customer.ui.auth.SignupScreen
+import com.bigcart.shopper.navigation.shopperGraph
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -77,26 +68,8 @@ fun BigCartNavHost(session: SessionViewModel = hiltViewModel()) {
 
             customerGraph(nav, onLoggedOut = { nav.resetTo(Route.Login) })
 
-            // 쇼퍼 영역: B 담당. 실제 화면은 shopper 모듈에서 shopperGraph 로 제공받아 교체한다.
-            composable<Route.ShopperPending> {
-                Placeholder("인증 대기 중", "관리자 승인 후 쇼퍼 기능을 쓸 수 있어요.", logout)
-            }
-            composable<Route.ShopperHome> {
-                Placeholder("쇼퍼 홈", "TODO(B): shopper 모듈 화면 연결", logout)
-            }
+            shopperGraph(nav, onLogout = logout)
         }
     }
 }
 
-@Composable
-private fun Placeholder(title: String, body: String, onLogout: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Text(body)
-        OutlinedButton(onClick = onLogout) { Text("로그아웃") }
-    }
-}

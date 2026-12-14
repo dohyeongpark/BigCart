@@ -4,7 +4,6 @@ import kotlinx.serialization.Serializable
 
 /**
  * 앱 전체 네비게이션 목적지(type-safe route). 그래프 조립은 app 모듈의 BigCartNavHost.
- * 쇼퍼 화면 경로는 B 담당이 shopper 모듈에서 추가한다.
  */
 sealed interface Route {
     // 공통
@@ -25,4 +24,12 @@ sealed interface Route {
     @Serializable data object MyPage : Route
     @Serializable data object Notifications : Route
     @Serializable data object AiShopping : Route
+
+    // 쇼퍼 (ShopperHome·ShopperPending 은 위 공통 영역)
+    /** 주문 한 건의 쇼퍼 진행 화면. 서버 status 에 따라 수락/장보기/배송 화면을 보여 준다. */
+    @Serializable data class ShopperOrder(val orderId: Long) : Route
+    /** 기획서 ⑥ 픽업존 NFC 배달 인증. */
+    @Serializable data class ShopperPickupNfc(val orderId: Long) : Route
+    /** 피그마 receipt 흐름: 영수증 촬영·사진 모음 → 인식 결과(일치/불일치) → 결제 완료 처리. */
+    @Serializable data class ShopperReceipt(val orderId: Long) : Route
 }

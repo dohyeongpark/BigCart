@@ -7,6 +7,7 @@ import com.bigcart.core.network.api.CatalogApi
 import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.OrderApi
 import com.bigcart.core.network.api.ProductApi
+import com.bigcart.core.network.api.ShopperApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -71,4 +72,7 @@ object NetworkModule {
 
     @Provides @Singleton
     fun provideCatalogApi(retrofit: Retrofit): CatalogApi = retrofit.create(CatalogApi::class.java)
+
+    @Provides @Singleton
+    fun provideShopperApi(retrofit: Retrofit): ShopperApi = retrofit.create(ShopperApi::class.java)
 }

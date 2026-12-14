@@ -37,6 +37,7 @@ import com.bigcart.core.designsystem.AmountLine
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
@@ -79,7 +80,7 @@ fun CartScreen(onBack: () -> Unit, onCheckout: () -> Unit, onShop: () -> Unit, v
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
         DetailTopAppBar("장바구니", onBack)
         if (items.isEmpty()) {
-            ContentState("🛒", "장바구니가 비어 있어요", "AI 장보기나 홈에서 상품을 담아 보세요", "상품 보러 가기", onShop, Modifier.weight(1f))
+            ContentState(BcIcons.cart, "장바구니가 비어 있어요", "AI 장보기나 홈에서 상품을 담아 보세요", "상품 보러 가기", onShop, Modifier.weight(1f))
             return@Column
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -114,7 +115,7 @@ fun CartScreen(onBack: () -> Unit, onCheckout: () -> Unit, onShop: () -> Unit, v
 @Composable
 private fun CartRow(item: CartItemEntity, vm: CartViewModel) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProductThumb(ProductVisual.emoji(item.name, ""), ProductVisual.background(item.productId), Modifier.size(56.dp), emojiSize = 28)
+        ProductThumb(ProductVisual.art(item.name), Modifier.size(56.dp), iconSize = 20)
         Column(Modifier.weight(1f)) {
             Text(item.name, style = BcType.body14Medium, color = BcColor.Text)
             Text(item.price.toWon(), style = BcType.caption12, color = BcColor.Sub)

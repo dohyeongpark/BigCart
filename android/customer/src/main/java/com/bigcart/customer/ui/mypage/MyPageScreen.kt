@@ -26,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,16 +37,26 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.bigcart.core.designsystem.BcBottomSheet
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.LoadingBox
+import com.bigcart.core.designsystem.NoticeCard
+import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.core.util.NameMasker
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
+import com.bigcart.customer.data.repository.ProductRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,18 +64,34 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class MyPageUiState(val member: MemberDto? = null, val loggedOut: Boolean = false)
+data class MyPageUiState(
+    val member: MemberDto? = null,
+    val loggedOut: Boolean = false,
+    /** 이용 매장 안내 시트용(GET /api/stores). */
+    val stores: UiState<List<StoreDto>> = UiState.Loading,
+)
+
+/** 마이 탭에서 띄우는 시트. */
+enum class MySheet { Stores, Privacy }
 
 @HiltViewModel
 class MyPageViewModel @Inject constructor(
     private val members: MemberRepository,
     private val auth: AuthRepository,
+    private val products: ProductRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MyPageUiState())
     val state = _state.asStateFlow()
 
     init {
         viewModelScope.launch { members.getMe().onSuccess { m -> _state.update { it.copy(member = m) } } }
+    }
+
+    fun loadStores() = viewModelScope.launch {
+        _state.update { it.copy(stores = UiState.Loading) }
+        products.getStores()
+            .onSuccess { list -> _state.update { it.copy(stores = UiState.Success(list)) } }
+            .onFailure { e -> _state.update { it.copy(stores = UiState.Error(e.message ?: "매장 정보를 불러오지 못했어요.")) } }
     }
 
     fun logout() = viewModelScope.launch {
@@ -81,38 +110,113 @@ fun MyPageScreen(
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
+    var sheet by rememberSaveable { mutableStateOf<MySheet?>(null) }
+    MyPageContent(
+        s, sheet,
+        onSheet = { sheet = it; if (it == MySheet.Stores) vm.loadStores() },
+        onNotifications = onNotifications, onOrders = onOrders, onLogout = { vm.logout() },
+        onRetryStores = { vm.loadStores() },
+    )
+}
 
-    Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
-        DetailTopAppBar("마이", onBack = null)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BcCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(52.dp).background(BcColor.InfoSurface, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(s.member?.name?.take(1) ?: "🙂", style = BcType.title18, color = BcColor.Primary)
+/** 상태 없는 본문(미리보기·스냅샷용). */
+@Composable
+fun MyPageContent(
+    s: MyPageUiState,
+    sheet: MySheet?,
+    onSheet: (MySheet?) -> Unit,
+    onNotifications: () -> Unit,
+    onOrders: () -> Unit,
+    onLogout: () -> Unit,
+    onRetryStores: () -> Unit = {},
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
+            DetailTopAppBar("마이", onBack = null)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BcCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(52.dp).background(BcColor.InfoSurface, CircleShape), contentAlignment = Alignment.Center) {
+                            val initial = s.member?.name?.take(1)
+                            if (initial != null) Text(initial, style = BcType.title18, color = BcColor.Primary)
+                            else Icon(BcIcons.person, null, tint = BcColor.Primary)
+                        }
+                        Column {
+                            Text(s.member?.let { "${NameMasker.mask(it.name)}님" } ?: "불러오는 중", style = BcType.title18, color = BcColor.Text)
+                            Text(s.member?.email ?: "", style = BcType.caption12, color = BcColor.Sub)
+                        }
                     }
+                }
+                BcCard {
                     Column {
-                        Text(s.member?.let { "${NameMasker.mask(it.name)}님" } ?: "불러오는 중", style = BcType.title18, color = BcColor.Text)
-                        Text(s.member?.email ?: "", style = BcType.caption12, color = BcColor.Sub)
+                        MenuRow(Icons.AutoMirrored.Outlined.ReceiptLong, "주문내역", onOrders)
+                        MenuRow(Icons.Outlined.Notifications, "알림함", onNotifications)
+                        MenuRow(Icons.Outlined.Storefront, "이용 매장 안내", { onSheet(MySheet.Stores) })
+                        MenuRow(Icons.Outlined.Shield, "개인정보 처리방침", { onSheet(MySheet.Privacy) })
                     }
                 }
+                Text(
+                    "AI 장보기 대화 내용과 주문 이력은 기기 안에서만 처리돼요.",
+                    style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                BcButton("로그아웃", onLogout, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
             }
-            BcCard {
-                Column {
-                    MenuRow(Icons.AutoMirrored.Outlined.ReceiptLong, "주문내역", onOrders)
-                    MenuRow(Icons.Outlined.Notifications, "알림함", onNotifications)
-                    MenuRow(Icons.Outlined.Storefront, "이용 매장 안내", {}) // TODO: 매장 안내 화면
-                    MenuRow(Icons.Outlined.Shield, "개인정보 처리방침", {}) // TODO: 약관 URL
-                }
-            }
-            Text(
-                "AI 장보기 대화 내용과 주문 이력은 기기 안에서만 처리돼요.",
-                style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            BcButton("로그아웃", { vm.logout() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+        }
+        when (sheet) {
+            MySheet.Stores -> StoresSheet(s.stores, onRetryStores, onDismiss = { onSheet(null) })
+            MySheet.Privacy -> PrivacySheet(onDismiss = { onSheet(null) })
+            null -> Unit
         }
     }
 }
+
+/** 이용 매장 안내: 서버 매장 목록(이름·주소). 배송은 선택 매장에서 직선 20km 이내만 가능하다는 안내를 함께 둔다. */
+@Composable
+private fun StoresSheet(stores: UiState<List<StoreDto>>, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    BcBottomSheet(onDismiss) {
+        Text("이용 매장 안내", style = BcType.title20, color = BcColor.Navy)
+        when (stores) {
+            UiState.Loading -> LoadingBox(Modifier.fillMaxWidth().height(120.dp))
+            is UiState.Error -> ContentStateCard(BcIcons.warning, "매장 정보를 불러오지 못했어요", stores.message, "다시 시도", onRetry)
+            is UiState.Success -> stores.data.forEach { st ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                    Icon(BcIcons.store, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(st.name, style = BcType.body15Medium, color = BcColor.Text)
+                        Text(st.address, style = BcType.caption12, color = BcColor.Sub)
+                    }
+                }
+            }
+        }
+        NoticeCard("문 앞 배송은 매장에서 20km 이내", "범위 밖이면 픽업존 보관함으로 받아 주세요.", NoticeTone.Info, icon = BcIcons.truck)
+        BcButton("닫기", onDismiss, Modifier.fillMaxWidth(), type = BcButtonType.Text)
+    }
+}
+
+/**
+ * 개인정보 처리 요약. 앱이 실제로 하는 처리만 적었다.
+ * TODO: 개인정보 처리방침 전문 URL 이 정해지면 "전문 보기" 버튼으로 브라우저를 연다.
+ */
+@Composable
+private fun PrivacySheet(onDismiss: () -> Unit) {
+    BcBottomSheet(onDismiss) {
+        Text("개인정보 처리방침", style = BcType.title20, color = BcColor.Navy)
+        PRIVACY_POINTS.forEach { (title, body) ->
+            Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+                Text(title, style = BcType.body15Medium, color = BcColor.Text)
+                Text(body, style = BcType.caption12, color = BcColor.Sub)
+            }
+        }
+        BcButton("확인", onDismiss, Modifier.fillMaxWidth())
+    }
+}
+
+private val PRIVACY_POINTS = listOf(
+    "AI 장보기" to "대화 내용과 주문 이력은 기기 안에서만 처리하고 서버로 보내지 않아요.",
+    "주문 처리" to "이름·연락처·배송지는 주문을 처리하고 쇼퍼가 전달하는 데만 써요.",
+    "쇼퍼에게 보이는 정보" to "이름은 가려서 보여 주고, 연락처는 주문을 맡은 쇼퍼에게만 보여요.",
+)
 
 @Composable
 private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {

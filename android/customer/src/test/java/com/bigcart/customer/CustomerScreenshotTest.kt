@@ -1,0 +1,309 @@
+package com.bigcart.customer
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.SavedStateHandle
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.bigcart.core.designsystem.BigCartTheme
+import com.bigcart.core.designsystem.CustomerBottomNavigation
+import com.bigcart.core.designsystem.CustomerTab
+import com.bigcart.core.model.ItemStatus
+import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.model.ReceiveType
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.CreateOrderRequest
+import com.bigcart.core.network.dto.LockerDto
+import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.NotificationDto
+import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.OrderItemDto
+import com.bigcart.core.network.dto.OrderSummaryDto
+import com.bigcart.core.network.dto.PageResponse
+import com.bigcart.core.network.dto.ProductDetailDto
+import com.bigcart.core.network.dto.ProductDto
+import com.bigcart.core.network.dto.QuoteRequest
+import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.network.dto.QuoteResponse
+import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewSummaryDto
+import com.bigcart.core.network.dto.Role
+import com.bigcart.core.network.dto.SignupRequest
+import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.customer.data.StoreSelection
+import com.bigcart.customer.data.cart.CartDao
+import com.bigcart.customer.data.cart.CartItemEntity
+import com.bigcart.customer.data.cart.CartRepository
+import com.bigcart.customer.data.fake.FakeData
+import com.bigcart.customer.data.repository.AuthRepository
+import com.bigcart.customer.data.repository.MemberRepository
+import com.bigcart.customer.data.repository.OrderRepository
+import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.ui.auth.LoginScreen
+import com.bigcart.customer.ui.auth.LoginViewModel
+import com.bigcart.customer.ui.auth.SignupScreen
+import com.bigcart.customer.ui.auth.SignupViewModel
+import com.bigcart.customer.ui.cart.CartScreen
+import com.bigcart.customer.ui.cart.CartViewModel
+import com.bigcart.customer.ui.category.CategoryScreen
+import com.bigcart.customer.ui.category.CategoryViewModel
+import com.bigcart.customer.ui.home.HomeScreen
+import com.bigcart.customer.ui.home.HomeViewModel
+import com.bigcart.customer.ui.mypage.MyPageContent
+import com.bigcart.customer.ui.mypage.MyPageScreen
+import com.bigcart.customer.ui.mypage.MyPageUiState
+import com.bigcart.customer.ui.mypage.MySheet
+import com.bigcart.customer.ui.mypage.MyPageViewModel
+import com.bigcart.customer.ui.notification.NotificationScreen
+import com.bigcart.customer.ui.notification.NotificationViewModel
+import com.bigcart.customer.ui.order.CheckoutScreen
+import com.bigcart.customer.ui.order.CheckoutViewModel
+import com.bigcart.customer.ui.order.OrderDetailScreen
+import com.bigcart.customer.ui.order.OrderDetailViewModel
+import com.bigcart.customer.ui.order.OrderListScreen
+import com.bigcart.customer.ui.order.OrderListViewModel
+import com.bigcart.customer.ui.product.ProductDetailScreen
+import com.bigcart.customer.ui.product.ProductDetailViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * 고객 화면 PNG(피그마 비교용). 기능 코드는 건드리지 않고, 화면의 vm 인자에 테스트용 가짜 저장소로 만든 ViewModel 을 넘긴다.
+ * 테스트 가짜 저장소는 지연(delay)이 없어서 Main 을 UnconfinedTestDispatcher 로 두면 데이터가 바로 채워진다.
+ * 탭 화면(홈·카테고리·주문내역·마이)은 CustomerMainScreen 처럼 하단 탭을 함께 그린다.
+ * 실행: ./gradlew :customer:recordPaparazziDebug → customer/src/test/snapshots/images
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class CustomerScreenshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5, maxPercentDifference = 0.1)
+
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private fun shot(name: String, content: @Composable () -> Unit) =
+        paparazzi.snapshot(name) { BigCartTheme { content() } }
+
+    @Composable
+    private fun WithTabs(tab: CustomerTab, content: @Composable () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { content() }
+            CustomerBottomNavigation(selected = tab, onSelect = {})
+        }
+    }
+
+    // ---------- 테스트용 가짜 저장소(지연 없음) ----------
+
+    private class MemCartDao(initial: List<CartItemEntity>) : CartDao {
+        private val items = MutableStateFlow(initial)
+        override fun observeAll(): Flow<List<CartItemEntity>> = items
+        override suspend fun getAll() = items.value
+        override suspend fun find(productId: Long) = items.value.firstOrNull { it.productId == productId }
+        override suspend fun upsert(item: CartItemEntity) { items.value = items.value.filter { it.productId != item.productId } + item }
+        override suspend fun delete(productId: Long) { items.value = items.value.filter { it.productId != productId } }
+        override suspend fun clear() { items.value = emptyList() }
+    }
+
+    private val sampleCart = listOf(
+        CartItemEntity(2, 1, "무항생제 특란 30구", 9_490, 1),
+        CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 2),
+        CartItemEntity(7, 1, "미국산 삼겹살 2kg", 32_900, 1),
+    )
+
+    private fun cartRepo(items: List<CartItemEntity> = sampleCart) = CartRepository(MemCartDao(items))
+
+    private class Products(private val fail: Boolean = false, private val empty: Boolean = false) : ProductRepository {
+        override suspend fun getStores(): Result<List<StoreDto>> = Result.success(FakeData.stores)
+        override suspend fun getLockers(storeId: Long): Result<List<LockerDto>> = Result.success(
+            listOf(LockerDto(1, "A-01 (냉장)", true), LockerDto(2, "A-02", true), LockerDto(3, "B-01", false)),
+        )
+        override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> {
+            if (fail) return Result.failure(ApiException(ApiErrorCode.NETWORK))
+            val list = if (empty) emptyList() else FakeData.products.filter { category == null || it.category == category }
+            return Result.success(PageResponse(list, page = 0, size = list.size, totalElements = list.size.toLong(), last = true))
+        }
+        override suspend fun getProduct(productId: Long): Result<ProductDetailDto> {
+            val p = FakeData.products.first { it.id == productId }
+            return Result.success(
+                ProductDetailDto(
+                    id = p.id, name = p.name, category = p.category, price = p.price, imageUrl = p.imageUrl, unit = p.unit,
+                    rating = 4.7, reviewCount = 312, orderCount = p.orderCount, storeName = "코스트코 대구점",
+                    unitPriceLabel = if (p.id == 1L) "개당 749원" else null,
+                    reviewSummary = ReviewSummaryDto(
+                        pros = "쫄깃하고 크기가 커서 하나로도 든든해요",
+                        cons = "혼자 먹기엔 많아서 냉동 보관이 필요해요",
+                        recommendedFor = "아침을 간단히 해결하고 싶은 분",
+                        analyzedCount = 312,
+                    ),
+                    reviews = listOf(ReviewDto(1, "민트초코", 5, "냉동했다가 구워 먹으면 갓 산 것 같아요. 크림치즈랑 같이 담는 걸 추천해요.")),
+                ),
+            )
+        }
+    }
+
+    private class Orders(
+        private val detail: OrderDetailDto? = null,
+        private val list: List<OrderSummaryDto> = emptyList(),
+        private val deliveryAvailable: Boolean = true,
+    ) : OrderRepository {
+        override suspend fun quote(request: QuoteRequest): Result<QuoteResponse> {
+            val items = request.items.sumOf { i -> (FakeData.products.firstOrNull { it.id == i.productId }?.price ?: 0) * i.quantity }
+            return Result.success(
+                QuoteResponse(
+                    itemsAmount = items, serviceFee = 3_000, deliveryFee = if (request.receiveType == ReceiveType.DELIVERY) 3_000 else 0,
+                    totalAmount = items + 3_000 + if (request.receiveType == ReceiveType.DELIVERY) 3_000 else 0,
+                    deliveryAvailable = deliveryAvailable,
+                ),
+            )
+        }
+        override suspend fun createOrder(request: CreateOrderRequest): Result<Long> = Result.success(1025)
+        override suspend fun getMyOrders(): Result<List<OrderSummaryDto>> = Result.success(list)
+        override suspend fun getOrder(orderId: Long): Result<OrderDetailDto> =
+            detail?.let { Result.success(it) } ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+        override suspend fun cancelOrder(orderId: Long): Result<Unit> = Result.success(Unit)
+    }
+
+    private class Members(private val notifications: List<NotificationDto> = SAMPLE_NOTIFICATIONS) : MemberRepository {
+        override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER))
+        override suspend fun getNotifications() = Result.success(notifications)
+        override suspend fun registerFcmToken(token: String) = Result.success(Unit)
+    }
+
+    private class Auth : AuthRepository {
+        override suspend fun signup(request: SignupRequest) = Result.success(Unit)
+        override suspend fun isEmailAvailable(email: String) = Result.success(true)
+        override suspend fun login(email: String, password: String) = Result.success(LoginResponse("t", Role.CUSTOMER))
+        override suspend fun logout() = Result.success(Unit)
+    }
+
+    /** 로딩 상태 확인용: 응답이 오지 않는 저장소. */
+    private class HangingProducts : ProductRepository by Products() {
+        override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> = awaitCancellation()
+    }
+
+    companion object {
+        val SAMPLE_NOTIFICATIONS = listOf(
+            NotificationDto(1, "ITEM_STATUS_CHANGED", "품절 안내", "플레인 베이글 12입이 품절되어 주문에서 제외됐어요. 8,990원은 자동 환불돼요.", 1024, false, "2026-12-12T17:12:00"),
+            NotificationDto(2, "ORDER_STATUS_CHANGED", "장보기를 시작했어요", "쇼퍼가 코스트코 대구점에 도착했어요.", 1024, true, "2026-12-12T17:02:00"),
+        )
+
+        private val items1024 = listOf(
+            OrderItemDto(2, "무항생제 특란 30구", 1, 9_490, ItemStatus.PICKED),
+            OrderItemDto(3, "그릭요거트 1kg", 1, 7_980, ItemStatus.PICKED),
+            OrderItemDto(1, "플레인 베이글 12입", 1, 8_990, ItemStatus.SOLD_OUT),
+            OrderItemDto(4, "우유 2.3L × 2", 1, 7_980, ItemStatus.PENDING),
+        )
+
+        private fun order(status: OrderStatus, items: List<OrderItemDto> = items1024, refund: Int = 8_990, total: Int = 25_450, shopper: Boolean = true) =
+            OrderDetailDto(
+                id = 1024, storeName = "코스트코 대구점", status = status, receiveType = ReceiveType.DELIVERY,
+                shopperName = if (shopper) "박도형" else null, shopperPhone = if (shopper) "010-0000-0000" else null,
+                items = items, itemsAmount = 34_440, serviceFee = 0, deliveryFee = 0, refundAmount = refund, totalAmount = total,
+                address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00",
+            )
+
+        val ORDER_PLACED = order(OrderStatus.PLACED, items1024.map { it.copy(status = ItemStatus.PENDING) }, refund = 0, total = 34_440, shopper = false)
+        val ORDER_SHOPPING = order(OrderStatus.SHOPPING)
+        val ORDER_DELIVERING = order(OrderStatus.DELIVERING, items1024.map { if (it.status == ItemStatus.PENDING) it.copy(status = ItemStatus.PICKED) else it })
+        val ORDER_COMPLETED = order(OrderStatus.COMPLETED, items1024.map { if (it.status == ItemStatus.PENDING) it.copy(status = ItemStatus.PICKED) else it })
+        val ORDER_ALL_SOLD_OUT = order(OrderStatus.CANCELED, items1024.map { it.copy(status = ItemStatus.SOLD_OUT) }, refund = 34_440, total = 0)
+
+        val ORDER_LIST = listOf(
+            OrderSummaryDto(1024, "코스트코 대구점", OrderStatus.SHOPPING, 25_450, "2026-12-12T10:02:00", 4),
+            OrderSummaryDto(1019, "코스트코 대구혁신도시점", OrderStatus.COMPLETED, 41_870, "2026-12-08T18:20:00", 3),
+            OrderSummaryDto(1011, "코스트코 대구점", OrderStatus.CANCELED, 0, "2026-12-02T09:10:00", 2),
+        )
+    }
+
+    // ---------- 하단 탭 화면 ----------
+
+    private fun homeVm(products: ProductRepository = Products(), cart: CartRepository = cartRepo(emptyList())) =
+        HomeViewModel(products, StoreSelection(), cart, Orders())
+
+    @Test fun home() = shot("home") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm()) } }
+    @Test fun home_withCart() = shot("home_withCart") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(cart = cartRepo())) } }
+    @Test fun home_loading() = shot("home_loading") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(HangingProducts())) } }
+    @Test fun home_error() = shot("home_error") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(Products(fail = true))) } }
+    @Test fun home_empty() = shot("home_empty") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(Products(empty = true))) } }
+
+    @Test fun category() {
+        val vm = CategoryViewModel(Products(), cartRepo(emptyList()), StoreSelection()).also { it.select("") }
+        shot("category") { WithTabs(CustomerTab.Category) { CategoryScreen("", {}, vm) } }
+    }
+
+    @Test fun category_dairy() {
+        val vm = CategoryViewModel(Products(), cartRepo(emptyList()), StoreSelection()).also { it.select("유제품") }
+        shot("category_dairy") { WithTabs(CustomerTab.Category) { CategoryScreen("유제품", {}, vm) } }
+    }
+
+    @Test fun orderList() {
+        val vm = OrderListViewModel(Orders(list = ORDER_LIST)).also { it.load() }
+        shot("orderList") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
+    }
+
+    @Test fun orderList_empty() {
+        val vm = OrderListViewModel(Orders(list = emptyList())).also { it.load() }
+        shot("orderList_empty") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
+    }
+
+    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products())) } }
+
+    @Test fun myPage_stores() = shot("myPage_stores") {
+        MyPageContent(MyPageUiState(stores = UiState.Success(FakeData.stores)), MySheet.Stores, {}, {}, {}, {})
+    }
+
+    @Test fun myPage_privacy() = shot("myPage_privacy") { MyPageContent(MyPageUiState(), MySheet.Privacy, {}, {}, {}, {}) }
+
+    // ---------- 상세 화면 ----------
+
+    @Test fun productDetail() {
+        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), cartRepo(emptyList()), StoreSelection())
+        shot("productDetail") { ProductDetailScreen({}, vm) }
+    }
+
+    @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection())) }
+    @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection())) }
+
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), Products(), StoreSelection())) }
+
+    @Test fun checkout_pickup() {
+        val vm = CheckoutViewModel(cartRepo(), Orders(), Products(), StoreSelection()).also { it.setReceiveType(ReceiveType.PICKUP); it.setLocker(1) }
+        shot("checkout_pickup") { CheckoutScreen({}, {}, vm) }
+    }
+
+    @Test fun checkout_outOfRange() = shot("checkout_outOfRange") {
+        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), Products(), StoreSelection()))
+    }
+
+    private fun detailVm(o: OrderDetailDto) =
+        OrderDetailViewModel(SavedStateHandle(mapOf("orderId" to o.id)), Orders(detail = o)).also { it.load() }
+
+    @Test fun orderDetail_placed() = shot("orderDetail_placed") { OrderDetailScreen({}, vm = detailVm(ORDER_PLACED)) }
+    @Test fun orderDetail_shopping() = shot("orderDetail_shopping") { OrderDetailScreen({}, vm = detailVm(ORDER_SHOPPING)) }
+    @Test fun orderDetail_delivering() = shot("orderDetail_delivering") { OrderDetailScreen({}, vm = detailVm(ORDER_DELIVERING)) }
+    @Test fun orderDetail_completed() = shot("orderDetail_completed") { OrderDetailScreen({}, vm = detailVm(ORDER_COMPLETED)) }
+    @Test fun orderDetail_allSoldOut() = shot("orderDetail_allSoldOut") { OrderDetailScreen({}, vm = detailVm(ORDER_ALL_SOLD_OUT)) }
+
+    @Test fun notifications() = shot("notifications") { NotificationScreen({}, {}, NotificationViewModel(Members())) }
+    @Test fun notifications_empty() = shot("notifications_empty") { NotificationScreen({}, {}, NotificationViewModel(Members(emptyList()))) }
+
+    // ---------- 인증 ----------
+
+    @Test fun login() = shot("login") { LoginScreen({}, {}, LoginViewModel(Auth())) }
+    @Test fun signup() = shot("signup") { SignupScreen({}, SignupViewModel(Auth())) }
+}

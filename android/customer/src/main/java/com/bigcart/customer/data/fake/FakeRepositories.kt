@@ -79,12 +79,15 @@ class FakeAuthRepository @Inject constructor(
         return Result.success(email !in registered)
     }
 
-    /** shopper 로 시작하는 이메일은 쇼퍼(승인 대기)로 로그인된다. */
+    /** shopper 로 시작하는 이메일은 승인된 쇼퍼, pending 으로 시작하면 승인 대기 쇼퍼로 로그인된다. */
     override suspend fun login(email: String, password: String): Result<LoginResponse> {
         delay(FAKE_DELAY)
         if (password.length < 4) return Result.failure(ApiException(ApiErrorCode.INVALID_CREDENTIALS))
-        val res = if (email.startsWith("shopper")) LoginResponse("fake-token", Role.SHOPPER, approved = false)
-        else LoginResponse("fake-token", Role.CUSTOMER)
+        val res = when {
+            email.startsWith("shopper") -> LoginResponse("fake-token", Role.SHOPPER, approved = true)
+            email.startsWith("pending") -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
+            else -> LoginResponse("fake-token", Role.CUSTOMER)
+        }
         tokenStore.saveSession(Session(res.accessToken, res.role, res.approved))
         return Result.success(res)
     }

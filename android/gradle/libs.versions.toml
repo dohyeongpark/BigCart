@@ -1,5 +1,6 @@
 # 버전은 2026-12 기준으로 서로 호환이 확인된 안정 조합으로 고정했다.
 # Android Studio가 업그레이드를 제안해도 팀 합의 후 한 번에 올린다.
+# 기준: 설치된 Android Studio 2026.1.4(내장 JBR 25) 이하. Gradle wrapper 는 9.1.0(JBR 25 실행 최소 버전).
 [versions]
 agp = "8.13.0"
 kotlin = "2.2.21"
@@ -20,8 +21,17 @@ coroutines = "1.10.2"
 firebaseBom = "34.4.0"
 googleServices = "4.4.3"
 junit = "4.13.2"
+# 쇼퍼 영수증 촬영(CameraX)·사진 회전 보정. AGP 8.13 / compileSdk 36 에서 쓰는 안정 버전.
+camerax = "1.5.0"
+exifinterface = "1.4.1"
+# UI 스냅샷(화면 PNG) 전용. 테스트에서만 쓴다.
+paparazzi = "2.0.0-alpha02"
 
 [libraries]
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
@@ -60,3 +70,4 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }

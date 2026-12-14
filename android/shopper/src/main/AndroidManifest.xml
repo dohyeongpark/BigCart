@@ -1,2 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 영수증 촬영(CameraX)·문 앞 배달 사진(시스템 카메라). 실행 중에 권한을 묻는다. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 매장 도착 확인용 위치. 판단(매장 반경)은 서버가 한다. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 픽업존 보관함 NFC 태그 인증(리더 모드). 설치 시 자동 허용되는 일반 권한. -->
+    <uses-permission android:name="android.permission.NFC" />
+
+    <!-- 고객 앱과 같은 APK 라서 기능이 없는 기기에도 설치되게 required=false. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <!-- 전화 앱(ACTION_DIAL)·시스템 카메라 호출을 Android 11 패키지 가시성에서 허용. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- 문 앞 배달 사진을 시스템 카메라가 저장할 임시 파일(cache 아래 photos). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shopper.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shopper_file_paths" />
+        </provider>
+    </application>
+</manifest>

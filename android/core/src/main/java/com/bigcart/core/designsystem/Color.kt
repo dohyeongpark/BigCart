@@ -28,6 +28,9 @@ object BcColor {
     val PinkSurface = Color(0xFFFFEAF2)
     val Presentation = Color(0xFFF5F7FE)
 
+    /** 바텀시트 뒤 딤(피그마 시트 화면의 회청색 덮개). navy 30%. */
+    val Scrim = Color(0x4D172354)
+
     // 기획서 화면의 보조 색 (AI 배너 그라데이션, 썸네일 배경)
     val Purple = Color(0xFF7B5CF0)
     val PeachSurface = Color(0xFFFFF1DC)

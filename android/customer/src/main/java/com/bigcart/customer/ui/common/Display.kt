@@ -28,6 +28,6 @@ fun OrderStatus.headline(): String = when (this) {
     OrderStatus.CANCELED -> "주문이 취소됐어요"
 }
 
-/** 6단계 진행 바 라벨(기획서: 접수·배정·장보기·결제·배송·수령). */
-val stepperLabels = listOf("접수", "배정", "장보기", "결제", "배송", "수령")
+/** 6단계 진행 바 라벨(피그마 OrderStepper). */
+val stepperLabels = listOf("접수", "쇼퍼 배정", "장보는 중", "결제 완료", "배송 중", "수령 완료")
 

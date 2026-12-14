@@ -20,6 +20,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcChip
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
@@ -83,21 +85,21 @@ fun CategoryScreen(initialCategory: String, onProduct: (Long) -> Unit, vm: Categ
         DetailTopAppBar("카테고리", onBack = null)
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item { BcChip("전체", selected = s.category.isBlank(), onClick = { vm.select("") }) }
-            items(ProductVisual.categories) { (name, emoji) ->
-                BcChip("$emoji $name", selected = s.category == name, onClick = { vm.select(name) })
+            items(ProductVisual.categories) { (name, _) ->
+                BcChip(name, selected = s.category == name, onClick = { vm.select(name) })
             }
         }
         when (val p = s.products) {
             UiState.Loading -> LoadingBox()
-            is UiState.Error -> ContentState("😥", "상품을 불러오지 못했어요", p.message, "다시 시도", { vm.select(s.category) })
+            is UiState.Error -> ContentState(BcIcons.warning, "상품을 불러오지 못했어요", p.message, "다시 시도", { vm.select(s.category) })
             is UiState.Success -> if (p.data.isEmpty()) {
-                ContentState("🧺", "이 카테고리에는 아직 상품이 없어요")
+                ContentState(BcIcons.inventory, "이 카테고리에는 아직 상품이 없어요")
             } else {
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                     items(p.data, key = { it.id }) { item ->
                         ProductCardList(
                             name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
-                            emoji = ProductVisual.emoji(item.name, item.category), thumbBackground = ProductVisual.background(item.id),
+                            art = ProductVisual.art(item.name, item.category),
                             onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
                         )
                     }

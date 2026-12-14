@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
@@ -62,9 +63,9 @@ fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: Notifica
         DetailTopAppBar("알림함", onBack)
         when (val d = s) {
             UiState.Loading -> LoadingBox()
-            is UiState.Error -> ContentState("😥", "알림을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
+            is UiState.Error -> ContentState(BcIcons.warning, "알림을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> if (d.data.isEmpty()) {
-                ContentState("🔔", "새 알림이 없어요", "주문 상태가 바뀌면 알려 드릴게요")
+                ContentState(BcIcons.notifications, "새 알림이 없어요", "주문 상태가 바뀌면 알려 드릴게요")
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(d.data, key = { it.id }) { n -> NotificationCard(n, onClick = { n.orderId?.let(onOrder) }) }
