@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.order.mapper.OrderMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다. 기본형은 MyBatis 별칭 _long, _int 로 적는다 (long 은 Long 이 된다) -->
+    <resultMap id="itemMap" type="com.ssafy.bigcart.server.order.dto.OrderItemDto">
+        <constructor>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="product_name" javaType="String"/>
+            <arg column="quantity" javaType="_int"/>
+            <arg column="unit_price" javaType="_int"/>
+            <arg column="status" javaType="String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="historyMap" type="com.ssafy.bigcart.server.order.dto.OrderStatusHistoryDto">
+        <constructor>
+            <arg column="status" javaType="String"/>
+            <arg column="changed_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectStore" resultType="com.ssafy.bigcart.server.order.dto.OrderStoreRowDto">
+        SELECT id, lat, lng, delivery_radius_km
+          FROM store
+         WHERE id = #{storeId}
+    </select>
+
+    <select id="selectOrderableProducts" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
+        SELECT id, name, category, price
+          FROM product
+         WHERE id IN
+        <foreach collection="productIds" item="productId" open="(" separator="," close=")">#{productId}</foreach>
+        <if test="excludedCategories != null and !excludedCategories.isEmpty()">
+           AND category NOT IN
+            <foreach collection="excludedCategories" item="excluded" open="(" separator="," close=")">#{excluded}</foreach>
+        </if>
+    </select>
+
+    <insert id="insertOrder" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO orders (customer_id, store_id, status, address, address_lat, address_lng, request_note,
+                            fee_rate, discount_rate, surcharge_applied,
+                            item_amount, fee, delivery_fee, approved_amount)
+        VALUES (#{customerId}, #{storeId}, 'PLACED', #{address}, #{addressLat}, #{addressLng}, #{requestNote},
+                #{feeRate}, #{discountRate}, #{surchargeApplied},
+                #{itemAmount}, #{fee}, #{deliveryFee}, #{approvedAmount})
+    </insert>
+
+    <insert id="insertItem">
+        INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price)
+        VALUES (#{orderId}, #{productId}, #{productName}, #{quantity}, #{unitPrice})
+    </insert>
+
+    <insert id="insertStatusHistory">
+        INSERT INTO order_status_history (order_id, status, changed_by)
+        VALUES (#{orderId}, #{status}, #{changedBy})
+    </insert>
+
+    <!-- 주문 + 매장 이름 + 담당 쇼퍼 + 품목 수 -->
+    <sql id="orderSelect">
+        SELECT o.id, o.customer_id, o.shopper_id, o.status, o.address, o.request_note,
+               o.item_amount, o.fee, o.delivery_fee, o.approved_amount, o.refund_amount, o.created_at,
+               s.name AS store_name,
+               sh.name AS shopper_name, sh.phone AS shopper_phone,
+               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count
+          FROM orders o
+          JOIN store s ON s.id = o.store_id
+          LEFT JOIN users sh ON sh.id = o.shopper_id
+    </sql>
+
+    <select id="selectOrdersByCustomer" resultType="com.ssafy.bigcart.server.order.dto.OrderRowDto">
+        <include refid="orderSelect"/>
+         WHERE o.customer_id = #{customerId}
+         ORDER BY o.created_at DESC, o.id DESC
+    </select>
+
+    <!-- FOR UPDATE 는 orders 행만 잠근다 -->
+    <select id="selectOrder" resultType="com.ssafy.bigcart.server.order.dto.OrderRowDto">
+        <include refid="orderSelect"/>
+         WHERE o.id = #{orderId}
+        <if test="forUpdate">FOR UPDATE OF o</if>
+    </select>
+
+    <select id="selectItems" resultMap="itemMap">
+        SELECT product_id, product_name, quantity, unit_price, status
+          FROM order_item
+         WHERE order_id = #{orderId}
+         ORDER BY id
+    </select>
+
+    <select id="selectHistory" resultMap="historyMap">
+        SELECT status, changed_at
+          FROM order_status_history
+         WHERE order_id = #{orderId}
+         ORDER BY changed_at, id
+    </select>
+
+    <update id="cancelByCustomer">
+        UPDATE orders
+           SET status = 'CANCELED', cancel_reason = 'CUSTOMER',
+               refund_amount = approved_amount, final_amount = 0, canceled_at = NOW()
+         WHERE id = #{orderId} AND status = 'PLACED' AND shopper_id IS NULL
+    </update>
+</mapper>
