@@ -1,0 +1,111 @@
+package com.ssafy.bigcart.server.shopper.controller;
+
+import com.ssafy.bigcart.server.global.auth.AuthUser;
+import com.ssafy.bigcart.server.global.auth.LoginUser;
+import com.ssafy.bigcart.server.shopper.dto.ArriveRequestDto;
+import com.ssafy.bigcart.server.shopper.dto.ReceiptAmountRequestDto;
+import com.ssafy.bigcart.server.shopper.dto.ReceiptCheckDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperOrderDetailDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperOrderSummaryDto;
+import com.ssafy.bigcart.server.shopper.service.ShopperOrderService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * 쇼퍼 앱 API. 경로는 앱 core/network/api/ShopperApi.kt 와 같다.
+ * 동작 API 는 바뀐 주문 전체를 돌려주고, 앱은 그 값을 표시만 한다.
+ * TODO(SCRUM-36): 영수증 사진 인식 POST /{orderId}/receipt (multipart images) 는 A03 에서 만든다.
+ */
+@Tag(name = "Shopper Order", description = "쇼퍼 주문 수락·장보기·결제·문 앞 배송")
+@RestController
+@RequestMapping("/api/shopper/orders")
+public class ShopperOrderController {
+
+    private final ShopperOrderService service;
+
+    public ShopperOrderController(ShopperOrderService service) {
+        this.service = service;
+    }
+
+    @Operation(summary = "수락 대기 주문 (S01)")
+    @GetMapping("/available")
+    public List<ShopperOrderSummaryDto> getAvailableOrders(@LoginUser AuthUser user) {
+        return service.getAvailableOrders(user);
+    }
+
+    @Operation(summary = "내가 맡은 주문")
+    @GetMapping
+    public List<ShopperOrderSummaryDto> getMyOrders(@LoginUser AuthUser user) {
+        return service.getMyOrders(user);
+    }
+
+    @Operation(summary = "주문 상세 (담당 쇼퍼만)")
+    @GetMapping("/{orderId}")
+    public ShopperOrderDetailDto getOrder(@LoginUser AuthUser user, @PathVariable long orderId) {
+        return service.getOrder(user, orderId);
+    }
+
+    @Operation(summary = "주문 수락 PLACED → ASSIGNED (S01)", description = "다른 쇼퍼가 먼저 수락했으면 ORDER_ALREADY_ASSIGNED")
+    @PostMapping("/{orderId}/accept")
+    public ShopperOrderDetailDto accept(@LoginUser AuthUser user, @PathVariable long orderId) {
+        return service.accept(user, orderId);
+    }
+
+    @Operation(summary = "장보기 시작 ASSIGNED → SHOPPING (S02)", description = "매장 반경 밖이거나 위치가 없으면 NOT_AT_STORE")
+    @PostMapping("/{orderId}/arrive")
+    public ShopperOrderDetailDto arrive(@LoginUser AuthUser user, @PathVariable long orderId,
+                                        @RequestBody(required = false) ArriveRequestDto request) {
+        return service.arrive(user, orderId, request);
+    }
+
+    @Operation(summary = "품목 담음 (S03)")
+    @PostMapping("/{orderId}/items/{orderItemId}/pick")
+    public ShopperOrderDetailDto pick(@LoginUser AuthUser user, @PathVariable long orderId,
+                                      @PathVariable long orderItemId) {
+        return service.pick(user, orderId, orderItemId);
+    }
+
+    @Operation(summary = "품목 품절 (S03, O02, O03)", description = "환불액을 다시 계산하고, 전 품목 품절이면 주문을 자동 취소한다")
+    @PostMapping("/{orderId}/items/{orderItemId}/sold-out")
+    public ShopperOrderDetailDto soldOut(@LoginUser AuthUser user, @PathVariable long orderId,
+                                         @PathVariable long orderItemId) {
+        return service.soldOut(user, orderId, orderItemId);
+    }
+
+    @Operation(summary = "영수증 품목 금액 입력·수정 (S04)", description = "입력 금액으로 다시 대조한 결과를 돌려준다")
+    @PostMapping("/{orderId}/receipt/amount")
+    public ReceiptCheckDto correctReceiptAmount(@LoginUser AuthUser user, @PathVariable long orderId,
+                                                @Valid @RequestBody ReceiptAmountRequestDto request) {
+        return service.correctReceiptAmount(user, orderId, request);
+    }
+
+    @Operation(summary = "결제 완료 SHOPPING → PAID (S04)", description = "대기 품목이 남아 있으면 ITEMS_PENDING")
+    @PostMapping("/{orderId}/pay")
+    public ShopperOrderDetailDto pay(@LoginUser AuthUser user, @PathVariable long orderId) {
+        return service.pay(user, orderId);
+    }
+
+    @Operation(summary = "배송 출발 PAID → DELIVERING")
+    @PostMapping("/{orderId}/depart")
+    public ShopperOrderDetailDto depart(@LoginUser AuthUser user, @PathVariable long orderId) {
+        return service.depart(user, orderId);
+    }
+
+    @Operation(summary = "문 앞 배달 완료 DELIVERING → COMPLETED", description = "multipart 파트 이름 photo")
+    @PostMapping(value = "/{orderId}/door-delivered", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ShopperOrderDetailDto doorDelivered(@LoginUser AuthUser user, @PathVariable long orderId,
+                                               @RequestPart("photo") MultipartFile photo) {
+        return service.doorDelivered(user, orderId, photo);
+    }
+}
