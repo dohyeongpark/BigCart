@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.review.mapper.ReviewSummaryMapper">
+
+    <select id="selectByProductId" resultType="com.ssafy.bigcart.server.review.dto.ReviewSummaryRowDto">
+        SELECT product_id, pros, cons, recommended_for, based_on_count, model, updated_at
+          FROM review_summary
+         WHERE product_id = #{productId}
+    </select>
+
+    <select id="countReviews" resultType="int">
+        SELECT COUNT(*) FROM review WHERE product_id = #{productId}
+    </select>
+
+    <!-- 작성자 정보는 읽지 않는다: 모델에 개인정보를 보내지 않기 위해 평점과 본문만 -->
+    <select id="selectRecentReviews" resultType="com.ssafy.bigcart.server.review.dto.ReviewInputDto">
+        SELECT rating, content
+          FROM review
+         WHERE product_id = #{productId}
+         ORDER BY created_at DESC, id DESC
+         LIMIT #{limit}
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO review_summary (product_id, pros, cons, recommended_for, based_on_count, model)
+        VALUES (#{productId}, #{pros}, #{cons}, #{recommendedFor}, #{basedOnCount}, #{model})
+        ON DUPLICATE KEY UPDATE
+            pros = VALUES(pros), cons = VALUES(cons), recommended_for = VALUES(recommended_for),
+            based_on_count = VALUES(based_on_count), model = VALUES(model), updated_at = CURRENT_TIMESTAMP
+    </insert>
+</mapper>

@@ -8,6 +8,7 @@ import com.ssafy.bigcart.server.product.dto.ProductDto;
 import com.ssafy.bigcart.server.product.dto.ProductListItemDto;
 import com.ssafy.bigcart.server.product.dto.ProductReviewDto;
 import com.ssafy.bigcart.server.product.mapper.ProductMapper;
+import com.ssafy.bigcart.server.review.service.ReviewSummaryService;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
@@ -43,9 +44,11 @@ public class ProductServiceImpl implements ProductService {
     static final int MAX_PAGE_SIZE = 100;
 
     private final ProductMapper productMapper;
+    private final ReviewSummaryService reviewSummaryService;
 
-    public ProductServiceImpl(ProductMapper productMapper) {
+    public ProductServiceImpl(ProductMapper productMapper, ReviewSummaryService reviewSummaryService) {
         this.productMapper = productMapper;
+        this.reviewSummaryService = reviewSummaryService;
     }
 
     @Override
@@ -88,7 +91,7 @@ public class ProductServiceImpl implements ProductService {
                 p.getTotalOrderCount(),
                 null,
                 unitPriceLabel(p.getUnitPrice(), p.getUnitBasis()),
-                null,
+                reviewSummaryService.getSummary(productId),
                 reviews);
     }
 
