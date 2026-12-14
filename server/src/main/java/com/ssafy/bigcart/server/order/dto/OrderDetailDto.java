@@ -1,0 +1,37 @@
+package com.ssafy.bigcart.server.order.dto;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 고객 주문 상세. 앱 OrderDetailDto 와 같은 모양에 requestNote·approvedAmount·history 를 더 준다
+ * (앱은 모르는 필드를 무시한다).
+ *
+ * @param receiveType    항상 "DELIVERY". 픽업 수령은 없어졌다. TODO: 앱에서 필드를 지우면 제거
+ * @param shopperName    담당 쇼퍼 원본 이름 (앱이 NameMasker 로 가린다). 배정 전이면 null
+ * @param serviceFee     대행 수수료 (orders.fee)
+ * @param totalAmount    지금 기준 결제 금액 = 승인 금액 − 환불액. 결제 완료 뒤에는 최종 결제 금액과 같다
+ * @param lockerName     항상 null (보관함 없음). TODO: 앱에서 필드를 지우면 제거
+ * @param approvedAmount 주문 때 모의 승인한 결제 예정 금액
+ * @param history        상태 이력. 오래된 것부터
+ */
+public record OrderDetailDto(
+        long id,
+        String storeName,
+        String status,
+        String receiveType,
+        String shopperName,
+        String shopperPhone,
+        List<OrderItemDto> items,
+        int itemsAmount,
+        int serviceFee,
+        int deliveryFee,
+        int refundAmount,
+        int totalAmount,
+        String address,
+        String lockerName,
+        LocalDateTime createdAt,
+        String requestNote,
+        int approvedAmount,
+        List<OrderStatusHistoryDto> history) {
+}

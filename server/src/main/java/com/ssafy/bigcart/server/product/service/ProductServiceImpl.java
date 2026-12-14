@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProductServiceImpl implements ProductService {
 
-    /** 고객 상품 목록에서 빼는 카테고리. 카탈로그(CatalogServiceImpl)와 같은 이유로 푸드코트 메뉴를 뺀다. */
-    static final List<String> EXCLUDED_CATEGORIES = List.of("푸드코트");
+    /** 고객 상품 목록·주문에서 빼는 카테고리. 카탈로그(CatalogServiceImpl)와 같은 이유로 푸드코트 메뉴를 뺀다. */
+    public static final List<String> EXCLUDED_CATEGORIES = List.of("푸드코트");
 
     /**
      * 앱 상위 탭 9개 → DB 하위 카테고리(product.category).
