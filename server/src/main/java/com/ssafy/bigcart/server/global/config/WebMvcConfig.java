@@ -30,7 +30,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     /**
      * 저장한 파일 경로(/uploads/door/파일명 등)를 그대로 열 수 있게 한다.
      * 파일 이름에 UUID 가 들어가 추측하기 어렵지만 인증 없이 열린다.
-     * TODO: 회원권 사진은 관리자만 보도록 바꿀지 정한다(SCRUM-37)
+     * 회원권 사진(/uploads/membership/**)은 admin/config/AdminWebConfig 의 인터셉터가 관리자 세션에서만 열어 준다(SCRUM-37).
      */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {

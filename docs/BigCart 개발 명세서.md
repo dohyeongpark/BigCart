@@ -294,9 +294,11 @@ F21(Beacon 알림)은 사용하지 않는다.
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
 | GET | /api/notifications | 알림함 목록 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
-| POST | /api/shoppers/membership | 회원권 사진 제출(multipart) (앱 미연결, 경로 TODO) | F02, M01 |
-| GET | /api/admin/memberships?status=PENDING | 승인 대기 목록 (관리자) | M01 |
-| POST | /api/admin/memberships/{id}/approve, /reject | 승인·반려(사유) (관리자) | M01 |
+| POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING | F02, M01 |
+| GET | /api/shoppers/membership | 내 회원권 최근 심사 상태(미제출이면 값이 모두 null) | F02, M01 |
+| GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |
+| GET | /admin/memberships | 승인 대기 목록·사진 보기 (관리자 웹) | M01 |
+| POST | /admin/memberships/{id}/approve, /reject | 승인·반려(사유) (관리자 웹, 폼) | M01 |
 | GET | /api/stores | 매장 목록(위치·전화 포함) | F16, F18 |
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304) | A01 |
