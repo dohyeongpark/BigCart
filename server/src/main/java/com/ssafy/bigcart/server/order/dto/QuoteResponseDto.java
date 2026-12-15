@@ -9,6 +9,8 @@ package com.ssafy.bigcart.server.order.dto;
  * @param totalAmount               결제 예정 금액
  * @param deliveryAvailable         배송지가 매장 배송 반경 안이면 true. 배송지 좌표가 없으면 판정하지 않고 true
  * @param deliveryUnavailableReason 배송 불가 사유. 가능하면 null
+ * @param grade                     수수료 할인에 쓴 고객 Stamp 등급(WELCOME·SILVER·GOLD·VIP)
+ * @param feeDiscountPercent        대행 수수료 할인율(%). serviceFee 에 이미 반영돼 있다.
  */
 public record QuoteResponseDto(
         int itemsAmount,
@@ -16,5 +18,7 @@ public record QuoteResponseDto(
         int deliveryFee,
         int totalAmount,
         boolean deliveryAvailable,
-        String deliveryUnavailableReason) {
+        String deliveryUnavailableReason,
+        String grade,
+        int feeDiscountPercent) {
 }

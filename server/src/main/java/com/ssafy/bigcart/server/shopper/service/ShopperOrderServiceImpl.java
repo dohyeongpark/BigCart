@@ -20,6 +20,7 @@ import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderSummaryDto;
 import com.ssafy.bigcart.server.shopper.mapper.ShopperOrderMapper;
+import com.ssafy.bigcart.server.stamp.service.StampService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -46,14 +47,17 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     private final ShopperOrderMapper mapper;
     private final NotificationService notificationService;
+    private final StampService stampService;
     private final RefundCalculator refundCalculator = new RefundCalculator();
     /** 업로드 파일을 둘 폴더. 운영 컨테이너는 작업 폴더가 /app 이라 기본값이 /app/uploads 볼륨이 된다. */
     private final Path uploadDir;
 
     public ShopperOrderServiceImpl(ShopperOrderMapper mapper, NotificationService notificationService,
+                                   StampService stampService,
                                    @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.mapper = mapper;
         this.notificationService = notificationService;
+        this.stampService = stampService;
         this.uploadDir = Path.of(uploadDir);
     }
 
@@ -234,8 +238,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
         mapper.insertStatusHistory(orderId, OrderStatus.COMPLETED.name(), user.id());
+        // 받은 주문 한 건마다 고객에게 Stamp 1개 (F14). 취소된 주문은 여기까지 오지 않는다.
+        stampService.earn(order.getCustomerId(), orderId);
         notificationService.notifyOrderStatus(orderId, OrderStatus.COMPLETED);
-        // TODO(F14): Stamp 적립
         return detail(orderId);
     }
 

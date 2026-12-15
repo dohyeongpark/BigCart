@@ -245,7 +245,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 2. **길 찾기·전화 (F18)**: 매장 상세에서 길 찾기(지도 앱 Intent)와 전화 걸기를 연다.
 3. **상품평 CRUD (F10\~F13)**: 수령 완료한 주문의 품목에만 후기를 쓸 수 있다. 후기 개수 변화는 A02 요약 재생성 조건에 반영된다.
 4. **재주문 (F22)**: 주문내역에서 \[다시 담기\]를 누르면 해당 주문 품목을 장바구니에 넣는다. 같은 상품은 수량만 더한다.
-5. **Stamp 등급 (F14)**: 주문 1건이 `COMPLETED`가 될 때마다 Stamp 1개를 쌓는다. 취소된 주문은 적립하지 않는다. 등급별 수수료 할인율은 아래 제안값을 쓰고, 구현 전에는 할인율 0%로 둔다.
+5. **Stamp 등급 (F14)**: 주문 1건이 `COMPLETED`가 될 때마다 Stamp 1개를 쌓는다. 취소된 주문은 적립하지 않는다. 등급별 수수료 할인율은 아래 제안값을 쓴다(서버 `StampGrade`). 할인은 견적·주문 시점의 등급으로 정하고 주문의 `discount_rate`에 남긴다. 등급 이름은 API에서 `WELCOME`·`SILVER`·`GOLD`·`VIP`로 준다.
 
 | 등급 | 누적 Stamp | 수수료 할인 (제안) |
 | --- | --- | --- |
@@ -290,7 +290,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/auth/login | 로그인 (JWT, role 반환) | F04 |
 | POST | /api/auth/logout | 로그아웃 (FCM 토큰 해제) | F05 |
 | POST | /api/auth/find-email, /password-reset/code, /password-reset/verify, /password-reset | 아이디 찾기·비밀번호 재설정 (TODO: 범위 확정 전) | — |
-| GET | /api/members/me | 내 정보 + 등급·Stamp + 최근 주문 | F07, F14 |
+| GET | /api/members/me | 내 정보 + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
 | GET | /api/notifications | 알림함 목록 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
@@ -306,7 +306,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요, 작성자 이름 가림). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
-| POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증) | F06, F16 |
+| POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
 | GET | /api/orders | 내 주문 목록 | F07, F22 |
 | GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null) | F08, O01, F10 |

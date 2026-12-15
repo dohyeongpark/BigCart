@@ -28,7 +28,8 @@ import com.ssafy.bigcart.server.product.dto.ProductDto;
 import com.ssafy.bigcart.server.product.service.ProductServiceImpl;
 import com.ssafy.bigcart.server.setting.SettingKey;
 import com.ssafy.bigcart.server.setting.mapper.AppSettingMapper;
-import java.math.BigDecimal;
+import com.ssafy.bigcart.server.stamp.domain.StampGrade;
+import com.ssafy.bigcart.server.stamp.service.StampService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,20 +46,19 @@ public class OrderServiceImpl implements OrderService {
     /** 수령 방식은 문 앞 배송 하나뿐이다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거 */
     private static final String RECEIVE_TYPE_DELIVERY = "DELIVERY";
 
-    /** 등급 할인율. TODO(F14): Stamp 등급 할인율이 정해지면 고객 등급에서 읽는다. 지금은 0. */
-    private static final BigDecimal DISCOUNT_RATE = BigDecimal.ZERO;
-
     private final OrderMapper mapper;
     private final AppSettingMapper settingMapper;
     private final NotificationService notificationService;
+    private final StampService stampService;
     private final PriceCalculator priceCalculator = new PriceCalculator();
     private final DeliveryRangeChecker deliveryRangeChecker = new DeliveryRangeChecker();
 
     public OrderServiceImpl(OrderMapper mapper, AppSettingMapper settingMapper,
-                            NotificationService notificationService) {
+                            NotificationService notificationService, StampService stampService) {
         this.mapper = mapper;
         this.settingMapper = settingMapper;
         this.notificationService = notificationService;
+        this.stampService = stampService;
     }
 
     // ---- 견적 · 주문 ----
@@ -68,7 +68,7 @@ public class OrderServiceImpl implements OrderService {
     public QuoteResponseDto quote(AuthUser user, QuoteRequestDto request) {
         user.requireRole(Role.CUSTOMER);
         OrderStoreRowDto store = loadStore(request.storeId());
-        Priced priced = price(request.items());
+        Priced priced = price(user.id(), request.items());
 
         // 배송지 좌표가 아직 없으면(주소 입력 전) 거리 판정을 하지 않고 금액만 준다.
         DeliveryAvailability delivery = request.latitude() == null || request.longitude() == null
@@ -77,7 +77,8 @@ public class OrderServiceImpl implements OrderService {
         boolean available = delivery == null || delivery.available();
         PriceQuote q = priced.quote();
         return new QuoteResponseDto(q.itemAmount(), q.fee(), q.deliveryFee(), q.approvedAmount(),
-                available, available ? null : delivery.reason());
+                available, available ? null : delivery.reason(),
+                priced.grade().name(), priced.grade().discountPercent());
     }
 
     @Override
@@ -88,7 +89,7 @@ public class OrderServiceImpl implements OrderService {
         if (!delivery.available()) {
             throw new BusinessException(ErrorCode.OUT_OF_DELIVERY_RANGE, delivery.reason());
         }
-        Priced priced = price(request.items());
+        Priced priced = price(user.id(), request.items());
         PriceQuote q = priced.quote();
 
         // 모의 결제: 결제 예정 금액을 그대로 승인한 것으로 보고 저장한다.
@@ -162,15 +163,16 @@ public class OrderServiceImpl implements OrderService {
 
     // ---- 공통 ----
 
-    /** DB 상품 값으로 계산한 견적과, 계산에 쓴 상품(id → 상품). */
-    private record Priced(PriceQuote quote, Map<Long, ProductDto> products) {
+    /** DB 상품 값으로 계산한 견적, 계산에 쓴 상품(id → 상품), 할인에 쓴 고객 등급. */
+    private record Priced(PriceQuote quote, Map<Long, ProductDto> products, StampGrade grade) {
     }
 
     /**
      * 요청 품목을 DB 상품 값으로 계산한다. 클라이언트가 보낸 가격·이름은 쓰지 않는다.
      * 없는 상품이나 주문할 수 없는 카테고리(푸드코트)가 하나라도 있으면 INVALID_INPUT.
+     * 수수료 할인은 지금 고객의 Stamp 등급으로 정하고, 주문에는 orders.discount_rate 로 남는다.
      */
-    private Priced price(List<OrderItemRequestDto> items) {
+    private Priced price(long customerId, List<OrderItemRequestDto> items) {
         Set<Long> ids = items.stream().map(OrderItemRequestDto::productId).collect(Collectors.toSet());
         Map<Long, ProductDto> products = mapper
                 .selectOrderableProducts(ids, ProductServiceImpl.EXCLUDED_CATEGORIES).stream()
@@ -181,7 +183,8 @@ public class OrderServiceImpl implements OrderService {
         List<PriceItem> priceItems = items.stream()
                 .map(i -> new PriceItem(products.get(i.productId()).getPrice(), i.quantity()))
                 .toList();
-        return new Priced(priceCalculator.quote(priceItems, DISCOUNT_RATE, loadSettings()), products);
+        StampGrade grade = stampService.gradeOf(customerId);
+        return new Priced(priceCalculator.quote(priceItems, grade.discountRate(), loadSettings()), products, grade);
     }
 
     /** app_setting 의 금액 설정값. 빠져 있으면 서버 설정 오류다. */

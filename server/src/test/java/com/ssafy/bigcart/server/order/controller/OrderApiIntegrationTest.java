@@ -3,6 +3,7 @@ package com.ssafy.bigcart.server.order.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
+import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -103,6 +104,32 @@ class OrderApiIntegrationTest {
         assertThat(postJson(CUSTOMER, "/api/orders", "{\"storeId\":1," + ITEMS + "," + FAR + "}"))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson().extractingPath("$.code").isEqualTo("OUT_OF_DELIVERY_RANGE");
+    }
+
+    @Test
+    void 실버_등급이면_대행_수수료를_10퍼센트_할인하고_주문에_할인율을_남긴다() throws Exception {
+        // Stamp 3개 = 실버. 수수료 71,970 × 10% × 0.9 = 6,477.3 → 6,477, 결제 예정 71,970 + 6,477 + 3,500 = 81,947
+        jdbc.update("UPDATE users SET stamp_count = 3 WHERE id = ?", OTHER_CUSTOMER);
+        try {
+            assertThat(postJson(OTHER_CUSTOMER, "/api/orders/quote", "{\"storeId\":1," + ITEMS + "," + NEAR + "}"))
+                    .hasStatusOk().bodyJson().satisfies(json -> {
+                        json.assertThat().extractingPath("$.serviceFee").isEqualTo(6477);
+                        json.assertThat().extractingPath("$.totalAmount").isEqualTo(81947);
+                        json.assertThat().extractingPath("$.grade").isEqualTo("SILVER");
+                        json.assertThat().extractingPath("$.feeDiscountPercent").isEqualTo(10);
+                    });
+
+            MvcTestResult created = postJson(OTHER_CUSTOMER, "/api/orders",
+                    "{\"storeId\":1," + ITEMS + "," + NEAR + "}");
+            assertThat(created).hasStatusOk();
+            long orderId = Long.parseLong(created.getResponse().getContentAsString().replaceAll("\\D+", ""));
+            Map<String, Object> order = jdbc.queryForMap(
+                    "SELECT approved_amount, discount_rate FROM orders WHERE id = ?", orderId);
+            assertThat(order.get("approved_amount")).isEqualTo(81947);
+            assertThat((BigDecimal) order.get("discount_rate")).isEqualByComparingTo("0.10");
+        } finally {
+            jdbc.update("UPDATE users SET stamp_count = 0 WHERE id = ?", OTHER_CUSTOMER);
+        }
     }
 
     @Test
