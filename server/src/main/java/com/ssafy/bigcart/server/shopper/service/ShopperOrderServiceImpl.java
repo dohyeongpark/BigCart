@@ -356,12 +356,14 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 o.getCustomerName(), o.getCustomerPhone(), o.getAddress(), null, null,
                 o.getRequestNote(), o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
                 o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt(),
-                o.getReceiptImageUrl(), o.getReceiptMatchCount(), o.getReceiptTotal());
+                o.getReceiptImageUrl(), o.getReceiptMatchCount(), o.getReceiptTotal(),
+                o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue());
     }
 
     private ShopperOrderSummaryDto toSummary(ShopperOrderRowDto o) {
         return new ShopperOrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                o.getCustomerName(), o.getItemCount(), o.getCreatedAt(), destination(o));
+                o.getCustomerName(), o.getItemCount(), o.getCreatedAt(), destination(o),
+                o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue());
     }
 
     /** 목록에는 정확한 주소 대신 동네만 보여 준다: 주소 앞 두 단어(예: "대구광역시 북구"). */

@@ -16,6 +16,8 @@ import java.util.List;
  * @param receiptImageUrl   잘라낸 영수증 사진 경로(분쟁 대비 증빙). 안 올렸으면 null
  * @param receiptMatchCount 폰이 대조한 일치 품목 수(서버는 검증하지 않고 기록만). 없으면 null
  * @param receiptTotal      폰이 인식한 영수증 합계(서버는 검증하지 않고 기록만). 없으면 null
+ * @param storeLatitude     매장 위도. 앱이 매장 길 찾기·도착 알림에 쓴다. 도착 판정은 서버가 /arrive 에서 한다.
+ * @param storeLongitude    매장 경도
  */
 public record ShopperOrderDetailDto(
         long id,
@@ -38,5 +40,7 @@ public record ShopperOrderDetailDto(
         LocalDateTime createdAt,
         String receiptImageUrl,
         Integer receiptMatchCount,
-        Integer receiptTotal) {
+        Integer receiptTotal,
+        double storeLatitude,
+        double storeLongitude) {
 }

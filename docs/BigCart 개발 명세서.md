@@ -311,9 +311,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/orders | 내 주문 목록 | F07, F22 |
 | GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null) | F08, O01, F10 |
 | POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만) | O04 |
-| GET | /api/shopper/orders/available | 수락 대기 주문 | S01 |
+| GET | /api/shopper/orders/available | 수락 대기 주문. 각 주문에 매장 좌표 `storeLatitude`·`storeLongitude` 포함 | S01 |
 | GET | /api/shopper/orders | 내가 맡은 주문 | S01 |
-| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세 | S03 |
+| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세. 매장 좌표 `storeLatitude`·`storeLongitude` 포함(쇼퍼 동작 API 응답도 같은 모양) | S02, S03 |
 | POST | /api/shopper/orders/{orderId}/accept | 수락 → `ASSIGNED` | S01 |
 | POST | /api/shopper/orders/{orderId}/arrive | \[장보기 시작\] + 좌표 → 반경 검증 후 `SHOPPING` | S02 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/pick | 품목 담음 | S03 |

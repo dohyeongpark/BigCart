@@ -61,8 +61,13 @@ class ShopperOrderApiIntegrationTest {
         long orderId = insertOrder("PLACED", null, 24990, 16990);
         List<Long> items = itemIds(orderId);
 
+        // 수락 응답에 매장 좌표가 있어야 앱이 매장까지 거리·길 찾기를 띄운다
         assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/accept"))
-                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("ASSIGNED");
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.status").isEqualTo("ASSIGNED");
+                    json.assertThat().extractingPath("$.storeLatitude").isEqualTo(STORE_LAT);
+                    json.assertThat().extractingPath("$.storeLongitude").isEqualTo(STORE_LNG);
+                });
         assertThat(postJson(SHOPPER, "/api/shopper/orders/" + orderId + "/arrive",
                 "{\"latitude\":" + STORE_LAT + ",\"longitude\":" + STORE_LNG + "}"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
