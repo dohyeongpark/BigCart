@@ -303,13 +303,13 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304) | A01 |
 | GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
-| GET | /api/products/{id}/reviews?sort=&page= | 후기 목록 (앱 미연결) | F11 |
-| POST | /api/products/{id}/reviews | 후기 등록 (수령 완료 품목만) (앱 미연결) | F10 |
-| PUT / DELETE | /api/reviews/{reviewId} | 후기 수정·삭제(본인만) (앱 미연결) | F12, F13 |
+| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요, 작성자 이름 가림). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
+| POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
+| PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증) | F06, F16 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
 | GET | /api/orders | 내 주문 목록 | F07, F22 |
-| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력) | F08, O01 |
+| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null) | F08, O01, F10 |
 | POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만) | O04 |
 | GET | /api/shopper/orders/available | 수락 대기 주문 | S01 |
 | GET | /api/shopper/orders | 내가 맡은 주문 | S01 |
@@ -345,6 +345,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | NOT\_AT\_STORE | 400 | 매장 반경 밖에서 장보기 시작 요청 |
 | ITEMS\_PENDING | 409 | 처리하지 않은 품목이 남은 채 결제 요청 |
 | RECEIPT\_MISMATCH | 400 | 영수증과 주문 불일치 |
+| REVIEW\_ALREADY\_WRITTEN | 409 | 이미 후기를 쓴 품목 (앱 추가 필요) |
 
 상태가 바뀌면 서버는 `order_status_history`를 쌓고, 저장이 끝난 뒤 고객에게 FCM을 보내며 알림함(`notification`)에도 기록한다.
 

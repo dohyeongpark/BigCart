@@ -39,6 +39,7 @@
             <arg column="author_name" javaType="String"/>
             <arg column="rating" javaType="_int"/>
             <arg column="content" javaType="String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
 
@@ -78,7 +79,7 @@
     </select>
 
     <select id="selectRecentReviews" resultMap="reviewMap">
-        SELECT r.id, u.name AS author_name, r.rating, r.content
+        SELECT r.id, u.name AS author_name, r.rating, r.content, r.created_at
           FROM review r
           JOIN users u ON u.id = r.user_id
          WHERE r.product_id = #{productId}
