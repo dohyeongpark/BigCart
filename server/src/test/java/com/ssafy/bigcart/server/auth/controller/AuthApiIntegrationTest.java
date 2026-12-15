@@ -1,11 +1,15 @@
 package com.ssafy.bigcart.server.auth.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 
 import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
+import com.ssafy.bigcart.server.auth.service.VerificationCodeSender;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -13,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -27,6 +32,10 @@ class AuthApiIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    /** 메일 대신 인증번호를 가로챈다. */
+    @MockitoBean
+    VerificationCodeSender verificationCodeSender;
+
     MvcTestResult signup(String email, String role) {
         String roleJson = role == null ? "" : ",\"role\":\"" + role + "\"";
         return mvc.post().uri("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
@@ -38,6 +47,19 @@ class AuthApiIntegrationTest {
         return mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}")
                 .exchange();
+    }
+
+    MvcTestResult post(String uri, String json) {
+        return mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+    }
+
+    /** 인증번호를 요청하고 메일로 나간 인증번호를 돌려준다. */
+    String requestResetCode(String email, String name) {
+        assertThat(post("/api/auth/password-reset/code", "{\"email\":\"" + email + "\",\"name\":\"" + name + "\"}"))
+                .hasStatusOk().bodyJson().extractingPath("$.expiresInSeconds").isEqualTo(180);
+        ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+        verify(verificationCodeSender).send(eq(email), code.capture());
+        return code.getValue();
     }
 
     @Test
@@ -85,5 +107,48 @@ class AuthApiIntegrationTest {
         assertThat(login("minji@bigcart.test", "wrong-password"))
                 .hasStatus(HttpStatus.UNAUTHORIZED)
                 .bodyJson().extractingPath("$.code").isEqualTo("INVALID_CREDENTIALS");
+    }
+
+    @Test
+    void 이름과_휴대폰_번호로_가린_이메일과_가입일을_찾는다() {
+        jdbc.update("INSERT INTO users (email, password_hash, name, phone, role, created_at) "
+                + "VALUES ('findme@bigcart.test', 'x', '찾기용', '010-5555-1234', 'CUSTOMER', '2026-12-01 10:00:00')");
+
+        assertThat(post("/api/auth/find-email", "{\"name\":\"찾기용\",\"phone\":\"01055551234\"}"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.maskedEmail").isEqualTo("fi***@bigcart.test");
+                    json.assertThat().extractingPath("$.joinedAt").isEqualTo("2026-12-01");
+                });
+    }
+
+    @Test
+    void 인증번호를_확인하고_비밀번호를_바꾸면_새_비밀번호로만_로그인된다() throws Exception {
+        signup("reset@bigcart.test", null);
+        String code = requestResetCode("reset@bigcart.test", "테스트");
+
+        MvcTestResult verified = post("/api/auth/password-reset/verify",
+                "{\"email\":\"reset@bigcart.test\",\"code\":\"" + code + "\"}");
+        assertThat(verified).hasStatusOk();
+        String resetToken = JsonPath.read(verified.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.resetToken");
+        String resetBody = "{\"resetToken\":\"" + resetToken + "\",\"newPassword\":\"newpassword456\"}";
+
+        assertThat(post("/api/auth/password-reset", resetBody)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(login("reset@bigcart.test", "newpassword456")).hasStatusOk();
+        assertThat(login("reset@bigcart.test", "password123")).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(post("/api/auth/password-reset", resetBody))
+                .as("재설정 토큰은 한 번만 쓸 수 있다")
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("VERIFICATION_CODE_EXPIRED");
+    }
+
+    @Test
+    void 인증번호가_틀리면_400_INVALID_VERIFICATION_CODE_이다() {
+        String code = requestResetCode("minji@bigcart.test", "김민지");
+        String wrongCode = code.equals("000000") ? "111111" : "000000";
+
+        assertThat(post("/api/auth/password-reset/verify",
+                "{\"email\":\"minji@bigcart.test\",\"code\":\"" + wrongCode + "\"}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("INVALID_VERIFICATION_CODE");
     }
 }

@@ -21,6 +21,8 @@ public enum ErrorCode {
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "일치하는 회원이 없어요."),
     // TODO: 앱에 MEMBERSHIP_NOT_APPROVED 가 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.
     MEMBERSHIP_NOT_APPROVED(HttpStatus.FORBIDDEN, "회원권 인증이 끝난 뒤에 이용할 수 있어요."),
+    INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않아요."),
+    VERIFICATION_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
 
     // 주문
     ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "지금은 주문을 취소할 수 없어요."),
@@ -33,8 +35,6 @@ public enum ErrorCode {
     NOT_AT_STORE(HttpStatus.BAD_REQUEST, "매장 근처에서 다시 눌러 주세요."),
     ITEMS_PENDING(HttpStatus.CONFLICT, "아직 처리하지 않은 품목이 있어요."),
     RECEIPT_MISMATCH(HttpStatus.BAD_REQUEST, "영수증과 주문이 일치하지 않아요.");
-
-    // TODO: 아이디·비밀번호 찾기 코드(INVALID_VERIFICATION_CODE, VERIFICATION_CODE_EXPIRED)는 범위를 A와 확정한 뒤 추가한다.
 
     private final HttpStatus status;
     private final String message;
