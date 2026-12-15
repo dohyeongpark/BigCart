@@ -6,6 +6,7 @@ import app.cash.paparazzi.Paparazzi
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.shopper.data.fake.FakeShopperData
+import com.bigcart.shopper.device.arrivalInfo
 import com.bigcart.shopper.ui.main.ShopperMainContent
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.shopper.ui.home.ShopperHomeData
@@ -72,6 +73,17 @@ class ShopperScreenshotTest {
         ShopperMainContent(ShopperTab.My, UiState.Success(homeData), {}, {}, {}, initialSettlementOpen = true)
     }
     @Test fun order_busy() = shot("order_busy") { ShopperOrderContent(order(1027), onBack = {}, busy = true) }
+
+    // S02 매장 도착 안내(50m 앞) · 위치 권한 없음 · 1km 밖
+    @Test fun order_assigned_near() = shot("order_assigned_near") {
+        ShopperOrderContent(order(1027), onBack = {}, arrival = arrivalInfo("코스트코 대구점", 35.91105, 128.6110, locationAllowed = true))
+    }
+    @Test fun order_assigned_noPermission() = shot("order_assigned_noPermission") {
+        ShopperOrderContent(order(1027), onBack = {}, arrival = arrivalInfo("코스트코 대구점", null, null, locationAllowed = false))
+    }
+    @Test fun order_assigned_far() = shot("order_assigned_far") {
+        ShopperOrderContent(order(1027), onBack = {}, arrival = arrivalInfo("코스트코 대구점", 35.9206, 128.6110, locationAllowed = true))
+    }
 
     private fun receipt(name: String, step: ReceiptStep, o: ShopperOrderDetailDto = order(1024)) =
         shot(name) { ReceiptContent(o, step, onBack = {}) }

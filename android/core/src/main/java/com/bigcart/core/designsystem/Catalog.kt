@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.Refresh
@@ -90,6 +91,7 @@ object BcIcons {
     val camera: ImageVector = Icons.Outlined.CameraAlt
     val gallery: ImageVector = Icons.Outlined.PhotoLibrary
     val phone: ImageVector = Icons.Outlined.Phone
+    val directions: ImageVector = Icons.Outlined.Directions
 
     // 상품·카테고리 그림(피그마 홈·AI 장보기 화면 기준)
     val meat: ImageVector = Icons.Outlined.Restaurant

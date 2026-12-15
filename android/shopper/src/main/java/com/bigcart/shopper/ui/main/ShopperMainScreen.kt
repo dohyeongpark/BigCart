@@ -20,7 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.bigcart.core.designsystem.IconBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +99,7 @@ fun ShopperMainScreen(onOrder: (Long) -> Unit, onLogout: () -> Unit, vm: Shopper
     val context = LocalContext.current
     val s by vm.state.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 탭 화면 재진입 시 재조회
     LaunchedEffect(Unit) { vm.loadProfile() }
     var tab by rememberSaveable { mutableStateOf(ShopperTab.Today) }
@@ -112,7 +116,10 @@ fun ShopperMainScreen(onOrder: (Long) -> Unit, onLogout: () -> Unit, vm: Shopper
             else dial(context, SUPPORT_PHONE)
         },
     )
-    ShopperMainContent(tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile, myActions = my)
+    ShopperMainContent(
+        tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile, myActions = my,
+        refreshing = refreshing, onRefresh = { vm.refresh() },
+    )
 }
 
 /**
@@ -130,21 +137,25 @@ fun ShopperMainContent(
     profile: MemberDto? = null,
     myActions: ShopperMyActions = ShopperMyActions(onLogout = onLogout),
     initialSettlementOpen: Boolean = false,
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = onRetry,
 ) {
     var settlementOpen by rememberSaveable { mutableStateOf(initialSettlementOpen) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
                 when (tab) {
-                    ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry)
+                    ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh)
                     ShopperTab.Picking -> FilteredOrdersTab(
                         title = "피킹", state = state, statuses = pickingStatuses, onOrder = onOrder, onRetry = onRetry,
+                        refreshing = refreshing, onRefresh = onRefresh,
                         header = "장보는 중인 주문",
                         emptyIcon = BcIcons.inventory, emptyTitle = "장보는 중인 주문이 없어요",
                         emptyBody = "매장에 도착해 장보기를 시작하면 여기에 보여요.",
                     )
                     ShopperTab.Delivery -> FilteredOrdersTab(
                         title = "배달", state = state, statuses = deliveryStatuses, onOrder = onOrder, onRetry = onRetry,
+                        refreshing = refreshing, onRefresh = onRefresh,
                         header = "배달할 주문",
                         emptyIcon = BcIcons.truck, emptyTitle = "배달할 주문이 없어요",
                         emptyBody = "결제를 마친 주문이 여기에 보여요.",
@@ -180,6 +191,8 @@ private fun SettlementSheet(done: List<ShopperOrderSummaryDto>, onOrder: (Long) 
 }
 
 private const val SETTLEMENT_PREVIEW = 5
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilteredOrdersTab(
     title: String,
@@ -191,15 +204,17 @@ private fun FilteredOrdersTab(
     emptyIcon: ImageVector,
     emptyTitle: String,
     emptyBody: String,
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = onRetry,
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
-        ShopperTopBar(title, onBack = null)
+        ShopperTopBar(title, onBack = null) { IconBox(BcIcons.refresh, "새로고침", onRefresh, tint = BcColor.Navy) }
         when (state) {
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
-            is UiState.Success -> {
+            is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
                 val orders: List<ShopperOrderSummaryDto> = state.data.myOrders.filter { it.status in statuses }
-                LazyColumn(contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     item { SectionHeader(header, trailing = "${orders.size}건") }
                     if (orders.isEmpty()) {
                         item { ContentStateCard(emptyIcon, emptyTitle, emptyBody) }

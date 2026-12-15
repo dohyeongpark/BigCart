@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.bigcart.core.designsystem.IconBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -43,6 +46,7 @@ import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
@@ -77,6 +81,21 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
         repo.getProfile().onSuccess { _profile.value = it }
     }
 
+    /** 당겨서 새로고침 중. 목록은 그대로 두고 위에 표시만 한다. */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing = _refreshing.asStateFlow()
+
+    init {
+        // 새 주문 요청·고객 취소 등은 FCM 으로 받아 목록을 다시 불러온다(폴링 없음).
+        viewModelScope.launch { FcmEventBus.events.collect { load() } }
+    }
+
+    fun refresh() = viewModelScope.launch {
+        _refreshing.value = true
+        load().join()
+        _refreshing.value = false
+    }
+
     fun load() = viewModelScope.launch {
         val mine = async { repo.getMyOrders() }
         val available = async { repo.getAvailableOrders() }
@@ -94,17 +113,24 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
  * "오늘 주문" 탭: 진행 중인 내 주문 + 새 주문 요청 + 완료한 주문.
  * 하단 탭은 [com.bigcart.shopper.ui.main.ShopperMainScreen] 이 붙인다. 로그아웃은 마이 탭으로 옮겼다.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShopperHomeContent(state: UiState<ShopperHomeData>, onOrder: (Long) -> Unit, onRetry: () -> Unit = {}) {
+fun ShopperHomeContent(
+    state: UiState<ShopperHomeData>,
+    onOrder: (Long) -> Unit,
+    onRetry: () -> Unit = {},
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = onRetry,
+) {
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
-        ShopperTopBar("오늘 주문", onBack = null)
+        ShopperTopBar("오늘 주문", onBack = null) { IconBox(BcIcons.refresh, "새로고침", onRefresh, tint = BcColor.Navy) }
         when (state) {
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
-            is UiState.Success -> {
+            is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
                 val inProgress = state.data.myOrders.filter { it.status != OrderStatus.COMPLETED && it.status != OrderStatus.CANCELED }
                 val finished = state.data.myOrders - inProgress.toSet()
-                LazyColumn(contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     item { GreetingCard(inProgress.size, state.data.available.size) }
                     item { SectionHeader("진행 중인 주문", Modifier.padding(top = 8.dp), trailing = "${inProgress.size}건") }
                     if (inProgress.isEmpty()) item { EmptyLine("진행 중인 주문이 없어요") }

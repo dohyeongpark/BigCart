@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
+import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.ItemRow
 import com.bigcart.core.designsystem.LoadingBox
@@ -73,7 +75,14 @@ import com.bigcart.core.network.dto.ShopperOrderItemDto
 import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.device.ARRIVAL_RADIUS_M
+import com.bigcart.shopper.device.ArrivalInfo
+import com.bigcart.shopper.device.arrivalInfo
 import com.bigcart.shopper.device.currentLocation
+import com.bigcart.shopper.device.hasLocationPermission
+import com.bigcart.shopper.device.notifyArrival
+import com.bigcart.shopper.device.openMap
+import com.bigcart.shopper.device.rememberLocationUpdates
 import com.bigcart.shopper.device.dial
 import com.bigcart.shopper.device.rememberPermissionRequest
 import com.bigcart.shopper.device.rememberPhotoCapture
@@ -103,6 +112,12 @@ data class ShopperOrderActions(
     val onStartDelivery: () -> Unit = {},
     val onDoorDelivered: () -> Unit = {},
     val onCallCustomer: () -> Unit = {},
+    /** 지도 앱으로 매장 길 찾기(F18). */
+    val onDirectionsToStore: () -> Unit = {},
+    /** 지도 앱으로 배송지 길 찾기(F18). */
+    val onDirectionsToCustomer: () -> Unit = {},
+    /** 매장 도착 감지를 위해 위치 권한을 묻는다(S02). */
+    val onAllowLocation: () -> Unit = {},
 )
 
 @HiltViewModel
@@ -183,6 +198,21 @@ fun ShopperOrderScreen(
     val locationPermission = rememberPermissionRequest(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     val photo = rememberPhotoCapture(onDenied = { Toast.makeText(context, "카메라 권한을 허용해야 배달 사진을 찍을 수 있어요.", Toast.LENGTH_SHORT).show() })
 
+    // S02 매장 도착 감지: 매장 이동(ASSIGNED) 중이고 화면이 열려 있는 동안만 위치를 받는다.
+    var locationAllowed by remember { mutableStateOf(context.hasLocationPermission()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { locationAllowed = context.hasLocationPermission() }
+    val order = (s as? UiState.Success)?.data
+    val heading = order?.status == OrderStatus.ASSIGNED
+    val location = rememberLocationUpdates(active = heading && locationAllowed, restartKey = locationAllowed)
+    val arrival = arrivalInfo(order?.storeName, location?.latitude, location?.longitude, locationAllowed)
+    var arrivalNotified by rememberSaveable(vm.orderId) { mutableStateOf(false) }
+    LaunchedEffect(heading, arrival.near) {
+        if (heading && arrival.near && !arrivalNotified && order != null) {
+            arrivalNotified = true
+            notifyArrival(context, order.id, order.storeName)
+        }
+    }
+
     when (val d = s) {
         UiState.Loading -> Column(Modifier.fillMaxSize().background(BcColor.Background)) {
             ShopperTopBar("주문 #${vm.orderId}", onBack)
@@ -210,11 +240,19 @@ fun ShopperOrderScreen(
                 onStartDelivery = vm::depart,
                 onDoorDelivered = { photo.take(vm::doorDelivered) },
                 onCallCustomer = { dial(context, d.data.customerPhone) },
+                onDirectionsToStore = { openMap(context, d.data.storeName, arrival.store?.address) },
+                onDirectionsToCustomer = { openMap(context, "", d.data.address) },
+                onAllowLocation = {
+                    locationPermission.request(
+                        onDenied = { Toast.makeText(context, "위치를 허용하지 않아도 [매장 도착]을 누르면 서버가 확인해요.", Toast.LENGTH_SHORT).show() },
+                    ) { locationAllowed = true }
+                },
             )
             ShopperOrderContent(
                 d.data, onBack, actions,
                 onOpenReceipt = { onOpenReceipt(d.data.id) },
                 busy = busy,
+                arrival = arrival,
             )
         }
     }
@@ -230,17 +268,24 @@ fun ShopperOrderContent(
     onOpenReceipt: () -> Unit = {},
     initialSoldOutConfirm: Long? = null,
     busy: Boolean = false,
+    arrival: ArrivalInfo? = null,
 ) {
     var soldOutTarget by remember { mutableStateOf(initialSoldOutConfirm) }
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
-            ShopperTopBar("주문 #${o.id}", onBack)
+            ShopperTopBar("주문 #${o.id}", onBack) {
+                // 장보는 중에는 배송지 카드가 없으니 품절·확인 연락용 전화 버튼을 위에 둔다.
+                if (o.status == OrderStatus.SHOPPING && o.customerPhone != null) {
+                    IconBox(BcIcons.phone, "고객에게 전화", actions.onCallCustomer, tint = BcColor.Navy)
+                }
+            }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp),
                 verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
             ) {
                 Spacer(Modifier.height(BcSpace.xs.dp))
                 StatusCard(o)
+                if (o.status == OrderStatus.ASSIGNED) ArrivalCard(o, arrival, actions)
                 when (o.status) {
                     OrderStatus.SHOPPING -> ShoppingChecklist(o, actions, busy, onSoldOut = { soldOutTarget = it })
                     else -> {
@@ -248,7 +293,7 @@ fun ShopperOrderContent(
                         if (o.status.step >= OrderStatus.PAID.step) AmountBox(o)
                     }
                 }
-                if (o.status != OrderStatus.SHOPPING) DestinationCard(o, actions.onCallCustomer)
+                if (o.status != OrderStatus.SHOPPING) DestinationCard(o, actions.onCallCustomer, actions.onDirectionsToCustomer)
                 Spacer(Modifier.height(BcSpace.lg.dp))
             }
             BottomBar(o, actions, onOpenReceipt, onBack, busy)
@@ -286,6 +331,41 @@ private fun StatusCard(o: ShopperOrderDetailDto) {
         )
         OrderStatus.COMPLETED -> NoticeCard("배달 완료", "고객에게 수령 알림을 보냈어요 · ${formatHm(o.completedAt)}", NoticeTone.Success, icon = BcIcons.checkCircle)
         OrderStatus.CANCELED -> NoticeCard("주문이 취소됐어요", "고객이 주문을 취소했어요. 장보기를 멈춰 주세요", NoticeTone.Error, icon = BcIcons.warning)
+    }
+}
+
+// ---------------- 매장 이동(ASSIGNED): 도착 안내 + 길 찾기 ----------------
+
+/**
+ * S02: 위치로 매장까지 거리를 보여 주고, 반경 안이면 장보기 시작을 권한다(알림은 ShopperOrderScreen 이 띄운다).
+ * 표시일 뿐이고 장보기 시작은 [매장 도착] 버튼 → 서버 좌표 검증으로 정해진다.
+ */
+@Composable
+private fun ArrivalCard(o: ShopperOrderDetailDto, arrival: ArrivalInfo?, actions: ShopperOrderActions) {
+    BcCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                Icon(BcIcons.store, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
+                Text(o.storeName, style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                arrival?.distanceText?.let { Text(it, style = BcType.label12, color = if (arrival.near) BcColor.SuccessText else BcColor.Primary) }
+            }
+            arrival?.store?.address?.let { Text(it, style = BcType.caption12, color = BcColor.Sub) }
+            val guide = when {
+                arrival == null -> null
+                !arrival.locationAllowed -> "위치를 허용하면 매장 근처에서 알려 드려요"
+                arrival.near -> "매장에 도착했어요 · 장보기를 시작할까요?"
+                arrival.distanceM == null -> "현재 위치를 확인하고 있어요"
+                else -> "매장 ${ARRIVAL_RADIUS_M}m 안에 들어오면 알려 드려요"
+            }
+            guide?.let { Text(it, style = BcType.caption12, color = if (arrival?.near == true) BcColor.SuccessText else BcColor.Text) }
+            Spacer(Modifier.height(BcSpace.xs.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                BcButton("매장 길 찾기", actions.onDirectionsToStore, Modifier.weight(1f), type = BcButtonType.Secondary, leadingIcon = BcIcons.directions)
+                if (arrival != null && !arrival.locationAllowed) {
+                    BcButton("위치 허용", actions.onAllowLocation, Modifier.weight(1f), type = BcButtonType.Secondary, leadingIcon = BcIcons.location)
+                }
+            }
+        }
     }
 }
 
@@ -398,7 +478,7 @@ private fun AmountBox(o: ShopperOrderDetailDto) {
 
 /** 피그마 receiptPaidScreen 의 배송지 카드 형태(문 앞 배송). */
 @Composable
-private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit) {
+private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit, onDirections: () -> Unit) {
     BcCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
@@ -409,9 +489,15 @@ private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit) {
             o.address?.let { Text(it, style = BcType.body14Regular, color = BcColor.Text) }
             o.requestNote?.let { Text("요청사항 · $it", style = BcType.caption12, color = BcColor.Primary) }
             // 수락 전에는 고객 연락처를 보여 주지 않는다.
-            if (o.customerPhone != null && o.status != OrderStatus.PLACED && o.status != OrderStatus.COMPLETED) {
+            val canCall = o.customerPhone != null && o.status != OrderStatus.PLACED && o.status != OrderStatus.COMPLETED && o.status != OrderStatus.CANCELED
+            // 배송지 길 찾기는 결제를 마치고 배송할 때만(F18).
+            val canNavigate = o.address != null && (o.status == OrderStatus.PAID || o.status == OrderStatus.DELIVERING)
+            if (canCall || canNavigate) {
                 Spacer(Modifier.height(BcSpace.xs.dp))
-                BcButton("고객에게 전화", onCall, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, leadingIcon = BcIcons.phone)
+                Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                    if (canNavigate) BcButton("배송지 길 찾기", onDirections, Modifier.weight(1f), type = BcButtonType.Secondary, leadingIcon = BcIcons.directions)
+                    if (canCall) BcButton("고객에게 전화", onCall, Modifier.weight(1f), type = BcButtonType.Secondary, leadingIcon = BcIcons.phone)
+                }
             }
         }
     }
@@ -442,7 +528,9 @@ private fun BottomBar(
                 BcButton("영수증 사진 추가", onOpenReceipt, wide)
             }
         }
-        OrderStatus.PAID -> BottomActionBar { BcButton("배송 출발", actions.onStartDelivery, wide, enabled = !busy, leadingIcon = BcIcons.truck) }
+        OrderStatus.PAID -> BottomActionBar {
+            BcButton(if (busy) "출발 처리 중…" else "배송 출발", actions.onStartDelivery, wide, enabled = !busy, leadingIcon = BcIcons.truck)
+        }
         OrderStatus.DELIVERING -> BottomActionBar {
             BcButton(if (busy) "사진 올리는 중…" else "문 앞 사진 찍고 배달 완료", actions.onDoorDelivered, wide, enabled = !busy, leadingIcon = BcIcons.camera)
         }
@@ -468,3 +556,19 @@ private fun PlacedPreview() = BigCartTheme { ShopperOrderContent(previewOrder(10
 @Preview(showBackground = true, heightDp = 860, name = "결제 완료")
 @Composable
 private fun PaidPreview() = BigCartTheme { ShopperOrderContent(previewOrder(1021), onBack = {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "매장 이동 · 도착")
+@Composable
+private fun AssignedNearPreview() = BigCartTheme {
+    ShopperOrderContent(previewOrder(1027), onBack = {}, arrival = arrivalInfo("코스트코 대구점", 35.9110, 128.6112, locationAllowed = true))
+}
+
+@Preview(showBackground = true, heightDp = 860, name = "매장 이동 · 위치 권한 없음")
+@Composable
+private fun AssignedNoPermissionPreview() = BigCartTheme {
+    ShopperOrderContent(previewOrder(1027), onBack = {}, arrival = arrivalInfo("코스트코 대구점", null, null, locationAllowed = false))
+}
+
+@Preview(showBackground = true, heightDp = 860, name = "배송 중")
+@Composable
+private fun DeliveringPreview() = BigCartTheme { ShopperOrderContent(previewOrder(1018), onBack = {}) }
