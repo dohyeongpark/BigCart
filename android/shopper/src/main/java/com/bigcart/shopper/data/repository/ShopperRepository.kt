@@ -1,14 +1,14 @@
 package com.bigcart.shopper.data.repository
 
 import com.bigcart.core.network.dto.MemberDto
-import com.bigcart.core.network.dto.ReceiptCheckDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 
 /*
- * 쇼퍼 앱 저장소. 메서드는 core/network/api/ShopperApi 와 1:1 (경로는 추정, TODO(명세 9장)).
+ * 쇼퍼 앱 저장소. 메서드는 core/network/api/ShopperApi(서버 ShopperOrderController 와 같은 경로)와 1:1.
  * 구현은 Fake*(서버 없이 모든 버튼 흐름 확인) / Remote*(Retrofit) 두 가지이고 di/ShopperRepositoryModule 바인딩만 바꾸면 교체된다.
- * 동작 메서드는 서버가 바꾼 주문(또는 결과)을 돌려주고, 화면은 그 값을 그대로 표시한다(앱은 다음 상태를 정하지 않음).
+ * 동작 메서드는 서버가 바꾼 주문을 돌려주고, 화면은 그 값을 그대로 표시한다(앱은 다음 상태를 정하지 않음).
+ * 영수증 대조(A03)는 기기(receipt 패키지)가 하고, 여기서는 증빙만 올린다.
  */
 interface ShopperRepository {
     suspend fun getAvailableOrders(): Result<List<ShopperOrderSummaryDto>>
@@ -23,9 +23,8 @@ interface ShopperRepository {
     suspend fun pick(orderId: Long, orderItemId: Long): Result<ShopperOrderDetailDto>
     suspend fun soldOut(orderId: Long, orderItemId: Long): Result<ShopperOrderDetailDto>
 
-    /** 영수증 사진(JPEG 바이트, 위→아래 순서)을 한 건으로 읽는다. */
-    suspend fun recognizeReceipt(orderId: Long, images: List<ByteArray>): Result<ReceiptCheckDto>
-    suspend fun correctReceiptAmount(orderId: Long, orderItemId: Long, amount: Int): Result<ReceiptCheckDto>
+    /** 잘라낸 영수증 이미지(JPEG)와 기기가 계산한 요약을 증빙으로 올린다. 결제 조건이 아니다. */
+    suspend fun uploadReceipt(orderId: Long, image: ByteArray, matchedCount: Int?, recognizedTotal: Int?): Result<ShopperOrderDetailDto>
     suspend fun pay(orderId: Long): Result<ShopperOrderDetailDto>
 
     suspend fun depart(orderId: Long): Result<ShopperOrderDetailDto>

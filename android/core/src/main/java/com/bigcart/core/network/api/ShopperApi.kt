@@ -1,11 +1,10 @@
 package com.bigcart.core.network.api
 
 import com.bigcart.core.network.dto.ArriveRequest
-import com.bigcart.core.network.dto.ReceiptAmountRequest
-import com.bigcart.core.network.dto.ReceiptCheckDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Multipart
@@ -15,7 +14,7 @@ import retrofit2.http.Path
 
 /**
  * 쇼퍼 앱 API. 동작 API 는 서버가 바꾼 주문(또는 결과)을 그대로 돌려주고, 앱은 그 값을 표시만 한다.
- * TODO(명세 9장): 동작 API 경로·요청 필드는 명세서가 없어 화면 흐름 기준으로 추정했다. 서버(B)와 대조한다.
+ * 경로·요청 필드는 서버 ShopperOrderController(SCRUM-50·SCRUM-36)와 명세 9장 표에 맞췄다(2026-12-15).
  */
 interface ShopperApi {
     /** 수락 대기 중인 주문(내 매장 기준). */
@@ -44,16 +43,20 @@ interface ShopperApi {
     @POST("api/shopper/orders/{orderId}/items/{orderItemId}/sold-out")
     suspend fun soldOut(@Path("orderId") orderId: Long, @Path("orderItemId") orderItemId: Long): ShopperOrderDetailDto
 
-    /** 영수증 사진 여러 장을 한 건으로 읽는다(A03). 대조 결과는 서버 값. */
+    /**
+     * 영수증 증빙 업로드(A03, 선택). 대조는 기기가 하고, 서버는 잘라낸 이미지를 저장하고 요약 숫자를 검증 없이 기록한다.
+     * 파트 이름은 image. [matchedCount]·[recognizedTotal] 은 null 이면 보내지 않는다. 바뀐 주문 상세를 돌려준다.
+     */
     @Multipart
     @POST("api/shopper/orders/{orderId}/receipt")
-    suspend fun recognizeReceipt(@Path("orderId") orderId: Long, @Part images: List<MultipartBody.Part>): ReceiptCheckDto
+    suspend fun uploadReceipt(
+        @Path("orderId") orderId: Long,
+        @Part image: MultipartBody.Part,
+        @Part("matchedCount") matchedCount: RequestBody?,
+        @Part("recognizedTotal") recognizedTotal: RequestBody?,
+    ): ShopperOrderDetailDto
 
-    /** 인식 금액 수정. 다시 대조한 결과를 돌려준다. */
-    @POST("api/shopper/orders/{orderId}/receipt/amount")
-    suspend fun correctReceiptAmount(@Path("orderId") orderId: Long, @Body body: ReceiptAmountRequest): ReceiptCheckDto
-
-    /** 결제 완료 처리(SHOPPING → PAID). 서버가 대조 결과를 다시 확인한다. */
+    /** 결제 완료 처리(SHOPPING → PAID). 대기 품목이 남았으면 ITEMS_PENDING. 영수증은 결제 조건이 아니다. */
     @POST("api/shopper/orders/{orderId}/pay")
     suspend fun pay(@Path("orderId") orderId: Long): ShopperOrderDetailDto
 

@@ -4,7 +4,6 @@ import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.ShopperApi
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.ArriveRequest
-import com.bigcart.core.network.dto.ReceiptAmountRequest
 import com.bigcart.shopper.data.repository.ShopperRepository
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -12,8 +11,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 
 /**
- * 실제 서버 구현. 서버 쇼퍼 API 가 열리면 ShopperRepositoryModule 바인딩을 여기로 바꾼다.
- * TODO(B-서버): 아래 동작 API 들이 서버에 아직 없다. 경로·필드는 ShopperApi 의 추정값(TODO(명세 9장)).
+ * 실제 서버 구현(서버 ShopperOrderController, SCRUM-50·SCRUM-36). 배포 서버 주소가 정해지면
+ * local.properties 의 bigcart.baseUrl 을 넣고 ShopperRepositoryModule 바인딩을 여기로 바꾼다.
  */
 class RemoteShopperRepository @Inject constructor(
     private val api: ShopperApi,
@@ -30,11 +29,9 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun pick(orderId: Long, orderItemId: Long) = apiCall { api.pick(orderId, orderItemId) }
     override suspend fun soldOut(orderId: Long, orderItemId: Long) = apiCall { api.soldOut(orderId, orderItemId) }
 
-    override suspend fun recognizeReceipt(orderId: Long, images: List<ByteArray>) = apiCall {
-        api.recognizeReceipt(orderId, images.mapIndexed { i, bytes -> jpegPart("images", "receipt_${i + 1}.jpg", bytes) })
+    override suspend fun uploadReceipt(orderId: Long, image: ByteArray, matchedCount: Int?, recognizedTotal: Int?) = apiCall {
+        api.uploadReceipt(orderId, jpegPart("image", "receipt.jpg", image), matchedCount?.let(::textPart), recognizedTotal?.let(::textPart))
     }
-    override suspend fun correctReceiptAmount(orderId: Long, orderItemId: Long, amount: Int) =
-        apiCall { api.correctReceiptAmount(orderId, ReceiptAmountRequest(orderItemId, amount)) }
     override suspend fun pay(orderId: Long) = apiCall { api.pay(orderId) }
 
     override suspend fun depart(orderId: Long) = apiCall { api.depart(orderId) }
@@ -43,4 +40,6 @@ class RemoteShopperRepository @Inject constructor(
 
     private fun jpegPart(name: String, fileName: String, bytes: ByteArray) =
         MultipartBody.Part.createFormData(name, fileName, bytes.toRequestBody("image/jpeg".toMediaType()))
+
+    private fun textPart(value: Int) = value.toString().toRequestBody("text/plain".toMediaType())
 }

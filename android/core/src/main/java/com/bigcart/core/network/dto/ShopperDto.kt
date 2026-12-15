@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 
 /*
  * 쇼퍼 앱 DTO. 상태(status)·금액은 전부 서버 값이며 앱은 표시만 한다.
- * 동작 API(수락·담음·품절·영수증·배송)의 요청·응답도 여기 둔다. 서버 구현은 B(TODO(B-서버)).
- * TODO(명세 9장): 경로·필드명은 명세서 9장 쇼퍼 API 표와 대조한다(현재는 기획서 화면 기준 추정).
+ * 동작 API(수락·담음·품절·영수증·배송)의 요청·응답도 여기 둔다.
+ * 필드는 서버 shopper/dto 의 같은 이름 record 와 맞췄다(2026-12-15). 서버의 receiveType·locker 필드는 픽업 제거로 받지 않는다.
  */
 
 /** GET /api/shopper/orders/available, GET /api/shopper/orders 의 목록 항목. */
@@ -46,6 +46,12 @@ data class ShopperOrderDetailDto(
     val paidAt: String? = null,
     val completedAt: String? = null,
     val createdAt: String,
+    /** 올린 영수증 증빙 이미지 경로. 안 올렸으면 null. */
+    val receiptImageUrl: String? = null,
+    /** 기기가 대조해 올린 일치 품목 수(서버는 기록만). */
+    val receiptMatchCount: Int? = null,
+    /** 기기가 인식해 올린 영수증 합계(서버는 기록만). */
+    val receiptTotal: Int? = null,
 )
 
 @Serializable
@@ -64,30 +70,4 @@ data class ShopperOrderItemDto(
 @Serializable
 data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = null)
 
-/** POST .../receipt/amount. 영수증에서 확인한 실제 금액. */
-@Serializable
-data class ReceiptAmountRequest(val orderItemId: Long, val amount: Int)
-
-/** 영수증 대조 결과(A03, 서버 계산). 앱은 표시만 한다. */
-@Serializable
-data class ReceiptCheckDto(
-    val lines: List<ReceiptLineDto>,
-    val matchedCount: Int,
-    /** 인식한 합계. */
-    val recognizedTotal: Int,
-    /** 주문 상품 합계(품절 제외). */
-    val orderTotal: Int,
-    /** 합계 등 일부가 안 보여서 사진이 더 필요하면 true(피그마 receiptMissingPartScreen). */
-    val missingPart: Boolean = false,
-    /** "플레인 베이글 12입 · 8,990원 자동 환불" 같은 품절 안내. */
-    val soldOutText: String? = null,
-)
-
-@Serializable
-data class ReceiptLineDto(
-    val orderItemId: Long,
-    val name: String,
-    val recognizedAmount: Int,
-    val orderAmount: Int,
-    val matched: Boolean,
-)
+// 영수증 대조(A03)는 기기가 한다(서버 SCRUM-36). 대조 결과 모델은 shopper 모듈 receipt 패키지에 있다.

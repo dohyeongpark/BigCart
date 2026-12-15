@@ -13,6 +13,9 @@ import com.bigcart.shopper.ui.order.ShopperOrderViewModel
 import com.bigcart.shopper.ui.receipt.ReceiptStep
 import com.bigcart.shopper.ui.receipt.ReceiptViewModel
 import com.bigcart.shopper.ui.receipt.receiptPhotoLabel
+import com.bigcart.shopper.receipt.CropBand
+import com.bigcart.shopper.receipt.OcrFragment
+import com.bigcart.shopper.receipt.ReceiptReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -50,7 +53,42 @@ class ShopperActionsTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun orderVm(id: Long) = ShopperOrderViewModel(SavedStateHandle(mapOf("orderId" to id)), repo)
-    private fun receiptVm(id: Long) = ReceiptViewModel(SavedStateHandle(mapOf("orderId" to id)), repo)
+    private fun receiptVm(id: Long, reader: ReceiptReader = FakeReader()) =
+        ReceiptViewModel(SavedStateHandle(mapOf("orderId" to id)), repo, reader)
+
+    /**
+     * 기기 OCR 대역. 사진 바이트의 첫 값으로 페이지를 고른다(1: 윗부분, 2: 아랫부분+합계). 없는 페이지는 글자 없음.
+     * [fail] 이면 OCR 오류를 흉내 낸다.
+     */
+    private class FakeReader(private val fail: Boolean = false) : ReceiptReader {
+        var cropCalls = 0
+        override suspend fun read(image: ByteArray): List<OcrFragment> {
+            if (fail) error("ocr failed")
+            return pages[image.firstOrNull()?.toInt()].orEmpty()
+        }
+        override suspend fun crop(images: List<ByteArray>, bands: List<CropBand>): ByteArray? {
+            cropCalls++
+            return if (bands.isEmpty()) null else ByteArray(16)
+        }
+
+        companion object {
+            private fun row(y: Int, vararg parts: String) = parts.mapIndexed { i, t -> OcrFragment(t, i * 200, y, i * 200 + 150, y + 30) }
+            val pages = mapOf(
+                1 to row(20, "코스트코 대구점") + row(70, "회원번호 1234567") +
+                    row(120, "112233 무항생제 특란30구", "1", "9,490") + row(170, "445566 그릭요거트 1KG", "1", "7,980"),
+                2 to row(10, "445566 그릭요거트 1KG", "1", "7,980") + row(60, "778899 우유 2.3L", "2", "7,980") +
+                    row(110, "합계", "25,450") + row(160, "카드번호 1234-****-****"),
+            )
+        }
+    }
+
+    /** 결과 화면의 불일치 품목을 모두 직접 확인한다. */
+    private fun ReceiptViewModel.confirmAll() {
+        (step.value as ReceiptStep.Result).check.lines.filter { !it.matched }.forEach {
+            editAmount((step.value as ReceiptStep.Result).check.lines.first { l -> l.orderItemId == it.orderItemId })
+            applyAmount(it.orderAmount)
+        }
+    }
 
     private fun ShopperOrderViewModel.order(): ShopperOrderDetailDto = (state.value as UiState.Success).data
 
@@ -82,13 +120,15 @@ class ShopperActionsTest {
         assertTrue(vm.order().items.all { it.status == ItemStatus.PICKED })
 
         // 영수증·결제는 영수증 화면에서. 여기서는 결제된 주문으로 배송을 이어 간다.
-        val receipt = receiptVm(1025)
+        // OCR 이 실패해도 막히지 않는다: 모든 품목을 직접 확인하고 결제한다(영수증은 결제 조건이 아님).
+        val receipt = receiptVm(1025, FakeReader(fail = true))
         advanceUntilIdle()
-        receipt.onCaptured(ByteArray(1)); receipt.onPicked(listOf(ByteArray(1))); receipt.addSelected()
+        receipt.onCaptured(ByteArray(1))
         receipt.recognize(); advanceUntilIdle()
-        val mismatch = (receipt.step.value as ReceiptStep.Result).check.lines.first { !it.matched }
-        receipt.editAmount(mismatch); receipt.applyAmount(mismatch.orderAmount); advanceUntilIdle()
+        assertTrue((receipt.step.value as ReceiptStep.Result).check.lines.none { it.found })
+        receipt.confirmAll()
         receipt.pay(); advanceUntilIdle()
+        assertEquals(ReceiptStep.Paid, receipt.step.value)
 
         vm.load(); advanceUntilIdle()
         assertEquals(OrderStatus.PAID, vm.order().status)
@@ -143,26 +183,38 @@ class ShopperActionsTest {
 
     // ---------------- 영수증 ----------------
 
-    @Test fun `영수증 사진을 모아 인식하고 금액을 고친 뒤 결제 완료까지 간다`() = runTest(dispatcher) {
+    @Test fun `대기 품목이 남은 채 결제 완료를 누르면 서버 오류 문구를 띄운다`() = runTest(dispatcher) {
+        val vm = receiptVm(1024)
+        val messages = collectMessages(vm.messages)
+        advanceUntilIdle()
+        vm.onCaptured(byteArrayOf(1)); vm.onPicked(listOf(byteArrayOf(2))); vm.addSelected()
+        vm.recognize(); advanceUntilIdle()
+        vm.confirmAll()
+        vm.pay(); advanceUntilIdle()
+        assertTrue(ApiErrorCode.ITEMS_PENDING.message in messages)
+        assertTrue(vm.step.value is ReceiptStep.Result)
+    }
+
+    @Test fun `영수증을 기기에서 대조하고 불일치 품목을 직접 확인한 뒤 증빙을 올리고 결제 완료까지 간다`() = runTest(dispatcher) {
         // 1024 는 장보는 중. 남은 품목을 담아 둔다.
         val order = orderVm(1024)
         order.load(); advanceUntilIdle()
         order.order().items.filter { it.status == ItemStatus.PENDING }.forEach { order.pick(it.orderItemId); advanceUntilIdle() }
 
-        val vm = receiptVm(1024)
-        val messages = collectMessages(vm.messages)
+        val reader = FakeReader()
+        val vm = receiptVm(1024, reader)
         advanceUntilIdle()
         assertEquals(ReceiptStep.Capture(continued = false), vm.step.value)
 
-        vm.onCaptured(ByteArray(4))
+        vm.onCaptured(byteArrayOf(1))
         assertEquals(listOf(receiptPhotoLabel(1)), (vm.step.value as ReceiptStep.Queue).photos.map { it.label })
 
-        // 한 장만으로는 합계가 안 보인다(가짜 서버 규칙) → 일부 누락 화면
+        // 윗부분 한 장에는 합계 줄이 없다 → 일부 누락 화면
         vm.recognize(); advanceUntilIdle()
         assertEquals(ReceiptStep.MissingPart, vm.step.value)
 
         // 갤러리에서 2장 골라 1장만 추가
-        vm.onPicked(listOf(ByteArray(2), ByteArray(3)))
+        vm.onPicked(listOf(byteArrayOf(2), byteArrayOf(3)))
         val gallery = vm.step.value as ReceiptStep.Gallery
         assertTrue(gallery.appending)
         assertTrue(gallery.photos.all { it.selected })
@@ -173,28 +225,57 @@ class ShopperActionsTest {
 
         vm.recognize(); advanceUntilIdle()
         val result = vm.step.value as ReceiptStep.Result
-        assertFalse(result.check.allMatched)
+        assertEquals("겹친 줄은 한 번만 대조하고 수량이 다른 우유만 불일치", 2, result.check.matchedCount)
+        assertEquals(25_450, result.check.recognizedTotal)
+        assertTrue(result.check.totalFound)
+        assertFalse(result.check.allChecked)
+        // 대조 금액 기준은 서버 값(상품 금액 − 품절 환불)
+        assertEquals(34_440 - 8_990, result.check.orderTotal)
 
-        // 불일치 상태에서 결제 완료를 누르면 서버가 거절한다
-        vm.pay(); advanceUntilIdle()
-        assertEquals(listOf(ApiErrorCode.RECEIPT_MISMATCH.message), messages)
-        assertTrue(vm.step.value is ReceiptStep.Result)
-
-        val wrong = result.check.lines.first { !it.matched }
+        val wrong = result.check.lines.single { !it.matched }
+        assertTrue(wrong.found)
         vm.editAmount(wrong)
         assertEquals(wrong, (vm.step.value as ReceiptStep.Result).editing)
-        vm.applyAmount(wrong.orderAmount); advanceUntilIdle()
+        vm.applyAmount(7_980)
         val fixed = vm.step.value as ReceiptStep.Result
-        assertTrue(fixed.check.allMatched)
+        assertTrue(fixed.check.allChecked)
+        assertTrue(fixed.check.lines.single { it.orderItemId == wrong.orderItemId }.confirmed)
+        assertEquals("직접 확인은 기기 대조 일치 수를 바꾸지 않는다", 2, fixed.check.matchedCount)
         assertNull(fixed.editing)
 
         vm.pay(); advanceUntilIdle()
         assertEquals(ReceiptStep.Paid, vm.step.value)
-        assertEquals(OrderStatus.PAID, (vm.order.value as UiState.Success).data.status)
+        val paid = (vm.order.value as UiState.Success).data
+        assertEquals(OrderStatus.PAID, paid.status)
+        assertEquals(1, reader.cropCalls)
+        assertEquals(1, repo.receiptUploads)
+        val stored = repo.getOrder(1024).getOrThrow()
+        assertEquals(2, stored.receiptMatchCount)
+        assertEquals(25_450, stored.receiptTotal)
 
         var departed = false
         vm.depart { departed = true }; advanceUntilIdle()
         assertTrue(departed)
+    }
+
+    @Test fun `합계 줄을 못 읽어도 합계 없이 품목 대조로 넘어가 결제할 수 있다`() = runTest(dispatcher) {
+        val order = orderVm(1024)
+        order.load(); advanceUntilIdle()
+        order.order().items.filter { it.status == ItemStatus.PENDING }.forEach { order.pick(it.orderItemId); advanceUntilIdle() }
+
+        val vm = receiptVm(1024)
+        advanceUntilIdle()
+        vm.onCaptured(byteArrayOf(1))
+        vm.recognize(); advanceUntilIdle()
+        assertEquals(ReceiptStep.MissingPart, vm.step.value)
+        vm.skipTotal()
+        val check = (vm.step.value as ReceiptStep.Result).check
+        assertFalse(check.totalFound)
+        assertEquals("합계가 없으면 읽은 품목 금액을 더한다", 9_490 + 7_980, check.recognizedTotal)
+        vm.confirmAll()
+        vm.pay(); advanceUntilIdle()
+        assertEquals(ReceiptStep.Paid, vm.step.value)
+        assertNull("합계를 못 읽었으면 인식 합계는 보내지 않는다", repo.getOrder(1024).getOrThrow().receiptTotal)
     }
 
     @Test fun `영수증 화면의 뒤로 가기는 단계 안에서 먼저 돌아간다`() = runTest(dispatcher) {

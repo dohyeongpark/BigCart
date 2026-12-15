@@ -37,6 +37,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.exifinterface)
+    // A03 영수증 OCR(한국어 번들 모델, 오프라인)
+    implementation(libs.mlkit.text.recognition.korean)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

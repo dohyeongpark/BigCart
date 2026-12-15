@@ -23,6 +23,7 @@ googleServices = "4.4.3"
 junit = "4.13.2"
 # 쇼퍼 영수증 촬영(CameraX)·사진 회전 보정. AGP 8.13 / compileSdk 36 에서 쓰는 안정 버전.
 camerax = "1.5.0"
+mlkitTextKorean = "16.0.1"
 exifinterface = "1.4.1"
 # UI 스냅샷(화면 PNG) 전용. 테스트에서만 쓴다.
 paparazzi = "2.0.0-alpha02"
@@ -40,6 +41,7 @@ androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+mlkit-text-recognition-korean = { group = "com.google.mlkit", name = "text-recognition-korean", version.ref = "mlkitTextKorean" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }

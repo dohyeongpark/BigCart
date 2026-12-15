@@ -5,8 +5,6 @@ import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MemberDto
-import com.bigcart.core.network.dto.ReceiptCheckDto
-import com.bigcart.core.network.dto.ReceiptLineDto
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
@@ -19,7 +17,7 @@ import javax.inject.Singleton
 
 /*
  * 가짜 쇼퍼 저장소: 서버 없이 쇼퍼 화면을 눈으로 확인하기 위한 고정 데이터.
- * 버튼 동작이 없으므로 화면 단계별 모습을 보려고 주문마다 다른 상태를 넣었다.
+ * 화면 단계별 모습을 바로 보도록 주문마다 다른 상태를 넣었다.
  * 금액(itemsAmount·refundAmount·paidAmount)은 "서버가 줬다고 가정한 값"을 고정으로 넣었을 뿐, 앱 계산이 아니다.
  * 데이터는 기획서 화면 예시(주문 #1024, 코스트코 대구점)와 같은 가상 데이터.
  */
@@ -139,8 +137,6 @@ object FakeShopperData {
 class FakeShopperRepository @Inject constructor() : ShopperRepository {
     private val orders = (FakeShopperData.myOrders + FakeShopperData.available).associateBy { it.id }.toMutableMap()
     private val mine = FakeShopperData.myOrders.map { it.id }.toMutableSet()
-    /** 주문별 영수증 인식 결과(금액 수정 반영). */
-    private val receipts = mutableMapOf<Long, ReceiptCheckDto>()
 
     private fun now() = LocalDateTime.now().withNano(0).toString()
     private fun notFound() = Result.failure<Nothing>(ApiException(ApiErrorCode.NOT_FOUND))
@@ -198,47 +194,24 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         o.copy(items = items, refundAmount = refund, status = if (canceled) OrderStatus.CANCELED else o.status)
     }
 
-    override suspend fun recognizeReceipt(orderId: Long, images: List<ByteArray>): Result<ReceiptCheckDto> {
-        delay(FAKE_DELAY * 2)
-        val o = orders[orderId] ?: return notFound()
-        // 가짜 규칙: 사진이 한 장이면 합계가 안 보인다고 본다(피그마 receiptMissingPartScreen 흐름 확인용).
-        if (images.size < 2) return Result.success(ReceiptCheckDto(emptyList(), 0, 0, 0, missingPart = true))
-        val picked = o.items.filter { it.status == ItemStatus.PICKED }
-        // 가짜 규칙: 마지막 품목을 600원 적게 읽었다고 본다(불일치 → 금액 수정 흐름 확인용).
-        val lines = picked.mapIndexed { i, it ->
-            val amount = it.price * it.quantity
-            val read = if (i == picked.lastIndex) amount - 600 else amount
-            ReceiptLineDto(it.orderItemId, it.name, read, amount, read == amount)
-        }
-        return Result.success(check(o, lines).also { receipts[orderId] = it })
-    }
+    /** 서버처럼 증빙만 기록한다(대조·검증 없음). */
+    override suspend fun uploadReceipt(orderId: Long, image: ByteArray, matchedCount: Int?, recognizedTotal: Int?) =
+        update(orderId, setOf(OrderStatus.SHOPPING, OrderStatus.PAID)) {
+            it.copy(receiptImageUrl = "fake://receipt/$orderId.jpg", receiptMatchCount = matchedCount, receiptTotal = recognizedTotal)
+        }.onSuccess { receiptUploads++ }
 
-    override suspend fun correctReceiptAmount(orderId: Long, orderItemId: Long, amount: Int): Result<ReceiptCheckDto> {
-        delay(FAKE_DELAY)
-        val o = orders[orderId] ?: return notFound()
-        val prev = receipts[orderId] ?: return error(ApiErrorCode.INVALID_STATUS)
-        val lines = prev.lines.map { if (it.orderItemId == orderItemId) it.copy(recognizedAmount = amount, matched = amount == it.orderAmount) else it }
-        return Result.success(check(o, lines).also { receipts[orderId] = it })
-    }
+    /** 가짜 서버가 받은 영수증 업로드 횟수(테스트 확인용). */
+    var receiptUploads = 0
+        private set
 
-    private fun check(o: ShopperOrderDetailDto, lines: List<ReceiptLineDto>): ReceiptCheckDto {
-        val soldOut = o.items.filter { it.status == ItemStatus.SOLD_OUT }
-        return ReceiptCheckDto(
-            lines = lines,
-            matchedCount = lines.count { it.matched },
-            recognizedTotal = lines.sumOf { it.recognizedAmount },
-            orderTotal = lines.sumOf { it.orderAmount },
-            soldOutText = soldOut.takeIf { it.isNotEmpty() }?.joinToString { "${it.name} · ${"%,d".format(it.price * it.quantity)}원" }?.plus(" 자동 환불"),
-        )
-    }
-
+    /** 서버 규칙: 대기 품목이 남았으면 ITEMS_PENDING. 영수증은 결제 조건이 아니다. 결제 금액은 서버 계산을 흉내 낸 값. */
     override suspend fun pay(orderId: Long): Result<ShopperOrderDetailDto> {
-        val r = receipts[orderId]
-        if (r == null || r.matchedCount != r.lines.size) {
+        val o = orders[orderId]
+        if (o != null && o.status == OrderStatus.SHOPPING && o.items.any { it.status == ItemStatus.PENDING }) {
             delay(FAKE_DELAY)
-            return error(ApiErrorCode.RECEIPT_MISMATCH)
+            return error(ApiErrorCode.ITEMS_PENDING)
         }
-        return update(orderId, setOf(OrderStatus.SHOPPING)) { it.copy(status = OrderStatus.PAID, paidAmount = r.orderTotal, paidAt = now()) }
+        return update(orderId, setOf(OrderStatus.SHOPPING)) { it.copy(status = OrderStatus.PAID, paidAmount = it.itemsAmount - it.refundAmount, paidAt = now()) }
     }
 
     override suspend fun depart(orderId: Long) =
