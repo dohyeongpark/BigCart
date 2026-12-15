@@ -1,0 +1,47 @@
+# 상품 후기 API (F10~F13)
+
+Jira SCRUM-40. 고객이 받은 상품에 별점과 후기를 쓰고, 고치고, 지울 수 있게 했다.
+
+## 배경
+
+상품 상세는 최신 후기 5개를 보여 줬지만 후기를 쓰거나 고치는 API 가 없었다.
+그래서 `product.rating_avg` 와 `product.review_count` 는 시드 SQL(`04_seed_review.sql`)이 한 번 계산한 값에서 바뀌지 않았다.
+A02 요약은 후기 수가 늘어야 다시 만들어지는데, 후기를 늘릴 방법도 없었다.
+
+## 변경 전과 변경 후
+
+| 항목 | 변경 전 | 변경 후 |
+| --- | --- | --- |
+| 후기 목록 | 상품 상세에 최신 5개만 | `GET /api/products/{id}/reviews`. 페이지, 정렬 3가지(`LATEST`·`HIGHEST`·`LOWEST`) |
+| 후기 작성 | 없음 (시드 후기만) | `POST /api/products/{id}/reviews`. 받은 품목(주문 `COMPLETED`, 품목 `PICKED`)에만, 품목당 하나 |
+| 수정·삭제 | 없음 | `PUT`·`DELETE /api/reviews/{reviewId}`. 본인 후기만 |
+| 상품 평점·후기 수 | 시드 때 한 번 계산 | 작성·수정·삭제 때마다 같은 트랜잭션에서 다시 계산 |
+| 주문 상세 품목 | 품목 id 와 후기 여부가 없음 | `orderItemId`·`reviewId` 추가. 앱이 품목마다 "후기 쓰기"와 "후기 수정" 중 하나를 고른다 |
+| 오류 코드 | 없음 | `REVIEW_ALREADY_WRITTEN` (409) |
+| 후기 API 수 | 0 | 4 |
+| 후기 쿼리 | `ProductMapper.selectRecentReviews` 1개 | `ReviewMapper` 10개. `OrderMapper.selectItems` 에 `review` LEFT JOIN 추가 |
+
+## 설계에서 고른 것
+
+| 문제 | 고른 방식 | 버린 방식 | 이유 |
+| --- | --- | --- | --- |
+| 같은 품목에 후기 두 번 | `uk_review_order_item` 유니크 키에 맡기고 `DuplicateKeyException` 을 409 로 바꾼다 | 저장 전에 SELECT 로 확인 | 확인과 저장 사이에 같은 요청이 또 와도 DB 가 하나만 받는다. 조회도 한 번 줄어든다 |
+| 평점·후기 수 갱신 | `UPDATE product JOIN (SELECT COUNT(*), ROUND(AVG(rating), 1) ...)` 한 문장으로 매번 다시 센다 | 후기 수 +1·−1, 평균 증분 계산 | 몇 번 실행해도 결과가 같다. 값이 어긋나 있어도 다음 쓰기에서 바로잡힌다 |
+| 같은 상품에 동시에 쓰기 | 쓰기 전에 `SELECT id FROM product WHERE id = ? FOR UPDATE` 로 상품 행을 잠근다 | 잠그지 않음 | 후기 INSERT 의 외래 키 검사는 상품 행에 공유 잠금을, 재계산 UPDATE 는 배타 잠금을 잡는다. 두 요청이 동시에 오면 서로 기다리다 교착되고 한 요청이 500 이 된다. 재현하지는 않았고 InnoDB 잠금 규칙으로 추론했다 |
+| 정렬 | `ReviewSort` enum 값마다 ORDER BY 절을 갖고, XML 은 `${sort.orderBy}` 만 넣는다 | 정렬 문자열을 if 로 나눠 SQL 조각 고르기 | 사용자 입력이 `${}` 에 들어가지 않는다. 정렬을 하나 더하면 enum 값 하나만 늘어난다 |
+
+## 비교
+
+- 응답 시간·처리량: 측정 안 함.
+- 테스트: `ReviewApiIntegrationTest` 3개 (Testcontainers MySQL 8.4, 로컬). 서버 전체 테스트는 68개에서 71개가 됐고 모두 통과한다 (`./mvnw -q test`).
+- 테스트가 실제로 잡는지: 코드 6곳을 일부러 망가뜨려 돌렸다(받은 품목 조건, 본인 확인, `LOWEST` 정렬, 삭제 뒤 재계산, 주문 품목 `reviewId`, 중복 오류 변환). 두 번 나눠 돌렸고, 두 번 모두 3개 테스트가 각자 맡은 줄에서 실패했다.
+
+## 결론
+
+- 고객이 받은 상품에 후기를 남기고 고칠 수 있다. 상품 평점과 후기 수는 그때마다 실제 후기와 같아진다.
+- 포기한 것: 재계산은 그 상품의 후기를 모두 읽는다. 후기가 아주 많은 상품은 쓰기가 느려질 수 있다(측정 안 함). 같은 상품의 후기 쓰기는 상품 행 잠금 때문에 한 번에 하나씩 처리된다.
+
+## 관련
+
+- Jira: SCRUM-40
+- 커밋: 이 문서가 들어간 `SCRUM-40 feat: 상품평 API` 커밋 (브랜치 `feature/SCRUM-40-review-api`)

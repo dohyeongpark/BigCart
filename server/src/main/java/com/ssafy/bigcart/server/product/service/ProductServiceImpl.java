@@ -53,9 +53,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public PageResponseDto<ProductListItemDto> getProducts(String category, String keyword, int page, int size) {
-        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "page 는 0 이상, size 는 1~" + MAX_PAGE_SIZE + " 이어야 해요.");
-        }
+        validatePage(page, size);
         List<String> categories = resolveCategories(category);
         String trimmedKeyword = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
 
@@ -74,7 +72,7 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
         }
         List<ProductReviewDto> reviews = productMapper.selectRecentReviews(productId, DETAIL_REVIEW_LIMIT).stream()
-                .map(r -> new ProductReviewDto(r.id(), maskName(r.authorNickname()), r.rating(), r.content()))
+                .map(ProductServiceImpl::maskAuthor)
                 .toList();
         Double rating = p.getReviewCount() == 0 || p.getRatingAvg() == null ? null : p.getRatingAvg().doubleValue();
 
@@ -93,6 +91,19 @@ public class ProductServiceImpl implements ProductService {
                 unitPriceLabel(p.getUnitPrice(), p.getUnitBasis()),
                 reviewSummaryService.getSummary(productId),
                 reviews);
+    }
+
+    /** 페이지 요청 규칙. 상품 목록과 후기 목록(ReviewServiceImpl)이 같이 쓴다. 어기면 INVALID_INPUT. */
+    public static void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "page 는 0 이상, size 는 1~" + MAX_PAGE_SIZE + " 이어야 해요.");
+        }
+    }
+
+    /** 매퍼가 읽은 원본 작성자 이름을 가린다. 상품 상세와 후기 목록(ReviewServiceImpl)이 같이 쓴다. */
+    public static ProductReviewDto maskAuthor(ProductReviewDto review) {
+        return new ProductReviewDto(review.id(), maskName(review.authorNickname()), review.rating(),
+                review.content(), review.createdAt());
     }
 
     /** 상위 탭이면 묶인 하위 카테고리 전체, 아니면 하위 카테고리 이름 하나. 비어 있으면 null(전체). */

@@ -34,7 +34,11 @@ public enum ErrorCode {
     ORDER_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "이미 배정된 주문이에요."),
     NOT_AT_STORE(HttpStatus.BAD_REQUEST, "매장 근처에서 다시 눌러 주세요."),
     ITEMS_PENDING(HttpStatus.CONFLICT, "아직 처리하지 않은 품목이 있어요."),
-    RECEIPT_MISMATCH(HttpStatus.BAD_REQUEST, "영수증과 주문이 일치하지 않아요.");
+    RECEIPT_MISMATCH(HttpStatus.BAD_REQUEST, "영수증과 주문이 일치하지 않아요."),
+
+    // 후기
+    // TODO: 앱에 REVIEW_ALREADY_WRITTEN 이 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.
+    REVIEW_ALREADY_WRITTEN(HttpStatus.CONFLICT, "이미 후기를 쓴 상품이에요.");
 
     private final HttpStatus status;
     private final String message;

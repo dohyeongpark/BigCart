@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.review.mapper.ReviewMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다. 기본형은 MyBatis 별칭 _long, _int 로 적는다 -->
+    <resultMap id="rowMap" type="com.ssafy.bigcart.server.review.dto.ReviewRowDto">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="order_item_id" javaType="Long"/>
+            <arg column="rating" javaType="_int"/>
+            <arg column="content" javaType="String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="targetMap" type="com.ssafy.bigcart.server.review.dto.ReviewTargetRowDto">
+        <constructor>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="order_status" javaType="com.ssafy.bigcart.server.order.domain.OrderStatus"/>
+            <arg column="item_status" javaType="com.ssafy.bigcart.server.order.domain.OrderItemStatus"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="rowSelect">
+        SELECT id, user_id, product_id, order_item_id, rating, content, created_at, updated_at
+          FROM review
+    </sql>
+
+    <!-- 상품 상세의 최신 후기와 같은 모양이라 ProductMapper 의 reviewMap 을 쓴다.
+         ORDER BY 는 ReviewSort 가 가진 절만 들어간다 (사용자 입력이 아니다) -->
+    <select id="selectPage" resultMap="com.ssafy.bigcart.server.product.mapper.ProductMapper.reviewMap">
+        SELECT r.id, u.name AS author_name, r.rating, r.content, r.created_at
+          FROM review r
+          JOIN users u ON u.id = r.user_id
+         WHERE r.product_id = #{productId}
+         ORDER BY ${sort.orderBy}
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByProduct" resultType="long">
+        SELECT COUNT(*) FROM review WHERE product_id = #{productId}
+    </select>
+
+    <select id="selectTarget" resultMap="targetMap">
+        SELECT oi.product_id, o.status AS order_status, oi.status AS item_status
+          FROM order_item oi
+          JOIN orders o ON o.id = oi.order_id
+         WHERE oi.id = #{orderItemId} AND o.customer_id = #{customerId}
+    </select>
+
+    <select id="selectById" resultMap="rowMap">
+        <include refid="rowSelect"/>
+         WHERE id = #{reviewId}
+    </select>
+
+    <select id="selectByOrderItemId" resultMap="rowMap">
+        <include refid="rowSelect"/>
+         WHERE order_item_id = #{orderItemId}
+    </select>
+
+    <select id="lockProduct" resultType="long">
+        SELECT id FROM product WHERE id = #{productId} FOR UPDATE
+    </select>
+
+    <insert id="insert">
+        INSERT INTO review (user_id, product_id, order_item_id, rating, content)
+        VALUES (#{userId}, #{productId}, #{orderItemId}, #{rating}, #{content})
+    </insert>
+
+    <update id="update">
+        UPDATE review
+           SET rating = #{rating}, content = #{content}
+         WHERE id = #{reviewId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM review WHERE id = #{reviewId}
+    </delete>
+
+    <!-- 시드(04_seed_review.sql 맨 아래)와 같은 계산. 더하고 빼지 않고 매번 남은 후기로 다시 센다.
+         집계만 있는 서브쿼리는 후기가 0개여도 한 행(0, NULL)을 돌려준다 -->
+    <update id="recomputeProductStats">
+        UPDATE product p
+          JOIN (SELECT COUNT(*) AS cnt, COALESCE(ROUND(AVG(rating), 1), 0) AS avg_rating
+                  FROM review
+                 WHERE product_id = #{productId}) r
+           SET p.review_count = r.cnt, p.rating_avg = r.avg_rating
+         WHERE p.id = #{productId}
+    </update>
+</mapper>

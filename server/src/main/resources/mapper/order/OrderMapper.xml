@@ -10,6 +10,8 @@
             <arg column="quantity" javaType="_int"/>
             <arg column="unit_price" javaType="_int"/>
             <arg column="status" javaType="String"/>
+            <arg column="id" javaType="_long"/>
+            <arg column="review_id" javaType="Long"/>
         </constructor>
     </resultMap>
 
@@ -81,11 +83,14 @@
         <if test="forUpdate">FOR UPDATE OF o</if>
     </select>
 
+    <!-- 품목마다 쓴 후기 id (없으면 NULL). review.order_item_id 는 UNIQUE 라 품목 행이 늘지 않는다 -->
     <select id="selectItems" resultMap="itemMap">
-        SELECT product_id, product_name, quantity, unit_price, status
-          FROM order_item
-         WHERE order_id = #{orderId}
-         ORDER BY id
+        SELECT oi.id, oi.product_id, oi.product_name, oi.quantity, oi.unit_price, oi.status,
+               r.id AS review_id
+          FROM order_item oi
+          LEFT JOIN review r ON r.order_item_id = oi.id
+         WHERE oi.order_id = #{orderId}
+         ORDER BY oi.id
     </select>
 
     <select id="selectHistory" resultMap="historyMap">
