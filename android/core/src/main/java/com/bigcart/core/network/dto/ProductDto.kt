@@ -9,6 +9,8 @@ data class StoreDto(
     val address: String,
     val latitude: Double,
     val longitude: Double,
+    /** 매장 전화번호(명세 9장 "위치·전화 포함"). */
+    val tel: String? = null,
 )
 
 @Serializable

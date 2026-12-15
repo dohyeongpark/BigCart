@@ -2,14 +2,17 @@ package com.bigcart.core.network.dto
 
 import kotlinx.serialization.Serializable
 
-// TODO(명세 9장): 필드명·필수 여부를 명세서 9장 API 표와 맞춰 확인한다.
+// 필드명은 서버 auth 패키지의 dto(SignupRequestDto 등)와 대조했다(2026-12-14).
 
 @Serializable
 data class SignupRequest(
     val email: String,
+    /** 8~64자. 서버 @Size 와 같은 규칙. */
     val password: String,
     val name: String,
     val phone: String,
+    /** 생략(null)하면 서버가 CUSTOMER 로 가입시킨다. 쇼퍼 가입 화면이 생기면 SHOPPER 를 보낸다. */
+    val role: Role? = null,
 )
 
 @Serializable
@@ -35,9 +38,10 @@ data class LoginResponse(
 @Serializable
 enum class Role { CUSTOMER, SHOPPER }
 
+/** PUT /api/members/me/fcm-token. 서버 FcmTokenRequestDto 의 필드 이름이 token 이다. */
 @Serializable
 data class FcmTokenRequest(
-    val fcmToken: String,
+    val token: String,
 )
 
 // ---- 아이디·비밀번호 찾기 (TODO(명세 9장): 필드명 추정) ----

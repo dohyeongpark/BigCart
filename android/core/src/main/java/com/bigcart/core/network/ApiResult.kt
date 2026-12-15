@@ -6,52 +6,84 @@ import retrofit2.HttpException
 import java.io.IOException
 
 /**
- * 명세서 9장 오류 코드 표를 그대로 옮긴 enum.
- * TODO(명세 9장): 표에 있는 코드를 빠짐없이 추가하고 문구를 맞춘다.
+ * 서버 오류 코드. 이름은 서버 global.error 패키지의 ErrorCode enum 과 1:1 이다(2026-12-14 대조).
+ * 서버에 코드를 추가하면 여기도 같은 이름으로 추가한다. 모르는 코드는 HTTP 상태로 대신 판단한다.
  */
 enum class ApiErrorCode(val message: String) {
-    EMAIL_DUPLICATED("이미 가입된 이메일이에요."),
-    INVALID_CREDENTIALS("이메일 또는 비밀번호가 맞지 않아요."),
-    // 아이디·비밀번호 찾기. TODO(명세 9장): 코드 이름을 서버와 맞춘다(추정).
-    MEMBER_NOT_FOUND("일치하는 회원이 없어요."),
-    INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
-    VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
+    // 공통
+    INVALID_INPUT("입력한 값을 다시 확인해 주세요."),
     UNAUTHORIZED("다시 로그인해 주세요."),
     FORBIDDEN("권한이 없어요."),
     NOT_FOUND("찾을 수 없어요."),
+    INTERNAL_ERROR("잠시 후 다시 시도해 주세요."),
+    // 회원
+    EMAIL_DUPLICATED("이미 가입된 이메일이에요."),
+    INVALID_CREDENTIALS("이메일 또는 비밀번호가 맞지 않아요."),
+    MEMBER_NOT_FOUND("일치하는 회원이 없어요."),
+    MEMBERSHIP_NOT_APPROVED("회원권 인증이 끝난 뒤에 이용할 수 있어요."),
+    // 아이디·비밀번호 찾기. TODO(B-서버): 서버 ErrorCode 에 아직 없다(API 도 없음). 이름은 앱이 먼저 정한 값.
+    INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
+    VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
+    // 주문
     ORDER_NOT_CANCELABLE("지금은 주문을 취소할 수 없어요."),
     OUT_OF_DELIVERY_RANGE("배달 가능 거리(20km)를 벗어났어요."),
-    // 쇼퍼 동작 오류. TODO(명세 9장): 코드 이름을 서버와 맞춘다(추정).
+    INVALID_STATUS("지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
+    // 쇼퍼
+    ORDER_ALREADY_ASSIGNED("이미 다른 쇼퍼가 맡은 주문이에요."),
     NOT_AT_STORE("매장 근처에서 다시 눌러 주세요."),
     ITEMS_PENDING("아직 처리하지 않은 품목이 있어요."),
     RECEIPT_MISMATCH("영수증과 주문이 일치하지 않아요."),
-    INVALID_STATUS("지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
+    // 앱 전용(서버 응답이 없거나 알 수 없는 경우)
     NETWORK("네트워크 연결을 확인해 주세요."),
     UNKNOWN("잠시 후 다시 시도해 주세요.");
 
     companion object {
-        fun from(code: String?): ApiErrorCode = entries.firstOrNull { it.name == code } ?: UNKNOWN
+        /** 서버 code 문자열 → enum. 모르는 코드면 null. */
+        fun fromOrNull(code: String?): ApiErrorCode? = entries.firstOrNull { it.name == code }
+
+        fun from(code: String?): ApiErrorCode = fromOrNull(code) ?: UNKNOWN
+
+        /** 본문에 code 가 없거나 모르는 코드일 때 HTTP 상태로 판단한다. */
+        fun fromHttpStatus(status: Int): ApiErrorCode = when (status) {
+            400 -> INVALID_INPUT
+            401 -> UNAUTHORIZED
+            403 -> FORBIDDEN
+            404 -> NOT_FOUND
+            in 500..599 -> INTERNAL_ERROR
+            else -> UNKNOWN
+        }
     }
 }
 
-class ApiException(val code: ApiErrorCode, cause: Throwable? = null) : Exception(code.message, cause)
+/**
+ * 화면에는 [message](앱이 정한 문구)를 보여 준다.
+ * [serverMessage] 는 서버가 준 문구로, 디버깅·로그용이다(INVALID_INPUT 은 "email: ..." 처럼 필드명이 섞여 있다).
+ */
+class ApiException(
+    val code: ApiErrorCode,
+    cause: Throwable? = null,
+    val serverMessage: String? = null,
+    val httpStatus: Int? = null,
+) : Exception(code.message, cause)
 
 private val errorJson = Json { ignoreUnknownKeys = true }
+
+/** 오류 응답 본문({code, message})과 HTTP 상태로 [ApiException] 을 만든다. 순수 함수라 JVM 테스트한다. */
+internal fun parseApiError(status: Int, body: String?, cause: Throwable? = null): ApiException {
+    val parsed = body?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { errorJson.decodeFromString<ErrorResponse>(it) }.getOrNull() }
+    val code = ApiErrorCode.fromOrNull(parsed?.code) ?: ApiErrorCode.fromHttpStatus(status)
+    return ApiException(code, cause, parsed?.message, status)
+}
 
 /** Retrofit 호출을 감싸 서버 오류 코드를 ApiErrorCode 로 바꾼다. */
 suspend fun <T> apiCall(block: suspend () -> T): Result<T> = try {
     Result.success(block())
 } catch (e: HttpException) {
-    val body = e.response()?.errorBody()?.string()
-    val code = runCatching { errorJson.decodeFromString<ErrorResponse>(body.orEmpty()).code }.getOrNull()
-    val mapped = when {
-        code != null -> ApiErrorCode.from(code)
-        e.code() == 401 -> ApiErrorCode.UNAUTHORIZED
-        e.code() == 403 -> ApiErrorCode.FORBIDDEN
-        e.code() == 404 -> ApiErrorCode.NOT_FOUND
-        else -> ApiErrorCode.UNKNOWN
-    }
-    Result.failure(ApiException(mapped, e))
+    Result.failure(parseApiError(e.code(), e.response()?.errorBody()?.string(), e))
 } catch (e: IOException) {
     Result.failure(ApiException(ApiErrorCode.NETWORK, e))
+} catch (e: kotlinx.serialization.SerializationException) {
+    // 응답 모양이 DTO 와 다를 때(서버·앱 DTO 불일치). 앱이 죽지 않게 실패로 돌린다.
+    Result.failure(ApiException(ApiErrorCode.UNKNOWN, e))
 }

@@ -25,7 +25,7 @@ interface OrderApi {
     @GET("api/orders/{orderId}")
     suspend fun getOrder(@Path("orderId") orderId: Long): OrderDetailDto
 
-    /** 고객 취소. 서버가 PLACED 일 때만 허용한다. */
+    /** 고객 취소. 서버가 PLACED 일 때만 허용하고(아니면 ORDER_NOT_CANCELABLE), 취소된 주문을 돌려준다. */
     @POST("api/orders/{orderId}/cancel")
-    suspend fun cancelOrder(@Path("orderId") orderId: Long)
+    suspend fun cancelOrder(@Path("orderId") orderId: Long): OrderDetailDto
 }

@@ -21,7 +21,7 @@ data class QuoteRequest(
 
 /**
  * POST /api/orders/quote 응답. 금액은 전부 서버가 계산한 값이며 앱은 표시만 한다.
- * TODO(명세 9장): 필드명 확인. 배송 가능 여부(20km)를 서버가 주는지 확인.
+ * 배송지 좌표가 있으면 서버가 20km 판정을 해서 deliveryAvailable·deliveryUnavailableReason 을 준다.
  */
 @Serializable
 data class QuoteResponse(
@@ -73,6 +73,18 @@ data class OrderDetailDto(
     val totalAmount: Int,
     val address: String? = null,
     val createdAt: String,
+    val requestNote: String? = null,
+    /** 주문 때 모의 승인한 결제 예정 금액. */
+    val approvedAmount: Int = 0,
+    /** 상태가 바뀐 시각(오래된 것부터). 진행 바 아래 시각 표시에 쓴다. */
+    val history: List<OrderStatusHistoryDto> = emptyList(),
+)
+
+@Serializable
+data class OrderStatusHistoryDto(
+    val status: OrderStatus,
+    /** ISO-8601 로컬 시각(예: 2026-12-14T13:05:00). */
+    val changedAt: String,
 )
 
 @Serializable

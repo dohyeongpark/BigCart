@@ -13,6 +13,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -84,6 +88,30 @@ class TokenStore @Inject constructor(
             return null
         }
         return currentSession()
+    }
+
+    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** 토큰이 만료·무효라 서버가 401 을 준 순간. app 의 NavHost 가 구독해 로그인 화면으로 보낸다. */
+    val sessionExpired: SharedFlow<Unit> = _sessionExpired.asSharedFlow()
+
+    /**
+     * OkHttp 스레드(AuthInterceptor)에서 부른다. [token] 이 아직 저장된 토큰과 같을 때만 지운다
+     * (만료된 요청이 늦게 돌아와서 새로 로그인한 세션을 지우지 않게).
+     */
+    fun expireSession(token: String) {
+        scope.launch {
+            var cleared = false
+            context.authDataStore.edit {
+                if (it[Keys.ACCESS_TOKEN] == token) {
+                    it.remove(Keys.ACCESS_TOKEN)
+                    it.remove(Keys.ROLE)
+                    it.remove(Keys.APPROVED)
+                    cleared = true
+                }
+            }
+            if (cleared) _sessionExpired.emit(Unit)
+        }
     }
 
     /** 로그아웃: 세션과 자동 로그인 설정을 함께 지운다. */

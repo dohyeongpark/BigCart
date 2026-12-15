@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -53,6 +54,18 @@ fun BigCartNavHost(session: SessionViewModel = hiltViewModel()) {
         scope.launch {
             session.tokenStore.clear()
             nav.resetTo(Route.Login)
+        }
+    }
+
+    // 토큰 만료(401): 어느 화면에 있든 로그인 화면으로 돌려보낸다. 로그인·가입 흐름 중이면 그대로 둔다.
+    LaunchedEffect(Unit) {
+        session.tokenStore.sessionExpired.collect {
+            val here = nav.currentDestination
+            val inAuthFlow = here != null && listOf(
+                Route.Splash::class, Route.Login::class, Route.Signup::class,
+                Route.FindId::class, Route.FindPassword::class, Route.ShopperApply::class,
+            ).any { here.hasRoute(it) }
+            if (!inAuthFlow) nav.resetTo(Route.Login)
         }
     }
 

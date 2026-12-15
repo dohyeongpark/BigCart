@@ -74,7 +74,8 @@ class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : Ord
     override suspend fun createOrder(request: CreateOrderRequest) = apiCall { api.createOrder(request).orderId }
     override suspend fun getMyOrders() = apiCall { api.getMyOrders() }
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }
-    override suspend fun cancelOrder(orderId: Long) = apiCall { api.cancelOrder(orderId) }
+    // 취소 뒤 화면은 getOrder 로 다시 읽는다(서버가 준 주문을 표시). 응답 본문은 여기서 쓰지 않는다.
+    override suspend fun cancelOrder(orderId: Long): Result<Unit> = apiCall { api.cancelOrder(orderId) }.map { }
 }
 
 class RemoteMemberRepository @Inject constructor(private val api: MemberApi) : MemberRepository {

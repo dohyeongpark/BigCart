@@ -9,8 +9,11 @@ data class MemberDto(
     val name: String,
     val phone: String,
     val role: Role,
+    /** 명세 F14 Stamp 수(서버 MeResponseDto.stampCount). */
+    val stampCount: Int = 0,
 )
 
+/** GET /api/notifications 한 줄. type 은 서버 notification.type(STATUS_CHANGED, ITEM_SOLD_OUT 등). */
 @Serializable
 data class NotificationDto(
     val id: Long,
@@ -22,7 +25,7 @@ data class NotificationDto(
     val createdAt: String,
 )
 
-/** 서버 오류 응답 본문. TODO(명세 9장): 실제 오류 응답 형식과 맞추기. */
+/** 서버 오류 응답 본문. 서버 ErrorResponseDto(code, message) 와 같은 모양이다. */
 @Serializable
 data class ErrorResponse(
     val code: String,

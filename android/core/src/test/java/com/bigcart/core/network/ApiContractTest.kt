@@ -1,0 +1,153 @@
+package com.bigcart.core.network
+
+import com.bigcart.core.model.ItemStatus
+import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.FcmTokenRequest
+import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.Role
+import com.bigcart.core.network.dto.ShopperOrderDetailDto
+import com.bigcart.core.network.dto.SignupRequest
+import com.bigcart.core.network.dto.StoreDto
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 앱 DTO 가 서버(Spring, Jackson) 응답 모양을 그대로 읽는지 확인한다.
+ * JSON 은 서버 record 의 필드 순서·이름대로 손으로 적었다(서버 dto 패키지, 2026-12-14 기준).
+ * 서버가 주는데 앱이 모르는 필드(receiveType, lockerName 등)는 무시돼야 한다.
+ */
+class ApiContractTest {
+
+    // NetworkModule.provideJson 과 같은 설정
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        coerceInputValues = true
+    }
+
+    // ---- 오류 응답 ----
+
+    @Test fun `server error code maps to same enum`() {
+        val e = parseApiError(409, """{"code":"ORDER_ALREADY_ASSIGNED","message":"이미 배정된 주문이에요."}""")
+        assertEquals(ApiErrorCode.ORDER_ALREADY_ASSIGNED, e.code)
+        assertEquals("이미 배정된 주문이에요.", e.serverMessage)
+        assertEquals(409, e.httpStatus)
+    }
+
+    @Test fun `validation error keeps app message for display`() {
+        val e = parseApiError(400, """{"code":"INVALID_INPUT","message":"email: must be a well-formed email address"}""")
+        assertEquals(ApiErrorCode.INVALID_INPUT, e.code)
+        assertEquals(ApiErrorCode.INVALID_INPUT.message, e.message)
+    }
+
+    @Test fun `unknown code falls back to http status`() {
+        assertEquals(ApiErrorCode.FORBIDDEN, parseApiError(403, """{"code":"SOMETHING_NEW"}""").code)
+        assertEquals(ApiErrorCode.UNAUTHORIZED, parseApiError(401, null).code)
+        assertEquals(ApiErrorCode.INTERNAL_ERROR, parseApiError(502, "<html>Bad Gateway</html>").code)
+        assertEquals(ApiErrorCode.UNKNOWN, parseApiError(418, "").code)
+    }
+
+    @Test fun `every server ErrorCode name exists in app enum`() {
+        // 서버 global.error.ErrorCode 의 이름 목록. 서버에 코드가 늘면 여기와 ApiErrorCode 에 같이 추가한다.
+        val server = listOf(
+            "INVALID_INPUT", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "INTERNAL_ERROR",
+            "EMAIL_DUPLICATED", "INVALID_CREDENTIALS", "MEMBER_NOT_FOUND", "MEMBERSHIP_NOT_APPROVED",
+            "ORDER_NOT_CANCELABLE", "OUT_OF_DELIVERY_RANGE", "INVALID_STATUS",
+            "ORDER_ALREADY_ASSIGNED", "NOT_AT_STORE", "ITEMS_PENDING", "RECEIPT_MISMATCH",
+        )
+        val missing = server.filter { ApiErrorCode.fromOrNull(it) == null }
+        assertTrue("앱에 없는 서버 오류 코드: $missing", missing.isEmpty())
+    }
+
+    // ---- 인증 경로 ----
+
+    @Test fun `auth endpoints skip token except logout`() {
+        assertTrue(AuthInterceptor.isAuthEndpoint("/api/auth/login"))
+        assertTrue(AuthInterceptor.isAuthEndpoint("/api/auth/signup"))
+        assertFalse(AuthInterceptor.isAuthEndpoint("/api/auth/logout"))
+        assertFalse(AuthInterceptor.isAuthEndpoint("/api/members/me"))
+    }
+
+    // ---- 요청 본문 ----
+
+    @Test fun `fcm token request uses server field name`() {
+        assertEquals("""{"token":"abc"}""", json.encodeToString(FcmTokenRequest.serializer(), FcmTokenRequest("abc")))
+    }
+
+    @Test fun `signup omits role when null`() {
+        val body = json.encodeToString(SignupRequest.serializer(), SignupRequest("a@b.c", "password1", "홍길동", "01012345678"))
+        assertFalse(body.contains("role"))
+        val shopper = json.encodeToString(
+            SignupRequest.serializer(),
+            SignupRequest("a@b.c", "password1", "홍길동", "01012345678", Role.SHOPPER),
+        )
+        assertTrue(shopper.contains("\"role\":\"SHOPPER\""))
+    }
+
+    // ---- 응답 본문 ----
+
+    @Test fun `login response`() {
+        val r = json.decodeFromString(LoginResponse.serializer(), """{"accessToken":"jwt","role":"SHOPPER","approved":false}""")
+        assertEquals(Role.SHOPPER, r.role)
+        assertFalse(r.approved)
+    }
+
+    @Test fun `me response with stamp`() {
+        val r = json.decodeFromString(
+            MemberDto.serializer(),
+            """{"id":1,"email":"bigcart@gmail.com","name":"국가희","phone":"01000000000","role":"CUSTOMER","stampCount":3}""",
+        )
+        assertEquals(3, r.stampCount)
+    }
+
+    @Test fun `store with tel`() {
+        val r = json.decodeFromString(
+            StoreDto.serializer(),
+            """{"id":1,"name":"코스트코 대구점","address":"대구 북구","latitude":35.9,"longitude":128.6,"tel":"1899-9900"}""",
+        )
+        assertEquals("1899-9900", r.tel)
+    }
+
+    @Test fun `customer order detail ignores pickup leftovers`() {
+        val r = json.decodeFromString(
+            OrderDetailDto.serializer(),
+            """
+            {"id":7,"storeName":"코스트코 대구점","status":"SHOPPING","receiveType":"DELIVERY",
+             "shopperName":"박도형","shopperPhone":"01011112222",
+             "items":[{"productId":3,"name":"우유","quantity":2,"price":5990,"status":"SOLD_OUT"}],
+             "itemsAmount":11980,"serviceFee":1000,"deliveryFee":3000,"refundAmount":11980,"totalAmount":4000,
+             "address":"대구 동구","lockerName":null,"createdAt":"2026-12-14T13:00:00.123456",
+             "requestNote":null,"approvedAmount":15980,
+             "history":[{"status":"PLACED","changedAt":"2026-12-14T13:00:00"},{"status":"SHOPPING","changedAt":"2026-12-14T13:20:00"}]}
+            """.trimIndent(),
+        )
+        assertEquals(OrderStatus.SHOPPING, r.status)
+        assertEquals(ItemStatus.SOLD_OUT, r.items.single().status)
+        assertEquals(15980, r.approvedAmount)
+        assertEquals(listOf(OrderStatus.PLACED, OrderStatus.SHOPPING), r.history.map { it.status })
+        assertNull(r.requestNote)
+    }
+
+    @Test fun `shopper order detail before payment`() {
+        val r = json.decodeFromString(
+            ShopperOrderDetailDto.serializer(),
+            """
+            {"id":7,"storeName":"코스트코 대구점","status":"ASSIGNED","receiveType":"DELIVERY",
+             "customerName":"국가희","customerPhone":"01000000000","address":"대구 동구",
+             "lockerName":null,"lockerAddress":null,"requestNote":"문 앞에 두세요","arrivedAt":null,
+             "items":[{"orderItemId":11,"productId":3,"name":"우유","quantity":2,"price":5990,"zone":"냉장","status":"PENDING"}],
+             "itemsAmount":11980,"refundAmount":0,"paidAmount":null,"paidAt":null,"completedAt":null,
+             "createdAt":"2026-12-14T13:00:00"}
+            """.trimIndent(),
+        )
+        assertEquals(OrderStatus.ASSIGNED, r.status)
+        assertNull(r.paidAmount)
+        assertEquals("냉장", r.items.single().zone)
+    }
+}
