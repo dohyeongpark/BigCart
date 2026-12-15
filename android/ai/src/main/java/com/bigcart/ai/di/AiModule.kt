@@ -4,14 +4,16 @@ import android.content.Context
 import androidx.room.Room
 import com.bigcart.ai.data.AiDatabase
 import com.bigcart.ai.data.CatalogDao
+import com.bigcart.ai.BuildConfig
 import com.bigcart.ai.engine.GmsLlmEngine
+import com.bigcart.ai.engine.LiteRtLmEngine
 import com.bigcart.ai.harness.LlmEngine
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Module
@@ -30,11 +32,15 @@ object AiDatabaseModule {
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class AiEngineModule {
+object AiEngineModule {
     /**
-     * 엔진 교체 지점. 2026-12-14 온디바이스 Gemma(MediaPipeLlmEngine) → SSAFY GMS GPT mini(GmsLlmEngine).
-     * 온디바이스로 되돌리려면 impl 타입을 MediaPipeLlmEngine 으로 바꾼다.
+     * 엔진 교체 지점. local.properties 의 bigcart.aiEngine 으로 고른다.
+     * - ondevice(기본): LiteRT-LM 온디바이스 모델(LiteRtLmEngine). 대화가 기기 밖으로 나가지 않는다.
+     * - gms: SSAFY GMS(GmsLlmEngine). 비교·대체용으로 남겨 둔다.
+     * 어느 쪽이든 모델을 못 쓰면 하네스가 규칙 기반으로 동작한다.
      */
-    @Binds
-    abstract fun bindLlmEngine(impl: GmsLlmEngine): LlmEngine
+    @Provides
+    @Singleton
+    fun provideLlmEngine(onDevice: Provider<LiteRtLmEngine>, gms: Provider<GmsLlmEngine>): LlmEngine =
+        if (BuildConfig.AI_ENGINE == "gms") gms.get() else onDevice.get()
 }
