@@ -64,6 +64,10 @@ class NotificationApiIntegrationTest {
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.email").isEqualTo("minji@bigcart.test");
                     json.assertThat().extractingPath("$.role").isEqualTo("CUSTOMER");
+                    // 시드: 민지는 받은 주문 2건 → Stamp 2개, 웰컴 등급, 실버까지 1개
+                    json.assertThat().extractingPath("$.stampCount").isEqualTo(2);
+                    json.assertThat().extractingPath("$.grade").isEqualTo("WELCOME");
+                    json.assertThat().extractingPath("$.stampsToNextGrade").isEqualTo(1);
                 });
 
         assertThat(mvc.put().uri("/api/members/me/fcm-token")

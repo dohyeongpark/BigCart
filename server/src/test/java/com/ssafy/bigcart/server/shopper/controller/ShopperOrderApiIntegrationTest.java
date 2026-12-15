@@ -60,6 +60,7 @@ class ShopperOrderApiIntegrationTest {
     void 수락부터_문_앞_배달_완료까지_한_흐름을_처리한다() {
         long orderId = insertOrder("PLACED", null, 24990, 16990);
         List<Long> items = itemIds(orderId);
+        int stampsBefore = stampCount(2);
 
         // 수락 응답에 매장 좌표가 있어야 앱이 매장까지 거리·길 찾기를 띄운다
         assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/accept"))
@@ -101,6 +102,10 @@ class ShopperOrderApiIntegrationTest {
         assertThat(jdbc.queryForList(
                 "SELECT status FROM order_status_history WHERE order_id = ? ORDER BY id", String.class, orderId))
                 .containsExactly("ASSIGNED", "SHOPPING", "PAID", "DELIVERING", "COMPLETED");
+        // 받은 주문 한 건마다 고객에게 Stamp 1개 (F14)
+        assertThat(stampCount(2)).isEqualTo(stampsBefore + 1);
+        assertThat(jdbc.queryForObject("SELECT user_id FROM stamp_history WHERE order_id = ?", Long.class, orderId))
+                .isEqualTo(2L);
     }
 
     @Test
@@ -203,6 +208,10 @@ class ShopperOrderApiIntegrationTest {
     }
 
     // ---- 도우미 ----
+
+    private int stampCount(long userId) {
+        return jdbc.queryForObject("SELECT stamp_count FROM users WHERE id = ?", Integer.class, userId);
+    }
 
     /** 영수증 업로드: image(잘라낸 사진) + matchedCount·recognizedTotal(폰이 계산한 요약). */
     private MvcTestResult uploadReceipt(long orderId, String matchedCount, String recognizedTotal) {

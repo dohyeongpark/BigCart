@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.stamp.mapper.StampMapper">
+
+    <select id="selectStampCount" resultType="java.lang.Integer">
+        SELECT stamp_count FROM users WHERE id = #{userId}
+    </select>
+
+    <!-- 주문당 한 번: order_id UNIQUE 가 두 번째 적립을 막는다 -->
+    <insert id="insertHistory">
+        INSERT INTO stamp_history (user_id, order_id)
+        VALUES (#{userId}, #{orderId})
+    </insert>
+
+    <update id="incrementStampCount">
+        UPDATE users SET stamp_count = stamp_count + 1 WHERE id = #{userId}
+    </update>
+</mapper>
