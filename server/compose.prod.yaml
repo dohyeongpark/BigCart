@@ -9,10 +9,10 @@ services:
     restart: unless-stopped
     # 포트를 호스트에 열지 않는다. 서버 컨테이너만 내부 네트워크로 접속한다.
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in server/.env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in /srv/bigcart/.env}
       MYSQL_DATABASE: bigcart
       MYSQL_USER: ${MYSQL_USER:-bigcart}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in server/.env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in /srv/bigcart/.env}
       TZ: Asia/Seoul
     command:
       - --character-set-server=utf8mb4
@@ -70,7 +70,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in server/.env}
+      DOMAIN: ${DOMAIN:?set DOMAIN in /srv/bigcart/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # 발급받은 인증서를 보관한다. 지우면 재발급하다 한도에 걸릴 수 있다.

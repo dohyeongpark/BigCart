@@ -24,6 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class GmsReviewSummaryClient implements ReviewSummaryClient {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** GMS_MODEL 이 없거나 빈 값이면 쓰는 모델. */
+    static final String DEFAULT_MODEL = "gpt-5.4-nano";
 
     private final String apiKey;
     private final String model;
@@ -32,11 +34,12 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
 
     public GmsReviewSummaryClient(
             @Value("${bigcart.gms.api-key:}") String apiKey,
-            @Value("${bigcart.gms.model:gpt-5.4-nano}") String model,
+            @Value("${bigcart.gms.model:" + DEFAULT_MODEL + "}") String model,
             @Value("${bigcart.gms.url:https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions}") String url,
             @Value("${bigcart.gms.timeout:PT10S}") Duration timeout) {
         this.apiKey = apiKey;
-        this.model = model;
+        // GMS_MODEL= 처럼 빈 값으로 들어와도 기본 모델을 쓴다(빈 모델 이름은 GMS 가 거절한다).
+        this.model = model == null || model.isBlank() ? DEFAULT_MODEL : model;
         this.url = url;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(timeout).build());
@@ -89,7 +92,7 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
 
     /**
      * Chat Completions 응답에서 choices[0].message.content 의 JSON 을 꺼내 3줄 요약으로 바꾼다.
-     * 빈 값이 있으면 실패, 40자를 넘으면 40자에서 자른다.
+     * 빈 값이 있거나 MAX_LINE_LENGTH 를 넘으면 실패로 본다(잘린 문장을 보여 주지 않고 다시 만든다).
      */
     static GeneratedSummaryDto parse(String responseBody) {
         try {
@@ -112,9 +115,9 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
         if (value.isEmpty()) {
             throw new ReviewSummaryException("요약 항목이 비어 있습니다: " + field);
         }
-        int max = ReviewSummaryPrompt.MAX_LINE_LENGTH;
-        return value.codePointCount(0, value.length()) <= max
-                ? value
-                : value.substring(0, value.offsetByCodePoints(0, max));
+        if (value.codePointCount(0, value.length()) > ReviewSummaryPrompt.MAX_LINE_LENGTH) {
+            throw new ReviewSummaryException("요약 항목이 " + ReviewSummaryPrompt.MAX_LINE_LENGTH + "자를 넘습니다: " + field);
+        }
+        return value;
     }
 }

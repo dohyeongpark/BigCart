@@ -19,14 +19,27 @@ class GmsReviewSummaryClientTest {
     }
 
     @Test
-    void 구조화_응답을_3줄_요약으로_파싱하고_40자를_넘으면_자른다() {
-        String longCons = "가".repeat(45);
+    void 구조화_응답을_3줄_요약으로_파싱한다() {
         GeneratedSummaryDto summary = GmsReviewSummaryClient.parse(response(
-                "{\"pros\":\" 쫄깃하고 든든해요 \",\"cons\":\"" + longCons + "\",\"recommendedFor\":\"아침을 간단히 하고 싶은 분\"}"));
+                "{\"pros\":\" 쫄깃하고 든든해요 \",\"cons\":\"" + "가".repeat(50) + "\",\"recommendedFor\":\"아침을 간단히 하고 싶은 분\"}"));
 
         assertThat(summary.pros()).isEqualTo("쫄깃하고 든든해요");
-        assertThat(summary.cons()).hasSize(40);
+        assertThat(summary.cons()).hasSize(50);
         assertThat(summary.recommendedFor()).isEqualTo("아침을 간단히 하고 싶은 분");
+    }
+
+    @Test
+    void 항목이_50자를_넘으면_자르지_않고_실패로_본다() {
+        assertThatThrownBy(() -> GmsReviewSummaryClient.parse(response(
+                "{\"pros\":\"좋아요\",\"cons\":\"" + "가".repeat(51) + "\",\"recommendedFor\":\"아침을 드실 분\"}")))
+                .isInstanceOf(ReviewSummaryException.class);
+    }
+
+    @Test
+    void 모델_이름이_비어_있으면_기본_모델을_쓴다() {
+        GmsReviewSummaryClient client = new GmsReviewSummaryClient("key", " ", "http://localhost", java.time.Duration.ofSeconds(1));
+
+        assertThat(client.modelName()).isEqualTo(GmsReviewSummaryClient.DEFAULT_MODEL);
     }
 
     @Test
