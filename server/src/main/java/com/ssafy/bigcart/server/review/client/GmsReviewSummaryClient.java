@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -26,6 +27,11 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** GMS_MODEL 이 없거나 빈 값이면 쓰는 모델. */
     static final String DEFAULT_MODEL = "gpt-5.4-nano";
+    /**
+     * 문장 중간에 "~요"로 끝난 문장이 또 있는지(두 문장을 붙였는지). "필요", "중요"처럼 낱말 안의 "요"는 빼고,
+     * 세미콜론·줄바꿈도 함께 잡는다. 시드 후기 요약 200여 개로 확인한 규칙이다.
+     */
+    private static final Pattern SECOND_SENTENCE = Pattern.compile("(?<![필중주수소강개동])요[\\s,;.]+\\S|;|\\n");
 
     private final String apiKey;
     private final String model;
@@ -92,7 +98,7 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
 
     /**
      * Chat Completions 응답에서 choices[0].message.content 의 JSON 을 꺼내 3줄 요약으로 바꾼다.
-     * 빈 값이 있거나 MAX_LINE_LENGTH 를 넘으면 실패로 본다(잘린 문장을 보여 주지 않고 다시 만든다).
+     * 빈 값이 있거나 MAX_LINE_LENGTH 를 넘거나 문장 모양이 어긋나면 실패로 본다(어색한 문장을 보여 주지 않고 다시 만든다).
      */
     static GeneratedSummaryDto parse(String responseBody) {
         try {
@@ -117,6 +123,12 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
         }
         if (value.codePointCount(0, value.length()) > ReviewSummaryPrompt.MAX_LINE_LENGTH) {
             throw new ReviewSummaryException("요약 항목이 " + ReviewSummaryPrompt.MAX_LINE_LENGTH + "자를 넘습니다: " + field);
+        }
+        boolean wellFormed = "recommendedFor".equals(field)
+                ? value.endsWith("분")
+                : value.endsWith("요") && !SECOND_SENTENCE.matcher(value).find();
+        if (!wellFormed) {
+            throw new ReviewSummaryException("요약 문장 모양이 어긋납니다: " + field);
         }
         return value;
     }

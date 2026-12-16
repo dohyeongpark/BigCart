@@ -21,7 +21,7 @@ class GmsReviewSummaryClientTest {
     @Test
     void 구조화_응답을_3줄_요약으로_파싱한다() {
         GeneratedSummaryDto summary = GmsReviewSummaryClient.parse(response(
-                "{\"pros\":\" 쫄깃하고 든든해요 \",\"cons\":\"" + "가".repeat(50) + "\",\"recommendedFor\":\"아침을 간단히 하고 싶은 분\"}"));
+                "{\"pros\":\" 쫄깃하고 든든해요 \",\"cons\":\"" + "가".repeat(49) + "요\",\"recommendedFor\":\"아침을 간단히 하고 싶은 분\"}"));
 
         assertThat(summary.pros()).isEqualTo("쫄깃하고 든든해요");
         assertThat(summary.cons()).hasSize(50);
@@ -33,6 +33,17 @@ class GmsReviewSummaryClientTest {
         assertThatThrownBy(() -> GmsReviewSummaryClient.parse(response(
                 "{\"pros\":\"좋아요\",\"cons\":\"" + "가".repeat(51) + "\",\"recommendedFor\":\"아침을 드실 분\"}")))
                 .isInstanceOf(ReviewSummaryException.class);
+    }
+
+    @Test
+    void 두_문장을_붙이거나_끝맺음이_어긋나면_실패로_본다() {
+        String twoSentences = "{\"pros\":\"맛있어요 그리고 양이 많아요\",\"cons\":\"보관 자리가 필요해요\",\"recommendedFor\":\"아침을 챙기려는 분\"}";
+        String recWithoutBun = "{\"pros\":\"요거트에 넣기 좋아요\",\"cons\":\"보관 자리가 필요해요\",\"recommendedFor\":\"아침용으로 추천해요\"}";
+        String fine = "{\"pros\":\"요거트에 넣기 좋아요\",\"cons\":\"보관 자리가 필요해요\",\"recommendedFor\":\"아침을 챙기려는 분\"}";
+
+        assertThatThrownBy(() -> GmsReviewSummaryClient.parse(response(twoSentences))).isInstanceOf(ReviewSummaryException.class);
+        assertThatThrownBy(() -> GmsReviewSummaryClient.parse(response(recWithoutBun))).isInstanceOf(ReviewSummaryException.class);
+        assertThat(GmsReviewSummaryClient.parse(response(fine)).pros()).isEqualTo("요거트에 넣기 좋아요");
     }
 
     @Test
