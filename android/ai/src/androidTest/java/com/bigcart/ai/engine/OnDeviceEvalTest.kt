@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * 온디바이스 모델 성능 측정. GMS 비교(GmsModelEval)와 같은 요청 6개·같은 카탈로그(서버 시드 391개)를 쓴다.
+ * 온디바이스 모델 성능 측정. 이전 클라우드 모델 비교(docs/ai/AI_model_analysis.md)와 같은 요청 6개·같은 카탈로그(서버 시드 391개)를 쓴다.
  *
  * 실행 순서:
  *   ./gradlew :ai:installDebugAndroidTest

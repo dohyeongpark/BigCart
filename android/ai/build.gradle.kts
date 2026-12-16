@@ -11,12 +11,12 @@ plugins {
     alias(libs.plugins.paparazzi)
 }
 
-// SSAFY GMS(GPT mini) 설정. local.properties 에만 둔다(커밋 안 됨). 키가 없으면 규칙 기반 추천으로 동작.
+// 온디바이스 모델 설정. local.properties 에 둔다(커밋 안 됨). 모델 파일이 없으면 규칙 기반 추천으로 동작.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-fun gmsProp(key: String, default: String) = localProps.getProperty(key, default).trim().replace("\"", "")
+fun localProp(key: String, default: String) = localProps.getProperty(key, default).trim().replace("\"", "")
 
 android {
     namespace = "com.bigcart.ai"
@@ -24,19 +24,10 @@ android {
 
     defaultConfig {
         minSdk = 26
-        buildConfigField("String", "GMS_API_KEY", "\"${gmsProp("bigcart.gmsApiKey", "")}\"")
-        // TODO(GMS): 모델명·엔드포인트는 SSAFY GMS 안내 문서 값으로 확인.
-        buildConfigField("String", "GMS_MODEL", "\"${gmsProp("bigcart.gmsModel", "gpt-5.4-nano")}\"")
-        buildConfigField(
-            "String", "GMS_URL",
-            "\"${gmsProp("bigcart.gmsUrl", "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions")}\"",
-        )
-        // 어떤 엔진을 쓸지: ondevice(기본, LiteRT-LM) 또는 gms. local.properties 의 bigcart.aiEngine 으로 바꾼다.
-        buildConfigField("String", "AI_ENGINE", "\"${gmsProp("bigcart.aiEngine", "ondevice")}\"")
         // 온디바이스 모델 파일 이름. 비우면 모델 폴더에서 처음 찾은 .litertlm 을 쓴다.
-        buildConfigField("String", "ONDEVICE_MODEL", "\"${gmsProp("bigcart.onDeviceModel", "")}\"")
+        buildConfigField("String", "ONDEVICE_MODEL", "\"${localProp("bigcart.onDeviceModel", "")}\"")
         // gpu(기본, 실패하면 CPU 로 전환) 또는 cpu.
-        buildConfigField("String", "ONDEVICE_BACKEND", "\"${gmsProp("bigcart.onDeviceBackend", "gpu")}\"")
+        buildConfigField("String", "ONDEVICE_BACKEND", "\"${localProp("bigcart.onDeviceBackend", "gpu")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }

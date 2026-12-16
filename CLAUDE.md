@@ -58,7 +58,7 @@ docs/      명세서, prompts/(생성형 AI 프롬프트 원문, 제출물)
 
 ## A01 온디바이스 AI 장보기 — 반드시 지킬 규칙
 
-2026-12-14 변경: 모델을 온디바이스 Gemma 에서 SSAFY GMS 의 GPT mini(`ai/engine/GmsLlmEngine`)로 바꿨다. 하네스·출력 검증·규칙 기반 폴백은 그대로다. 요청 문장·조건·카탈로그 후보는 GMS 로 나가지만 주문 이력·회원 정보는 보내지 않는다. 화면 안내 문구는 엔진에 따라 바뀐다(`ShoppingAgent.PRIVACY_NOTICE_CLOUD`). 명세서 4장 A01 의 온디바이스 전제는 문서 갱신 필요(TODO).
+2026-12-16 변경: SSAFY GMS 엔진과 키를 없애고 온디바이스 LiteRT-LM(`ai/engine/LiteRtLmEngine`, `.litertlm` 모델)으로 돌아왔다. 대화는 기기 밖으로 나가지 않는다. 클라우드 모델 비교 기록은 `docs/ai/AI_model_analysis.md` 에 남아 있다.
 
 처리 순서(하네스): 카탈로그 동기화 → 입력 가드 → RAG 검색 → Gemma 도구 호출 → **출력 검증** → 사용자 확인 → 후속 요청 → 실패 처리. 자세한 내용은 명세서 4장 A01.
 

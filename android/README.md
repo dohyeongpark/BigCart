@@ -60,17 +60,18 @@ bigcart.baseUrl=http://10.0.2.2:8080/
 
 2026-12-14 기준 서버에 열린 API 는 `GET /api/catalog` 하나다(AI 장보기 카탈로그 동기화, 이미 실제 서버로 호출). 나머지(로그인·상품·주문·회원·쇼퍼)는 서버 API 가 생길 때까지 가짜 저장소를 쓴다.
 
-### AI 장보기 모델 (SSAFY GMS · GPT mini)
+### AI 장보기 모델 (온디바이스 · LiteRT-LM)
 
-AI 장보기는 `ai/.../engine/GmsLlmEngine.kt` 가 SSAFY GMS 게이트웨이(OpenAI 호환 Chat Completions)로 GPT mini 를 부른다. 키는 `local.properties` 에만 둔다.
+AI 장보기는 `ai/.../engine/LiteRtLmEngine.kt` 가 기기 안의 `.litertlm` 모델로 추론한다. 대화는 기기 밖으로 나가지 않는다. 선택 설정은 `local.properties` 에 둔다.
 
 ```
-bigcart.gmsApiKey=발급받은_GMS_키
-# 선택(기본값): bigcart.gmsModel=gpt-5.4-nano
-# 선택(기본값): bigcart.gmsUrl=https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions
+# 선택: 모델 파일 이름(비우면 모델 폴더의 첫 .litertlm)
+# bigcart.onDeviceModel=gemma-4-E2B-it.litertlm
+# 선택: gpu(기본, 실패 시 CPU) 또는 cpu
+# bigcart.onDeviceBackend=gpu
 ```
 
-키가 없거나 네트워크가 끊기면 규칙 기반 추천으로 동작한다. 키는 BuildConfig 로 APK 에 들어가므로 개발·시연용이다.
+모델 파일이 없으면 규칙 기반 추천으로 동작한다.
 
 ## 비밀값
 
@@ -91,8 +92,8 @@ FCM 을 쓰려면 Firebase 콘솔에서 받은 `google-services.json` 을 `andro
 | 출력 검증 (없는 ID 제거, 이름·가격 덮어쓰기, 예산 초과 시 뒤에서부터 제거) | `OutputValidator` |
 | 형식 오류 3회 → 규칙 기반 추천 | `RuleBasedRecommender` |
 
-- 모델 파일이 없으면 `MediaPipeLlmEngine.isAvailable()` 이 false → 규칙 기반으로 동작한다.
-- 모델은 APK 에 넣지 않는다: `adb push gemma.task /data/local/tmp/llm/gemma.task`
+- 모델 파일이 없으면 `LiteRtLmEngine.isAvailable()` 이 false → 규칙 기반으로 동작한다.
+- 모델은 APK 에 넣지 않는다: `adb push 모델.litertlm /sdcard/Android/data/com.bigcart.app/files/llm/`
 - 평가용 고정 요청 20개: `ai/src/test/resources/eval_requests_v1.txt` (`EvalRequestsTest` 가 결과를 출력)
 
 ## 남은 TODO (검색: `TODO(`)
