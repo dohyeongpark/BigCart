@@ -4,7 +4,7 @@ import com.ssafy.bigcart.server.review.dto.GeneratedSummaryDto;
 import com.ssafy.bigcart.server.review.dto.ReviewInputDto;
 import java.util.List;
 
-/** 후기 요약을 만드는 생성형 AI. 실제 구현은 Gemini, 테스트는 가짜 구현을 쓴다. */
+/** 후기 요약을 만드는 생성형 AI. 실제 구현은 SSAFY GMS, 테스트는 가짜 구현을 쓴다. */
 public interface ReviewSummaryClient {
 
     /**

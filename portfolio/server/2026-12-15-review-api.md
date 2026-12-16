@@ -45,3 +45,51 @@ A02 요약은 후기 수가 늘어야 다시 만들어지는데, 후기를 늘�
 
 - Jira: SCRUM-40
 - 커밋: 이 문서가 들어간 `SCRUM-40 feat: 상품평 API` 커밋 (브랜치 `feature/SCRUM-40-review-api`)
+
+---
+
+# A02 후기 요약 호출 대상 변경: Gemini → SSAFY GMS (2026-12-16)
+
+## 배경
+
+A02 후기 3줄 요약은 서버가 Google Gemini API 를 직접 불렀다. 팀이 쓸 수 있는 키는 SSAFY GMS(OpenAI 호환 Chat Completions 게이트웨이) 키이고, 앱의 A01 도 이미 GMS 를 쓴다. 키 하나로 두 AI 기능을 운영하려고 서버의 요약 클라이언트만 GMS 로 바꿨다.
+
+## 변경 전
+
+- `GeminiReviewSummaryClient`: `POST {Gemini}/models/{model}:generateContent`, 헤더 `x-goog-api-key`
+- 요청: `systemInstruction` + `contents` + `generationConfig.responseJsonSchema`
+- 응답: `candidates[0].content.parts[0].text` 의 JSON 을 파싱
+- 설정: `bigcart.gemini.*`, 환경 변수 `GEMINI_API_KEY`·`GEMINI_MODEL`
+
+## 변경 후
+
+- `GmsReviewSummaryClient`: `POST https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions`, 헤더 `Authorization: Bearer {키}`
+- 요청: `messages`(system·user) + `response_format`(`json_schema`, `strict: true`)
+- 응답: `choices[0].message.content` 의 JSON 을 파싱
+- 설정: `bigcart.gms.api-key`·`model`·`url`·`timeout`, 환경 변수 `GMS_API_KEY`·`GMS_MODEL`(기본 `gpt-5.4-nano`)·`GMS_URL`
+- 그대로인 것: `ReviewSummaryClient` 인터페이스, 서비스·캐시·재생성 규칙, 프롬프트 문장, 3개 항목 스키마, 40자 자르기, 키가 없으면 요약 카드를 숨기는 동작
+
+## 비교
+
+| 항목 | 변경 전 | 변경 후 |
+| --- | --- | --- |
+| 호출 대상 | Google Gemini API | SSAFY GMS (OpenAI 호환) |
+| 인증 | `x-goog-api-key` 헤더 | `Authorization: Bearer` |
+| 구조화 응답 | `responseJsonSchema` | `response_format.json_schema` (strict). 스키마에 `additionalProperties: false` 추가 |
+| 바뀐 클래스 | - | 클라이언트 1개 교체. 서비스·DTO·매퍼 변경 없음 |
+| 운영 키 | Gemini 키를 따로 발급 | A01 과 같은 GMS 키 |
+| 클라이언트 단위 테스트 | 2개 (응답 파싱) | 3개 (응답 파싱 2개 + 요청에 strict 스키마가 들어가는지 1개) |
+| 서버 전체 테스트 | - | 81개 모두 통과 (`./mvnw -q clean test`, 로컬, Testcontainers MySQL 8.4) |
+| 실제 키 호출 | - | 성공: 후기 4건 → 3줄 모두 40자 이내, 응답 약 2.5초(로컬에서 1회, `gpt-5.4-nano`) |
+| 응답 시간·요약 품질(반복 측정) | 측정 안 함 | 측정 안 함 |
+
+## 결론
+
+- 운영에 필요한 AI 키가 GMS 하나로 줄었다. 앱·서비스 코드는 바뀌지 않았다.
+- 2026-12-16 실제 GMS 키로 한 번 호출해 확인했다: 게이트웨이가 `response_format` 의 strict `json_schema` 를 그대로 넘기고 `gpt-5.4-nano` 가 세 항목을 모두 채워 돌려줬다. 응답 시간은 1회 값이라 대표값이 아니다.
+- 포기한 것: Gemini 로 되돌리려면 클라이언트를 다시 써야 한다. 두 구현을 같이 두지 않았다.
+
+## 관련
+
+- Jira: SCRUM-31 (A02)
+- 커밋: `SCRUM-31 refactor: A02 후기 요약을 Gemini 에서 SSAFY GMS 로 전환`

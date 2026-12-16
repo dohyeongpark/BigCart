@@ -17,59 +17,50 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Gemini API generateContent 를 REST 로 직접 부른다(새 의존성 없이 Spring RestClient).
+ * SSAFY GMS(OpenAI 호환 Chat Completions 게이트웨이)를 REST 로 직접 부른다(새 의존성 없이 Spring RestClient).
  * API 키는 서버 설정에만 둔다. 키가 비어 있으면 호출하지 않고 실패로 본다.
  */
 @Component
-public class GeminiReviewSummaryClient implements ReviewSummaryClient {
-
-    static final String BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+public class GmsReviewSummaryClient implements ReviewSummaryClient {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final String apiKey;
     private final String model;
+    private final String url;
     private final RestClient restClient;
 
-    public GeminiReviewSummaryClient(
-            @Value("${bigcart.gemini.api-key:}") String apiKey,
-            // TODO: 실제 키로 호출해 이 모델이 generateContent 로 동작하는지 확인한다.
-            //  모델 목록(aistudio.google.com/docs/models, 2026-12-14 확인)에서 Stable 로 표시된 경량 모델이다.
-            @Value("${bigcart.gemini.model:gemini-3.5-flash-lite}") String model,
-            @Value("${bigcart.gemini.timeout:PT10S}") Duration timeout) {
+    public GmsReviewSummaryClient(
+            @Value("${bigcart.gms.api-key:}") String apiKey,
+            @Value("${bigcart.gms.model:gpt-5.4-nano}") String model,
+            @Value("${bigcart.gms.url:https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions}") String url,
+            @Value("${bigcart.gms.timeout:PT10S}") Duration timeout) {
         this.apiKey = apiKey;
         this.model = model;
+        this.url = url;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(timeout).build());
         factory.setReadTimeout(timeout);
-        this.restClient = RestClient.builder().baseUrl(BASE_URL).requestFactory(factory).build();
+        this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
     @Override
     public GeneratedSummaryDto summarize(List<ReviewInputDto> reviews) {
         if (apiKey == null || apiKey.isBlank()) {
-            throw new ReviewSummaryException("Gemini API 키(bigcart.gemini.api-key)가 없습니다");
+            throw new ReviewSummaryException("GMS API 키(bigcart.gms.api-key)가 없습니다");
         }
-        Map<String, Object> body = Map.of(
-                "systemInstruction", Map.of("parts", List.of(Map.of("text", ReviewSummaryPrompt.SYSTEM_INSTRUCTION))),
-                "contents", List.of(Map.of(
-                        "role", "user",
-                        "parts", List.of(Map.of("text", ReviewSummaryPrompt.userMessage(reviews))))),
-                "generationConfig", Map.of(
-                        "responseMimeType", "application/json",
-                        "responseJsonSchema", ReviewSummaryPrompt.RESPONSE_SCHEMA));
         try {
             String response = restClient.post()
-                    .uri("/models/{model}:generateContent", model)
-                    .header("x-goog-api-key", apiKey)
+                    .uri(url)
+                    .header("Authorization", "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
+                    .body(requestBody(model, reviews))
                     .retrieve()
                     .body(String.class);
             return parse(response);
         } catch (RestClientException e) {
             // 키가 로그에 남지 않도록 메시지에 요청 내용을 넣지 않는다.
-            throw new ReviewSummaryException("Gemini 호출 실패: " + e.getClass().getSimpleName(), e);
+            throw new ReviewSummaryException("GMS 호출 실패: " + e.getClass().getSimpleName(), e);
         }
     }
 
@@ -79,21 +70,39 @@ public class GeminiReviewSummaryClient implements ReviewSummaryClient {
     }
 
     /**
-     * generateContent 응답에서 candidates[0].content.parts[0].text 의 JSON 을 꺼내 3줄 요약으로 바꾼다.
+     * Chat Completions 요청 본문. 구조화 응답은 response_format 의 json_schema(strict)로 강제한다.
+     * temperature·max_tokens 는 gpt-5 계열이 기본값 외에는 거부해서 넣지 않는다.
+     */
+    static Map<String, Object> requestBody(String model, List<ReviewInputDto> reviews) {
+        return Map.of(
+                "model", model,
+                "messages", List.of(
+                        Map.of("role", "system", "content", ReviewSummaryPrompt.SYSTEM_INSTRUCTION),
+                        Map.of("role", "user", "content", ReviewSummaryPrompt.userMessage(reviews))),
+                "response_format", Map.of(
+                        "type", "json_schema",
+                        "json_schema", Map.of(
+                                "name", "review_summary",
+                                "strict", true,
+                                "schema", ReviewSummaryPrompt.RESPONSE_SCHEMA)));
+    }
+
+    /**
+     * Chat Completions 응답에서 choices[0].message.content 의 JSON 을 꺼내 3줄 요약으로 바꾼다.
      * 빈 값이 있으면 실패, 40자를 넘으면 40자에서 자른다.
      */
     static GeneratedSummaryDto parse(String responseBody) {
         try {
-            JsonNode text = JSON.readTree(responseBody == null ? "" : responseBody)
-                    .path("candidates").path(0).path("content").path("parts").path(0).path("text");
-            if (!text.isString()) {
-                throw new ReviewSummaryException("Gemini 응답에 요약 텍스트가 없습니다");
+            JsonNode content = JSON.readTree(responseBody == null ? "" : responseBody)
+                    .path("choices").path(0).path("message").path("content");
+            if (!content.isString()) {
+                throw new ReviewSummaryException("GMS 응답에 요약 텍스트가 없습니다");
             }
-            JsonNode summary = JSON.readTree(text.asString());
+            JsonNode summary = JSON.readTree(content.asString());
             return new GeneratedSummaryDto(
                     line(summary, "pros"), line(summary, "cons"), line(summary, "recommendedFor"));
         } catch (JacksonException e) {
-            throw new ReviewSummaryException("Gemini 응답 JSON 파싱 실패", e);
+            throw new ReviewSummaryException("GMS 응답 JSON 파싱 실패", e);
         }
     }
 

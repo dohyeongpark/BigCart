@@ -40,7 +40,7 @@ vi .env
 - `DOMAIN`: 고정 IP 가 `34.64.12.34` 이면 `34-64-12-34.sslip.io`. 도메인을 샀다면 A 레코드를 고정 IP 로 걸고 그 도메인을 쓴다.
 - `BIGCART_JWT_SECRET`: 로그인 토큰 서명 키. 32바이트 이상 임의 문자열(`openssl rand -base64 48`). 없으면 배포가 멈춘다. 바꾸면 기존 로그인이 모두 풀린다.
 - `BIGCART_FCM_CREDENTIALS`(선택): FCM 발송용 Firebase 서비스 계정 키. Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성으로 받은 JSON 을 VM 의 `/srv/bigcart/secrets/firebase.json` 에 두고(`sudo chown -R gitlab-runner: /srv/bigcart/secrets && sudo chmod 600 /srv/bigcart/secrets/firebase.json`), 값은 `/app/secrets/firebase.json` 으로 넣는다. 비워 두면 알림함에만 저장하고 FCM 은 보내지 않는다.
-- `GEMINI_API_KEY`(선택): A02 후기 요약용 Gemini API 키(Google AI Studio 에서 발급). 비워 두면 요약 카드를 숨긴다.
+- `GMS_API_KEY`(선택): A02 후기 요약용 SSAFY GMS 키. 비워 두면 요약 카드를 숨긴다. 모델을 바꿀 때만 `GMS_MODEL` 을 넣는다(기본값 `gpt-5.4-nano`).
 - `.env` 는 VM 에만 둔다. 커밋하지 않는다.
 
 ## 4. 실행

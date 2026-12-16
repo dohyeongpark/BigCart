@@ -35,7 +35,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 
 ## 2. 개발 환경 및 시스템 구조
 
-앱(Kotlin)과 Spring Boot 서버, MySQL로 구성하고, AI는 기기 안의 Gemma 에이전트(A01)와 서버에서 호출하는 Gemini API(A02)로 나눈다. 관리자 웹은 서버에 함께 둔다.
+앱(Kotlin)과 Spring Boot 서버, MySQL로 구성하고, AI는 기기 안의 Gemma 에이전트(A01)와 서버에서 호출하는 SSAFY GMS(A02)로 나눈다. 관리자 웹은 서버에 함께 둔다.
 
 | 구분 | 기술 |
 | --- | --- |
@@ -45,7 +45,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | Server | Java 17, Spring Boot 3, Spring Security + JWT, MyBatis(또는 JPA), springdoc-openapi(Swagger), Firebase Admin SDK |
 | 관리자 웹 | 서버에 포함한 단순 웹 페이지 (제안: Thymeleaf) — 쇼퍼 회원권 사진 승인·반려만 |
 | DB | MySQL 8 |
-| 생성형 AI API | Gemini API (Flash 계열, 구조화 출력) |
+| 생성형 AI API | SSAFY GMS (OpenAI 호환 Chat Completions, 기본 모델 gpt-5.4-nano, 구조화 출력) |
 | 협업·도구 | GitLab, Android Studio, IntelliJ 또는 STS |
 
 &#91;embedded content: BigCart 시스템 구조 · 앱, 서버, 외부 서비스\]
@@ -140,7 +140,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ① 요구사항번호: A02 (필수 — 생성형 AI API)
 
-② 상품 상세 화면에서 후기를 장점·아쉬운 점·추천 대상 3줄로 요약해 보여준다. 요약은 서버가 Gemini API로 만들고 DB에 캐시한다. API 키는 서버에만 둔다.
+② 상품 상세 화면에서 후기를 장점·아쉬운 점·추천 대상 3줄로 요약해 보여준다. 요약은 서버가 SSAFY GMS 로 만들고 DB에 캐시한다. API 키는 서버에만 둔다.
 
 ③ 처리 단계
 
@@ -356,7 +356,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 - **가용성**: 네트워크가 끊겨도 AI 장보기와 장바구니는 동작한다. 주문은 연결 후 다시 시도하도록 안내한다.
 - **응답성**: 일반 API는 로컬 환경에서 1초 이내. 후기 요약은 캐시를 먼저 돌려주고 생성은 비동기로 한다. Gemma 추론은 메인 스레드를 막지 않고 생성 중 표시를 보여준다.
 - **개인정보**: AI 장보기 대화와 내 주문 이력은 기기 밖으로 보내지 않는다. 영수증은 원본을 올리지 않고 품목·가격·합계 영역만 올린다. 화면에서 고객·쇼퍼 이름은 마스킹한다.
-- **보안**: JWT 유효 기간 7일(앱에 재발급 흐름이 없어 자동 로그인을 위해 길게 둔다, 설정값 `bigcart.jwt.expiration`), 비밀번호 BCrypt, 관리자 API는 ADMIN 역할만 허용한다. Gemini API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 관리하고 Git에 올리지 않는다.
+- **보안**: JWT 유효 기간 7일(앱에 재발급 흐름이 없어 자동 로그인을 위해 길게 둔다, 설정값 `bigcart.jwt.expiration`), 비밀번호 BCrypt, 관리자 API는 ADMIN 역할만 허용한다. GMS API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 관리하고 Git에 올리지 않는다.
 - **정합성·신뢰성**: 상태 전이와 금액 계산은 서버에서만 한다. FCM은 DB 저장이 끝난 뒤 보내고, 실패하면 1회 재시도한다.
 - **사용자 편의성**: 화면 디자인은 평가 대상이 아니므로 기본 Material 3 컴포넌트를 쓴다.
 

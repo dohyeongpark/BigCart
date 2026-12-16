@@ -185,7 +185,7 @@ erDiagram
         varchar cons "단점 요약"
         varchar recommended_for "추천 대상"
         int based_on_count "요약 기준 후기 수"
-        varchar model "예: gemini-flash"
+        varchar model "예: gpt-5.4-nano"
     }
 
 %% --- [도메인 5: 혜택 · 알림 · 설정] ---
@@ -224,7 +224,7 @@ erDiagram
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
 | `review` | 상품 후기 | F10~F13, A02 | 65 |
-| `review_summary` | Gemini 후기 요약 캐시 | A02 | 0 (서버가 생성) |
+| `review_summary` | AI 후기 요약 캐시 | A02 | 0 (서버가 생성) |
 | `stamp_history` | Stamp 적립 이력 | F14 | 2 |
 | `notification` | 알림함 | F17 | 4 |
 
@@ -387,11 +387,11 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 ### review_summary (서버가 생성)
 
-시드에는 없다. 서버가 Gemini로 만들어 넣는 행의 형태는 다음과 같다.
+시드에는 없다. 서버가 SSAFY GMS 로 만들어 넣는 행의 형태는 다음과 같다.
 
 | product_id | pros | cons | recommended_for | based_on_count | model |
 | --- | --- | --- | --- | --- | --- |
-| 2 | 알이 크고 고소해 간식으로 좋아요 | 양이 많아 소분·냉동 보관이 필요해요 | 견과류를 매일 챙겨 먹는 분 | 8 | gemini-flash 계열 |
+| 2 | 알이 크고 고소해 간식으로 좋아요 | 양이 많아 소분·냉동 보관이 필요해요 | 견과류를 매일 챙겨 먹는 분 | 8 | gpt-5.4-nano |
 
 `product.review_count - based_on_count >= 5` 가 되면 다시 생성한다.
 
