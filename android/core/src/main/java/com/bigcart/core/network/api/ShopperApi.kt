@@ -1,6 +1,8 @@
 package com.bigcart.core.network.api
 
 import com.bigcart.core.network.dto.ArriveRequest
+import com.bigcart.core.network.dto.MembershipStatusDto
+import com.bigcart.core.network.dto.MembershipVerifyRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import okhttp3.MultipartBody
@@ -63,6 +65,18 @@ interface ShopperApi {
     /** 배송 출발(PAID → DELIVERING). */
     @POST("api/shopper/orders/{orderId}/depart")
     suspend fun depart(@Path("orderId") orderId: Long): ShopperOrderDetailDto
+
+    /** 내 회원권 인증 상태(서버 MembershipController). */
+    @GET("api/shoppers/membership")
+    suspend fun getMembershipStatus(): MembershipStatusDto
+
+    /**
+     * 회원권 기기 인증 결과 제출. 사진은 보내지 않는다(회원권 정보 미저장, 2026-12-16 사용자 결정).
+     * TODO(B-서버): 지금 서버는 POST /api/shoppers/membership(사진 multipart) 만 있다. 사진 없이 결과만 받는 이 API 와
+     *  인증 유효기간 1년(validUntil) 처리, 만료 시 쇼퍼 기능 제한이 필요하다. TODO(명세 9장) 경로 추정.
+     */
+    @POST("api/shoppers/membership/verify")
+    suspend fun verifyMembership(@Body body: MembershipVerifyRequest): MembershipStatusDto
 
     /** 문 앞 배달 완료 사진(DELIVERING → COMPLETED). */
     @Multipart

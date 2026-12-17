@@ -5,6 +5,7 @@ import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
@@ -212,6 +213,21 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
             return error(ApiErrorCode.ITEMS_PENDING)
         }
         return update(orderId, setOf(OrderStatus.SHOPPING)) { it.copy(status = OrderStatus.PAID, paidAmount = it.itemsAmount - it.refundAmount, paidAt = now()) }
+    }
+
+    private var membership = MembershipStatusDto()
+
+    override suspend fun getMembershipStatus(): Result<MembershipStatusDto> {
+        delay(FAKE_DELAY)
+        return Result.success(membership)
+    }
+
+    /** 서버 흉내: 기기 인증 결과를 받으면 승인하고 만료일은 오늘 + 1년(서버가 정한다고 가정한 값). */
+    override suspend fun verifyMembership(cardType: String): Result<MembershipStatusDto> {
+        delay(FAKE_DELAY)
+        val today = java.time.LocalDate.now()
+        membership = MembershipStatusDto("APPROVED", null, now(), now(), today.plusYears(1).toString())
+        return Result.success(membership)
     }
 
     override suspend fun depart(orderId: Long) =

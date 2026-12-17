@@ -5,6 +5,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.bigcart.core.navigation.Route
 import com.bigcart.shopper.ui.main.ShopperMainScreen
+import com.bigcart.shopper.ui.membership.MembershipVerifyScreen
 import com.bigcart.shopper.ui.order.ShopperOrderScreen
 import com.bigcart.shopper.ui.pending.ShopperPendingScreen
 import com.bigcart.shopper.ui.receipt.ReceiptScreen
@@ -16,7 +17,10 @@ import com.bigcart.shopper.ui.receipt.ReceiptScreen
 fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> Unit) {
     val back: () -> Unit = { navController.popBackStack() }
 
-    composable<Route.ShopperPending> { ShopperPendingScreen(onLogout = onLogout) }
+    composable<Route.ShopperPending> {
+        ShopperPendingScreen(onLogout = onLogout, onVerifyMembership = { navController.navigate(Route.ShopperMembership) })
+    }
+    composable<Route.ShopperMembership> { MembershipVerifyScreen(onBack = back) }
     composable<Route.ShopperHome> {
         // 하단 탭 4개(오늘 주문·피킹·배달·마이). 주문 상세·영수증은 이 위에 쌓인다.
         ShopperMainScreen(onOrder = { navController.navigate(Route.ShopperOrder(it)) }, onLogout = onLogout)

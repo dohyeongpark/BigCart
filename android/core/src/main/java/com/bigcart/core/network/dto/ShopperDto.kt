@@ -71,3 +71,30 @@ data class ShopperOrderItemDto(
 data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = null)
 
 // 영수증 대조(A03)는 기기가 한다(서버 SCRUM-36). 대조 결과 모델은 shopper 모듈 receipt 패키지에 있다.
+
+/**
+ * GET /api/shoppers/membership 응답(서버 MembershipStatusDto). 아직 인증하지 않았으면 값이 모두 null.
+ * status: PENDING / APPROVED / REJECTED. [validUntil] 은 인증 만료일(yyyy-MM-dd).
+ * TODO(B-서버): 서버 MembershipStatusDto 에 validUntil(인증일 + 1년) 추가. 없으면 앱은 만료일을 표시하지 않는다.
+ */
+@Serializable
+data class MembershipStatusDto(
+    val status: String? = null,
+    val rejectReason: String? = null,
+    val submittedAt: String? = null,
+    val reviewedAt: String? = null,
+    val validUntil: String? = null,
+)
+
+/**
+ * 회원권 기기 인증 결과. 앞면(카드 종류)·뒷면(회원번호 형식·이름 일치)을 기기에서 확인한 뒤 결과만 보낸다.
+ * 사진·회원번호·이름은 보내지 않는다(회원권 정보 미저장).
+ * [cardType] GOLD_STAR / BUSINESS / EXECUTIVE.
+ */
+@Serializable
+data class MembershipVerifyRequest(
+    val cardType: String,
+    val frontChecked: Boolean = true,
+    val backChecked: Boolean = true,
+    val nameMatched: Boolean = true,
+)

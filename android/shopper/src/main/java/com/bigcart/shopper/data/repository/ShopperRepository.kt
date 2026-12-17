@@ -1,6 +1,7 @@
 package com.bigcart.shopper.data.repository
 
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 
@@ -26,6 +27,12 @@ interface ShopperRepository {
     /** 잘라낸 영수증 이미지(JPEG)와 기기가 계산한 요약을 증빙으로 올린다. 결제 조건이 아니다. */
     suspend fun uploadReceipt(orderId: Long, image: ByteArray, matchedCount: Int?, recognizedTotal: Int?): Result<ShopperOrderDetailDto>
     suspend fun pay(orderId: Long): Result<ShopperOrderDetailDto>
+
+    /** 회원권 인증 상태(GET /api/shoppers/membership). */
+    suspend fun getMembershipStatus(): Result<MembershipStatusDto>
+
+    /** 기기에서 앞·뒷면을 확인한 결과만 보낸다. 사진·회원번호·이름은 보내지 않는다. */
+    suspend fun verifyMembership(cardType: String): Result<MembershipStatusDto>
 
     suspend fun depart(orderId: Long): Result<ShopperOrderDetailDto>
     suspend fun doorDelivered(orderId: Long, photo: ByteArray): Result<ShopperOrderDetailDto>

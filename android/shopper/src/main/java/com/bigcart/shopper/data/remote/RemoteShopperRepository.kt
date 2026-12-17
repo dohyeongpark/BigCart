@@ -4,6 +4,7 @@ import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.ShopperApi
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.ArriveRequest
+import com.bigcart.core.network.dto.MembershipVerifyRequest
 import com.bigcart.shopper.data.repository.ShopperRepository
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -33,6 +34,9 @@ class RemoteShopperRepository @Inject constructor(
         api.uploadReceipt(orderId, jpegPart("image", "receipt.jpg", image), matchedCount?.let(::textPart), recognizedTotal?.let(::textPart))
     }
     override suspend fun pay(orderId: Long) = apiCall { api.pay(orderId) }
+
+    override suspend fun getMembershipStatus() = apiCall { api.getMembershipStatus() }
+    override suspend fun verifyMembership(cardType: String) = apiCall { api.verifyMembership(MembershipVerifyRequest(cardType)) }
 
     override suspend fun depart(orderId: Long) = apiCall { api.depart(orderId) }
     override suspend fun doorDelivered(orderId: Long, photo: ByteArray) =

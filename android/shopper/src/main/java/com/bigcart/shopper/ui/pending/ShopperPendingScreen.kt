@@ -27,7 +27,7 @@ import com.bigcart.shopper.ui.common.ShopperTopBar
 
 /** 쇼퍼 가입 후 관리자 승인 전(LoginResponse.approved == false) 화면. 로그아웃은 app 이 넘겨준다. */
 @Composable
-fun ShopperPendingScreen(onLogout: () -> Unit) {
+fun ShopperPendingScreen(onLogout: () -> Unit, onVerifyMembership: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         ShopperTopBar("쇼퍼 인증", onBack = null)
         Column(
@@ -50,6 +50,8 @@ fun ShopperPendingScreen(onLogout: () -> Unit) {
                 }
             }
         }
+        // 회원권은 카메라로 뒷면을 찍어 기기에서 확인한다(사진·회원번호 미저장, 인증 1년 유효).
+        BcButton("회원권 인증하기", onVerifyMembership, Modifier.fillMaxWidth().padding(horizontal = 16.dp), leadingIcon = BcIcons.camera)
         BcButton("로그아웃", onLogout, Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), type = BcButtonType.Secondary)
     }
 }
