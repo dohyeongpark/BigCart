@@ -1,6 +1,6 @@
 package com.ssafy.bigcart.server.auth.controller;
 
-import com.ssafy.bigcart.server.auth.dto.EmailCheckResponseDto;
+import com.ssafy.bigcart.server.auth.dto.DuplicateCheckResponseDto;
 import com.ssafy.bigcart.server.auth.dto.FindEmailRequestDto;
 import com.ssafy.bigcart.server.auth.dto.FindEmailResponseDto;
 import com.ssafy.bigcart.server.auth.dto.LoginRequestDto;
@@ -37,7 +37,9 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "회원가입 (F02)", description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED.")
+    @Operation(summary = "회원가입 (F02)",
+            description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED, 다른 회원이 쓰는 닉네임이면 409 NICKNAME_DUPLICATED, "
+                    + "닉네임에 비속어가 있으면 400 NICKNAME_NOT_ALLOWED.")
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public void signup(@Valid @RequestBody SignupRequestDto request) {
@@ -46,8 +48,16 @@ public class AuthController {
 
     @Operation(summary = "이메일 중복 확인 (F03)")
     @GetMapping("/email-check")
-    public EmailCheckResponseDto checkEmail(@RequestParam String email) {
-        return new EmailCheckResponseDto(authService.isEmailAvailable(email));
+    public DuplicateCheckResponseDto checkEmail(@RequestParam String email) {
+        return new DuplicateCheckResponseDto(authService.isEmailAvailable(email));
+    }
+
+    @Operation(summary = "닉네임 확인(글자 수·비속어·중복)",
+            description = "가입이나 변경 전에 부른다. 앞뒤 공백을 뺀 2~20자가 아니면 400 INVALID_INPUT, "
+                    + "비속어가 있으면 400 NICKNAME_NOT_ALLOWED, 이미 쓰는 닉네임이면 available 이 false.")
+    @GetMapping("/nickname-check")
+    public DuplicateCheckResponseDto checkNickname(@RequestParam String nickname) {
+        return new DuplicateCheckResponseDto(authService.isNicknameAvailable(nickname));
     }
 
     @Operation(summary = "로그인 (F04)", description = "JWT 와 role 을 준다. 틀리면 401 INVALID_CREDENTIALS.")

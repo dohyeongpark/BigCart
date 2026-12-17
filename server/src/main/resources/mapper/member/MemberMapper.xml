@@ -2,14 +2,18 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.bigcart.server.member.mapper.MemberMapper">
 
+    <sql id="columns">
+        id, email, password_hash, name, nickname, phone, role, stamp_count, fcm_token, created_at
+    </sql>
+
     <select id="findByEmail" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
-        SELECT id, email, password_hash, name, phone, role, stamp_count, fcm_token, created_at
+        SELECT <include refid="columns"/>
         FROM users
         WHERE email = #{email}
     </select>
 
     <select id="findById" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
-        SELECT id, email, password_hash, name, phone, role, stamp_count, fcm_token, created_at
+        SELECT <include refid="columns"/>
         FROM users
         WHERE id = #{id}
     </select>
@@ -18,9 +22,13 @@
         SELECT EXISTS(SELECT 1 FROM users WHERE email = #{email})
     </select>
 
+    <select id="existsByNickname" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM users WHERE nickname = #{nickname})
+    </select>
+
     <!-- 가입 때 입력한 그대로(하이픈 포함 가능) 저장하므로 숫자만 남겨 비교한다. -->
     <select id="findLatestByNameAndPhone" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
-        SELECT id, email, password_hash, name, phone, role, stamp_count, fcm_token, created_at
+        SELECT <include refid="columns"/>
         FROM users
         WHERE name = #{name}
           AND REGEXP_REPLACE(phone, '[^0-9]', '') = #{phoneDigits}
@@ -29,8 +37,8 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO users (email, password_hash, name, phone, role)
-        VALUES (#{email}, #{passwordHash}, #{name}, #{phone}, #{role})
+        INSERT INTO users (email, password_hash, name, nickname, phone, role)
+        VALUES (#{email}, #{passwordHash}, #{name}, #{nickname}, #{phone}, #{role})
     </insert>
 
     <!-- 제출할 때마다 행이 쌓이므로 가장 최근 행(id 가 가장 큰 행)으로 판정한다. -->
@@ -44,6 +52,10 @@
 
     <update id="updatePasswordHash">
         UPDATE users SET password_hash = #{passwordHash} WHERE id = #{userId}
+    </update>
+
+    <update id="updateNickname">
+        UPDATE users SET nickname = #{nickname} WHERE id = #{userId}
     </update>
 
     <update id="updateFcmToken">

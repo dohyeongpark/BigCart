@@ -17,6 +17,9 @@ public interface AuthService {
 
     boolean isEmailAvailable(String email);
 
+    /** 앞뒤 공백을 뺀 2~20자가 아니면 INVALID_INPUT, 비속어가 있으면 NICKNAME_NOT_ALLOWED. */
+    boolean isNicknameAvailable(String nickname);
+
     LoginResponseDto login(LoginRequestDto request);
 
     void logout(long userId);

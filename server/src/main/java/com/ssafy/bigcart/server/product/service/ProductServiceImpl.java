@@ -7,6 +7,7 @@ import com.ssafy.bigcart.server.product.dto.ProductDetailDto;
 import com.ssafy.bigcart.server.product.dto.ProductDto;
 import com.ssafy.bigcart.server.product.dto.ProductListItemDto;
 import com.ssafy.bigcart.server.product.dto.ProductReviewDto;
+import com.ssafy.bigcart.server.product.dto.ProductReviewRowDto;
 import com.ssafy.bigcart.server.product.mapper.ProductMapper;
 import com.ssafy.bigcart.server.review.service.ReviewSummaryService;
 import java.text.NumberFormat;
@@ -72,7 +73,7 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
         }
         List<ProductReviewDto> reviews = productMapper.selectRecentReviews(productId, DETAIL_REVIEW_LIMIT).stream()
-                .map(ProductServiceImpl::maskAuthor)
+                .map(ProductReviewRowDto::toDto)
                 .toList();
         Double rating = p.getReviewCount() == 0 || p.getRatingAvg() == null ? null : p.getRatingAvg().doubleValue();
 
@@ -100,12 +101,6 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
-    /** 매퍼가 읽은 원본 작성자 이름을 가린다. 상품 상세와 후기 목록(ReviewServiceImpl)이 같이 쓴다. */
-    public static ProductReviewDto maskAuthor(ProductReviewDto review) {
-        return new ProductReviewDto(review.id(), maskName(review.authorNickname()), review.rating(),
-                review.content(), review.createdAt());
-    }
-
     /** 상위 탭이면 묶인 하위 카테고리 전체, 아니면 하위 카테고리 이름 하나. 비어 있으면 null(전체). */
     static List<String> resolveCategories(String category) {
         if (category == null || category.isBlank()) {
@@ -121,17 +116,5 @@ public class ProductServiceImpl implements ProductService {
             return null;
         }
         return unitBasis + "당 " + NumberFormat.getNumberInstance(Locale.KOREA).format(unitPrice) + "원";
-    }
-
-    /** 앱 NameMasker 와 같은 규칙: 첫 글자만 남기고 ○ 로 가린다. "정하늘" → "정○○" */
-    static String maskName(String name) {
-        String n = name == null ? "" : name.trim();
-        if (n.isEmpty()) {
-            return "";
-        }
-        if (n.length() == 1) {
-            return "○";
-        }
-        return n.charAt(0) + "○".repeat(n.length() - 1);
     }
 }

@@ -128,6 +128,24 @@ class ReviewApiIntegrationTest {
                 .hasStatusOk().bodyJson().extractingPath("$.content[*].id").asArray().doesNotContain(reviewId);
     }
 
+    @Test
+    void 작성자에게_닉네임이_있으면_닉네임을_없으면_가린_이름을_보여준다() {
+        jdbc.update("UPDATE users SET nickname = '라면러버' WHERE id = 101");
+        try {
+            // 상품 124 시드 후기 최신순: 정하늘(101) → 송예린(107)
+            assertThat(mvc.get().uri("/api/products/124/reviews"))
+                    .hasStatusOk().bodyJson().satisfies(json -> {
+                        json.assertThat().extractingPath("$.content[0].authorNickname").isEqualTo("라면러버");
+                        json.assertThat().extractingPath("$.content[1].authorNickname").isEqualTo("송○○");
+                    });
+            // 상품 상세의 최신 후기도 같은 이름을 보여준다
+            assertThat(mvc.get().uri("/api/products/124"))
+                    .hasStatusOk().bodyJson().extractingPath("$.reviews[0].authorNickname").isEqualTo("라면러버");
+        } finally {
+            jdbc.update("UPDATE users SET nickname = NULL WHERE id = 101");
+        }
+    }
+
     // ---- 도우미 ----
 
     private void assertProductStats(long productId, double rating, int reviewCount) {
