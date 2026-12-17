@@ -204,9 +204,12 @@ data class SignupUiState(
     val email: String = "",
     val password: String = "",
     val name: String = "",
+    val nickname: String = "",
     val phone: String = "",
     /** null = 확인 전, true = 사용 가능, false = 중복 */
     val emailAvailable: Boolean? = null,
+    /** 닉네임 중복 확인 결과. null = 확인 전, true = 사용 가능, false = 중복 */
+    val nicknameAvailable: Boolean? = null,
     val loading: Boolean = false,
     val error: String? = null,
     val done: Boolean = false,
@@ -220,7 +223,19 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
     fun onEmail(v: String) = _state.update { it.copy(email = v, emailAvailable = null, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v) }
     fun onName(v: String) = _state.update { it.copy(name = v) }
+    fun onNickname(v: String) = _state.update { it.copy(nickname = v, nicknameAvailable = null, error = null) }
     fun onPhone(v: String) = _state.update { it.copy(phone = v) }
+
+    /**
+     * 닉네임 "중복 확인" 버튼.
+     * 지금은 화면만 있고 서버 확인이 없어서, 버튼을 누르면 일단 사용 가능으로 표시한다.
+     */
+    fun checkNickname() {
+        // TODO(B-서버): 닉네임 중복 확인 API 필요(예: GET /api/auth/nickname-check?nickname=). TODO(명세 9장)
+        //  생기면 AuthRepository 에 isNicknameAvailable 을 두고 checkEmail 과 같은 모양으로 바꾼다.
+        if (_state.value.nickname.isBlank()) return
+        _state.update { it.copy(nicknameAvailable = true) }
+    }
 
     fun checkEmail() = viewModelScope.launch {
         repo.isEmailAvailable(_state.value.email.trim())
@@ -234,6 +249,8 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
         if (s.password.length < 8 || s.name.isBlank() || s.phone.isBlank()) {
             _state.update { it.copy(error = "모든 항목을 입력해 주세요. 비밀번호는 8자 이상.") }; return
         }
+        // TODO(B-서버): 서버가 닉네임을 받게 되면 SignupRequest 에 nickname 을 추가해 함께 보내고,
+        //  가입 전에 nicknameAvailable == true 인지 검사한다. 지금은 닉네임을 보내지 않는다. TODO(명세 9장)
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {
             repo.signup(SignupRequest(s.email.trim(), s.password, s.name.trim(), s.phone.trim()))
@@ -265,6 +282,15 @@ fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
             }
             BcTextField(s.password, vm::onPassword, "비밀번호 (8자 이상)", password = true)
             BcTextField(s.name, vm::onName, "이름")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                BcTextField(s.nickname, vm::onNickname, "닉네임", Modifier.weight(1f))
+                BcButton("중복 확인", vm::checkNickname, type = BcButtonType.Secondary, enabled = s.nickname.isNotBlank())
+            }
+            when (s.nicknameAvailable) {
+                true -> Text("사용할 수 있는 닉네임이에요.", style = BcType.caption12, color = BcColor.SuccessText)
+                false -> Text("이미 사용 중인 닉네임이에요.", style = BcType.caption12, color = BcColor.ErrorText)
+                null -> Unit
+            }
             BcTextField(s.phone, vm::onPhone, "휴대폰 번호", keyboardType = KeyboardType.Phone)
             s.error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         }
