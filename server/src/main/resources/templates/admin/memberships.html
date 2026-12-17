@@ -25,6 +25,7 @@
 </header>
 <p class="message" th:if="${message}" th:text="${message}"></p>
 <p class="error" th:if="${error}" th:text="${error}"></p>
+<p>승인하면 1년 동안 유효해요. 승인하거나 반려하면 회원권 사진은 바로 삭제돼요.</p>
 <p th:if="${#lists.isEmpty(memberships)}">승인 대기 중인 신청이 없어요.</p>
 <table th:unless="${#lists.isEmpty(memberships)}">
     <thead>

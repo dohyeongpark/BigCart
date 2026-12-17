@@ -9,7 +9,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 쇼퍼 주문 API (S01~S04, O01~O03). 수령 방식은 문 앞 배송 하나뿐이다.
- * 모든 메서드는 쇼퍼 역할과 회원권 승인을 먼저 확인한다. 주문 단위 동작은 담당 쇼퍼만 할 수 있다(수락 제외).
+ * 모든 메서드는 쇼퍼 역할을 확인한다. 수락 대기 목록과 수락은 유효한 회원권 승인도 있어야 한다.
+ * 이미 맡은 주문은 담당 쇼퍼인지만 확인한다(승인이 만료돼도 끝까지 처리할 수 있다).
  */
 public interface ShopperOrderService {
 

@@ -62,11 +62,11 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | A02 | AI | AI 후기 3줄 요약 | 후기 5개 이상인 상품을 생성형 AI API로 장점·아쉬운 점·추천 대상 3줄로 요약한다 | 필수 |
 | A03 | AI | 영수증 인식 | 온디바이스 OCR로 품목·수량을 읽어 기기에서 주문과 대조하고, 품목·가격·합계 영역만 잘라 분쟁 대비 증빙으로 서버에 올린다 | 기본 |
 | F01 | 상품 | 매장별 상품 목록 | 매장을 고르고 카테고리별 상품과 누적 주문 수 기준 인기 상품을 본다 (두 매장 상품 목록 공통) | 기본 |
-| F02 | 회원 | 회원가입 | 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼) 입력. 쇼퍼는 회원권 사진을 제출한다 | 기본 |
+| F02 | 회원 | 회원가입 | 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼) 입력. 쇼퍼는 앱이 기기에서 회원권 카드를 확인한 뒤 사진을 제출한다 | 기본 |
 | F03 | 회원 | 이메일 중복 확인 | 가입 시 이메일 중복 여부를 확인한다 | 기본 |
 | F04 | 회원 | 로그인 유지 | JWT를 발급하고 로그아웃 전까지 자동 로그인을 유지한다 | 기본 |
 | F05 | 회원 | 로그아웃 | 토큰을 지우고 FCM 토큰을 서버에서 해제한다 | 기본 |
-| M01 | 관리자 | 회원권 사진 인증 | 관리자 웹에서 쇼퍼가 제출한 사진을 보고 승인·반려한다 | 기본 |
+| M01 | 관리자 | 회원권 사진 인증 | 관리자 웹에서 쇼퍼가 제출한 사진을 보고 승인·반려한다. 승인은 1년 동안 유효하고, 심사가 끝나면 사진을 지운다 | 기본 |
 | F06 | 주문 | 장바구니·주문 | 문 앞 배송지를 정하고, 결제 예정 금액(상품+수수료+배송비)을 모의 승인해 주문한다 | 기본 |
 | F07 | 회원 | 회원 정보 조회 | 회원 정보, 등급·Stamp, 최근 주문을 함께 조회한다 | 기본 |
 | F08 | 주문 | 주문 상세 조회 | 상태, 품목별 진행(대기/담음/품절), 금액 내역(상품·수수료·배송비·품절 환불·최종)을 보여준다 | 기본 |
@@ -186,7 +186,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 비속어는 서버의 단어 목록(`server/src/main/resources/nickname/`)으로 찾는다. 대소문자와 사이에 넣은 숫자·기호·공백은 무시하고 비교하며, 우연히 글자가 겹치는 평범한 말은 허용 목록에 둔다.
 - 이메일 입력이 끝나면 중복을 확인하고, 중복이면 입력란 아래에 "이미 가입된 이메일이에요"를 표시한다.
 - 로그인은 고객·쇼퍼 공용이다. 서버가 JWT와 `role`을 돌려주고, 앱은 토큰을 DataStore에 저장해 재실행 시 역할별 홈으로 바로 이동한다. 로그아웃하면 토큰을 지우고 서버의 FCM 토큰을 해제한다.
-- 쇼퍼는 가입 후 회원권 사진을 제출한다. 관리자가 관리자 웹에서 승인하기 전까지는 로그인해도 "인증 대기 중" 화면만 보인다. 반려되면 사유를 보여주고 다시 제출할 수 있다.
+- 쇼퍼는 가입 후 회원권을 인증한다. 앱이 먼저 기기에서 카드를 확인하고, 통과하면 그 사진을 서버에 제출한다. 관리자가 관리자 웹에서 승인하기 전까지는 로그인해도 "인증 대기 중" 화면만 보인다. 반려되면 사유를 보여주고 다시 제출할 수 있다.
+- 승인은 1년 동안 유효하다. 승인일 + 1년이 되는 날(`validUntil`)까지 쓸 수 있고, 다음 날부터 만료(`EXPIRED`)라 사진을 다시 제출해 승인받아야 한다. 만료되거나 다시 심사 중이면 수락 대기 주문을 보거나 수락할 수 없지만, 이미 맡은 주문은 끝까지 처리할 수 있다.
+- 회원권 사진은 심사에만 쓴다. 승인하거나 반려하면 서버가 사진 파일을 지운다.
 - 관리자 웹은 관리자 로그인, 승인 대기 목록, 사진 보기, \[승인\]·\[반려(사유)\] 화면만 둔다. 결과는 FCM으로 쇼퍼에게 알린다.
 - 마이 화면은 회원 정보, 등급·Stamp, 최근 주문을 한 번의 호출(`GET /api/users/me`)로 받는다.
 
@@ -266,7 +268,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
 | user | id(PK), email(UNIQUE), password\_hash, name, nickname(UNIQUE, NULL 허용), phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
-| shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상 |
+| shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상. 만료(EXPIRED)는 저장하지 않고 reviewed\_at + 1년으로 계산. 심사가 끝나면 사진 파일은 지우고 주소 값만 남김 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
 | product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
 | orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_image\_url, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_image\_url은 잘라낸 영역(분쟁 증빙), receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함 |
@@ -299,8 +301,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
 | GET | /api/notifications | 알림함 목록 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
-| POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING | F02, M01 |
-| GET | /api/shoppers/membership | 내 회원권 최근 심사 상태(미제출이면 값이 모두 null) | F02, M01 |
+| POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 (앱 미연결) | F02, M01 |
+| GET | /api/shoppers/membership | 내 회원권 상태 `{status, rejectReason, submittedAt, reviewedAt, validUntil}`. `status` 는 PENDING·APPROVED·REJECTED·EXPIRED, `validUntil` 은 승인이 유효한 마지막 날(yyyy-MM-dd, APPROVED·EXPIRED 일 때만). 미제출이면 값이 모두 null | F02, M01 |
 | GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |
 | GET | /admin/memberships | 승인 대기 목록·사진 보기 (관리자 웹) | M01 |
 | POST | /admin/memberships/{id}/approve, /reject | 승인·반려(사유) (관리자 웹, 폼) | M01 |
@@ -344,7 +346,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | NICKNAME\_NOT\_ALLOWED | 400 | 비속어가 든 닉네임 (앱 추가 필요) |
 | INVALID\_CREDENTIALS | 401 | 이메일 또는 비밀번호 불일치 |
 | MEMBER\_NOT\_FOUND | 404 | 일치하는 회원 없음 (아이디·비밀번호 찾기) |
-| MEMBERSHIP\_NOT\_APPROVED | 403 | 인증 전 쇼퍼 (앱 추가 필요) |
+| MEMBERSHIP\_NOT\_APPROVED | 403 | 회원권 승인이 없거나 만료된 쇼퍼가 수락 대기 주문을 조회하거나 수락함 |
 | ORDER\_NOT\_CANCELABLE | 409 | 쇼퍼 배정 후 취소 요청 |
 | OUT\_OF\_DELIVERY\_RANGE | 400 | 문 앞 배송 거리(20km) 밖 |
 | INVALID\_STATUS | 409 | 허용되지 않는 상태 전이 |

@@ -88,9 +88,7 @@ class ShopperOrderApiIntegrationTest {
                 });
         assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/depart"))
                 .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("DELIVERING");
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3});
-        assertThat(mvc.post().uri("/api/shopper/orders/" + orderId + "/door-delivered").multipart().file(photo)
-                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+        assertThat(doorDelivered(SHOPPER, orderId))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.status").isEqualTo("COMPLETED");
                     json.assertThat().extractingPath("$.receiveType").isEqualTo("DELIVERY");
@@ -119,7 +117,7 @@ class ShopperOrderApiIntegrationTest {
         }
 
         // 폰이 계산한 숫자는 검증 없이 그대로 기록한다(주문 합계와 달라도 된다)
-        assertThat(uploadReceipt(withReceipt, "1", "61380"))
+        assertThat(uploadReceipt(SHOPPER, withReceipt, "1", "61380"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.receiptImageUrl").asString()
                             .startsWith("/uploads/receipt/" + withReceipt + "-");
@@ -201,10 +199,40 @@ class ShopperOrderApiIntegrationTest {
 
     @Test
     void 회원권_승인_전_쇼퍼는_MEMBERSHIP_NOT_APPROVED_로_거부한다() {
-        assertThat(mvc.get().uri("/api/shopper/orders/available")
-                .header("X-User-Id", PENDING_SHOPPER).header("X-User-Role", "SHOPPER"))
+        assertThat(get(PENDING_SHOPPER, "/api/shopper/orders/available"))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson().extractingPath("$.code").isEqualTo("MEMBERSHIP_NOT_APPROVED");
+    }
+
+    @Test
+    void 승인이_만료된_쇼퍼는_새_주문은_못_맡지만_이미_맡은_주문은_끝까지_처리한다() {
+        long shopper = insertApprovedShopper();
+        jdbc.update("UPDATE shopper_membership SET reviewed_at = NOW() - INTERVAL 2 YEAR WHERE user_id = ?", shopper);
+
+        long newOrder = insertOrder("PLACED", null, 24990);
+        assertThat(post(shopper, "/api/shopper/orders/" + newOrder + "/accept"))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.code").isEqualTo("MEMBERSHIP_NOT_APPROVED");
+
+        long orderId = insertOrder("ASSIGNED", shopper, 24990, 16990);
+        List<Long> items = itemIds(orderId);
+        String order = "/api/shopper/orders/" + orderId;
+        assertThat(get(shopper, "/api/shopper/orders"))
+                .hasStatusOk().bodyJson().extractingPath("$[0].id").isEqualTo((int) orderId);
+        assertThat(get(shopper, order)).hasStatusOk();
+        // 승인된 쇼퍼라도 남의 주문은 처리할 수 없다
+        assertThat(post(SHOPPER, order + "/pay"))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.code").isEqualTo("FORBIDDEN");
+        assertThat(postJson(shopper, order + "/arrive",
+                "{\"latitude\":" + STORE_LAT + ",\"longitude\":" + STORE_LNG + "}")).hasStatusOk();
+        assertThat(post(shopper, order + "/items/" + items.get(0) + "/pick")).hasStatusOk();
+        assertThat(post(shopper, order + "/items/" + items.get(1) + "/sold-out")).hasStatusOk();
+        assertThat(uploadReceipt(shopper, orderId, "1", "24990")).hasStatusOk();
+        assertThat(post(shopper, order + "/pay")).hasStatusOk();
+        assertThat(post(shopper, order + "/depart")).hasStatusOk();
+        assertThat(doorDelivered(shopper, orderId))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
     }
 
     // ---- 도우미 ----
@@ -214,11 +242,21 @@ class ShopperOrderApiIntegrationTest {
     }
 
     /** 영수증 업로드: image(잘라낸 사진) + matchedCount·recognizedTotal(폰이 계산한 요약). */
-    private MvcTestResult uploadReceipt(long orderId, String matchedCount, String recognizedTotal) {
+    private MvcTestResult uploadReceipt(long userId, long orderId, String matchedCount, String recognizedTotal) {
         MockMultipartFile image = new MockMultipartFile("image", "receipt.jpg", "image/jpeg", new byte[] {1, 2, 3});
         return mvc.post().uri("/api/shopper/orders/" + orderId + "/receipt").multipart().file(image)
                 .param("matchedCount", matchedCount).param("recognizedTotal", recognizedTotal)
-                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER").exchange();
+                .header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    private MvcTestResult doorDelivered(long userId, long orderId) {
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        return mvc.post().uri("/api/shopper/orders/" + orderId + "/door-delivered").multipart().file(photo)
+                .header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    private MvcTestResult get(long userId, String uri) {
+        return mvc.get().uri(uri).header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
     }
 
     private MvcTestResult post(long userId, String uri) {

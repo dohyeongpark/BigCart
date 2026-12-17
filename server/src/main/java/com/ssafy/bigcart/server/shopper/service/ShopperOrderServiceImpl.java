@@ -4,6 +4,7 @@ import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.Role;
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.membership.service.MembershipService;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.service.NotificationService;
 import com.ssafy.bigcart.server.order.domain.DeliveryRangeChecker;
@@ -39,23 +40,24 @@ import org.springframework.web.multipart.MultipartFile;
 @Transactional
 public class ShopperOrderServiceImpl implements ShopperOrderService {
 
-    private static final String MEMBERSHIP_APPROVED = "APPROVED";
     /** 수령 방식은 문 앞 배송 하나뿐이다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거 */
     private static final String RECEIVE_TYPE_DELIVERY = "DELIVERY";
     /** 업로드 파일을 내려주는 URL 접두어(시드의 /uploads/... 와 같은 형식). */
     private static final String UPLOAD_URL_PREFIX = "/uploads/";
 
     private final ShopperOrderMapper mapper;
+    private final MembershipService membershipService;
     private final NotificationService notificationService;
     private final StampService stampService;
     private final RefundCalculator refundCalculator = new RefundCalculator();
     /** 업로드 파일을 둘 폴더. 운영 컨테이너는 작업 폴더가 /app 이라 기본값이 /app/uploads 볼륨이 된다. */
     private final Path uploadDir;
 
-    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, NotificationService notificationService,
-                                   StampService stampService,
+    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, MembershipService membershipService,
+                                   NotificationService notificationService, StampService stampService,
                                    @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.mapper = mapper;
+        this.membershipService = membershipService;
         this.notificationService = notificationService;
         this.stampService = stampService;
         this.uploadDir = Path.of(uploadDir);
@@ -73,14 +75,13 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     @Override
     @Transactional(readOnly = true)
     public List<ShopperOrderSummaryDto> getMyOrders(AuthUser user) {
-        requireApprovedShopper(user);
+        user.requireRole(Role.SHOPPER);
         return mapper.selectOrdersByShopper(user.id()).stream().map(this::toSummary).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public ShopperOrderDetailDto getOrder(AuthUser user, long orderId) {
-        requireApprovedShopper(user);
         loadOwnedOrder(user, orderId, false);
         return detail(orderId);
     }
@@ -110,7 +111,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     @Override
     public ShopperOrderDetailDto arrive(AuthUser user, long orderId, ArriveRequestDto request) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         OrderStatus next = transition(() -> OrderStateMachine.startShopping(status(order)));
         if (!isInStoreRadius(order, request)) {
@@ -125,7 +125,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     @Override
     public ShopperOrderDetailDto pick(AuthUser user, long orderId, long orderItemId) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         processItem(order, orderItemId, OrderItemStatus.PICKED);
         // 담을 때마다 알림함이 쌓이지 않게 화면 갱신용 FCM 만 보낸다.
@@ -135,7 +134,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     @Override
     public ShopperOrderDetailDto soldOut(AuthUser user, long orderId, long orderItemId) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         processItem(order, orderItemId, OrderItemStatus.SOLD_OUT);
 
@@ -170,7 +168,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     @Override
     public ShopperOrderDetailDto uploadReceipt(AuthUser user, long orderId, MultipartFile image,
                                                Integer matchedCount, Integer recognizedTotal) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         if (status(order) != OrderStatus.SHOPPING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
@@ -191,7 +188,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
      */
     @Override
     public ShopperOrderDetailDto pay(AuthUser user, long orderId) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         if (status(order) != OrderStatus.SHOPPING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
@@ -216,7 +212,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     @Override
     public ShopperOrderDetailDto depart(AuthUser user, long orderId) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         OrderStatus next = transition(() -> OrderStateMachine.depart(status(order)));
         changeStatus(orderId, status(order), next, user.id());
@@ -227,7 +222,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /** 문 앞 배달 완료: 사진을 업로드 폴더의 door 아래에 저장하고 경로를 orders.delivery_photo_url 에 남긴다. */
     @Override
     public ShopperOrderDetailDto doorDelivered(AuthUser user, long orderId, MultipartFile photo) {
-        requireApprovedShopper(user);
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         if (photo == null || photo.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "배달 완료 사진이 필요해요.");
@@ -250,16 +244,20 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return NumberFormat.getNumberInstance(Locale.KOREA).format(amount);
     }
 
-    /** 쇼퍼 역할이고 최근 회원권 심사가 승인이어야 한다. */
+    /** 쇼퍼 역할이고 회원권 승인이 유효해야 한다. 새 주문을 보거나 맡을 때만 확인한다. */
     private void requireApprovedShopper(AuthUser user) {
         user.requireRole(Role.SHOPPER);
-        if (!MEMBERSHIP_APPROVED.equals(mapper.selectLatestMembershipStatus(user.id()))) {
+        if (!membershipService.isApproved(user.id())) {
             throw new BusinessException(ErrorCode.MEMBERSHIP_NOT_APPROVED);
         }
     }
 
-    /** 주문이 있고 이 쇼퍼가 담당이어야 한다. lock 이면 트랜잭션이 끝날 때까지 주문 행을 잠근다. */
+    /**
+     * 쇼퍼 역할이고 이 주문의 담당이어야 한다. lock 이면 트랜잭션이 끝날 때까지 주문 행을 잠근다.
+     * 회원권 승인은 보지 않는다. 승인된 쇼퍼만 주문을 맡을 수 있고, 배송 중에 승인이 만료돼도 맡은 주문은 끝내야 한다.
+     */
     private ShopperOrderRowDto loadOwnedOrder(AuthUser user, long orderId, boolean lock) {
+        user.requireRole(Role.SHOPPER);
         ShopperOrderRowDto order = mapper.selectOrder(orderId, lock);
         if (order == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);

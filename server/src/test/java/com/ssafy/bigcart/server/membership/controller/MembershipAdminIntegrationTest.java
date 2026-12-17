@@ -6,6 +6,7 @@ import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import com.ssafy.bigcart.server.admin.config.AdminSessionInterceptor;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,11 +35,12 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class MembershipAdminIntegrationTest {
 
     static final String PASSWORD = "test-password-1";
+    static Path uploadDir;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) throws Exception {
         registry.add("bigcart.auth.dev-header-enabled", () -> "true");
-        Path uploadDir = Files.createTempDirectory("bigcart-uploads");
+        uploadDir = Files.createTempDirectory("bigcart-uploads");
         registry.add("bigcart.upload-dir", uploadDir::toString);
     }
 
@@ -63,12 +65,11 @@ class MembershipAdminIntegrationTest {
     }
 
     @Test
-    void 관리자가_승인하면_쇼퍼_로그인의_approved가_true이고_알림이_저장된다() {
+    void 관리자가_승인하면_1년_동안_유효하고_사진은_지워지고_알림이_저장된다() {
         long shopper = insertUser("SHOPPER");
         submit(shopper);
         long membershipId = latestMembershipId(shopper);
-        String imageUrl = jdbc.queryForObject(
-                "SELECT card_image_url FROM shopper_membership WHERE id = ?", String.class, membershipId);
+        String imageUrl = imageUrl(membershipId);
         assertThat(loginApproved(shopper)).isFalse();
 
         MockHttpSession admin = adminLogin();
@@ -83,26 +84,60 @@ class MembershipAdminIntegrationTest {
                 .hasStatus3xxRedirection();
 
         assertThat(loginApproved(shopper)).isTrue();
+        LocalDate approvedOn = jdbc.queryForObject(
+                "SELECT DATE(reviewed_at) FROM shopper_membership WHERE id = ?", LocalDate.class, membershipId);
+        assertThat(getStatus(shopper)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.status").isEqualTo("APPROVED");
+            json.assertThat().extractingPath("$.validUntil").isEqualTo(approvedOn.plusYears(1).toString());
+        });
+        assertThat(photoFile(imageUrl)).doesNotExist();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM notification WHERE user_id = ? AND type = 'MEMBERSHIP_RESULT'",
                 Integer.class, shopper)).isEqualTo(1);
     }
 
     @Test
-    void 반려하면_사유가_보이고_다시_제출할_수_있다() {
+    void 반려하면_사진은_지워지고_사유가_보이고_다시_제출할_수_있다() {
         long shopper = insertUser("SHOPPER");
         submit(shopper);
         long membershipId = latestMembershipId(shopper);
+        Path photo = photoFile(imageUrl(membershipId));
+        assertThat(photo).exists();
 
         MockHttpSession admin = adminLogin();
         assertThat(mvc.post().uri("/admin/memberships/" + membershipId + "/reject").session(admin)
                 .param("_csrf", csrf(admin)).param("reason", "사진이 흐려요"))
                 .hasStatus3xxRedirection();
 
+        assertThat(photo).doesNotExist();
         assertThat(getStatus(shopper)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.status").isEqualTo("REJECTED");
             json.assertThat().extractingPath("$.rejectReason").isEqualTo("사진이 흐려요");
         });
+        assertThat(submit(shopper)).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+    }
+
+    @Test
+    void 승인은_1년_뒤_같은_날까지_유효하고_다음_날부터_EXPIRED라_다시_제출해야_한다() {
+        long shopper = insertUser("SHOPPER");
+
+        // 정확히 1년 전 오늘(그날 0시) 승인: 오늘 하루는 아직 유효하다
+        insertApproved(shopper, "CURDATE() - INTERVAL 1 YEAR");
+        assertThat(getStatus(shopper)).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("APPROVED");
+        assertThat(loginApproved(shopper)).isTrue();
+        assertThat(availableOrders(shopper)).hasStatusOk();
+
+        // 그 전날의 마지막 순간에 승인: 어제까지 유효했다
+        insertApproved(shopper, "CURDATE() - INTERVAL 1 YEAR - INTERVAL 1 SECOND");
+        LocalDate yesterday = jdbc.queryForObject("SELECT CURDATE() - INTERVAL 1 DAY", LocalDate.class);
+        assertThat(getStatus(shopper)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.status").isEqualTo("EXPIRED");
+            json.assertThat().extractingPath("$.validUntil").isEqualTo(yesterday.toString());
+        });
+        assertThat(loginApproved(shopper)).isFalse();
+        assertThat(availableOrders(shopper))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.code").isEqualTo("MEMBERSHIP_NOT_APPROVED");
         assertThat(submit(shopper)).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PENDING");
     }
 
@@ -125,6 +160,27 @@ class MembershipAdminIntegrationTest {
     private MvcTestResult getStatus(long shopper) {
         return mvc.get().uri("/api/shoppers/membership")
                 .header("X-User-Id", shopper).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    private MvcTestResult availableOrders(long shopper) {
+        return mvc.get().uri("/api/shopper/orders/available")
+                .header("X-User-Id", shopper).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    /** 승인 시각을 직접 정한 승인 행을 넣는다. reviewedAt 은 DB 시계 기준 SQL 식이다. */
+    private void insertApproved(long shopper, String reviewedAt) {
+        jdbc.update("INSERT INTO shopper_membership (user_id, card_image_url, status, reviewed_at) "
+                + "VALUES (?, '/uploads/membership/none.jpg', 'APPROVED', " + reviewedAt + ")", shopper);
+    }
+
+    private String imageUrl(long membershipId) {
+        return jdbc.queryForObject(
+                "SELECT card_image_url FROM shopper_membership WHERE id = ?", String.class, membershipId);
+    }
+
+    /** /uploads/membership/파일명 이 실제로 저장된 파일. */
+    private static Path photoFile(String imageUrl) {
+        return uploadDir.resolve(imageUrl.substring("/uploads/".length()));
     }
 
     private MockHttpSession adminLogin() {
