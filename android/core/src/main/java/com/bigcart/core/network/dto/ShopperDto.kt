@@ -74,8 +74,9 @@ data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = 
 
 /**
  * GET /api/shoppers/membership 응답(서버 MembershipStatusDto). 아직 인증하지 않았으면 값이 모두 null.
- * status: PENDING / APPROVED / REJECTED. [validUntil] 은 인증 만료일(yyyy-MM-dd).
- * TODO(B-서버): 서버 MembershipStatusDto 에 validUntil(인증일 + 1년) 추가. 없으면 앱은 만료일을 표시하지 않는다.
+ * status: PENDING(관리자 심사 중) / APPROVED(쇼퍼 활동 가능) / REJECTED(반려, 다시 제출). 승인 여부는 이 서버 값만 따른다.
+ * [validUntil] 은 인증 만료일(yyyy-MM-dd).
+ * 서버에는 아직 validUntil 이 없다(없으면 null). 앱은 이 값으로 승인 여부를 판단하지 않는다.
  */
 @Serializable
 data class MembershipStatusDto(
@@ -86,15 +87,3 @@ data class MembershipStatusDto(
     val validUntil: String? = null,
 )
 
-/**
- * 회원권 기기 인증 결과. 앞면(카드 종류)·뒷면(회원번호 형식·이름 일치)을 기기에서 확인한 뒤 결과만 보낸다.
- * 사진·회원번호·이름은 보내지 않는다(회원권 정보 미저장).
- * [cardType] GOLD_STAR / BUSINESS / EXECUTIVE.
- */
-@Serializable
-data class MembershipVerifyRequest(
-    val cardType: String,
-    val frontChecked: Boolean = true,
-    val backChecked: Boolean = true,
-    val nameMatched: Boolean = true,
-)

@@ -11,7 +11,8 @@ import com.bigcart.shopper.ui.main.ShopperMainContent
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.shopper.ui.home.ShopperHomeData
 import com.bigcart.shopper.ui.order.ShopperOrderContent
-import com.bigcart.shopper.ui.pending.ShopperPendingScreen
+import com.bigcart.shopper.ui.pending.ShopperApproval
+import com.bigcart.shopper.ui.pending.ShopperPendingContent
 import com.bigcart.shopper.ui.receipt.FakeReceiptData
 import com.bigcart.shopper.ui.receipt.ReceiptContent
 import com.bigcart.shopper.ui.receipt.ReceiptStep
@@ -57,7 +58,9 @@ class ShopperScreenshotTest {
     @Test fun order_delivering_door() = shot("order_delivering_door") { ShopperOrderContent(order(1018), onBack = {}) }
     @Test fun order_completed() = shot("order_completed") { ShopperOrderContent(order(1012), onBack = {}) }
 
-    @Test fun pending() = shot("pending") { ShopperPendingScreen(onLogout = {}) }
+    @Test fun pending() = shot("pending") { ShopperPendingContent(ShopperApproval.Pending, onLogout = {}) }
+    @Test fun pending_notSubmitted() = shot("pending_notSubmitted") { ShopperPendingContent(ShopperApproval.NotSubmitted, onLogout = {}) }
+    @Test fun pending_rejected() = shot("pending_rejected") { ShopperPendingContent(ShopperApproval.Rejected("사진이 흐려 회원번호가 보이지 않아요"), onLogout = {}) }
 
     // ---------------- 피그마 picking · receipt 화면 ----------------
 

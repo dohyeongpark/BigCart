@@ -18,7 +18,17 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
     val back: () -> Unit = { navController.popBackStack() }
 
     composable<Route.ShopperPending> {
-        ShopperPendingScreen(onLogout = onLogout, onVerifyMembership = { navController.navigate(Route.ShopperMembership) })
+        ShopperPendingScreen(
+            onLogout = onLogout,
+            onVerifyMembership = { navController.navigate(Route.ShopperMembership) },
+            // 서버 회원권 상태가 APPROVED(관리자 승인)일 때만 쇼퍼 홈으로 간다.
+            onApproved = {
+                navController.navigate(Route.ShopperHome) {
+                    popUpTo<Route.ShopperPending> { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
+        )
     }
     composable<Route.ShopperMembership> { MembershipVerifyScreen(onBack = back) }
     composable<Route.ShopperHome> {

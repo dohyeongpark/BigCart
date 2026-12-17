@@ -2,7 +2,6 @@ package com.bigcart.core.network.api
 
 import com.bigcart.core.network.dto.ArriveRequest
 import com.bigcart.core.network.dto.MembershipStatusDto
-import com.bigcart.core.network.dto.MembershipVerifyRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import okhttp3.MultipartBody
@@ -71,12 +70,15 @@ interface ShopperApi {
     suspend fun getMembershipStatus(): MembershipStatusDto
 
     /**
-     * 회원권 기기 인증 결과 제출. 사진은 보내지 않는다(회원권 정보 미저장, 2026-12-16 사용자 결정).
-     * TODO(B-서버): 지금 서버는 POST /api/shoppers/membership(사진 multipart) 만 있다. 사진 없이 결과만 받는 이 API 와
-     *  인증 유효기간 1년(validUntil) 처리, 만료 시 쇼퍼 기능 제한이 필요하다. TODO(명세 9장) 경로 추정.
+     * 회원권 사진 제출(서버 MembershipController, multipart). 앱이 ML Kit 로 뒷면·이름을 먼저 확인한 사진만 올린다.
+     * 승인은 관리자 웹에서만 한다(결과만 보내는 API 는 카드 없이 승인될 수 있어 쓰지 않는다, 2026-12-17 사용자 결정).
+     * 응답 status 는 PENDING. 이미 심사 중이거나 승인됐으면 INVALID_STATUS.
+     * [ocrText] 는 ML Kit 로 뽑은 글자(관리자 심사 참고용). TODO(B-서버): 서버가 아직 ocrText 파트를 받지 않아 무시된다.
+     *  shopper_membership 에 ocr_text 컬럼을 두고 관리자 목록에 보여 주면 된다.
      */
-    @POST("api/shoppers/membership/verify")
-    suspend fun verifyMembership(@Body body: MembershipVerifyRequest): MembershipStatusDto
+    @Multipart
+    @POST("api/shoppers/membership")
+    suspend fun submitMembership(@Part image: MultipartBody.Part, @Part("ocrText") ocrText: RequestBody): MembershipStatusDto
 
     /** 문 앞 배달 완료 사진(DELIVERING → COMPLETED). */
     @Multipart

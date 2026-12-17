@@ -50,6 +50,7 @@ import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.ReceiptCameraPreview
@@ -59,7 +60,7 @@ import com.bigcart.shopper.membership.BackCheck
 import com.bigcart.shopper.membership.FrontCheck
 import com.bigcart.shopper.membership.MembershipCardType
 import com.bigcart.shopper.membership.MembershipCardVerifier
-import com.bigcart.shopper.membership.MembershipValidity
+import com.bigcart.shopper.membership.MembershipOcrText
 import com.bigcart.shopper.receipt.OcrRow
 import com.bigcart.shopper.receipt.PhotoQuality
 import com.bigcart.shopper.receipt.ReceiptMatcher
@@ -70,28 +71,25 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 /*
- * 쇼퍼 회원권 인증(2026-12-16 사용자 결정).
+ * 쇼퍼 회원권 인증(2026-12-16 결정, 2026-12-17 사용자 결정으로 서버 제출·관리자 승인 방식으로 바꿈).
  *  - 사진은 앱 안 카메라(CameraX)로만 받는다. 갤러리·파일 선택은 두지 않는다.
- *  - 앞면 확인(코스트코 회원 카드 앞면과 같은지) → 뒷면 순서. 2026-12-16 사용자 결정으로 지금은 앞면을 빼고
- *    뒷면부터 시작한다(MembershipCardVerifier.CHECK_FRONT = false). 앞면 단계 코드는 그대로 둔다.
+ *  - 앞면 확인 → 뒷면 순서. 지금은 앞면을 빼고 뒷면부터 시작한다(MembershipCardVerifier.CHECK_FRONT = false).
  *  - 글자가 너무 작거나 흐린 사진이면 바로 다시 찍으라고 알린다(PhotoQuality).
- *  - 뒷면에서 회원번호와 이름을 뽑고, 이름이 가입한 회원 이름과 같아야 통과.
- *  - 사진·회원번호·이름은 저장·전송하지 않는다. 사진 바이트는 OCR 직후 버리고, 화면에는 가린 값만 보인다.
- *    서버에는 카드 종류와 기기 확인 결과만 보낸다(TODO(B-서버) ShopperApi.verifyMembership 참고).
- *  - 인증 유효기간 1년. 만료일은 서버 값을 표시하고, 서버가 아직 안 주면 인증일 + 1년을 안내로만 보여 준다.
- * OCR 엔진은 ReceiptReader 바인딩(지금 ML Kit 한국어)을 같이 쓴다. S23 모델 비교 결과에 따라 di 바인딩만 바꾼다.
+ *  - 뒷면에서 회원번호와 이름을 ML Kit 로 뽑고, 이름이 가입한 회원 이름과 같아야 통과(앱 사전 확인).
+ *  - 통과한 사진과 추출 글자(MembershipOcrText)를 POST /api/shoppers/membership 으로 올린다. 응답은 심사 대기(PENDING).
+ *  - 최종 승인은 관리자 웹에서만 한다. 앱은 승인 여부를 스스로 판단하지 않고, 쇼퍼 활동은 서버 status 가 APPROVED 일 때만 열린다.
+ * OCR 엔진은 ReceiptReader 바인딩(지금 ML Kit 한국어)을 같이 쓴다.
  */
 
 sealed interface MembershipStep {
     data object Front : MembershipStep
     /** [type] 은 앞면에서 확인한 카드 종류. 앞면을 건너뛰면 null. */
     data class Back(val type: MembershipCardType?) : MembershipStep
-    /** [maskedNumber]·[maskedName] 은 가린 값. [validUntil] 은 서버 값(없으면 인증일 + 1년 안내). */
-    data class Done(val type: MembershipCardType?, val maskedNumber: String, val maskedName: String, val validUntil: LocalDate, val fromServer: Boolean) : MembershipStep
+    /** 사진 제출 완료, 관리자 심사 대기. [maskedNumber]·[maskedName] 은 화면 표시용으로 가린 값. */
+    data class Submitted(val type: MembershipCardType?, val maskedNumber: String, val maskedName: String) : MembershipStep
 }
 
 /** 인증 첫 단계. 앞면 확인을 뺐으면 뒷면부터. */
@@ -128,25 +126,23 @@ class MembershipVerifyViewModel @Inject constructor(
         }
     }
 
+    /** 뒷면 사전 확인을 통과한 사진만 서버에 올린다. 거절된 사진은 올리지 않는다. */
     fun onBackCaptured(image: ByteArray) = analyze(image) { rows ->
         val back = _step.value as? MembershipStep.Back ?: return@analyze
         val name = memberName ?: repo.getProfile().getOrNull()?.name?.also { memberName = it }
         if (name == null) { _error.value = "회원 정보를 불러오지 못했어요. 잠시 후 다시 찍어 주세요."; return@analyze }
         when (val r = MembershipCardVerifier.checkBack(rows, name, back.type)) {
             is BackCheck.Rejected -> _error.value = r.reason
-            is BackCheck.Ok -> {
-                val type = back.type ?: r.type
-                repo.verifyMembership(type?.name ?: UNKNOWN_TYPE)
-                .onSuccess { s ->
+            is BackCheck.Ok -> repo.submitMembership(image, MembershipOcrText.build(rows))
+                .onSuccess {
                     _error.value = null
-                    val server = s.validUntil?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-                    _step.value = MembershipStep.Done(
-                        type, r.memberNumber.masked, NameMasker.mask(r.name),
-                        server ?: MembershipValidity.validUntil(LocalDate.now()), fromServer = server != null,
-                    )
+                    _step.value = MembershipStep.Submitted(back.type ?: r.type, r.memberNumber.masked, NameMasker.mask(r.name))
                 }
-                .onFailure { messages.tryEmit(it.message ?: "인증 결과를 보내지 못했어요. 다시 시도해 주세요.") }
-            }
+                .onFailure { e ->
+                    val msg = (e as? ApiException)?.code?.message ?: "사진을 올리지 못했어요. 다시 시도해 주세요."
+                    _error.value = msg
+                    messages.tryEmit(msg)
+                }
         }
     }
 
@@ -156,7 +152,6 @@ class MembershipVerifyViewModel @Inject constructor(
         _step.value = firstStep
     }
 
-    /** 사진은 OCR 에만 쓰고 이 함수가 끝나면 참조를 남기지 않는다. */
     private fun analyze(image: ByteArray, block: suspend (List<OcrRow>) -> Unit) {
         if (_busy.value) return
         _busy.value = true
@@ -201,7 +196,7 @@ fun MembershipVerifyScreen(onBack: () -> Unit, onDone: () -> Unit = onBack, vm: 
     }
     MembershipVerifyContent(
         step, busy, error, onBack, onCapture, vm::restart, onDone,
-        cameraPreview = if (cameraGranted && step !is MembershipStep.Done) {
+        cameraPreview = if (cameraGranted && step !is MembershipStep.Submitted) {
             { ReceiptCameraPreview(camera, Modifier.fillMaxSize()) }
         } else null,
     )
@@ -230,7 +225,7 @@ fun MembershipVerifyContent(
                     step.type?.let { NoticeCard("앞면 확인 완료 · ${it.label} 회원 카드", tone = NoticeTone.Success, icon = BcIcons.check) }
                     CaptureBody(if (MembershipCardVerifier.CHECK_FRONT) 2 else 1, if (MembershipCardVerifier.CHECK_FRONT) "이제 카드 뒷면을 찍어 주세요" else "카드 뒷면을 찍어 주세요", "회원번호와 이름이 보이게 찍어 주세요. 가입한 회원 이름과 같아야 해요.", error, cameraPreview)
                 }
-                is MembershipStep.Done -> DoneBody(step)
+                is MembershipStep.Submitted -> SubmittedBody(step)
             }
         }
         BottomActionBar {
@@ -240,7 +235,7 @@ fun MembershipVerifyContent(
                     if (step.type != null) BcButton("앞면 다시", onRestart, Modifier.weight(1f), type = com.bigcart.core.designsystem.BcButtonType.Secondary, enabled = !busy)
                     BcButton(if (busy) "뒷면 확인 중…" else "뒷면 촬영", onCapture, Modifier.weight(2f), enabled = !busy, leadingIcon = BcIcons.camera)
                 }
-                is MembershipStep.Done -> BcButton("확인", onDone, Modifier.fillMaxWidth())
+                is MembershipStep.Submitted -> BcButton("확인", onDone, Modifier.fillMaxWidth())
             }
         }
     }
@@ -254,7 +249,7 @@ private fun ColumnScope.CaptureBody(n: Int, title: String, body: String, error: 
     CardFrame(cameraPreview)
     error?.let { NoticeCard(it, tone = NoticeTone.Error, icon = BcIcons.warning) }
     NoticeCard("카메라로 직접 찍은 사진만 쓸 수 있어요", "갤러리 사진은 인증에 쓸 수 없어요.", NoticeTone.Neutral, icon = BcIcons.camera)
-    NoticeCard("회원권 정보는 저장하지 않아요", "사진·회원번호·이름은 기기 안에서 확인만 하고 바로 지워요.", NoticeTone.Info, icon = BcIcons.shield)
+    NoticeCard("관리자가 사진을 확인해 승인해요", "이름이 맞는 사진만 올라가요. 회원권 사진·회원번호·이름은 승인 심사에만 써요.", NoticeTone.Info, icon = BcIcons.shield)
 }
 
 /** 남색 카메라 영역 + 카드 비율(ISO ID-1, 85.6 × 54mm) 점선 가이드. */
@@ -279,9 +274,9 @@ private fun CardFrame(cameraPreview: (@Composable () -> Unit)?) {
 }
 
 @Composable
-private fun ColumnScope.DoneBody(step: MembershipStep.Done) {
-    Icon(BcIcons.checkCircle, null, tint = BcColor.Primary, modifier = Modifier.size((BcSpace.lg * 3).dp).align(Alignment.CenterHorizontally))
-    Text("회원권 인증을 마쳤어요", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.align(Alignment.CenterHorizontally))
+private fun ColumnScope.SubmittedBody(step: MembershipStep.Submitted) {
+    Icon(BcIcons.clock, null, tint = BcColor.Primary, modifier = Modifier.size((BcSpace.lg * 3).dp).align(Alignment.CenterHorizontally))
+    Text("회원권 사진을 제출했어요", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.align(Alignment.CenterHorizontally))
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
@@ -289,14 +284,9 @@ private fun ColumnScope.DoneBody(step: MembershipStep.Done) {
         InfoRow("카드 종류", step.type?.label ?: "코스트코 회원 카드")
         InfoRow("회원번호", step.maskedNumber)
         InfoRow("이름", step.maskedName)
-        InfoRow("인증 유효기간", "%d.%02d.%02d 까지".format(step.validUntil.year, step.validUntil.monthValue, step.validUntil.dayOfMonth))
+        InfoRow("상태", "관리자 확인 중")
     }
-    NoticeCard(
-        "인증은 ${MembershipValidity.VALID_YEARS}년 동안 유효해요",
-        if (step.fromServer) "만료되면 같은 방법으로 다시 인증해 주세요." else "만료일은 서버 확인 후 확정돼요. 만료되면 다시 인증해 주세요.",
-        NoticeTone.Info, icon = BcIcons.clock,
-    )
-    NoticeCard("회원권 사진과 번호는 저장하지 않았어요", "서버에는 카드 종류와 인증 결과만 보냈어요.", NoticeTone.Neutral, icon = BcIcons.shield)
+    NoticeCard("관리자가 승인하면 주문을 받을 수 있어요", "승인·반려 결과는 알림으로 알려 드려요.", NoticeTone.Info, icon = BcIcons.shield)
 }
 
 @Composable
@@ -309,8 +299,6 @@ private fun InfoRow(label: String, value: String) {
 
 private const val CARD_RATIO = 85.6f / 54f
 
-/** 뒷면만으로 카드 종류를 모를 때 서버에 보내는 값. TODO(B-서버): cardType 허용값에 UNKNOWN 추가. */
-private const val UNKNOWN_TYPE = "UNKNOWN"
 
 @Preview(showBackground = true)
 @Composable
@@ -324,9 +312,9 @@ private fun MembershipBackErrorPreview() = BigCartTheme {
 
 @Preview(showBackground = true)
 @Composable
-private fun MembershipDonePreview() = BigCartTheme {
+private fun MembershipSubmittedPreview() = BigCartTheme {
     MembershipVerifyContent(
-        MembershipStep.Done(MembershipCardType.EXECUTIVE, "●●●● ●●●● ●●00", "김*퍼", LocalDate.of(2027, 12, 16), fromServer = true),
+        MembershipStep.Submitted(MembershipCardType.EXECUTIVE, "●●●● ●●●● ●●00", "김*퍼"),
         busy = false, error = null, onBack = {},
     )
 }

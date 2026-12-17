@@ -222,11 +222,11 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         return Result.success(membership)
     }
 
-    /** 서버 흉내: 기기 인증 결과를 받으면 승인하고 만료일은 오늘 + 1년(서버가 정한다고 가정한 값). */
-    override suspend fun verifyMembership(cardType: String): Result<MembershipStatusDto> {
+    /** 서버 흉내: 사진을 받으면 심사 대기(PENDING). 승인은 관리자 웹에서만 하므로 가짜 저장소도 승인하지 않는다. */
+    override suspend fun submitMembership(photo: ByteArray, ocrText: String): Result<MembershipStatusDto> {
         delay(FAKE_DELAY)
-        val today = java.time.LocalDate.now()
-        membership = MembershipStatusDto("APPROVED", null, now(), now(), today.plusYears(1).toString())
+        if (membership.status == "PENDING" || membership.status == "APPROVED") return error(ApiErrorCode.INVALID_STATUS)
+        membership = MembershipStatusDto("PENDING", null, now(), null)
         return Result.success(membership)
     }
 

@@ -4,7 +4,6 @@ import com.bigcart.shopper.membership.BackCheck
 import com.bigcart.shopper.membership.FrontCheck
 import com.bigcart.shopper.membership.MembershipCardType
 import com.bigcart.shopper.membership.MembershipCardVerifier
-import com.bigcart.shopper.membership.MembershipValidity
 import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.OcrPrivacy
 import com.bigcart.shopper.receipt.OcrRow
@@ -14,7 +13,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 /**
  * 회원권 인증·개인정보 제거·사진 품질 규칙. 카드 글자 배치는 docs/ocr_test/membership_card 사진을 본떴고,
@@ -111,15 +109,6 @@ class MembershipVerifyTest {
             MembershipCardVerifier.checkFront(rows("COSTCO WHOLESALE", "EXECUTIVE MEMBER", "GOLD STAR MEMBER")),
         )
         assertEquals(FrontCheck.Rejected(MembershipCardVerifier.REASON_BACK_SHOWN), MembershipCardVerifier.checkFront(back))
-    }
-
-    // ---------------- 유효기간 ----------------
-
-    @Test fun `인증은 1년 동안 유효하다`() {
-        val until = MembershipValidity.validUntil(LocalDate.of(2026, 12, 16))
-        assertEquals(LocalDate.of(2027, 12, 16), until)
-        assertTrue(MembershipValidity.isValid(until, LocalDate.of(2027, 12, 16)))
-        assertFalse(MembershipValidity.isValid(until, LocalDate.of(2027, 12, 17)))
     }
 
     // ---------------- 개인정보 제거 ----------------

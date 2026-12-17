@@ -31,8 +31,8 @@ interface ShopperRepository {
     /** 회원권 인증 상태(GET /api/shoppers/membership). */
     suspend fun getMembershipStatus(): Result<MembershipStatusDto>
 
-    /** 기기에서 앞·뒷면을 확인한 결과만 보낸다. 사진·회원번호·이름은 보내지 않는다. */
-    suspend fun verifyMembership(cardType: String): Result<MembershipStatusDto>
+    /** 앱이 먼저 확인한 회원권 사진(JPEG)과 ML Kit 추출 글자를 올린다. 승인은 관리자만 한다(응답 PENDING). */
+    suspend fun submitMembership(photo: ByteArray, ocrText: String): Result<MembershipStatusDto>
 
     suspend fun depart(orderId: Long): Result<ShopperOrderDetailDto>
     suspend fun doorDelivered(orderId: Long, photo: ByteArray): Result<ShopperOrderDetailDto>

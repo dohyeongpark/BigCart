@@ -3,7 +3,6 @@ package com.bigcart.shopper.membership
 import com.bigcart.shopper.receipt.MemberNumber
 import com.bigcart.shopper.receipt.OcrPrivacy
 import com.bigcart.shopper.receipt.OcrRow
-import java.time.LocalDate
 
 /*
  * 쇼퍼 회원권 기기 인증 규칙(순수 Kotlin). 사진은 카메라로만 받고(갤러리 금지), 앞면 → 뒷면 순서로 확인한다.
@@ -17,7 +16,7 @@ import java.time.LocalDate
  *
  * 뒷면에서는 회원번호와 이름을 뽑는다. 회원번호는 뒷면이 맞는지(12자리 형식) 확인하는 데만 쓰고,
  * 가린 표시값만 화면에 남긴다. 이름은 가입한 회원 이름과 같아야 통과한다.
- * 사진·회원번호·이름은 저장하지도 서버로 보내지도 않는다. 서버에는 카드 종류와 "기기 인증 통과" 만 알린다.
+ * 이 검사는 앱의 사전 확인이다. 통과한 사진만 서버에 올리고(2026-12-17 사용자 결정), 승인은 관리자 웹에서 한다.
  */
 
 /** 카드 앞면 종류. [backLetters] 는 뒷면 회원번호 옆에 찍히는 종류 글자. */
@@ -43,13 +42,6 @@ sealed interface BackCheck {
         }
     }
     data class Rejected(val reason: String) : BackCheck
-}
-
-/** 회원권 인증 유효기간. 우선 1년(2026-12-16 사용자 결정). TODO(B-서버): 서버가 만료일을 정해 내려주면 서버 값을 표시한다. */
-object MembershipValidity {
-    const val VALID_YEARS = 1L
-    fun validUntil(verifiedOn: LocalDate): LocalDate = verifiedOn.plusYears(VALID_YEARS)
-    fun isValid(validUntil: LocalDate, today: LocalDate): Boolean = !today.isAfter(validUntil)
 }
 
 object MembershipCardVerifier {
