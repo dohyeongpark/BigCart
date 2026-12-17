@@ -59,3 +59,25 @@
 - 한글 닉네임을 퍼센트 인코딩 없이 보내면 Tomcat 이 HTML 400 을 준다(앱 Retrofit 은 인코딩하므로 문제없음, curl 테스트 시 주의).
 - 상품 `imageUrl` 이 외부 쇼핑몰(`costco.co.kr`) 이미지 주소다. 앱에서 그대로 불러와도 되는지(저작권·핫링크) 정해 주면 이미지 로더를 붙인다.
 - `POST /api/orders` 는 `latitude`·`longitude` 가 없으면 `INVALID_INPUT` 이다(앱이 맞춤). 명세 9장에 필수라고 적어 두면 좋겠다.
+
+## 쇼퍼 회원권 제출 → 관리자 승인 (16~21) — 로컬 서버 기준
+
+2026-12-17 사용자 결정: 앱이 ML Kit 로 먼저 확인한(뒷면·이름 일치) 회원권 사진과 추출 글자를 서버에 올리고, 쇼퍼 활동은 관리자 웹에서 승인(APPROVED)된 뒤에만 열린다. 결과만 보내던 `POST /api/shoppers/membership/verify` 는 카드 없이 API 호출만으로 승인될 수 있어 없앴다.
+로컬 서버(04~15 와 같은 방식), 테스트 쇼퍼 `localshopper@example.com`(이름 김쇼퍼, 로컬 가입 API 로 만듦), 로컬 관리자 `admin@bigcart.test`(시드 계정)로 확인했다.
+
+| 파일 | 화면 | 확인한 것 |
+|---|---|---|
+| `16_shopper_not_submitted.png` | 쇼퍼 로그인 직후 | 서버 status 가 null → "회원권 인증이 필요해요" + 회원권 인증하기 |
+| `17_membership_camera.png` | 회원권 촬영(카메라만) | 안내 문구를 "관리자가 사진을 확인해 승인해요"로 바꿈 |
+| `18_membership_rejected_no_upload.png` | 글자 없는 사진 | 앱 사전 확인에서 거절, 서버에 아무것도 올라가지 않음(status 계속 null) |
+| `19_shopper_pending.png` | 제출 뒤 | 서버 status PENDING → "관리자가 확인하고 있어요" + 새로고침 |
+| `20_admin_pending.jpg` | 로컬 관리자 웹 `/admin/memberships` | 제출한 사진이 승인 대기 목록에 보임 → 승인 |
+| `21_shopper_home_after_approval.png` | 앱 다시 열기 | 서버 status APPROVED → 쇼퍼 홈(오늘 주문) 진입. 승인 전 `GET /api/shopper/orders/available` 는 403 MEMBERSHIP_NOT_APPROVED, 승인 뒤 200 |
+
+확인하지 못한 것: 실제 카드 뒷면을 S23 카메라로 찍는 단계. 원격이라 카메라 앞에 카드를 둘 수 없어서, 앱이 보내는 것과 같은 multipart(`image` + `ocrText`)를 curl 로 대신 올렸고 사진은 개인정보가 없는 대체 이미지(17번 스크린샷)를 썼다. 사진·글자를 올리는 앱 코드는 `MembershipSubmitTest` 로 확인했다.
+
+### 서버(B)에 전할 것 (회원권)
+
+- `POST /api/shoppers/membership` 에 앱이 `ocrText`(text/plain) 파트를 함께 보낸다. 지금 서버는 이 파트를 받지 않아 버려진다. `shopper_membership.ocr_text` 컬럼을 두고 관리자 목록에 사진 옆에 보여 주면 심사에 쓸 수 있다.
+- 앞에 적은 `/verify`·`validUntil` 요청은 취소한다(앱이 더 이상 쓰지 않는다). 만료일을 두려면 서버가 승인일 기준으로 정해 status 에 반영하면 된다.
+- 시드 쇼퍼 `shopper2@bigcart.test` 의 회원권 사진(`/uploads/membership/demo-shopper2.jpg`)이 404 다.
