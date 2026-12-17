@@ -12,6 +12,7 @@
             <arg column="status" javaType="String"/>
             <arg column="id" javaType="_long"/>
             <arg column="review_id" javaType="Long"/>
+            <arg column="image" javaType="String"/>
         </constructor>
     </resultMap>
 
@@ -86,8 +87,9 @@
     <!-- 품목마다 쓴 후기 id (없으면 NULL). review.order_item_id 는 UNIQUE 라 품목 행이 늘지 않는다 -->
     <select id="selectItems" resultMap="itemMap">
         SELECT oi.id, oi.product_id, oi.product_name, oi.quantity, oi.unit_price, oi.status,
-               r.id AS review_id
+               r.id AS review_id, p.image
           FROM order_item oi
+          JOIN product p ON p.id = oi.product_id
           LEFT JOIN review r ON r.order_item_id = oi.id
          WHERE oi.order_id = #{orderId}
          ORDER BY oi.id

@@ -38,7 +38,7 @@
 
     <select id="selectItems" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto">
         SELECT oi.id, oi.product_id, oi.product_name, oi.quantity, oi.unit_price, oi.status,
-               p.zone
+               p.zone, p.image
           FROM order_item oi
           JOIN product p ON p.id = oi.product_id
          WHERE oi.order_id = #{orderId}

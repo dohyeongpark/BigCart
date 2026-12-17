@@ -72,6 +72,9 @@ class OrderApiIntegrationTest {
                     json.assertThat().extractingPath("$.status").isEqualTo("PLACED");
                     json.assertThat().extractingPath("$.items.length()").isEqualTo(2);
                     json.assertThat().extractingPath("$.items[0].price").isEqualTo(24990);
+                    // 시드 상품 124(신라면)의 사진 주소를 그대로 준다
+                    json.assertThat().extractingPath("$.items[0].imageUrl").isEqualTo(
+                            "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg");
                     json.assertThat().extractingPath("$.totalAmount").isEqualTo(82667);
                     json.assertThat().extractingPath("$.history[0].status").isEqualTo("PLACED");
                 });

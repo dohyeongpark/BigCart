@@ -1,6 +1,6 @@
 package com.ssafy.bigcart.server.shopper.dto;
 
-/** 쇼퍼 API 가 읽는 주문 품목 한 행(order_item + product.zone). */
+/** 쇼퍼 API 가 읽는 주문 품목 한 행(order_item + product.zone·image). */
 public class ShopperOrderItemRowDto {
 
     private long id;
@@ -10,6 +10,7 @@ public class ShopperOrderItemRowDto {
     private int unitPrice;
     private String status;
     private String zone;
+    private String image;
 
     public long getId() { return id; }
     public void setId(long id) { this.id = id; }
@@ -25,6 +26,8 @@ public class ShopperOrderItemRowDto {
     public void setStatus(String status) { this.status = status; }
     public String getZone() { return zone; }
     public void setZone(String zone) { this.zone = zone; }
+    public String getImage() { return image; }
+    public void setImage(String image) { this.image = image; }
 
     /** 단가 × 수량. */
     public int amount() {

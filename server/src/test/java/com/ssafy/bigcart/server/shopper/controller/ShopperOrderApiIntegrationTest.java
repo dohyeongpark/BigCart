@@ -68,6 +68,9 @@ class ShopperOrderApiIntegrationTest {
                     json.assertThat().extractingPath("$.status").isEqualTo("ASSIGNED");
                     json.assertThat().extractingPath("$.storeLatitude").isEqualTo(STORE_LAT);
                     json.assertThat().extractingPath("$.storeLongitude").isEqualTo(STORE_LNG);
+                    // 품목마다 상품 사진 주소(시드 상품 124)가 있어야 쇼퍼가 매장에서 상품을 알아본다
+                    json.assertThat().extractingPath("$.items[0].imageUrl").isEqualTo(
+                            "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg");
                 });
         assertThat(postJson(SHOPPER, "/api/shopper/orders/" + orderId + "/arrive",
                 "{\"latitude\":" + STORE_LAT + ",\"longitude\":" + STORE_LNG + "}"))

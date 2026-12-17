@@ -12,5 +12,7 @@ public record CatalogItemDto(
         String unitDesc,
         /** 누적 주문 수량. 규칙 기반 추천이 이 값으로 정렬한다. */
         int popularity,
-        List<String> keywords) {
+        List<String> keywords,
+        /** 상품 사진 주소(product.image). 없으면 null */
+        String imageUrl) {
 }
