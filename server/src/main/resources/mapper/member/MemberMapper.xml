@@ -54,6 +54,10 @@
         UPDATE users SET password_hash = #{passwordHash} WHERE id = #{userId}
     </update>
 
+    <update id="updateNickname">
+        UPDATE users SET nickname = #{nickname} WHERE id = #{userId}
+    </update>
+
     <update id="updateFcmToken">
         UPDATE users SET fcm_token = #{fcmToken} WHERE id = #{userId}
     </update>

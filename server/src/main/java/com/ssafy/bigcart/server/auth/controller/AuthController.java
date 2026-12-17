@@ -38,7 +38,8 @@ public class AuthController {
     }
 
     @Operation(summary = "회원가입 (F02)",
-            description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED, 다른 회원이 쓰는 닉네임이면 409 NICKNAME_DUPLICATED.")
+            description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED, 다른 회원이 쓰는 닉네임이면 409 NICKNAME_DUPLICATED, "
+                    + "닉네임에 비속어가 있으면 400 NICKNAME_NOT_ALLOWED.")
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public void signup(@Valid @RequestBody SignupRequestDto request) {
@@ -51,7 +52,9 @@ public class AuthController {
         return new DuplicateCheckResponseDto(authService.isEmailAvailable(email));
     }
 
-    @Operation(summary = "닉네임 중복 확인", description = "앞뒤 공백을 뺀 2~20자가 아니면 400 INVALID_INPUT.")
+    @Operation(summary = "닉네임 확인(글자 수·비속어·중복)",
+            description = "가입이나 변경 전에 부른다. 앞뒤 공백을 뺀 2~20자가 아니면 400 INVALID_INPUT, "
+                    + "비속어가 있으면 400 NICKNAME_NOT_ALLOWED, 이미 쓰는 닉네임이면 available 이 false.")
     @GetMapping("/nickname-check")
     public DuplicateCheckResponseDto checkNickname(@RequestParam String nickname) {
         return new DuplicateCheckResponseDto(authService.isNicknameAvailable(nickname));

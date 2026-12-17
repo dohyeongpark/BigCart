@@ -17,6 +17,6 @@ public record SignupRequestDto(
         @NotBlank @Size(max = 50) String name,
         @NotBlank @Size(max = 20) String phone,
         @Schema(description = "CUSTOMER 또는 SHOPPER. 생략하면 CUSTOMER") Role role,
-        @Schema(description = "선택. 앞뒤 공백을 뺀 2~20자, 다른 회원과 겹치면 안 된다. 생략하거나 비우면 닉네임 없음")
+        @Schema(description = "선택. 앞뒤 공백을 뺀 2~20자, 비속어가 없고 다른 회원과 겹치면 안 된다. 생략하거나 비우면 닉네임 없음")
         String nickname) {
 }

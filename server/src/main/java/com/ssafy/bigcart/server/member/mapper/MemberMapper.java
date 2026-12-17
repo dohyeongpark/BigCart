@@ -26,5 +26,7 @@ public interface MemberMapper {
 
     void updatePasswordHash(@Param("userId") long userId, @Param("passwordHash") String passwordHash);
 
+    void updateNickname(@Param("userId") long userId, @Param("nickname") String nickname);
+
     void updateFcmToken(@Param("userId") long userId, @Param("fcmToken") String fcmToken);
 }

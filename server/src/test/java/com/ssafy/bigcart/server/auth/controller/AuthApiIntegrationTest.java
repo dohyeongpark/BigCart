@@ -53,6 +53,16 @@ class AuthApiIntegrationTest {
         return mvc.get().uri("/api/auth/nickname-check").param("nickname", nickname).exchange();
     }
 
+    MvcTestResult changeNickname(String token, String json) {
+        return mvc.put().uri("/api/members/me/nickname").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+    }
+
+    String loginToken(String email) throws Exception {
+        return JsonPath.read(login(email, "password123").getResponse()
+                .getContentAsString(StandardCharsets.UTF_8), "$.accessToken");
+    }
+
     MvcTestResult login(String email, String password) {
         return mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}")
@@ -117,8 +127,7 @@ class AuthApiIntegrationTest {
         assertThat(checkNickname("장보기왕")).hasStatusOk().bodyJson().extractingPath("$.available").isEqualTo(true);
         assertThat(signup("nick1@bigcart.test", null, "  장보기왕 ")).hasStatus(HttpStatus.CREATED);
 
-        String token = JsonPath.read(login("nick1@bigcart.test", "password123").getResponse()
-                .getContentAsString(StandardCharsets.UTF_8), "$.accessToken");
+        String token = loginToken("nick1@bigcart.test");
         assertThat(mvc.get().uri("/api/members/me").header("Authorization", "Bearer " + token))
                 .as("앞뒤 공백을 뺀 값으로 저장된다")
                 .hasStatusOk().bodyJson().extractingPath("$.nickname").isEqualTo("장보기왕");
@@ -133,6 +142,45 @@ class AuthApiIntegrationTest {
         assertThat(checkNickname(" 가 "))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+    }
+
+    @Test
+    void 닉네임을_바꾸면_내_정보에_보이고_남의_닉네임과_빈_값으로는_바꿀_수_없다() throws Exception {
+        signup("change1@bigcart.test", null, "바꾸기전");
+        signup("change2@bigcart.test", null, "먼저쓴닉네임");
+        String token = loginToken("change1@bigcart.test");
+
+        assertThat(changeNickname(token, "{\"nickname\":\" Cart왕 \"}")).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(changeNickname(token, "{\"nickname\":\"Cart왕\"}"))
+                .as("지금 닉네임을 다시 보내도 된다").hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(changeNickname(token, "{\"nickname\":\"cart왕\"}"))
+                .as("대소문자만 바꿀 수 있다").hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(changeNickname(token, "{\"nickname\":\"먼저쓴닉네임\"}"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("NICKNAME_DUPLICATED");
+        assertThat(changeNickname(token, "{}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+
+        assertThat(mvc.get().uri("/api/members/me").header("Authorization", "Bearer " + token))
+                .as("실패한 요청은 닉네임을 바꾸지 않는다")
+                .hasStatusOk().bodyJson().extractingPath("$.nickname").isEqualTo("cart왕");
+    }
+
+    @Test
+    void 비속어가_든_닉네임은_가입_변경_확인에서_모두_400_NICKNAME_NOT_ALLOWED_이다() throws Exception {
+        signup("clean@bigcart.test", null);
+        String token = loginToken("clean@bigcart.test");
+
+        assertThat(signup("dirty@bigcart.test", null, "시1발"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("NICKNAME_NOT_ALLOWED");
+        assertThat(changeNickname(token, "{\"nickname\":\"시1발\"}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("NICKNAME_NOT_ALLOWED");
+        assertThat(checkNickname("시1발"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("NICKNAME_NOT_ALLOWED");
     }
 
     @Test

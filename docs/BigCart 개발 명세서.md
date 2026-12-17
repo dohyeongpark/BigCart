@@ -181,7 +181,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 ### 회원·쇼퍼 인증 (F02\~F05, F07, M01)
 
 - 회원가입은 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼)과 닉네임(선택)을 받는다. 필수값이 비면 가입 버튼이 비활성화된다.
-- 닉네임은 앞뒤 공백을 뺀 2~20자이고 다른 회원과 겹칠 수 없다. 정하지 않으면 후기 작성자는 가린 이름(예: "김○○")으로 보인다.
+- 닉네임은 앞뒤 공백을 뺀 2~20자이고 비속어가 없어야 하며 다른 회원과 겹칠 수 없다. 정하지 않으면 후기 작성자는 가린 이름(예: "김○○")으로 보인다.
+- 닉네임은 가입한 뒤에도 정하거나 바꿀 수 있고, 지울 수는 없다. 가입·변경·닉네임 확인은 같은 글자 수·비속어 규칙을 쓴다. 이미 저장된 닉네임은 다시 검사하지 않는다.
+- 비속어는 서버의 단어 목록(`server/src/main/resources/nickname/`)으로 찾는다. 대소문자와 사이에 넣은 숫자·기호·공백은 무시하고 비교하며, 우연히 글자가 겹치는 평범한 말은 허용 목록에 둔다.
 - 이메일 입력이 끝나면 중복을 확인하고, 중복이면 입력란 아래에 "이미 가입된 이메일이에요"를 표시한다.
 - 로그인은 고객·쇼퍼 공용이다. 서버가 JWT와 `role`을 돌려주고, 앱은 토큰을 DataStore에 저장해 재실행 시 역할별 홈으로 바로 이동한다. 로그아웃하면 토큰을 지우고 서버의 FCM 토큰을 해제한다.
 - 쇼퍼는 가입 후 회원권 사진을 제출한다. 관리자가 관리자 웹에서 승인하기 전까지는 로그인해도 "인증 대기 중" 화면만 보인다. 반려되면 사유를 보여주고 다시 제출할 수 있다.
@@ -286,13 +288,14 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 | Method | URI | 설명 | 요구사항 |
 | --- | --- | --- | --- |
-| POST | /api/auth/signup | 회원가입 `{email, password, name, phone, role, nickname}`. `role` 을 생략하면 CUSTOMER, `nickname` 은 선택(앞뒤 공백을 뺀 2~20자) | F02 |
+| POST | /api/auth/signup | 회원가입 `{email, password, name, phone, role, nickname}`. `role` 을 생략하면 CUSTOMER, `nickname` 은 선택(앞뒤 공백을 뺀 2~20자, 비속어 불가) | F02 |
 | GET | /api/auth/email-check?email= | 이메일 중복 확인 | F03 |
-| GET | /api/auth/nickname-check?nickname= | 닉네임 중복 확인 `{available}`. 2~20자가 아니면 INVALID\_INPUT (앱 미연결) | F02 |
+| GET | /api/auth/nickname-check?nickname= | 닉네임 확인(글자 수·비속어·중복) `{available}`. 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 이미 쓰는 닉네임이면 `available` 이 false (앱 미연결) | F02 |
 | POST | /api/auth/login | 로그인 (JWT, role 반환) | F04 |
 | POST | /api/auth/logout | 로그아웃 (FCM 토큰 해제) | F05 |
 | POST | /api/auth/find-email, /password-reset/code, /password-reset/verify, /password-reset | 아이디 찾기·비밀번호 재설정 (TODO: 범위 확정 전) | — |
 | GET | /api/members/me | 내 정보(`nickname` 은 없으면 null) + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
+| PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED (앱 미연결) | F07 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
 | GET | /api/notifications | 알림함 목록 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
@@ -338,6 +341,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | INTERNAL\_ERROR | 500 | 서버 내부 오류 |
 | EMAIL\_DUPLICATED | 409 | 이미 가입된 이메일 |
 | NICKNAME\_DUPLICATED | 409 | 다른 회원이 쓰는 닉네임 (앱 추가 필요) |
+| NICKNAME\_NOT\_ALLOWED | 400 | 비속어가 든 닉네임 (앱 추가 필요) |
 | INVALID\_CREDENTIALS | 401 | 이메일 또는 비밀번호 불일치 |
 | MEMBER\_NOT\_FOUND | 404 | 일치하는 회원 없음 (아이디·비밀번호 찾기) |
 | MEMBERSHIP\_NOT\_APPROVED | 403 | 인증 전 쇼퍼 (앱 추가 필요) |
