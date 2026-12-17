@@ -37,11 +37,14 @@ import javax.inject.Inject
 @HiltViewModel
 class SessionViewModel @Inject constructor(val tokenStore: TokenStore) : ViewModel()
 
-/** 로그인 결과(역할·승인 여부)로 홈을 고른다. */
-fun homeFor(role: Role, approved: Boolean): Route = when {
-    role == Role.CUSTOMER -> Route.CustomerHome
-    !approved -> Route.ShopperPending
-    else -> Route.ShopperHome
+/**
+ * 역할로 첫 화면을 고른다. 쇼퍼는 로그인 때 받은(또는 자동 로그인에 저장된) approved 를 믿지 않고 항상 인증 화면(ShopperPending)을 거친다.
+ * 그 화면이 GET /api/shoppers/membership 으로 지금 상태를 확인해 APPROVED 일 때만 쇼퍼 홈으로 보낸다.
+ * 그래서 관리자가 승인하면 다시 로그인하지 않아도 반영되고, 만료(EXPIRED)되면 저장된 승인 여부와 상관없이 막힌다.
+ */
+fun homeFor(role: Role): Route = when (role) {
+    Role.CUSTOMER -> Route.CustomerHome
+    Role.SHOPPER -> Route.ShopperPending
 }
 
 private fun NavHostController.resetTo(route: Route) = navigate(route) {
@@ -99,12 +102,12 @@ fun BigCartNavHost(
                 LoadingBox()
                 LaunchedEffect(Unit) {
                     val s = session.tokenStore.restoreSession()
-                    nav.resetTo(if (s == null) Route.Login else homeFor(s.role, s.approved))
+                    nav.resetTo(if (s == null) Route.Login else homeFor(s.role))
                 }
             }
             composable<Route.Login> {
                 LoginScreen(
-                    onLoggedIn = { nav.resetTo(homeFor(it.role, it.approved)) },
+                    onLoggedIn = { nav.resetTo(homeFor(it.role)) },
                     onSignup = { nav.navigate(Route.Signup) },
                     onFindId = { shopper -> nav.navigate(Route.FindId(shopper)) },
                     onFindPassword = { shopper -> nav.navigate(Route.FindPassword(shopper)) },

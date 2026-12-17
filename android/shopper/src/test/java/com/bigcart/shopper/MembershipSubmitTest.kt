@@ -10,7 +10,9 @@ import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.OcrPrivacy
 import com.bigcart.shopper.receipt.OcrRow
 import com.bigcart.shopper.receipt.ReceiptReader
+import com.bigcart.shopper.ui.membership.MAX_UPLOAD_BYTES
 import com.bigcart.shopper.ui.membership.MembershipStep
+import com.bigcart.shopper.ui.membership.PHOTO_TOO_LARGE
 import com.bigcart.shopper.ui.membership.MembershipVerifyViewModel
 import com.bigcart.shopper.ui.pending.ShopperApproval
 import com.bigcart.shopper.ui.pending.ShopperPendingViewModel
@@ -80,6 +82,17 @@ class MembershipSubmitTest {
         assertEquals("PENDING", repo.getMembershipStatus().getOrThrow().status)
     }
 
+    @Test fun `10MB 를 넘는 사진은 올리지 않는다`() = runTest(dispatcher) {
+        val repo = Recording()
+        val vm = MembershipVerifyViewModel(repo, CardReader(BACK_OK))
+        advanceUntilIdle()
+        vm.onBackCaptured(ByteArray(MAX_UPLOAD_BYTES + 1)); advanceUntilIdle()
+
+        assertNull(repo.photo)
+        assertEquals(PHOTO_TOO_LARGE, vm.error.value)
+        assertTrue(vm.step.value is MembershipStep.Back)
+    }
+
     @Test fun `이름이 다르면 사진을 올리지 않는다`() = runTest(dispatcher) {
         val repo = Recording()
         val vm = MembershipVerifyViewModel(repo, CardReader(BACK_OTHER_NAME))
@@ -109,8 +122,27 @@ class MembershipSubmitTest {
         assertEquals(ShopperApproval.Pending, ShopperApproval.from(MembershipStatusDto("PENDING")))
         assertEquals(ShopperApproval.Rejected("흐림"), ShopperApproval.from(MembershipStatusDto("REJECTED", "흐림")))
         assertEquals(ShopperApproval.Approved, ShopperApproval.from(MembershipStatusDto("APPROVED")))
-        // 모르는 값은 승인으로 보지 않는다. 앱이 만료일 같은 값으로 승인을 대신하지도 않는다.
-        assertEquals(ShopperApproval.Pending, ShopperApproval.from(MembershipStatusDto("SOMETHING", validUntil = "2099-12-31")))
+        // 모르는 값은 승인·심사 중으로 짐작하지 않는다. 앱이 만료일 같은 값으로 승인을 대신하지도 않는다.
+        assertEquals(ShopperApproval.Unknown("SOMETHING"), ShopperApproval.from(MembershipStatusDto("SOMETHING", validUntil = "2099-12-31")))
+    }
+
+    @Test fun `승인 1년이 지나면 만료로 보고 만료일을 넘긴다`() {
+        assertEquals(ShopperApproval.Expired("2027-12-16"), ShopperApproval.from(MembershipStatusDto("EXPIRED", validUntil = "2027-12-16")))
+        assertEquals(ShopperApproval.Expired(null), ShopperApproval.from(MembershipStatusDto("EXPIRED")))
+    }
+
+    @Test fun `만료 상태에서는 다시 제출할 수 있고 다시 심사 대기가 된다`() = runTest(dispatcher) {
+        val repo = Recording()
+        repo.adminDecision = MembershipStatusDto("EXPIRED", validUntil = "2026-12-16")
+        val vm = ShopperPendingViewModel(repo)
+        vm.refresh(); advanceUntilIdle()
+        assertEquals(ShopperApproval.Expired("2026-12-16"), vm.state.value)
+
+        // 다시 제출(가짜 서버는 PENDING·APPROVED 가 아니면 받는다) → 관리자 결정 전이므로 심사 대기
+        assertTrue(repo.submitMembership(byteArrayOf(1), "text").isSuccess)
+        repo.adminDecision = null
+        vm.refresh(); advanceUntilIdle()
+        assertEquals(ShopperApproval.Pending, vm.state.value)
     }
 
     @Test fun `제출 직후에는 승인 대기이고 관리자가 승인해야 승인 상태가 된다`() = runTest(dispatcher) {

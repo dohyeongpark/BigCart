@@ -61,6 +61,7 @@ class ShopperScreenshotTest {
     @Test fun pending() = shot("pending") { ShopperPendingContent(ShopperApproval.Pending, onLogout = {}) }
     @Test fun pending_notSubmitted() = shot("pending_notSubmitted") { ShopperPendingContent(ShopperApproval.NotSubmitted, onLogout = {}) }
     @Test fun pending_rejected() = shot("pending_rejected") { ShopperPendingContent(ShopperApproval.Rejected("사진이 흐려 회원번호가 보이지 않아요"), onLogout = {}) }
+    @Test fun pending_expired() = shot("pending_expired") { ShopperPendingContent(ShopperApproval.Expired("2026-12-16"), onLogout = {}) }
 
     // ---------------- 피그마 picking · receipt 화면 ----------------
 

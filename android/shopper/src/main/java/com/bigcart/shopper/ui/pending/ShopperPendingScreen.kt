@@ -56,16 +56,22 @@ sealed interface ShopperApproval {
     /** 관리자 심사 중. */
     data object Pending : ShopperApproval
     data class Rejected(val reason: String?) : ShopperApproval
+    /** 승인 뒤 1년이 지났다(서버 EXPIRED). [validUntil] 은 마지막 유효일(yyyy-MM-dd), 없으면 null. 다시 제출해야 한다. */
+    data class Expired(val validUntil: String?) : ShopperApproval
+    /** 앱이 모르는 서버 상태. 심사 중이나 승인으로 짐작하지 않고 새로고침만 둔다. */
+    data class Unknown(val status: String) : ShopperApproval
     data object Approved : ShopperApproval
     data class Error(val message: String) : ShopperApproval
 
     companion object {
-        /** 서버 status → 화면 상태. 모르는 값은 승인으로 보지 않는다. */
-        fun from(dto: MembershipStatusDto): ShopperApproval = when (dto.status) {
+        /** 서버 status → 화면 상태. 모르는 값은 승인·심사 중으로 짐작하지 않는다. */
+        fun from(dto: MembershipStatusDto): ShopperApproval = when (val status = dto.status) {
             null -> NotSubmitted
             "APPROVED" -> Approved
             "REJECTED" -> Rejected(dto.rejectReason)
-            else -> Pending
+            "PENDING" -> Pending
+            "EXPIRED" -> Expired(dto.validUntil?.take(10))
+            else -> Unknown(status)
         }
     }
 }
@@ -118,6 +124,8 @@ fun ShopperPendingContent(
                 ShopperApproval.Loading -> Headline(BcIcons.clock, "인증 상태를 확인하고 있어요", "잠시만 기다려 주세요.")
                 ShopperApproval.NotSubmitted -> Headline(BcIcons.shield, "회원권 인증이 필요해요", "코스트코 회원 카드 뒷면을 찍어 올리면\n관리자가 확인한 뒤 주문을 받을 수 있어요.")
                 ShopperApproval.Pending -> Headline(BcIcons.clock, "관리자가 확인하고 있어요", "회원권 사진을 받았어요.\n승인되면 알림으로 알려 드리고 바로 주문을 받을 수 있어요.")
+                is ShopperApproval.Expired -> Headline(BcIcons.warning, "인증이 만료됐어요", (state.validUntil?.let { "${it.replace('-', '.')}까지 유효했어요.\n" } ?: "") + "카드 뒷면을 다시 찍어 올리면 관리자가 확인해요.")
+                is ShopperApproval.Unknown -> Headline(BcIcons.warning, "인증 상태를 확인할 수 없어요", "잠시 후 새로고침해 주세요. 계속되면 고객센터로 문의해 주세요.")
                 is ShopperApproval.Rejected -> {
                     Headline(BcIcons.warning, "회원권 인증이 반려됐어요", "사유를 확인하고 카드 뒷면을 다시 찍어 주세요.")
                     NoticeCard(state.reason ?: "반려 사유가 없어요.", "반려 사유", NoticeTone.Error, icon = BcIcons.warning)
@@ -139,8 +147,8 @@ fun ShopperPendingContent(
         Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (state) {
                 ShopperApproval.NotSubmitted -> BcButton("회원권 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
-                is ShopperApproval.Rejected -> BcButton("다시 제출하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
-                ShopperApproval.Pending, is ShopperApproval.Error -> BcButton("승인 상태 새로고침", onRefresh, Modifier.fillMaxWidth())
+                is ShopperApproval.Rejected, is ShopperApproval.Expired -> BcButton("다시 제출하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
+                ShopperApproval.Pending, is ShopperApproval.Error, is ShopperApproval.Unknown -> BcButton("승인 상태 새로고침", onRefresh, Modifier.fillMaxWidth())
                 else -> Unit
             }
             BcButton("로그아웃", onLogout, Modifier.fillMaxWidth().padding(bottom = 8.dp), type = BcButtonType.Secondary)
@@ -166,3 +174,7 @@ private fun RejectedPreview() = BigCartTheme { ShopperPendingContent(ShopperAppr
 @Preview(showBackground = true)
 @Composable
 private fun NotSubmittedPreview() = BigCartTheme { ShopperPendingContent(ShopperApproval.NotSubmitted, onLogout = {}) }
+
+@Preview(showBackground = true)
+@Composable
+private fun ExpiredPreview() = BigCartTheme { ShopperPendingContent(ShopperApproval.Expired("2026-12-16"), onLogout = {}) }

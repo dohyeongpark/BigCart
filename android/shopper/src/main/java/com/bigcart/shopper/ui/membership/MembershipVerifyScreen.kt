@@ -133,7 +133,10 @@ class MembershipVerifyViewModel @Inject constructor(
         if (name == null) { _error.value = "회원 정보를 불러오지 못했어요. 잠시 후 다시 찍어 주세요."; return@analyze }
         when (val r = MembershipCardVerifier.checkBack(rows, name, back.type)) {
             is BackCheck.Rejected -> _error.value = r.reason
-            is BackCheck.Ok -> repo.submitMembership(image, MembershipOcrText.build(rows))
+            is BackCheck.Ok -> if (image.size > MAX_UPLOAD_BYTES) {
+                // 카메라 사진은 긴 변 1600px JPEG 라 보통 1MB 안팎이다. 서버 한도(10MB)를 넘으면 올리지 않고 다시 찍게 한다.
+                _error.value = PHOTO_TOO_LARGE
+            } else repo.submitMembership(image, MembershipOcrText.build(rows))
                 .onSuccess {
                     _error.value = null
                     _step.value = MembershipStep.Submitted(back.type ?: r.type, r.memberNumber.masked, NameMasker.mask(r.name))
@@ -249,7 +252,7 @@ private fun ColumnScope.CaptureBody(n: Int, title: String, body: String, error: 
     CardFrame(cameraPreview)
     error?.let { NoticeCard(it, tone = NoticeTone.Error, icon = BcIcons.warning) }
     NoticeCard("카메라로 직접 찍은 사진만 쓸 수 있어요", "갤러리 사진은 인증에 쓸 수 없어요.", NoticeTone.Neutral, icon = BcIcons.camera)
-    NoticeCard("관리자가 사진을 확인해 승인해요", "이름이 맞는 사진만 올라가요. 회원권 사진·회원번호·이름은 승인 심사에만 써요.", NoticeTone.Info, icon = BcIcons.shield)
+    NoticeCard("관리자가 사진을 확인해 승인해요", "이름이 맞는 사진만 올라가요. 심사가 끝나면 사진을 삭제해요.", NoticeTone.Info, icon = BcIcons.shield)
 }
 
 /** 남색 카메라 영역 + 카드 비율(ISO ID-1, 85.6 × 54mm) 점선 가이드. */
@@ -287,6 +290,7 @@ private fun ColumnScope.SubmittedBody(step: MembershipStep.Submitted) {
         InfoRow("상태", "관리자 확인 중")
     }
     NoticeCard("관리자가 승인하면 주문을 받을 수 있어요", "승인·반려 결과는 알림으로 알려 드려요.", NoticeTone.Info, icon = BcIcons.shield)
+    NoticeCard("심사가 끝나면 사진을 삭제해요", "승인하거나 반려하면 서버에서 회원권 사진을 지워요.", NoticeTone.Neutral, icon = BcIcons.shield)
 }
 
 @Composable
@@ -298,6 +302,10 @@ private fun InfoRow(label: String, value: String) {
 }
 
 private const val CARD_RATIO = 85.6f / 54f
+
+/** 서버 회원권 사진 한도(POST /api/shoppers/membership, 10MB). */
+internal const val MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+internal const val PHOTO_TOO_LARGE = "사진이 너무 커요(10MB 초과). 다시 찍어 주세요."
 
 
 @Preview(showBackground = true)
