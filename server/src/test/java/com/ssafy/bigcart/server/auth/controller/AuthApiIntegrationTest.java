@@ -37,10 +37,20 @@ class AuthApiIntegrationTest {
     VerificationCodeSender verificationCodeSender;
 
     MvcTestResult signup(String email, String role) {
+        return signup(email, role, null);
+    }
+
+    MvcTestResult signup(String email, String role, String nickname) {
         String roleJson = role == null ? "" : ",\"role\":\"" + role + "\"";
+        String nicknameJson = nickname == null ? "" : ",\"nickname\":\"" + nickname + "\"";
         return mvc.post().uri("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"name\":\"테스트\",\"phone\":\"010-1234-5678\"" + roleJson + "}")
+                .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"name\":\"테스트\",\"phone\":\"010-1234-5678\""
+                        + roleJson + nicknameJson + "}")
                 .exchange();
+    }
+
+    MvcTestResult checkNickname(String nickname) {
+        return mvc.get().uri("/api/auth/nickname-check").param("nickname", nickname).exchange();
     }
 
     MvcTestResult login(String email, String password) {
@@ -100,6 +110,29 @@ class AuthApiIntegrationTest {
         assertThat(signup("minji@bigcart.test", null))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson().extractingPath("$.code").isEqualTo("EMAIL_DUPLICATED");
+    }
+
+    @Test
+    void 닉네임을_정해_가입하면_내_정보에_보이고_같은_닉네임으로는_가입할_수_없다() throws Exception {
+        assertThat(checkNickname("장보기왕")).hasStatusOk().bodyJson().extractingPath("$.available").isEqualTo(true);
+        assertThat(signup("nick1@bigcart.test", null, "  장보기왕 ")).hasStatus(HttpStatus.CREATED);
+
+        String token = JsonPath.read(login("nick1@bigcart.test", "password123").getResponse()
+                .getContentAsString(StandardCharsets.UTF_8), "$.accessToken");
+        assertThat(mvc.get().uri("/api/members/me").header("Authorization", "Bearer " + token))
+                .as("앞뒤 공백을 뺀 값으로 저장된다")
+                .hasStatusOk().bodyJson().extractingPath("$.nickname").isEqualTo("장보기왕");
+        assertThat(checkNickname("장보기왕")).hasStatusOk().bodyJson().extractingPath("$.available").isEqualTo(false);
+        assertThat(signup("nick2@bigcart.test", null, "장보기왕"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("NICKNAME_DUPLICATED");
+    }
+
+    @Test
+    void 닉네임이_2자보다_짧으면_400_INVALID_INPUT_이다() {
+        assertThat(checkNickname(" 가 "))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
     }
 
     @Test

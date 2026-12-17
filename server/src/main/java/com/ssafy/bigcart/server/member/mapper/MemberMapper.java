@@ -13,6 +13,8 @@ public interface MemberMapper {
 
     boolean existsByEmail(@Param("email") String email);
 
+    boolean existsByNickname(@Param("nickname") String nickname);
+
     /** 이름과 휴대폰 번호(숫자만)가 같은 회원 중 가장 최근에 가입한 회원. 없으면 null. */
     MemberDto findLatestByNameAndPhone(@Param("name") String name, @Param("phoneDigits") String phoneDigits);
 

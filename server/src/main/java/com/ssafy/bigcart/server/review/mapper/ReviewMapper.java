@@ -1,6 +1,6 @@
 package com.ssafy.bigcart.server.review.mapper;
 
-import com.ssafy.bigcart.server.product.dto.ProductReviewDto;
+import com.ssafy.bigcart.server.product.dto.ProductReviewRowDto;
 import com.ssafy.bigcart.server.review.domain.ReviewSort;
 import com.ssafy.bigcart.server.review.dto.ReviewRowDto;
 import com.ssafy.bigcart.server.review.dto.ReviewTargetRowDto;
@@ -15,8 +15,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface ReviewMapper {
 
-    /** 상품 후기 한 페이지. authorNickname 에는 가리기 전 이름이 들어 있다 (서비스에서 가린다). */
-    List<ProductReviewDto> selectPage(@Param("productId") long productId,
+    /** 상품 후기 한 페이지. 작성자 닉네임과 실명을 같이 읽는다 (표시 이름은 ProductReviewRowDto.toDto 가 고른다). */
+    List<ProductReviewRowDto> selectPage(@Param("productId") long productId,
                                       @Param("sort") ReviewSort sort,
                                       @Param("offset") long offset,
                                       @Param("limit") int limit);

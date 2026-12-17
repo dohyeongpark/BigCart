@@ -6,6 +6,7 @@ import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
 import com.ssafy.bigcart.server.product.dto.PageResponseDto;
 import com.ssafy.bigcart.server.product.dto.ProductReviewDto;
+import com.ssafy.bigcart.server.product.dto.ProductReviewRowDto;
 import com.ssafy.bigcart.server.product.mapper.ProductMapper;
 import com.ssafy.bigcart.server.product.service.ProductServiceImpl;
 import com.ssafy.bigcart.server.review.domain.ReviewSort;
@@ -42,7 +43,7 @@ public class ReviewServiceImpl implements ReviewService {
         }
         long total = mapper.countByProduct(productId);
         List<ProductReviewDto> content = mapper.selectPage(productId, sort, (long) page * size, size).stream()
-                .map(ProductServiceImpl::maskAuthor)
+                .map(ProductReviewRowDto::toDto)
                 .toList();
         return PageResponseDto.of(content, page, size, total);
     }

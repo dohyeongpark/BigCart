@@ -1,7 +1,7 @@
 package com.ssafy.bigcart.server.product.mapper;
 
 import com.ssafy.bigcart.server.product.dto.ProductDto;
-import com.ssafy.bigcart.server.product.dto.ProductReviewDto;
+import com.ssafy.bigcart.server.product.dto.ProductReviewRowDto;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -34,6 +34,6 @@ public interface ProductMapper {
     ProductDto selectById(@Param("productId") long productId,
                           @Param("excludedCategories") List<String> excludedCategories);
 
-    /** 최신 후기 limit 개. authorNickname 에는 가리기 전 이름이 들어 있다 (서비스에서 가린다). */
-    List<ProductReviewDto> selectRecentReviews(@Param("productId") long productId, @Param("limit") int limit);
+    /** 최신 후기 limit 개. 작성자 닉네임과 실명을 같이 읽는다 (표시 이름은 ProductReviewRowDto.toDto 가 고른다). */
+    List<ProductReviewRowDto> selectRecentReviews(@Param("productId") long productId, @Param("limit") int limit);
 }

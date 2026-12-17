@@ -17,6 +17,8 @@ public enum ErrorCode {
 
     // 회원
     EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일이에요."),
+    // TODO: 앱 ApiErrorCode 에 NICKNAME_DUPLICATED 추가를 요청한다.
+    NICKNAME_DUPLICATED(HttpStatus.CONFLICT, "이미 쓰고 있는 닉네임이에요."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않아요."),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "일치하는 회원이 없어요."),
     // TODO: 앱에 MEMBERSHIP_NOT_APPROVED 가 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.

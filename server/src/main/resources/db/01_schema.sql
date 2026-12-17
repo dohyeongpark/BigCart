@@ -31,6 +31,7 @@ CREATE TABLE users (
   email         VARCHAR(100) NOT NULL,
   password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt 해시',
   name          VARCHAR(50)  NOT NULL,
+  nickname      VARCHAR(20)  NULL COMMENT '앞뒤 공백을 뺀 2~20자. 없으면 후기 작성자를 가린 이름으로 보여준다',
   phone         VARCHAR(20)  NOT NULL,
   role          VARCHAR(20)  NOT NULL,
   stamp_count   INT          NOT NULL DEFAULT 0,
@@ -39,6 +40,7 @@ CREATE TABLE users (
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_users_email (email),
+  UNIQUE KEY uk_users_nickname (nickname),
   CONSTRAINT ck_users_role CHECK (role IN ('CUSTOMER', 'SHOPPER', 'ADMIN')),
   CONSTRAINT ck_users_stamp CHECK (stamp_count >= 0)
 ) ENGINE=InnoDB;

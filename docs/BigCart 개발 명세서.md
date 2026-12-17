@@ -180,7 +180,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ### 회원·쇼퍼 인증 (F02\~F05, F07, M01)
 
-- 회원가입은 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼)을 받는다. 필수값이 비면 가입 버튼이 비활성화된다.
+- 회원가입은 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼)과 닉네임(선택)을 받는다. 필수값이 비면 가입 버튼이 비활성화된다.
+- 닉네임은 앞뒤 공백을 뺀 2~20자이고 다른 회원과 겹칠 수 없다. 정하지 않으면 후기 작성자는 가린 이름(예: "김○○")으로 보인다.
 - 이메일 입력이 끝나면 중복을 확인하고, 중복이면 입력란 아래에 "이미 가입된 이메일이에요"를 표시한다.
 - 로그인은 고객·쇼퍼 공용이다. 서버가 JWT와 `role`을 돌려주고, 앱은 토큰을 DataStore에 저장해 재실행 시 역할별 홈으로 바로 이동한다. 로그아웃하면 토큰을 지우고 서버의 FCM 토큰을 해제한다.
 - 쇼퍼는 가입 후 회원권 사진을 제출한다. 관리자가 관리자 웹에서 승인하기 전까지는 로그인해도 "인증 대기 중" 화면만 보인다. 반려되면 사유를 보여주고 다시 제출할 수 있다.
@@ -262,7 +263,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
-| user | id(PK), email(UNIQUE), password\_hash, name, phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
+| user | id(PK), email(UNIQUE), password\_hash, name, nickname(UNIQUE, NULL 허용), phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
 | product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
@@ -285,12 +286,13 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 | Method | URI | 설명 | 요구사항 |
 | --- | --- | --- | --- |
-| POST | /api/auth/signup | 회원가입 | F02 |
+| POST | /api/auth/signup | 회원가입 `{email, password, name, phone, role, nickname}`. `role` 을 생략하면 CUSTOMER, `nickname` 은 선택(앞뒤 공백을 뺀 2~20자) | F02 |
 | GET | /api/auth/email-check?email= | 이메일 중복 확인 | F03 |
+| GET | /api/auth/nickname-check?nickname= | 닉네임 중복 확인 `{available}`. 2~20자가 아니면 INVALID\_INPUT (앱 미연결) | F02 |
 | POST | /api/auth/login | 로그인 (JWT, role 반환) | F04 |
 | POST | /api/auth/logout | 로그아웃 (FCM 토큰 해제) | F05 |
 | POST | /api/auth/find-email, /password-reset/code, /password-reset/verify, /password-reset | 아이디 찾기·비밀번호 재설정 (TODO: 범위 확정 전) | — |
-| GET | /api/members/me | 내 정보 + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
+| GET | /api/members/me | 내 정보(`nickname` 은 없으면 null) + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
 | GET | /api/notifications | 알림함 목록 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
@@ -303,7 +305,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304) | A01 |
 | GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
-| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요, 작성자 이름 가림). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
+| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
@@ -335,6 +337,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | NOT\_FOUND | 404 | 대상 없음 |
 | INTERNAL\_ERROR | 500 | 서버 내부 오류 |
 | EMAIL\_DUPLICATED | 409 | 이미 가입된 이메일 |
+| NICKNAME\_DUPLICATED | 409 | 다른 회원이 쓰는 닉네임 (앱 추가 필요) |
 | INVALID\_CREDENTIALS | 401 | 이메일 또는 비밀번호 불일치 |
 | MEMBER\_NOT\_FOUND | 404 | 일치하는 회원 없음 (아이디·비밀번호 찾기) |
 | MEMBERSHIP\_NOT\_APPROVED | 403 | 인증 전 쇼퍼 (앱 추가 필요) |

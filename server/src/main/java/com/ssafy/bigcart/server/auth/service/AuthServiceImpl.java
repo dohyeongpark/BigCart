@@ -14,6 +14,7 @@ import com.ssafy.bigcart.server.global.auth.JwtProvider;
 import com.ssafy.bigcart.server.global.auth.Role;
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.member.domain.Nickname;
 import com.ssafy.bigcart.server.member.dto.MemberDto;
 import com.ssafy.bigcart.server.member.mapper.MemberMapper;
 import java.util.Locale;
@@ -49,20 +50,26 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "고객 또는 쇼퍼로만 가입할 수 있어요.");
         }
         String email = normalize(request.email());
+        String nickname = Nickname.parseOptional(request.nickname());
         if (memberMapper.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
+        }
+        if (nickname != null && memberMapper.existsByNickname(nickname)) {
+            throw new BusinessException(ErrorCode.NICKNAME_DUPLICATED);
         }
         MemberDto member = new MemberDto();
         member.setEmail(email);
         member.setPasswordHash(passwordEncoder.encode(request.password()));
         member.setName(request.name().trim());
+        member.setNickname(nickname);
         member.setPhone(request.phone().trim());
         member.setRole(role.name());
         try {
             memberMapper.insert(member);
         } catch (DuplicateKeyException e) {
-            // 중복 확인과 저장 사이에 같은 이메일이 먼저 가입한 경우
-            throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
+            // 중복 확인과 저장 사이에 같은 이메일이나 닉네임으로 먼저 가입한 경우. 걸린 UNIQUE 키로 나눈다.
+            throw new BusinessException(
+                    isNicknameKeyViolation(e) ? ErrorCode.NICKNAME_DUPLICATED : ErrorCode.EMAIL_DUPLICATED);
         }
         // TODO(SCRUM-37): 쇼퍼는 가입 후 회원권 사진을 따로 제출한다(제출 전에는 approved=false).
     }
@@ -70,6 +77,11 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public boolean isEmailAvailable(String email) {
         return !memberMapper.existsByEmail(normalize(email));
+    }
+
+    @Override
+    public boolean isNicknameAvailable(String nickname) {
+        return !memberMapper.existsByNickname(Nickname.parse(nickname));
     }
 
     @Override
@@ -124,6 +136,15 @@ public class AuthServiceImpl implements AuthService {
     public void resetPassword(PasswordResetRequestDto request) {
         long memberId = passwordResetStore.consumeResetToken(request.resetToken());
         memberMapper.updatePasswordHash(memberId, passwordEncoder.encode(request.newPassword()));
+    }
+
+    /**
+     * MySQL 중복 오류 문구는 "Duplicate entry '값' for key 'users.uk_users_nickname'" 처럼 걸린 키 이름으로 끝난다.
+     * 값에 키 이름이 들어 있어도 헷갈리지 않게 끝부분만 본다.
+     */
+    private static boolean isNicknameKeyViolation(DuplicateKeyException e) {
+        String message = e.getMostSpecificCause().getMessage();
+        return message != null && message.endsWith("uk_users_nickname'");
     }
 
     private static String normalize(String email) {

@@ -83,6 +83,7 @@ erDiagram
         varchar email UK "NOT NULL"
         varchar password_hash "NOT NULL, BCrypt"
         varchar name "NOT NULL"
+        varchar nickname UK "NULL, 앞뒤 공백을 뺀 2~20자"
         varchar phone "NOT NULL"
         varchar role "CHECK: CUSTOMER|SHOPPER|ADMIN"
         int stamp_count "DEFAULT 0 (집계 캐시)"
@@ -251,6 +252,7 @@ erDiagram
 | 규칙 | 제약 |
 | --- | --- |
 | 이메일 중복 가입 | `users.email` UNIQUE |
+| 닉네임 중복 | `users.nickname` UNIQUE (닉네임을 정하지 않은 NULL은 여러 개 허용) |
 | 정해진 값이 아닌 상태·역할·type | `CHECK` |
 | 주소 없는 주문 | `orders.address`·`address_lat`·`address_lng` NOT NULL |
 | 승인 금액보다 큰 환불, 음수 금액 | `ck_orders_amounts` |
