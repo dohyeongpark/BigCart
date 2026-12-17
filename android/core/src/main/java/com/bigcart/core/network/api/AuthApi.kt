@@ -24,13 +24,20 @@ interface AuthApi {
     @GET("api/auth/email-check")
     suspend fun checkEmail(@Query("email") email: String): EmailCheckResponse
 
+    /**
+     * 닉네임 확인(글자 수·비속어·중복). 이미 쓰는 닉네임이면 available=false.
+     * 2~20자가 아니면 400 INVALID_INPUT, 비속어가 있으면 400 NICKNAME_NOT_ALLOWED.
+     */
+    @GET("api/auth/nickname-check")
+    suspend fun checkNickname(@Query("nickname") nickname: String): EmailCheckResponse
+
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): LoginResponse
 
     @POST("api/auth/logout")
     suspend fun logout()
 
-    // ---- 아이디·비밀번호 찾기. TODO(B-서버): 서버 구현 필요. TODO(명세 9장): 경로·필드 추정. ----
+    // ---- 아이디·비밀번호 찾기. 서버 Swagger 와 경로·필드 같음(2026-12-17). ----
 
     /** 이름 + 휴대폰 번호로 가입 이메일 찾기. 서버가 가린 이메일을 준다. 없으면 MEMBER_NOT_FOUND. */
     @POST("api/auth/find-email")

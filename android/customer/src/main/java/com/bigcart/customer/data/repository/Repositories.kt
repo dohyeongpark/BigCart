@@ -30,6 +30,11 @@ interface AuthRepository {
     suspend fun signup(request: SignupRequest): Result<Unit>
     suspend fun isEmailAvailable(email: String): Result<Boolean>
     /**
+     * GET /api/auth/nickname-check. 다른 회원이 쓰면 false.
+     * 2~20자가 아니면 INVALID_INPUT, 비속어가 있으면 NICKNAME_NOT_ALLOWED 로 실패한다.
+     */
+    suspend fun isNicknameAvailable(nickname: String): Result<Boolean>
+    /**
      * 성공 시 토큰·역할 저장까지 끝낸다. [autoLogin] 이 false 면 다음 실행 때는 로그인 화면부터.
      * [expectedRole] 은 로그인 화면에서 고른 탭. 서버가 준 role 이 다르면 저장하지 않고 [RoleMismatchException].
      */

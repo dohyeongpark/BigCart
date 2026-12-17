@@ -13,6 +13,9 @@ import com.bigcart.customer.ui.auth.FindIdViewModel
 import com.bigcart.customer.ui.auth.FindPasswordStep
 import com.bigcart.customer.ui.auth.FindPasswordViewModel
 import com.bigcart.customer.ui.auth.LoginViewModel
+import com.bigcart.customer.ui.auth.NICKNAME_LENGTH_MESSAGE
+import com.bigcart.customer.ui.auth.SignupViewModel
+import kotlinx.coroutines.test.TestScope
 import com.bigcart.customer.ui.auth.formatRemaining
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,6 +162,74 @@ class AuthFlowViewModelTest {
         assertEquals("", vm.state.value.code)
     }
 
+    // ---------- 회원가입 닉네임 ----------
+
+    private fun TestScope.filledSignup(): SignupViewModel {
+        val vm = SignupViewModel(repo)
+        vm.onEmail("new@bigcart.com"); vm.checkEmail(); advanceUntilIdle()
+        vm.onPassword("password1"); vm.onName("홍길동"); vm.onPhone("01012345678")
+        return vm
+    }
+
+    @Test fun `닉네임 확인은 앞뒤 공백을 빼고 서버에 묻고 결과를 표시한다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.onNickname("  장보기왕 "); vm.checkNickname(); advanceUntilIdle()
+        assertEquals(true, vm.state.value.nicknameAvailable)
+        vm.onNickname("빅카트"); vm.checkNickname(); advanceUntilIdle()
+        assertEquals(false, vm.state.value.nicknameAvailable)
+    }
+
+    @Test fun `닉네임 글자 수가 안 맞으면 서버에 묻지 않는다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.onNickname("가"); vm.checkNickname(); advanceUntilIdle()
+        assertEquals(0, repo.nicknameChecks)
+        assertEquals(NICKNAME_LENGTH_MESSAGE, vm.state.value.nicknameError)
+        vm.onNickname("가".repeat(21)); vm.checkNickname(); advanceUntilIdle()
+        assertEquals(0, repo.nicknameChecks)
+    }
+
+    @Test fun `비속어 닉네임은 서버 문구를 닉네임 칸에 보여 준다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.onNickname("바보야"); vm.checkNickname(); advanceUntilIdle()
+        assertNull(vm.state.value.nicknameAvailable)
+        assertEquals(ApiErrorCode.NICKNAME_NOT_ALLOWED.message, vm.state.value.nicknameError)
+        vm.onNickname("장보기왕")
+        assertNull(vm.state.value.nicknameError)
+    }
+
+    @Test fun `닉네임을 입력하고 확인하지 않으면 가입하지 않는다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.onNickname("장보기왕"); vm.signup(); advanceUntilIdle()
+        assertNull(repo.lastSignup)
+        assertEquals("닉네임 중복 확인을 해 주세요.", vm.state.value.error)
+    }
+
+    @Test fun `확인한 닉네임은 공백을 빼고 가입 요청에 담는다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.onNickname(" 장보기왕 "); vm.checkNickname(); advanceUntilIdle()
+        vm.signup(); advanceUntilIdle()
+        assertEquals("장보기왕", repo.lastSignup?.nickname)
+        assertTrue(vm.state.value.done)
+    }
+
+    @Test fun `닉네임 없이도 가입할 수 있다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.signup(); advanceUntilIdle()
+        assertNotNull(repo.lastSignup)
+        assertNull(repo.lastSignup?.nickname)
+        assertTrue(vm.state.value.done)
+    }
+
+    @Test fun `가입 때 닉네임이 겹치면 사용 중으로 바꾸고 가입을 끝내지 않는다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        vm.onNickname("장보기왕"); vm.checkNickname(); advanceUntilIdle()
+        repo.signupError = ApiErrorCode.NICKNAME_DUPLICATED
+        vm.signup(); advanceUntilIdle()
+        assertEquals(false, vm.state.value.nicknameAvailable)
+        assertFalse(vm.state.value.done)
+        assertFalse(vm.state.value.loading)
+    }
+
     @Test fun `남은 시간 표시`() {
         assertEquals("3:00", formatRemaining(180))
         assertEquals("0:09", formatRemaining(9))
@@ -170,9 +241,23 @@ class AuthFlowViewModelTest {
         var lastAutoLogin: Boolean? = null
         var lastExpectedRole: Role? = null
         var lastNewPassword: String? = null
+        var lastSignup: SignupRequest? = null
+        var nicknameChecks = 0
+        /** 가입 때 서버가 돌려줄 오류(확인 뒤 다른 사람이 먼저 쓴 경우 등). */
+        var signupError: ApiErrorCode? = null
 
-        override suspend fun signup(request: SignupRequest) = Result.success(Unit)
+        override suspend fun signup(request: SignupRequest): Result<Unit> {
+            lastSignup = request
+            return signupError?.let { Result.failure(ApiException(it)) } ?: Result.success(Unit)
+        }
         override suspend fun isEmailAvailable(email: String) = Result.success(true)
+        /** 서버 흉내: "빅카트"는 이미 사용 중, "바보"가 들어 있으면 비속어. */
+        override suspend fun isNicknameAvailable(nickname: String): Result<Boolean> {
+            nicknameChecks++
+            if ("바보" in nickname) return Result.failure(ApiException(ApiErrorCode.NICKNAME_NOT_ALLOWED))
+            if (nickname.length !in 2..20) return Result.failure(ApiException(ApiErrorCode.INVALID_INPUT))
+            return Result.success(nickname != "빅카트")
+        }
         override suspend fun login(email: String, password: String, autoLogin: Boolean, expectedRole: Role?): Result<LoginResponse> {
             lastAutoLogin = autoLogin; lastExpectedRole = expectedRole
             val role = if (email.startsWith("shopper")) Role.SHOPPER else Role.CUSTOMER

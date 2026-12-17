@@ -142,7 +142,8 @@ fun MyPageContent(
                             else Icon(BcIcons.person, null, tint = BcColor.Primary)
                         }
                         Column {
-                            Text(s.member?.let { "${NameMasker.mask(it.name)}님" } ?: "불러오는 중", style = BcType.title18, color = BcColor.Text)
+                            // 닉네임이 있으면 닉네임, 없으면 가린 이름(서버 GET /api/members/me 의 nickname).
+                            Text(s.member?.let { "${it.nickname ?: NameMasker.mask(it.name)}님" } ?: "불러오는 중", style = BcType.title18, color = BcColor.Text)
                             Text(s.member?.email ?: "", style = BcType.caption12, color = BcColor.Sub)
                         }
                     }

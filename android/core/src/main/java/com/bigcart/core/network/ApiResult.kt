@@ -18,10 +18,12 @@ enum class ApiErrorCode(val message: String) {
     INTERNAL_ERROR("잠시 후 다시 시도해 주세요."),
     // 회원
     EMAIL_DUPLICATED("이미 가입된 이메일이에요."),
+    NICKNAME_DUPLICATED("이미 쓰고 있는 닉네임이에요."),
+    NICKNAME_NOT_ALLOWED("사용할 수 없는 표현이 들어 있어요."),
     INVALID_CREDENTIALS("이메일 또는 비밀번호가 맞지 않아요."),
     MEMBER_NOT_FOUND("일치하는 회원이 없어요."),
     MEMBERSHIP_NOT_APPROVED("회원권 인증이 끝난 뒤에 이용할 수 있어요."),
-    // 아이디·비밀번호 찾기. TODO(B-서버): 서버 ErrorCode 에 아직 없다(API 도 없음). 이름은 앱이 먼저 정한 값.
+    // 아이디·비밀번호 찾기
     INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
     // 주문
@@ -33,6 +35,8 @@ enum class ApiErrorCode(val message: String) {
     NOT_AT_STORE("매장 근처에서 다시 눌러 주세요."),
     ITEMS_PENDING("아직 처리하지 않은 품목이 있어요."),
     RECEIPT_MISMATCH("영수증과 주문이 일치하지 않아요."),
+    // 후기
+    REVIEW_ALREADY_WRITTEN("이미 후기를 쓴 상품이에요."),
     // 앱 전용(서버 응답이 없거나 알 수 없는 경우)
     NETWORK("네트워크 연결을 확인해 주세요."),
     UNKNOWN("잠시 후 다시 시도해 주세요.");

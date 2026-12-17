@@ -5,6 +5,7 @@ import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
@@ -57,9 +58,12 @@ class ApiContractTest {
         // 서버 global.error.ErrorCode 의 이름 목록. 서버에 코드가 늘면 여기와 ApiErrorCode 에 같이 추가한다.
         val server = listOf(
             "INVALID_INPUT", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "INTERNAL_ERROR",
-            "EMAIL_DUPLICATED", "INVALID_CREDENTIALS", "MEMBER_NOT_FOUND", "MEMBERSHIP_NOT_APPROVED",
+            "EMAIL_DUPLICATED", "NICKNAME_DUPLICATED", "NICKNAME_NOT_ALLOWED",
+            "INVALID_CREDENTIALS", "MEMBER_NOT_FOUND", "MEMBERSHIP_NOT_APPROVED",
+            "INVALID_VERIFICATION_CODE", "VERIFICATION_CODE_EXPIRED",
             "ORDER_NOT_CANCELABLE", "OUT_OF_DELIVERY_RANGE", "INVALID_STATUS",
             "ORDER_ALREADY_ASSIGNED", "NOT_AT_STORE", "ITEMS_PENDING", "RECEIPT_MISMATCH",
+            "REVIEW_ALREADY_WRITTEN",
         )
         val missing = server.filter { ApiErrorCode.fromOrNull(it) == null }
         assertTrue("앱에 없는 서버 오류 코드: $missing", missing.isEmpty())
@@ -88,6 +92,12 @@ class ApiContractTest {
             SignupRequest("a@b.c", "password1", "홍길동", "01012345678", Role.SHOPPER),
         )
         assertTrue(shopper.contains("\"role\":\"SHOPPER\""))
+        assertFalse(body.contains("nickname"))
+        val named = json.encodeToString(
+            SignupRequest.serializer(),
+            SignupRequest("a@b.c", "password1", "홍길동", "01012345678", nickname = "장보기왕"),
+        )
+        assertTrue(named.contains("\"nickname\":\"장보기왕\""))
     }
 
     // ---- 응답 본문 ----
@@ -104,6 +114,20 @@ class ApiContractTest {
             """{"id":1,"email":"bigcart@gmail.com","name":"국가희","phone":"01000000000","role":"CUSTOMER","stampCount":3}""",
         )
         assertEquals(3, r.stampCount)
+        assertNull(r.nickname)
+        val named = json.decodeFromString(
+            MemberDto.serializer(),
+            """{"id":1,"email":"a@b.c","name":"홍길동","nickname":"장보기왕","phone":"010","role":"CUSTOMER","stampCount":0,"grade":"WELCOME"}""",
+        )
+        assertEquals("장보기왕", named.nickname)
+    }
+
+    @Test fun `nickname length rule matches server`() {
+        assertFalse(NicknameRule.isValidLength("가"))
+        assertFalse(NicknameRule.isValidLength("  가  "))
+        assertTrue(NicknameRule.isValidLength("가나"))
+        assertTrue(NicknameRule.isValidLength("가".repeat(20)))
+        assertFalse(NicknameRule.isValidLength("가".repeat(21)))
     }
 
     @Test fun `store with tel`() {

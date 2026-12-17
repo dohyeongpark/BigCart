@@ -35,6 +35,8 @@ class RemoteAuthRepository @Inject constructor(
 
     override suspend fun isEmailAvailable(email: String) = apiCall { api.checkEmail(email).available }
 
+    override suspend fun isNicknameAvailable(nickname: String) = apiCall { api.checkNickname(nickname).available }
+
     override suspend fun login(email: String, password: String, autoLogin: Boolean, expectedRole: Role?) = apiCall {
         api.login(LoginRequest(email, password))
     }.mapCatching { res ->
@@ -52,7 +54,7 @@ class RemoteAuthRepository @Inject constructor(
         return result
     }
 
-    // TODO(B-서버): 아이디·비밀번호 찾기 API 가 서버에 아직 없다(경로는 AuthApi 의 추정값).
+    // 아이디·비밀번호 찾기: 서버 Swagger 의 경로·필드와 같다(2026-12-17 대조).
     override suspend fun findEmail(name: String, phone: String) = apiCall { api.findEmail(FindEmailRequest(name, phone)) }
     override suspend fun requestPasswordResetCode(email: String, name: String) =
         apiCall { api.requestPasswordResetCode(PasswordResetCodeRequest(email, name)).expiresInSeconds }

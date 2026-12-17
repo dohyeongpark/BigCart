@@ -23,6 +23,7 @@ import com.bigcart.core.network.dto.ReviewSummaryDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.core.network.dto.Role
+import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.repository.AuthRepository
@@ -145,16 +146,31 @@ class FakeAuthRepository @Inject constructor(
     private val tokenStore: TokenStore,
 ) : AuthRepository {
     private val registered = mutableSetOf("test@bigcart.com")
+    /** 이미 쓰는 닉네임. 서버 흉내. */
+    private val nicknames = mutableSetOf("빅카트")
 
     override suspend fun signup(request: SignupRequest): Result<Unit> {
         delay(FAKE_DELAY)
-        if (!registered.add(request.email)) return Result.failure(ApiException(ApiErrorCode.EMAIL_DUPLICATED))
+        val nickname = request.nickname?.trim()?.takeIf { it.isNotEmpty() }
+        if (request.email in registered) return Result.failure(ApiException(ApiErrorCode.EMAIL_DUPLICATED))
+        if (nickname != null && nickname in nicknames) return Result.failure(ApiException(ApiErrorCode.NICKNAME_DUPLICATED))
+        registered += request.email
+        if (nickname != null) nicknames += nickname
         return Result.success(Unit)
     }
 
     override suspend fun isEmailAvailable(email: String): Result<Boolean> {
         delay(FAKE_DELAY)
         return Result.success(email !in registered)
+    }
+
+    /** 서버 흉내: 2~20자가 아니면 INVALID_INPUT, "바보"가 들어 있으면 비속어로 본다, "빅카트"는 이미 쓰는 닉네임. */
+    override suspend fun isNicknameAvailable(nickname: String): Result<Boolean> {
+        delay(FAKE_DELAY)
+        val n = nickname.trim()
+        if (!NicknameRule.isValidLength(n)) return Result.failure(ApiException(ApiErrorCode.INVALID_INPUT))
+        if ("바보" in n) return Result.failure(ApiException(ApiErrorCode.NICKNAME_NOT_ALLOWED))
+        return Result.success(n !in nicknames)
     }
 
     /** shopper 로 시작하는 이메일은 승인된 쇼퍼, pending 으로 시작하면 승인 대기 쇼퍼로 로그인된다. */

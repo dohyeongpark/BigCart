@@ -47,8 +47,10 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BcUnderlineTextField
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.customer.data.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -191,11 +193,6 @@ fun LoginContent(
             listOf("아이디 찾기" to onFindId, "비밀번호 찾기" to onFindPassword, (if (shopper) "쇼퍼 지원하기" else "회원가입") to onSignup),
             Modifier.align(Alignment.CenterHorizontally),
         )
-        Spacer(Modifier.height(32.dp))
-        Text(
-            "가짜 저장소: 아무 이메일 + 4자 이상 비밀번호. shopper 로 시작하면 쇼퍼, pending 으로 시작하면 쇼퍼(승인 대기).",
-            style = BcType.caption11, color = BcColor.Neutral,
-        )
     }
 }
 // ---------------- 회원가입 ----------------
@@ -208,8 +205,10 @@ data class SignupUiState(
     val phone: String = "",
     /** null = 확인 전, true = 사용 가능, false = 중복 */
     val emailAvailable: Boolean? = null,
-    /** 닉네임 중복 확인 결과. null = 확인 전, true = 사용 가능, false = 중복 */
+    /** 닉네임 확인 결과(GET /api/auth/nickname-check). null = 확인 전, true = 사용 가능, false = 중복 */
     val nicknameAvailable: Boolean? = null,
+    /** 닉네임 칸 아래 오류(글자 수, 비속어 NICKNAME_NOT_ALLOWED 등). */
+    val nicknameError: String? = null,
     val loading: Boolean = false,
     val error: String? = null,
     val done: Boolean = false,
@@ -223,18 +222,24 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
     fun onEmail(v: String) = _state.update { it.copy(email = v, emailAvailable = null, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v) }
     fun onName(v: String) = _state.update { it.copy(name = v) }
-    fun onNickname(v: String) = _state.update { it.copy(nickname = v, nicknameAvailable = null, error = null) }
+    fun onNickname(v: String) = _state.update { it.copy(nickname = v, nicknameAvailable = null, nicknameError = null, error = null) }
     fun onPhone(v: String) = _state.update { it.copy(phone = v) }
 
     /**
-     * 닉네임 "중복 확인" 버튼.
-     * 지금은 화면만 있고 서버 확인이 없어서, 버튼을 누르면 일단 사용 가능으로 표시한다.
+     * 닉네임 "중복 확인" 버튼. 글자 수(2~20자)는 앱에서 먼저 보고, 비속어·중복은 서버(GET /api/auth/nickname-check)가 판단한다.
      */
     fun checkNickname() {
-        // TODO(B-서버): 닉네임 중복 확인 API 필요(예: GET /api/auth/nickname-check?nickname=). TODO(명세 9장)
-        //  생기면 AuthRepository 에 isNicknameAvailable 을 두고 checkEmail 과 같은 모양으로 바꾼다.
-        if (_state.value.nickname.isBlank()) return
-        _state.update { it.copy(nicknameAvailable = true) }
+        val nickname = _state.value.nickname.trim()
+        if (nickname.isEmpty()) return
+        if (!NicknameRule.isValidLength(nickname)) {
+            _state.update { it.copy(nicknameAvailable = null, nicknameError = NICKNAME_LENGTH_MESSAGE) }
+            return
+        }
+        viewModelScope.launch {
+            repo.isNicknameAvailable(nickname)
+                .onSuccess { ok -> _state.update { it.copy(nicknameAvailable = ok, nicknameError = null) } }
+                .onFailure { e -> _state.update { it.copy(nicknameAvailable = null, nicknameError = e.nicknameMessage()) } }
+        }
     }
 
     fun checkEmail() = viewModelScope.launch {
@@ -249,16 +254,36 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
         if (s.password.length < 8 || s.name.isBlank() || s.phone.isBlank()) {
             _state.update { it.copy(error = "모든 항목을 입력해 주세요. 비밀번호는 8자 이상.") }; return
         }
-        // TODO(B-서버): 서버가 닉네임을 받게 되면 SignupRequest 에 nickname 을 추가해 함께 보내고,
-        //  가입 전에 nicknameAvailable == true 인지 검사한다. 지금은 닉네임을 보내지 않는다. TODO(명세 9장)
+        // 닉네임은 선택(서버도 생략하면 닉네임 없이 가입). 입력했으면 확인을 통과해야 보낸다.
+        val nickname = s.nickname.trim().ifEmpty { null }
+        if (nickname != null && s.nicknameAvailable != true) {
+            _state.update { it.copy(error = "닉네임 중복 확인을 해 주세요.") }; return
+        }
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {
-            repo.signup(SignupRequest(s.email.trim(), s.password, s.name.trim(), s.phone.trim()))
+            repo.signup(SignupRequest(s.email.trim(), s.password, s.name.trim(), s.phone.trim(), nickname = nickname))
                 .onSuccess { _state.update { it.copy(loading = false, done = true) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.userMessage()) } }
+                .onFailure { e ->
+                    val code = (e as? ApiException)?.code
+                    _state.update {
+                        when (code) {
+                            // 확인 뒤 가입 사이에 다른 사람이 먼저 쓴 경우
+                            ApiErrorCode.NICKNAME_DUPLICATED -> it.copy(loading = false, nicknameAvailable = false, error = e.userMessage())
+                            ApiErrorCode.NICKNAME_NOT_ALLOWED -> it.copy(loading = false, nicknameAvailable = null, nicknameError = e.userMessage())
+                            ApiErrorCode.EMAIL_DUPLICATED -> it.copy(loading = false, emailAvailable = false, error = e.userMessage())
+                            else -> it.copy(loading = false, error = e.userMessage())
+                        }
+                    }
+                }
         }
     }
 }
+
+internal const val NICKNAME_LENGTH_MESSAGE = "닉네임은 ${NicknameRule.MIN_LENGTH}~${NicknameRule.MAX_LENGTH}자로 입력해 주세요."
+
+/** 닉네임 확인 실패 문구. 글자 수 오류(INVALID_INPUT)는 닉네임 규칙 문구로 바꿔 보여 준다. */
+private fun Throwable.nicknameMessage(): String =
+    if ((this as? ApiException)?.code == ApiErrorCode.INVALID_INPUT) NICKNAME_LENGTH_MESSAGE else userMessage()
 
 @Composable
 fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
@@ -283,13 +308,13 @@ fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
             BcTextField(s.password, vm::onPassword, "비밀번호 (8자 이상)", password = true)
             BcTextField(s.name, vm::onName, "이름")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                BcTextField(s.nickname, vm::onNickname, "닉네임", Modifier.weight(1f))
+                BcTextField(s.nickname, vm::onNickname, "닉네임 (선택, 2~20자)", Modifier.weight(1f))
                 BcButton("중복 확인", vm::checkNickname, type = BcButtonType.Secondary, enabled = s.nickname.isNotBlank())
             }
-            when (s.nicknameAvailable) {
-                true -> Text("사용할 수 있는 닉네임이에요.", style = BcType.caption12, color = BcColor.SuccessText)
-                false -> Text("이미 사용 중인 닉네임이에요.", style = BcType.caption12, color = BcColor.ErrorText)
-                null -> Unit
+            when {
+                s.nicknameError != null -> Text(s.nicknameError.orEmpty(), style = BcType.caption12, color = BcColor.ErrorText)
+                s.nicknameAvailable == true -> Text("사용할 수 있는 닉네임이에요.", style = BcType.caption12, color = BcColor.SuccessText)
+                s.nicknameAvailable == false -> Text("이미 사용 중인 닉네임이에요.", style = BcType.caption12, color = BcColor.ErrorText)
             }
             BcTextField(s.phone, vm::onPhone, "휴대폰 번호", keyboardType = KeyboardType.Phone)
             s.error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }

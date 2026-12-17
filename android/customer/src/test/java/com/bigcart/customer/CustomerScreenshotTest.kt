@@ -192,6 +192,7 @@ class CustomerScreenshotTest {
     private class Auth : AuthRepository {
         override suspend fun signup(request: SignupRequest) = Result.success(Unit)
         override suspend fun isEmailAvailable(email: String) = Result.success(true)
+        override suspend fun isNicknameAvailable(nickname: String) = Result.success(true)
         override suspend fun login(email: String, password: String, autoLogin: Boolean, expectedRole: Role?) = Result.success(LoginResponse("t", Role.CUSTOMER))
         override suspend fun logout() = Result.success(Unit)
         override suspend fun findEmail(name: String, phone: String) = Result.success(FindEmailResponse("bi***@gmail.com", "2026-12-11"))

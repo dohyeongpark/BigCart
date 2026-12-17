@@ -13,11 +13,31 @@ data class SignupRequest(
     val phone: String,
     /** 생략(null)하면 서버가 CUSTOMER 로 가입시킨다. 쇼퍼 가입 화면이 생기면 SHOPPER 를 보낸다. */
     val role: Role? = null,
+    /**
+     * 선택. 생략(null)하면 닉네임 없이 가입한다. 앞뒤 공백을 뺀 2~20자, 비속어 없음, 다른 회원과 겹치면 안 된다.
+     * 겹치면 409 NICKNAME_DUPLICATED, 비속어면 400 NICKNAME_NOT_ALLOWED.
+     */
+    val nickname: String? = null,
 )
 
+/** GET /api/auth/email-check, GET /api/auth/nickname-check 응답(서버 DuplicateCheckResponseDto). */
 @Serializable
 data class EmailCheckResponse(
     val available: Boolean,
+)
+
+/** 닉네임 글자 수 규칙. 서버 member.domain.Nickname 과 같다(앞뒤 공백을 뺀 2~20자). 비속어·중복은 서버가 판단한다. */
+object NicknameRule {
+    const val MIN_LENGTH = 2
+    const val MAX_LENGTH = 20
+
+    fun isValidLength(nickname: String): Boolean = nickname.trim().length in MIN_LENGTH..MAX_LENGTH
+}
+
+/** PUT /api/members/me/nickname 요청(서버 NicknameRequestDto). */
+@Serializable
+data class NicknameRequest(
+    val nickname: String,
 )
 
 @Serializable
