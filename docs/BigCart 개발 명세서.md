@@ -301,7 +301,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 | F17 |
 | GET | /api/notifications | 알림함 목록 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 (앱 미연결) | F17 |
-| POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 (앱 미연결) | F02, M01 |
+| POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 | F02, M01 |
 | GET | /api/shoppers/membership | 내 회원권 상태 `{status, rejectReason, submittedAt, reviewedAt, validUntil}`. `status` 는 PENDING·APPROVED·REJECTED·EXPIRED, `validUntil` 은 승인이 유효한 마지막 날(yyyy-MM-dd, APPROVED·EXPIRED 일 때만). 미제출이면 값이 모두 null | F02, M01 |
 | GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |
 | GET | /admin/memberships | 승인 대기 목록·사진 보기 (관리자 웹) | M01 |
