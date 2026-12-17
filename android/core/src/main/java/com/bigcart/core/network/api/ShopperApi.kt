@@ -72,13 +72,12 @@ interface ShopperApi {
     /**
      * 회원권 사진 제출(서버 MembershipController, multipart). 앱이 ML Kit 로 뒷면·이름을 먼저 확인한 사진만 올린다.
      * 승인은 관리자 웹에서만 한다(결과만 보내는 API 는 카드 없이 승인될 수 있어 쓰지 않는다, 2026-12-17 사용자 결정).
-     * 응답 status 는 PENDING. 이미 심사 중이거나 승인됐으면 INVALID_STATUS.
-     * [ocrText] 는 ML Kit 로 뽑은 글자(관리자 심사 참고용). TODO(B-서버): 서버가 아직 ocrText 파트를 받지 않아 무시된다.
-     *  shopper_membership 에 ocr_text 컬럼을 두고 관리자 목록에 보여 주면 된다.
+     * 파트는 image 하나(10MB 이하). ML Kit 로 뽑은 글자는 기기 안에서 확인에만 쓰고 보내지 않는다(2026-12-17 사용자 결정).
+     * 응답 status 는 PENDING. 이미 심사 중이거나 승인이 유효하면 INVALID_STATUS.
      */
     @Multipart
     @POST("api/shoppers/membership")
-    suspend fun submitMembership(@Part image: MultipartBody.Part, @Part("ocrText") ocrText: RequestBody): MembershipStatusDto
+    suspend fun submitMembership(@Part image: MultipartBody.Part): MembershipStatusDto
 
     /** 문 앞 배달 완료 사진(DELIVERING → COMPLETED). */
     @Multipart

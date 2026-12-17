@@ -60,7 +60,6 @@ import com.bigcart.shopper.membership.BackCheck
 import com.bigcart.shopper.membership.FrontCheck
 import com.bigcart.shopper.membership.MembershipCardType
 import com.bigcart.shopper.membership.MembershipCardVerifier
-import com.bigcart.shopper.membership.MembershipOcrText
 import com.bigcart.shopper.receipt.OcrRow
 import com.bigcart.shopper.receipt.PhotoQuality
 import com.bigcart.shopper.receipt.ReceiptMatcher
@@ -79,7 +78,7 @@ import javax.inject.Inject
  *  - 앞면 확인 → 뒷면 순서. 지금은 앞면을 빼고 뒷면부터 시작한다(MembershipCardVerifier.CHECK_FRONT = false).
  *  - 글자가 너무 작거나 흐린 사진이면 바로 다시 찍으라고 알린다(PhotoQuality).
  *  - 뒷면에서 회원번호와 이름을 ML Kit 로 뽑고, 이름이 가입한 회원 이름과 같아야 통과(앱 사전 확인).
- *  - 통과한 사진과 추출 글자(MembershipOcrText)를 POST /api/shoppers/membership 으로 올린다. 응답은 심사 대기(PENDING).
+ *  - 통과한 사진만 POST /api/shoppers/membership 으로 올린다(추출 글자는 기기 안에서 확인에만 쓰고 보내지 않는다). 응답은 심사 대기(PENDING).
  *  - 최종 승인은 관리자 웹에서만 한다. 앱은 승인 여부를 스스로 판단하지 않고, 쇼퍼 활동은 서버 status 가 APPROVED 일 때만 열린다.
  * OCR 엔진은 ReceiptReader 바인딩(지금 ML Kit 한국어)을 같이 쓴다.
  */
@@ -136,7 +135,7 @@ class MembershipVerifyViewModel @Inject constructor(
             is BackCheck.Ok -> if (image.size > MAX_UPLOAD_BYTES) {
                 // 카메라 사진은 긴 변 1600px JPEG 라 보통 1MB 안팎이다. 서버 한도(10MB)를 넘으면 올리지 않고 다시 찍게 한다.
                 _error.value = PHOTO_TOO_LARGE
-            } else repo.submitMembership(image, MembershipOcrText.build(rows))
+            } else repo.submitMembership(image)
                 .onSuccess {
                     _error.value = null
                     _step.value = MembershipStep.Submitted(back.type ?: r.type, r.memberNumber.masked, NameMasker.mask(r.name))

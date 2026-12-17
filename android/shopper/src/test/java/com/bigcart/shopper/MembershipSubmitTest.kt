@@ -4,10 +4,8 @@ import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.shopper.data.fake.FakeShopperRepository
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.membership.MembershipCardVerifier
-import com.bigcart.shopper.membership.MembershipOcrText
 import com.bigcart.shopper.receipt.CropBand
 import com.bigcart.shopper.receipt.OcrFragment
-import com.bigcart.shopper.receipt.OcrPrivacy
 import com.bigcart.shopper.receipt.OcrRow
 import com.bigcart.shopper.receipt.ReceiptReader
 import com.bigcart.shopper.ui.membership.MAX_UPLOAD_BYTES
@@ -33,7 +31,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 회원권 제출·승인 흐름(2026-12-17 사용자 결정): 앱이 ML Kit 로 먼저 확인한 사진과 추출 글자만 서버에 올리고,
+ * 회원권 제출·승인 흐름(2026-12-17 사용자 결정): 앱이 ML Kit 로 먼저 확인한 사진만 서버에 올리고(추출 글자는 보내지 않음),
  * 쇼퍼 활동은 서버 status 가 APPROVED(관리자 승인)일 때만 열린다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -43,30 +41,9 @@ class MembershipSubmitTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    // ---------------- 추출 글자 ----------------
-
-    @Test fun `회원번호와 이름은 남기고 다른 긴 숫자는 가린다`() {
-        val text = MembershipOcrText.build(
-            listOf(
-                OcrRow("본 카드는 대여가 되지 않습니다", 0, 30),
-                OcrRow("912345678900 G 1", 40, 70),
-                OcrRow("김쇼퍼", 80, 110),
-                OcrRow("4111-1111-1111-1111", 120, 150),
-                OcrRow("  ", 160, 190),
-                OcrRow("SINCE 2017/12", 200, 230),
-            ),
-        )
-        assertEquals("본 카드는 대여가 되지 않습니다\n912345678900 G 1\n김쇼퍼\n${OcrPrivacy.MASK}\nSINCE 2017/12", text)
-    }
-
-    @Test fun `추출 글자는 상한까지만 보낸다`() {
-        val long = List(200) { OcrRow("ABCDEFGHIJ", it * 40, it * 40 + 30) }
-        assertEquals(MembershipOcrText.MAX_LENGTH, MembershipOcrText.build(long).length)
-    }
-
     // ---------------- 제출 ----------------
 
-    @Test fun `이름이 맞는 뒷면 사진만 사진과 글자를 함께 올리고 심사 대기가 된다`() = runTest(dispatcher) {
+    @Test fun `이름이 맞는 뒷면 사진만 사진만 올리고 심사 대기가 된다`() = runTest(dispatcher) {
         val repo = Recording()
         val vm = MembershipVerifyViewModel(repo, CardReader(BACK_OK))
         advanceUntilIdle()
@@ -74,8 +51,6 @@ class MembershipSubmitTest {
         vm.onBackCaptured(photo); advanceUntilIdle()
 
         assertArrayEquals(photo, repo.photo)
-        assertTrue(repo.ocrText!!.contains("912345678900"))
-        assertTrue(repo.ocrText!!.contains("김쇼퍼"))
         val step = vm.step.value
         assertTrue(step is MembershipStep.Submitted)
         assertFalse((step as MembershipStep.Submitted).maskedNumber.contains("912345678900"))
@@ -106,7 +81,7 @@ class MembershipSubmitTest {
 
     @Test fun `이미 심사 중이면 서버 오류를 보여 주고 제출 화면에 머문다`() = runTest(dispatcher) {
         val repo = Recording()
-        repo.submitMembership(byteArrayOf(1), "") // 첫 제출 → PENDING
+        repo.submitMembership(byteArrayOf(1)) // 첫 제출 → PENDING
         val vm = MembershipVerifyViewModel(repo, CardReader(BACK_OK))
         advanceUntilIdle()
         vm.onBackCaptured(byteArrayOf(2)); advanceUntilIdle()
@@ -139,7 +114,7 @@ class MembershipSubmitTest {
         assertEquals(ShopperApproval.Expired("2026-12-16"), vm.state.value)
 
         // 다시 제출(가짜 서버는 PENDING·APPROVED 가 아니면 받는다) → 관리자 결정 전이므로 심사 대기
-        assertTrue(repo.submitMembership(byteArrayOf(1), "text").isSuccess)
+        assertTrue(repo.submitMembership(byteArrayOf(1)).isSuccess)
         repo.adminDecision = null
         vm.refresh(); advanceUntilIdle()
         assertEquals(ShopperApproval.Pending, vm.state.value)
@@ -151,7 +126,7 @@ class MembershipSubmitTest {
         vm.refresh(); advanceUntilIdle()
         assertEquals(ShopperApproval.NotSubmitted, vm.state.value)
 
-        repo.submitMembership(byteArrayOf(1), "text")
+        repo.submitMembership(byteArrayOf(1))
         vm.refresh(); advanceUntilIdle()
         assertEquals(ShopperApproval.Pending, vm.state.value)
 
@@ -175,12 +150,11 @@ class MembershipSubmitTest {
         private val statusFails: Boolean = false,
     ) : ShopperRepository by delegate {
         var photo: ByteArray? = null
-        var ocrText: String? = null
         var adminDecision: MembershipStatusDto? = null
 
-        override suspend fun submitMembership(photo: ByteArray, ocrText: String): Result<MembershipStatusDto> {
-            val r = delegate.submitMembership(photo, ocrText)
-            if (r.isSuccess && this.photo == null) { this.photo = photo; this.ocrText = ocrText }
+        override suspend fun submitMembership(photo: ByteArray): Result<MembershipStatusDto> {
+            val r = delegate.submitMembership(photo)
+            if (r.isSuccess && this.photo == null) this.photo = photo
             return r
         }
 

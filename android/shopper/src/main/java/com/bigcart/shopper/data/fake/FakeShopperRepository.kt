@@ -223,7 +223,7 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
     }
 
     /** 서버 흉내: 사진을 받으면 심사 대기(PENDING). 승인은 관리자 웹에서만 하므로 가짜 저장소도 승인하지 않는다. */
-    override suspend fun submitMembership(photo: ByteArray, ocrText: String): Result<MembershipStatusDto> {
+    override suspend fun submitMembership(photo: ByteArray): Result<MembershipStatusDto> {
         delay(FAKE_DELAY)
         if (membership.status == "PENDING" || membership.status == "APPROVED") return error(ApiErrorCode.INVALID_STATUS)
         membership = MembershipStatusDto("PENDING", null, now(), null)

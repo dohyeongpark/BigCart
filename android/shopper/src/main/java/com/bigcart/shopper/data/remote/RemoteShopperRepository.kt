@@ -35,8 +35,8 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun pay(orderId: Long) = apiCall { api.pay(orderId) }
 
     override suspend fun getMembershipStatus() = apiCall { api.getMembershipStatus() }
-    override suspend fun submitMembership(photo: ByteArray, ocrText: String) = apiCall {
-        api.submitMembership(jpegPart("image", "membership.jpg", photo), ocrText.toRequestBody("text/plain; charset=utf-8".toMediaType()))
+    override suspend fun submitMembership(photo: ByteArray) = apiCall {
+        api.submitMembership(jpegPart("image", "membership.jpg", photo))
     }
 
     override suspend fun depart(orderId: Long) = apiCall { api.depart(orderId) }
