@@ -15,32 +15,38 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @Transactional
 public class MembershipServiceImpl implements MembershipService {
 
+    private static final Logger log = LoggerFactory.getLogger(MembershipServiceImpl.class);
+
     static final String PENDING = "PENDING";
     static final String APPROVED = "APPROVED";
 
-    /** 업로드 파일을 내려주는 URL 접두어(시드의 /uploads/membership/... 와 같은 형식). */
-    private static final String UPLOAD_URL_PREFIX = "/uploads/";
+    /** 회원권 사진을 내려주는 URL 접두어(시드의 /uploads/membership/... 와 같은 형식). */
+    private static final String PHOTO_URL_PREFIX = "/uploads/membership/";
     static final int MAX_REASON_LENGTH = 255;
 
     private final MembershipMapper mapper;
     private final NotificationService notificationService;
-    /** 업로드 파일을 둘 폴더. 회원권 사진은 그 아래 membership 폴더에 둔다. */
-    private final Path uploadDir;
+    /** 회원권 사진 폴더. 업로드 폴더 아래 membership 이다. */
+    private final Path photoDir;
 
     public MembershipServiceImpl(MembershipMapper mapper, NotificationService notificationService,
                                  @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.mapper = mapper;
         this.notificationService = notificationService;
-        this.uploadDir = Path.of(uploadDir);
+        this.photoDir = Path.of(uploadDir, "membership").toAbsolutePath().normalize();
     }
 
     @Override
@@ -58,7 +64,7 @@ public class MembershipServiceImpl implements MembershipService {
             throw new BusinessException(ErrorCode.INVALID_STATUS,
                     PENDING.equals(latest.getStatus()) ? "이미 심사 중이에요." : "이미 승인됐어요.");
         }
-        // 반려됐거나 처음이면 새 행을 만든다 (이전 심사 기록은 남긴다).
+        // 처음이거나 반려·만료됐으면 새 행을 만든다 (이전 심사 기록은 남긴다).
         mapper.insert(user.id(), saveImage(user.id(), image));
         return MembershipStatusDto.from(mapper.selectLatestByUser(user.id()));
     }
@@ -73,6 +79,13 @@ public class MembershipServiceImpl implements MembershipService {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isApproved(long userId) {
+        MembershipRowDto latest = mapper.selectLatestByUser(userId);
+        return latest != null && APPROVED.equals(latest.getStatus());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<MembershipRowDto> getPending() {
         return mapper.selectPending();
     }
@@ -83,6 +96,7 @@ public class MembershipServiceImpl implements MembershipService {
         if (row == null || mapper.approve(membershipId, adminId) == 0) {
             return false;
         }
+        deletePhotoAfterCommit(row);
         notificationService.notify(row.getUserId(), NotificationType.MEMBERSHIP_RESULT,
                 "회원권 인증이 승인됐어요", "이제 주문을 수락할 수 있어요.", null);
         return true;
@@ -98,19 +112,50 @@ public class MembershipServiceImpl implements MembershipService {
         if (row == null || mapper.reject(membershipId, adminId, trimmed) == 0) {
             return false;
         }
+        deletePhotoAfterCommit(row);
         notificationService.notify(row.getUserId(), NotificationType.MEMBERSHIP_RESULT,
                 "회원권 인증이 반려됐어요", "사유: " + trimmed + " · 사진을 다시 제출해 주세요.", null);
         return true;
     }
 
-    /** 사진을 업로드 폴더의 membership 아래에 저장하고 URL 경로(/uploads/membership/파일명)를 돌려준다. */
+    /**
+     * 심사가 커밋된 뒤에 사진 파일을 지운다(롤백되면 사진이 남아 다시 심사할 수 있다).
+     * card_image_url 은 NOT NULL 이라 값은 그대로 두지만, 심사가 끝난 행의 파일은 없다.
+     */
+    private void deletePhotoAfterCommit(MembershipRowDto row) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deletePhoto(row);
+            }
+        });
+    }
+
+    /** 회원권 사진 폴더 바로 아래 파일만 지운다. 이미 커밋된 심사를 실패로 만들지 않도록 예외는 경고 로그로 끝낸다. */
+    private void deletePhoto(MembershipRowDto row) {
+        try {
+            String url = row.getCardImageUrl();
+            Path photo = url.startsWith(PHOTO_URL_PREFIX)
+                    ? photoDir.resolve(url.substring(PHOTO_URL_PREFIX.length())).normalize() : null;
+            if (photo == null || !photoDir.equals(photo.getParent())) {
+                log.warn("회원권 사진 폴더 밖의 주소라 지우지 않았습니다: membershipId={}", row.getId());
+                return;
+            }
+            // 시드 행처럼 파일이 원래 없어도 된다.
+            Files.deleteIfExists(photo);
+        } catch (IOException | RuntimeException e) {
+            // 예외 메시지에는 쇼퍼 id 가 든 파일 이름이 있어 종류만 남긴다.
+            log.warn("회원권 사진을 지우지 못했습니다: membershipId={}, 원인={}", row.getId(), e.getClass().getSimpleName());
+        }
+    }
+
+    /** 사진을 회원권 사진 폴더에 저장하고 URL 경로(/uploads/membership/파일명)를 돌려준다. */
     private String saveImage(long userId, MultipartFile image) {
         try {
-            Path dir = uploadDir.resolve("membership");
-            Files.createDirectories(dir);
+            Files.createDirectories(photoDir);
             String fileName = userId + "-" + UUID.randomUUID() + extension(image.getContentType());
-            image.transferTo(dir.resolve(fileName).toAbsolutePath());
-            return UPLOAD_URL_PREFIX + "membership/" + fileName;
+            image.transferTo(photoDir.resolve(fileName));
+            return PHOTO_URL_PREFIX + fileName;
         } catch (IOException e) {
             throw new UncheckedIOException("회원권 사진을 저장하지 못했습니다", e);
         }

@@ -13,9 +13,6 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface ShopperOrderMapper {
 
-    /** 쇼퍼의 가장 최근 회원권 심사 상태(PENDING/APPROVED/REJECTED). 제출 이력이 없으면 null. */
-    String selectLatestMembershipStatus(@Param("userId") long userId);
-
     /** 수락 대기(PLACED) 주문. 오래된 주문부터. */
     List<ShopperOrderRowDto> selectAvailableOrders();
 

@@ -218,7 +218,7 @@ erDiagram
 | --- | --- | --- | --- |
 | `app_setting` | 수수료율·배송비·할증·카탈로그 버전 (코드에 고정하지 않는 값) | F06, A01 | 5 |
 | `users` | 고객·쇼퍼·관리자 | F02~F05, F07 | 12 |
-| `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정 | M01 | 2 |
+| `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정. 승인은 `reviewed_at` 날짜 + 1년까지 유효. 심사가 끝나면 사진 파일은 지우고 `card_image_url` 값만 남긴다 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
 | `product` | 상품 (두 매장 공통) | F01, F09, A01 | 405 |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
@@ -236,7 +236,7 @@ erDiagram
 | 컬럼 | 값 |
 | --- | --- |
 | `users.role` | `CUSTOMER`, `SHOPPER`, `ADMIN` |
-| `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED` |
+| `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED`. API 가 주는 `EXPIRED`(승인 뒤 1년이 지남)는 저장하지 않고 조회할 때 계산한다 |
 | `orders.status` | `PLACED` 접수 → `ASSIGNED` 배정 → `SHOPPING` 장보기 → `PAID` 결제 → `DELIVERING` 배송 → `COMPLETED` 수령, 또는 `CANCELED` |
 | `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소 |
 | `order_item.status` | `PENDING` 대기, `PICKED` 담음, `SOLD_OUT` 품절 |

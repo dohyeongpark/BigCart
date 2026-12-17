@@ -17,6 +17,7 @@ import com.ssafy.bigcart.server.global.error.ErrorCode;
 import com.ssafy.bigcart.server.member.domain.Nickname;
 import com.ssafy.bigcart.server.member.dto.MemberDto;
 import com.ssafy.bigcart.server.member.mapper.MemberMapper;
+import com.ssafy.bigcart.server.membership.service.MembershipService;
 import java.util.Locale;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,14 +28,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthServiceImpl implements AuthService {
 
     private final MemberMapper memberMapper;
+    private final MembershipService membershipService;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
     private final PasswordResetStore passwordResetStore;
     private final VerificationCodeSender verificationCodeSender;
 
-    public AuthServiceImpl(MemberMapper memberMapper, PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
+    public AuthServiceImpl(MemberMapper memberMapper, MembershipService membershipService,
+                           PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
                            PasswordResetStore passwordResetStore, VerificationCodeSender verificationCodeSender) {
         this.memberMapper = memberMapper;
+        this.membershipService = membershipService;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
         this.passwordResetStore = passwordResetStore;
@@ -71,7 +75,6 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(
                     isNicknameKeyViolation(e) ? ErrorCode.NICKNAME_DUPLICATED : ErrorCode.EMAIL_DUPLICATED);
         }
-        // TODO(SCRUM-37): 쇼퍼는 가입 후 회원권 사진을 따로 제출한다(제출 전에는 approved=false).
     }
 
     @Override
@@ -92,8 +95,7 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         Role role = Role.valueOf(member.getRole());
-        boolean approved = role != Role.SHOPPER
-                || "APPROVED".equals(memberMapper.findLatestMembershipStatus(member.getId()));
+        boolean approved = role != Role.SHOPPER || membershipService.isApproved(member.getId());
         String token = jwtProvider.issue(member.getId(), role);
         return new LoginResponseDto(token, role, approved);
     }

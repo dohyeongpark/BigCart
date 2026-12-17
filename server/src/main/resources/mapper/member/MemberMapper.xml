@@ -41,15 +41,6 @@
         VALUES (#{email}, #{passwordHash}, #{name}, #{nickname}, #{phone}, #{role})
     </insert>
 
-    <!-- 제출할 때마다 행이 쌓이므로 가장 최근 행(id 가 가장 큰 행)으로 판정한다. -->
-    <select id="findLatestMembershipStatus" resultType="string">
-        SELECT status
-        FROM shopper_membership
-        WHERE user_id = #{userId}
-        ORDER BY id DESC
-        LIMIT 1
-    </select>
-
     <update id="updatePasswordHash">
         UPDATE users SET password_hash = #{passwordHash} WHERE id = #{userId}
     </update>

@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Param;
 /**
  * 회원권 심사 쿼리. SQL 위치: src/main/resources/mapper/membership/MembershipMapper.xml
  * 제출할 때마다 행이 쌓이고, 가장 최근 행(id 가 가장 큰 행)이 현재 상태다.
+ * 조회 결과의 status 는 승인 뒤 1년이 지났으면 EXPIRED 다(저장하지 않고 조회할 때 계산).
  */
 @Mapper
 public interface MembershipMapper {

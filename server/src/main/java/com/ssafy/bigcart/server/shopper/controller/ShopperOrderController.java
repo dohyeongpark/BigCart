@@ -35,13 +35,13 @@ public class ShopperOrderController {
         this.service = service;
     }
 
-    @Operation(summary = "수락 대기 주문 (S01)")
+    @Operation(summary = "수락 대기 주문 (S01)", description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED")
     @GetMapping("/available")
     public List<ShopperOrderSummaryDto> getAvailableOrders(@LoginUser AuthUser user) {
         return service.getAvailableOrders(user);
     }
 
-    @Operation(summary = "내가 맡은 주문")
+    @Operation(summary = "내가 맡은 주문", description = "회원권 승인이 만료돼도 맡은 주문은 조회하고 끝까지 처리할 수 있다")
     @GetMapping
     public List<ShopperOrderSummaryDto> getMyOrders(@LoginUser AuthUser user) {
         return service.getMyOrders(user);
@@ -53,7 +53,8 @@ public class ShopperOrderController {
         return service.getOrder(user, orderId);
     }
 
-    @Operation(summary = "주문 수락 PLACED → ASSIGNED (S01)", description = "다른 쇼퍼가 먼저 수락했으면 ORDER_ALREADY_ASSIGNED")
+    @Operation(summary = "주문 수락 PLACED → ASSIGNED (S01)",
+            description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED, 다른 쇼퍼가 먼저 수락했으면 ORDER_ALREADY_ASSIGNED")
     @PostMapping("/{orderId}/accept")
     public ShopperOrderDetailDto accept(@LoginUser AuthUser user, @PathVariable long orderId) {
         return service.accept(user, orderId);
