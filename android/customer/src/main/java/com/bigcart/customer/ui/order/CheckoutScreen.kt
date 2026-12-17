@@ -36,6 +36,7 @@ import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
+import com.bigcart.customer.data.location.AddressLocator
 import com.bigcart.customer.data.repository.OrderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,7 @@ class CheckoutViewModel @Inject constructor(
     private val cart: CartRepository,
     private val orders: OrderRepository,
     private val storeSelection: StoreSelection,
+    private val locator: AddressLocator,
 ) : ViewModel() {
     private val _state = MutableStateFlow(CheckoutUiState())
     val state = _state.asStateFlow()
@@ -67,27 +69,47 @@ class CheckoutViewModel @Inject constructor(
         refreshQuote()
     }
 
-    fun setAddress(v: String) = _state.update { it.copy(address = v) }
+    fun setAddress(v: String) = _state.update { it.copy(address = v, error = null) }
 
     private suspend fun items() = cart.getAll().map { OrderItemRequest(it.productId, it.quantity) }
 
+    /** 주소 없이 받는 첫 견적(상품 금액·수수료 표시용). 20km 판정은 주문 버튼에서 좌표를 넣어 다시 받는다. */
     fun refreshQuote() = viewModelScope.launch {
-        val s = _state.value
-        // TODO: 배송지 좌표(Fused Location / 주소 검색)를 넣어 서버가 20km 판정을 하게 한다.
-        orders.quote(QuoteRequest(storeSelection.storeId.value, items(), address = s.address.ifBlank { null }))
+        orders.quote(QuoteRequest(storeSelection.storeId.value, items()))
             .onSuccess { q -> _state.update { it.copy(quote = q, error = null) } }
             .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
     }
 
+    /**
+     * 주소 → 좌표 → 좌표를 넣은 견적(서버 20km 판정) → 주문. 금액·배송 가능 여부는 서버 값만 쓴다.
+     * 좌표를 못 찾으면 주문하지 않는다(서버가 좌표 없는 주문을 INVALID_INPUT 으로 거절한다).
+     */
     fun placeOrder() {
         val s = _state.value
-        if (s.address.isBlank()) { _state.update { it.copy(error = "배송 주소를 입력해 주세요.") }; return }
-        _state.update { it.copy(loading = true) }
+        val address = s.address.trim()
+        if (address.isEmpty()) { _state.update { it.copy(error = "배송 주소를 입력해 주세요.") }; return }
+        _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
+            val point = locator.locate(address)
+            if (point == null) {
+                _state.update { it.copy(loading = false, error = ADDRESS_NOT_FOUND) }
+                return@launch
+            }
+            val storeId = storeSelection.storeId.value
+            val items = items()
+            val quote = orders.quote(QuoteRequest(storeId, items, address, point.latitude, point.longitude)).getOrElse { e ->
+                _state.update { it.copy(loading = false, error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") }
+                return@launch
+            }
+            _state.update { it.copy(quote = quote) }
+            if (!quote.deliveryAvailable) {
+                _state.update { it.copy(loading = false) }
+                return@launch
+            }
             orders.createOrder(
                 CreateOrderRequest(
-                    storeId = storeSelection.storeId.value, items = items(),
-                    address = s.address.ifBlank { null },
+                    storeId = storeId, items = items,
+                    address = address, latitude = point.latitude, longitude = point.longitude,
                 ),
             ).onSuccess { id ->
                 cart.clear()
@@ -98,6 +120,8 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 }
+
+internal const val ADDRESS_NOT_FOUND = "주소를 찾지 못했어요. 도로명 주소로 다시 입력해 주세요."
 
 @Composable
 fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (Long) -> Unit, vm: CheckoutViewModel = hiltViewModel()) {

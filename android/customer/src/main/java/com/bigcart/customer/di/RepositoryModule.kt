@@ -1,5 +1,7 @@
 package com.bigcart.customer.di
 
+import com.bigcart.customer.data.location.AddressLocator
+import com.bigcart.customer.data.location.GeocoderAddressLocator
 import com.bigcart.customer.data.remote.RemoteAuthRepository
 import com.bigcart.customer.data.remote.RemoteMemberRepository
 import com.bigcart.customer.data.remote.RemoteOrderRepository
@@ -26,4 +28,6 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindProduct(impl: RemoteProductRepository): ProductRepository
     @Binds @Singleton abstract fun bindOrder(impl: RemoteOrderRepository): OrderRepository
     @Binds @Singleton abstract fun bindMember(impl: RemoteMemberRepository): MemberRepository
+    /** 배송 주소 → 좌표(기기 Geocoder). 가짜·실제 서버 모두 같은 것을 쓴다. */
+    @Binds @Singleton abstract fun bindAddressLocator(impl: GeocoderAddressLocator): AddressLocator
 }
