@@ -9,7 +9,15 @@ package com.bigcart.shopper.receipt
  */
 
 /** OCR 글자 조각 하나(ML Kit Text.Line). 좌표는 사진 픽셀. */
-data class OcrFragment(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+data class OcrFragment(
+    val text: String,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    /** 엔진이 주는 인식 신뢰도(0~1). 모르면 null. 사진 품질(흐림) 판단에 쓴다. */
+    val confidence: Float? = null,
+) {
     val centerY: Int get() = (top + bottom) / 2
     val height: Int get() = bottom - top
 }
@@ -43,6 +51,8 @@ data class ReceiptMatch(
     /** 영수증 합계 줄의 금액. 합계 줄을 못 찾았으면 null(사진이 더 필요). */
     val recognizedTotal: Int?,
     val crops: List<CropBand>,
+    /** 영수증에서 읽은 날짜·시간·상품 목록·합계(개인정보 제거 후). 글자를 하나도 못 읽었으면 null. */
+    val receipt: ParsedReceipt? = null,
 ) {
     val matchedCount: Int get() = lines.count { it.matched }
 }
@@ -51,48 +61,29 @@ object ReceiptMatcher {
     /** 이름 유사도가 이 값 이상이면 같은 품목으로 본다. */
     const val NAME_THRESHOLD = 0.5
 
-    private val TOTAL_WORDS = listOf("합계", "총액", "결제금액", "받을금액", "총구매", "TOTAL")
-    private val TAX_WORDS = listOf("부가세", "과세", "면세", "세액", "VAT", "공급가")
     private val NUMBER = Regex("""^\d{1,3}([,.]\d{3})+$|^\d+$""")
 
     /**
      * [photos] 사진별 OCR 조각(위→아래 순서로 찍은 사진), [items] 대조할 주문 품목.
      */
     fun match(photos: List<List<OcrFragment>>, items: List<OrderLineInput>): ReceiptMatch {
-        val rowsByPhoto = dropOverlap(photos.map { groupRows(it) })
+        // 겹친 줄을 뺀 뒤 개인정보(회원번호·카드번호 줄, 긴 숫자)를 먼저 지우고 나서 분석한다.
+        val rowsByPhoto = OcrPrivacy.scrubPhotos(dropOverlap(photos.map { groupRows(it) }))
+        val receipt = ReceiptParser.parse(rowsByPhoto)
 
-        // 합계 줄: 세금 줄을 빼고 마지막 것(합계 → 결제금액 순으로 나오면 결제금액)을 쓴다.
-        var total: Int? = null
-        var totalAt: Pair<Int, OcrRow>? = null
-        rowsByPhoto.forEachIndexed { p, rows ->
-            rows.forEach { row ->
-                if (isTotalRow(row.text)) parse(row.text).amount?.let { total = it; totalAt = p to row }
-            }
-        }
-
-        // 품목 후보 줄: 금액이 있고 이름이 있는, 첫 합계 줄 위의 줄.
-        val candidates = mutableListOf<Triple<Int, OcrRow, ParsedRow>>()
-        run scan@{
-            rowsByPhoto.forEachIndexed { p, rows ->
-                rows.forEach { row ->
-                    if (isTotalRow(row.text)) return@scan
-                    if (isTaxRow(row.text)) return@forEach
-                    val parsed = parse(row.text)
-                    if (parsed.amount != null && letters(parsed.name) >= 2) candidates += Triple(p, row, parsed)
-                }
-            }
-        }
+        // 품목 후보: 할인 줄을 뺀 상품 줄 중 이름을 읽은 것(첫 합계 줄 위).
+        val candidates = receipt.products.filter { letters(it.name) >= 2 }
 
         // 이름 유사도가 높은 쌍부터 하나씩 짝짓는다(한 줄은 한 품목에만).
         val pairs = items.flatMapIndexed { i, item ->
-            candidates.mapIndexed { c, cand -> Triple(i, c, similarity(item.name, cand.third.name)) }
+            candidates.mapIndexed { c, cand -> Triple(i, c, similarity(item.name, cand.name)) }
         }.filter { it.third >= NAME_THRESHOLD }.sortedByDescending { it.third }
         val itemToCand = mutableMapOf<Int, Int>()
         val usedCand = mutableSetOf<Int>()
         pairs.forEach { (i, c, _) -> if (i !in itemToCand && c !in usedCand) { itemToCand[i] = c; usedCand += c } }
 
         val lines = items.mapIndexed { i, item ->
-            val cand = itemToCand[i]?.let { candidates[it].third }
+            val cand = itemToCand[i]?.let { candidates[it] }
             MatchedLine(
                 orderItemId = item.orderItemId, name = item.name, quantity = item.quantity, orderAmount = item.orderAmount,
                 found = cand != null,
@@ -103,8 +94,9 @@ object ReceiptMatcher {
             )
         }
 
-        val bandRows = candidates.map { it.first to it.second } + listOfNotNull(totalAt)
-        return ReceiptMatch(lines, total, cropBands(bandRows))
+        // 잘라낼 영역: 상품·할인 줄과 합계 줄만(회원번호·카드번호·승인번호가 있는 위·아래는 제외).
+        val bandRows = receipt.items.map { it.photo to OcrRow(it.name, it.top, it.bottom) } + listOfNotNull(receipt.totalAt)
+        return ReceiptMatch(lines, receipt.total, cropBands(bandRows), receipt.takeIf { rowsByPhoto.any { it.isNotEmpty() } })
     }
 
     /** 조각을 세로 중심이 가까운 것끼리 한 줄로 묶고, 줄 안에서는 왼쪽부터 잇는다. */
@@ -147,15 +139,7 @@ object ReceiptMatcher {
         return ParsedRow(nameTokens.joinToString(" "), quantity, amount)
     }
 
-    fun isTotalRow(text: String): Boolean {
-        val n = text.replace(" ", "").uppercase()
-        return TOTAL_WORDS.any { it in n } && !isTaxRow(text)
-    }
-
-    private fun isTaxRow(text: String): Boolean {
-        val n = text.replace(" ", "").uppercase()
-        return TAX_WORDS.any { it in n }
-    }
+    fun isTotalRow(text: String): Boolean = ReceiptParser.isTotalRow(text)
 
     /**
      * 이름 유사도(0~1). 공백·기호를 지우고 한쪽이 다른 쪽을 포함하면 1, 아니면 글자 2개씩 묶음의 Dice 계수.

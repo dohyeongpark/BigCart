@@ -86,7 +86,9 @@ import com.bigcart.shopper.device.decodeThumb
 import com.bigcart.shopper.device.hasPermission
 import com.bigcart.shopper.device.readJpeg
 import com.bigcart.shopper.device.rememberReceiptCameraState
+import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.OrderLineInput
+import com.bigcart.shopper.receipt.PhotoQuality
 import com.bigcart.shopper.receipt.ReceiptMatch
 import com.bigcart.shopper.receipt.ReceiptMatcher
 import com.bigcart.shopper.receipt.ReceiptReader
@@ -130,6 +132,10 @@ data class ReceiptCheck(
     val orderTotal: Int,
     val soldOutText: String?,
     val totalFound: Boolean = true,
+    /** 영수증에서 읽은 구매 일시(예: "2024.03.24 12:58"). 못 읽었으면 null. */
+    val purchasedAt: String? = null,
+    /** 영수증에서 읽은 상품·할인 줄(개인정보 제거 후). */
+    val readItems: List<ReadReceiptItem> = emptyList(),
 ) {
     val allMatched: Boolean get() = matchedCount == lines.size
 
@@ -139,6 +145,9 @@ data class ReceiptCheck(
     /** 아직 확인이 필요한 품목 수. */
     val needCheckCount: Int get() = lines.count { !it.matched && !it.confirmed }
 }
+
+/** 영수증에서 읽은 한 줄. [amount] 가 음수면 할인 줄. */
+data class ReadReceiptItem(val name: String, val quantity: Int?, val unitPrice: Int?, val amount: Int)
 
 /** 대조 대상: 담은 품목(품절 제외). 금액은 서버가 준 단가 × 수량. */
 fun ShopperOrderDetailDto.receiptInputs() = items.filter { it.status == ItemStatus.PICKED }
@@ -154,6 +163,13 @@ fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
         orderTotal = order.itemsAmount - order.refundAmount,
         soldOutText = soldOut.takeIf { it.isNotEmpty() }?.let { "${it.joinToString { i -> i.name }} · ${order.refundAmount.toWon()} 자동 환불" },
         totalFound = recognizedTotal != null,
+        purchasedAt = receipt?.let { r ->
+            listOfNotNull(
+                r.date?.let { "%d.%02d.%02d".format(it.year, it.monthValue, it.dayOfMonth) },
+                r.time?.let { "%02d:%02d".format(it.hour, it.minute) },
+            ).joinToString(" ").ifEmpty { null }
+        },
+        readItems = receipt?.items.orEmpty().map { ReadReceiptItem(it.name.ifEmpty { "이름을 읽지 못함" }, it.quantity, it.unitPrice, it.amount) },
     )
 }
 
@@ -240,6 +256,24 @@ class ReceiptViewModel @Inject constructor(
     fun onCaptured(image: ByteArray) {
         photos += ReceiptPhoto(receiptPhotoLabel(photos.size + 1), "카메라 촬영", image = image)
         _step.value = ReceiptStep.Queue(photos.toList())
+        checkQuality(listOf(photos.last()))
+    }
+
+    /** 사진별 OCR 결과(같은 사진을 두 번 읽지 않게). 키는 사진 바이트 배열 자체(참조 비교). */
+    private val ocrCache = mutableMapOf<ByteArray, List<OcrFragment>>()
+
+    private suspend fun ocr(image: ByteArray): List<OcrFragment> = ocrCache[image] ?: reader.read(image).also { ocrCache[image] = it }
+
+    /**
+     * 찍거나 갤러리에서 고른 사진을 바로 읽어 보고, 글자가 너무 작거나 흐리면 "다시 찍어 주세요" 알림을 띄운다.
+     * 사진은 그대로 모아 두고(쇼퍼가 판단), 읽은 결과는 인식할 때 다시 쓴다.
+     */
+    private fun checkQuality(added: List<ReceiptPhoto>) = viewModelScope.launch {
+        added.forEach { p ->
+            val img = p.image ?: return@forEach
+            val frags = runCatching { ocr(img) }.getOrNull() ?: return@forEach
+            PhotoQuality.check(frags, reader.longSide(img))?.let { messages.tryEmit("${p.label} 사진: ${it.message}") }
+        }
     }
 
     /** Photo Picker 에서 고른 사진. 확인 단계(Gallery)에서 빼거나 추가한다. */
@@ -262,8 +296,10 @@ class ReceiptViewModel @Inject constructor(
 
     fun addSelected() {
         val g = _step.value as? ReceiptStep.Gallery ?: return
+        val before = photos.size
         g.photos.filter { it.selected }.forEach { photos += it.copy(label = receiptPhotoLabel(photos.size + 1), selected = false) }
         _step.value = if (photos.isEmpty()) ReceiptStep.Capture(false) else ReceiptStep.Queue(photos.toList())
+        checkQuality(photos.drop(before))
     }
 
     /** 이어서 촬영(카메라 미리보기로). */
@@ -278,7 +314,7 @@ class ReceiptViewModel @Inject constructor(
     fun recognize() = request {
         val order = (_order.value as? UiState.Success)?.data ?: return@request Result.failure<Unit>(IllegalStateException("주문을 불러오는 중이에요."))
         val images = photos.mapNotNull { it.image }
-        val match = runCatching { ReceiptMatcher.match(images.map { reader.read(it) }, order.receiptInputs()) }
+        val match = runCatching { ReceiptMatcher.match(images.map { ocr(it) }, order.receiptInputs()) }
             .getOrElse {
                 messages.tryEmit("영수증을 읽지 못했어요. 품목을 영수증과 직접 비교해 주세요.")
                 ReceiptMatcher.match(emptyList(), order.receiptInputs()).copy(recognizedTotal = null)
@@ -321,6 +357,7 @@ class ReceiptViewModel @Inject constructor(
     /** "영수증 사진 다시 추가": 모은 사진을 비우고 처음부터 찍는다. */
     fun retake() {
         photos.clear()
+        ocrCache.clear()
         lastMatch = null
         pendingCheck = null
         _step.value = ReceiptStep.Capture(false)
@@ -640,11 +677,15 @@ private fun ColumnScope.ResultBody(order: ShopperOrderDetailDto, check: ReceiptC
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("일치 ${check.matchedCount} / ${check.lines.size}", style = BcType.body15Medium, color = tone.title, modifier = Modifier.weight(1f))
-                Text(check.recognizedTotal.toWon(), style = BcType.title20, color = BcColor.Navy)
+                // 합계도 품목 금액도 못 읽었으면 0원 대신 비워 둔다.
+                val nothingRead = !check.totalFound && check.recognizedTotal == 0
+                Text(if (nothingRead) "—" else check.recognizedTotal.toWon(), style = BcType.title20, color = BcColor.Navy)
             }
             Text(
                 when {
-                    !check.totalFound -> "합계 줄을 읽지 못해 품목 금액을 더했어요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
+                    !check.totalFound && check.recognizedTotal == 0 ->
+                        "영수증에서 금액을 읽지 못했어요. 품목을 영수증과 직접 비교해 주세요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
+                    !check.totalFound ->"합계 줄을 읽지 못해 품목 금액을 더했어요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
                     check.allMatched -> "여러 장의 사진을 한 건으로 대조했어요."
                     else -> "인식 합계예요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
                 },
@@ -652,11 +693,40 @@ private fun ColumnScope.ResultBody(order: ShopperOrderDetailDto, check: ReceiptC
             )
         }
     }
+    ReadReceiptCard(check)
     SectionHeader("품목 대조", trailing = "주문 #${order.id}")
     check.lines.forEach { LineCard(it, actions) }
     check.soldOutText?.let { NoticeCard("품절로 제외한 상품 ${order.items.count { i -> i.status == ItemStatus.SOLD_OUT }}개", it, NoticeTone.Neutral) }
     NoticeCard("품목·가격·합계만 전송해요", "대조는 품목명·수량 기준이고 가격은 참고예요. 결제 완료 처리 전 다시 촬영할 수 있어요.", NoticeTone.Neutral)
     TextAction("영수증 사진 다시 추가", actions.onRetake)
+}
+
+/** 영수증에서 읽은 날짜·시간, 상품 목록(개수·단가·금액), 합계. 회원번호·카드번호는 지운 뒤 읽는다. */
+@Composable
+private fun ReadReceiptCard(check: ReceiptCheck) {
+    if (check.readItems.isEmpty() && check.purchasedAt == null) return
+    SectionHeader("영수증에서 읽은 내용", trailing = check.purchasedAt ?: "구매 일시 못 읽음")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        check.readItems.forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, style = BcType.body14Regular, color = if (item.amount < 0) BcColor.Sub else BcColor.Text)
+                    val detail = listOfNotNull(item.quantity?.let { "${it}개" }, item.unitPrice?.let { "단가 ${it.toWon()}" }).joinToString(" · ")
+                    if (detail.isNotEmpty()) Text(detail, style = BcType.caption12, color = BcColor.Sub)
+                }
+                Text(if (item.amount < 0) "-${(-item.amount).toWon()}" else item.amount.toWon(), style = BcType.body14Regular, color = BcColor.Text)
+            }
+        }
+        HorizontalDivider(color = BcColor.Line)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("합계", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            Text(if (check.totalFound) check.recognizedTotal.toWon() else "못 읽음", style = BcType.body15Medium, color = BcColor.Navy)
+        }
+        Text("회원번호·카드번호는 지운 뒤 분석해요.", style = BcType.caption12, color = BcColor.Sub)
+    }
 }
 
 @Composable
@@ -734,7 +804,7 @@ private fun ColumnScope.MissingPartBody(actions: ReceiptActions) {
 private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
     NoticeCard(
         "결제 완료 처리했어요",
-        "상품 금액 ${(o.paidAmount ?: o.itemsAmount).toWon()}" + (if (o.refundAmount > 0) " · 품절 환불 ${o.refundAmount.toWon()}" else ""),
+        (o.paidAmount?.let { "결제 금액 ${it.toWon()}" } ?: "상품 금액 ${o.itemsAmount.toWon()}") + (if (o.refundAmount > 0) " · 품절 환불 ${o.refundAmount.toWon()}" else ""),
         NoticeTone.Success, icon = BcIcons.check,
     )
     Column(

@@ -36,8 +36,14 @@ class MlKitReceiptReader @Inject constructor() : ReceiptReader {
         }
         return text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             val b = line.boundingBox ?: return@mapNotNull null
-            OcrFragment(line.text, b.left, b.top, b.right, b.bottom)
+            OcrFragment(line.text, b.left, b.top, b.right, b.bottom, confidence = line.confidence.takeIf { it > 0f })
         }
+    }
+
+    override fun longSide(image: ByteArray): Int? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(image, 0, image.size, o)
+        return maxOf(o.outWidth, o.outHeight).takeIf { it > 0 }
     }
 
     override suspend fun crop(images: List<ByteArray>, bands: List<CropBand>): ByteArray? = withContext(Dispatchers.Default) {
