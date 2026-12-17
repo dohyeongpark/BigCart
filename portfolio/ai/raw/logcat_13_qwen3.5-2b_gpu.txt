@@ -1,0 +1,14 @@
+--------- beginning of main
+12-17 07:13:39.612 17672 17771 I OnDeviceEval: START model=Qwen3.5-2B_int8.litertlm file=/storage/emulated/0/Android/data/com.bigcart.app/files/llm/Qwen3.5-2B_int8.litertlm catalog=391
+12-17 07:14:43.317  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.330  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.341  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.354  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.365  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.378  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.389  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.402  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.413  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.426  1124  1124 D lmkd    : No processes to kill with adj score >= 701
+12-17 07:14:43.451  1124  1124 I lmkd    : Reclaim 'com.bigcart.app' (17672), uid 10425, oom_score_adj 101, state 2 to free 1502112kB rss, 1552132kB swap; reason: min2x watermark is breached even after kill; level: 2
+12-17 07:14:44.551  2159  2159 I Zygote  : Process 17672 exited due to signal 9 (Killed)

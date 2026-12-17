@@ -1,0 +1,64 @@
+--------- beginning of main
+12-17 04:30:45.961  8458  8536 I OnDeviceEval: START model=Qwen3-0.6B.litertlm file=/storage/emulated/0/Android/data/com.bigcart.app/files/llm/Qwen3-0.6B.litertlm catalog=391
+12-17 04:30:49.296  8458  8489 D LiteRtLmEngine: init Qwen3-0.6B.litertlm GPU 3164ms pss 227565→2798229KB
+12-17 04:30:54.483  8458  8489 D LiteRtLmEngine: generate 5187ms out=84자 pss=3146764KB
+12-17 04:30:59.740  8458  8489 D LiteRtLmEngine: generate 5255ms out=89자 pss=3146764KB
+12-17 04:31:05.043  8458  8489 D LiteRtLmEngine: generate 5300ms out=73자 pss=3146764KB
+12-17 04:31:10.761  8458  8489 D LiteRtLmEngine: generate 5713ms out=73자 pss=3146764KB
+12-17 04:31:17.047  8458  8489 D LiteRtLmEngine: generate 6281ms out=73자 pss=3146764KB
+12-17 04:31:23.633  8458  8489 D LiteRtLmEngine: generate 6581ms out=73자 pss=3146764KB
+12-17 04:31:30.827  8458  8489 D LiteRtLmEngine: generate 7190ms out=89자 pss=3146764KB
+12-17 04:31:38.958  8458  8489 D LiteRtLmEngine: generate 8127ms out=100자 pss=3146764KB
+12-17 04:31:38.988  8458  8536 I OnDeviceEval: {"tag":"07_qwen3-0.6b_gpu_nothink","noThink":true,"model":"Qwen3-0.6B.litertlm","sizeBytes":613722264,"req":"S1","request":"우유랑 계란 아침용","wallMs":52962,"calls":8,"formatErrors":0,"backend":"GPU","device":"SM-S911N","initMs":3164,"pssBeforeKb":227565,"pssAfterInitKb":2798229,"peakPssKb":3146764,"callMs":[8425,5256,5301,5715,6283,6583,7191,8128],"outChars":[82,87,71,71,71,71,87,98],"errors":[],"outcome":"RULE_BASED","total":145220,"dropped":0,"items":[{"id":62,"name":"한스팜 유기농계란15ea x 2","category":"계란","qty":1,"price":19990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":378,"name":"자연을 품은 계란 60구","category":"계란","qty":1,"price":12790,"reason":"인기 상품 (규칙 기반 추천)"},{"id":386,"name":"자연을 품은 유기농 계란 30구","category":"계란","qty":1,"price":15990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":387,"name":"자연을 품은 동물복지인증계란 60구","category":"계란","qty":1,"price":16990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":388,"name":"풀무원 동물복지인증계란 30구","category":"계란","qty":1,"price":9990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":33,"name":"연세우유소화가잘되는멸균우유190ml x 24 x 2","category":"유제품","qty":1,"price":25990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":34,"name":"연세우유 멸균우유 200ml x 24 x 2","category":"유제품","qty":1,"price":27990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":35,"name":"연세우유 멸균우유 200ml x 24","category":"유제품","qty":1,"price":15490,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 04:31:43.996  8458  8489 D LiteRtLmEngine: generate 4927ms out=95자 pss=3157009KB
+12-17 04:31:49.165  8458  8489 D LiteRtLmEngine: generate 5166ms out=95자 pss=3157180KB
+12-17 04:31:54.341  8458  8489 D LiteRtLmEngine: generate 5172ms out=95자 pss=3157180KB
+12-17 04:31:59.832  8458  8489 D LiteRtLmEngine: generate 5488ms out=100자 pss=3157227KB
+12-17 04:32:05.312  8458  8489 D LiteRtLmEngine: generate 5476ms out=100자 pss=3157227KB
+12-17 04:32:10.809  8458  8489 D LiteRtLmEngine: generate 5494ms out=100자 pss=3157258KB
+12-17 04:32:16.388  8458  8489 D LiteRtLmEngine: generate 5576ms out=101자 pss=3157258KB
+12-17 04:32:22.040  8458  8489 D LiteRtLmEngine: generate 5649ms out=101자 pss=3157449KB
+12-17 04:32:22.058  8458  8536 I OnDeviceEval: {"tag":"07_qwen3-0.6b_gpu_nothink","noThink":true,"model":"Qwen3-0.6B.litertlm","sizeBytes":613722264,"req":"S2","request":"2박3일 캠핑 고기 위주로 10만원","wallMs":43004,"calls":8,"formatErrors":0,"backend":"GPU","device":"SM-S911N","initMs":3164,"pssBeforeKb":227565,"pssAfterInitKb":2798229,"peakPssKb":3157449,"callMs":[4928,5167,5173,5490,5478,5495,5578,5650],"outChars":[93,93,93,98,98,98,99,99],"errors":[],"outcome":"RULE_BASED","total":94380,"dropped":0,"items":[{"id":154,"name":"캠핑 & 통그릴 부어스트500g x 3","category":"가공육","qty":1,"price":16990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":241,"name":"1등급 한우 불고기 2kg","category":"정육","qty":1,"price":65900,"reason":"인기 상품 (규칙 기반 추천)"},{"id":368,"name":"돈육 고추장불고기 (미국산) 1kg","category":"정육","qty":1,"price":11490,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 04:32:25.682  8458  8489 D LiteRtLmEngine: generate 3550ms out=85자 pss=3170069KB
+12-17 04:32:30.116  8458  8489 D LiteRtLmEngine: generate 4432ms out=100자 pss=3170346KB
+12-17 04:32:34.462  8458  8489 D LiteRtLmEngine: generate 4341ms out=100자 pss=3170346KB
+12-17 04:32:37.952  8458  8489 D LiteRtLmEngine: generate 3486ms out=85자 pss=3170420KB
+12-17 04:32:41.462  8458  8489 D LiteRtLmEngine: generate 3507ms out=85자 pss=3178660KB
+12-17 04:32:45.815  8458  8489 D LiteRtLmEngine: generate 4349ms out=100자 pss=3178831KB
+12-17 04:32:50.110  8458  8489 D LiteRtLmEngine: generate 4291ms out=101자 pss=3178831KB
+12-17 04:32:55.009  8458  8489 D LiteRtLmEngine: generate 4894ms out=110자 pss=3178831KB
+12-17 04:32:55.025  8458  8536 I OnDeviceEval: {"tag":"07_qwen3-0.6b_gpu_nothink","noThink":true,"model":"Qwen3-0.6B.litertlm","sizeBytes":613722264,"req":"S3","request":"4인 가족 일주일 장보기 15만원","wallMs":32898,"calls":8,"formatErrors":0,"backend":"GPU","device":"SM-S911N","initMs":3164,"pssBeforeKb":227565,"pssAfterInitKb":2798229,"peakPssKb":3178831,"callMs":[3551,4433,4343,3488,3508,4351,4293,4896],"outChars":[83,98,98,83,83,98,99,108],"errors":[],"outcome":"RULE_BASED","total":148250,"dropped":0,"items":[{"id":1,"name":"커클랜드 시그니춰 호두 1.36kg","category":"견과류","qty":1,"price":15490,"reason":"인기 상품 (규칙 기반 추천)"},{"id":2,"name":"커클랜드 시그니춰 아몬드 1.36kg","category":"견과류","qty":1,"price":21990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":3,"name":"커클랜드 시그니춰 피칸 908g","category":"견과류","qty":1,"price":20990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":4,"name":"리얼 넛츠 오리진 25G X 100","category":"견과류","qty":1,"price":57900,"reason":"인기 상품 (규칙 기반 추천)"},{"id":5,"name":"커클랜드 시그니춰 피스타치오 1.36kg","category":"견과류","qty":1,"price":28990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":377,"name":"SUMIFRU 바나나 (필리핀산) 1.2kg","category":"과일","qty":1,"price":2890,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 04:33:00.091  8458  8489 D LiteRtLmEngine: generate 4991ms out=86자 pss=3178831KB
+12-17 04:33:05.471  8458  8489 D LiteRtLmEngine: generate 5378ms out=70자 pss=3183824KB
+12-17 04:33:11.561  8458  8489 D LiteRtLmEngine: generate 6086ms out=70자 pss=3183824KB
+12-17 04:33:18.458  8458  8489 D LiteRtLmEngine: generate 6892ms out=86자 pss=3184278KB
+12-17 04:33:25.987  8458  8489 D LiteRtLmEngine: generate 7525ms out=86자 pss=3184278KB
+12-17 04:33:32.651  8458  8489 D LiteRtLmEngine: generate 6659ms out=13자 pss=3185200KB
+12-17 04:33:39.329  8458  8489 D LiteRtLmEngine: generate 6677ms out=13자 pss=3185200KB
+12-17 04:33:45.944  8458  8489 D LiteRtLmEngine: generate 6613ms out=13자 pss=3185224KB
+12-17 04:33:45.971  8458  8536 I OnDeviceEval: {"tag":"07_qwen3-0.6b_gpu_nothink","noThink":true,"model":"Qwen3-0.6B.litertlm","sizeBytes":613722264,"req":"C1","request":"나는 아보카도 오일 잘 먹었는데 비슷하게 추천하는 리스트 알려줘","wallMs":50886,"calls":8,"formatErrors":3,"backend":"GPU","device":"SM-S911N","initMs":3164,"pssBeforeKb":227565,"pssAfterInitKb":2798229,"peakPssKb":3185224,"callMs":[4993,5379,6088,6894,7526,6660,6678,6615],"outChars":[84,68,68,84,84,12,12,12],"errors":["형식: <|im_start|>","형식: <|im_start|>","형식: <|im_start|>"],"outcome":"RULE_BASED","total":285330,"dropped":0,"items":[{"id":308,"name":"초슨푸드 아보카도 오일1L","category":"오일","qty":1,"price":23990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":198,"name":"이바라 엑스트라 버진 올리브 오일 1L x 2","category":"오일","qty":1,"price":39990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":201,"name":"데체코 아브르조 엑스트라 버진 올리브 오일 750ml x 2","category":"오일","qty":1,"price":56900,"reason":"인기 상품 (규칙 기반 추천)"},{"id":242,"name":"아보카도 12입(2.8kg)","category":"과일","qty":1,"price":32490,"reason":"인기 상품 (규칙 기반 추천)"},{"id":197,"name":"커클랜드 시그니춰 엑스트라 버진 올리브유 3L (스페인)","category":"오일","qty":1,"price":29990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":199,"name":"OLITALIA 유기농 엑스트라버진 올리브유 1L","category":"오일","qty":1,"price":18990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":200,"name":"데체코 유기농 엑스트라버진 올리브유 500ml x 2","category":"오일","qty":1,"price":49990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":202,"name":"커클랜드 시그니춰 엑스트라 버진 올리브유2L(이탈리아)","category":"오일","qty":1,"price":32990,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 04:33:50.905  8458  8489 D LiteRtLmEngine: generate 4863ms out=83자 pss=3198819KB
+12-17 04:33:57.458  8458  8489 D LiteRtLmEngine: generate 6551ms out=103자 pss=3199319KB
+12-17 04:34:04.465  8458  8489 D LiteRtLmEngine: generate 7003ms out=103자 pss=3199703KB
+12-17 04:34:12.459  8458  8489 D LiteRtLmEngine: generate 7990ms out=105자 pss=3199779KB
+12-17 04:34:20.969  8458  8489 D LiteRtLmEngine: generate 8505ms out=103자 pss=3199779KB
+12-17 04:34:33.868   985   995 I lowmemorykiller: Process 8820 was reaped in 12ms
+12-17 04:34:33.889   985   994 I lowmemorykiller: Process 8822 was reaped in 8ms
+12-17 04:34:34.028   985   994 I lowmemorykiller: Process 8131 was reaped in 8ms
+12-17 04:34:35.961   985   994 I lowmemorykiller: Process 10505 was reaped in 16ms
+12-17 04:34:38.297   985   994 I lowmemorykiller: Process 8589 was reaped in 8ms
+12-17 04:34:38.378   985   995 I lowmemorykiller: Process 31153 was reaped in 80ms
+12-17 04:34:38.420   985   994 I lowmemorykiller: Process 32131 was reaped in 20ms
+12-17 04:34:38.442   985   995 I lowmemorykiller: Process 32116 was reaped in 8ms
+12-17 04:34:38.513   985   995 I lowmemorykiller: Process 32139 was reaped in 28ms
+12-17 04:34:38.539   985   994 I lowmemorykiller: Process 637 was reaped in 0ms
+12-17 04:34:38.564   985   995 I lowmemorykiller: Process 616 was reaped in 8ms
+12-17 04:34:38.572   985   994 W lowmemorykiller: Failed to get t_pid for '0' of pid(31180)
+12-17 04:34:38.596   985   994 I lowmemorykiller: Process 31180 was reaped in 24ms
+12-17 04:34:38.621   985   995 I lowmemorykiller: Process 31173 was reaped in 16ms
+12-17 04:34:38.641   985   994 I lowmemorykiller: Process 32019 was reaped in 12ms
+12-17 04:34:38.704   985   995 I lowmemorykiller: Process 30914 was reaped in 24ms
+12-17 04:34:38.752   985   994 I lowmemorykiller: Process 32012 was reaped in 4ms
+12-17 04:34:38.833   985   994 I lowmemorykiller: Process 32124 was reaped in 12ms
+12-17 04:34:38.848   985   985 I lmkd    : Reclaim 'com.bigcart.app' (8458), uid 10425, oom_score_adj 0, state 2 to free 2554268kB rss, 2347308kB swap; reason: min2x watermark is breached even after kill; level: 2
+12-17 04:34:39.532   985   995 I lowmemorykiller: Process 8458 was reaped in 684ms

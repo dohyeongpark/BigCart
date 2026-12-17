@@ -1,0 +1,48 @@
+--------- beginning of main
+12-17 05:33:21.008 29620 29720 I OnDeviceEval: START model=gemma-4-E2B-it.litertlm file=/storage/emulated/0/Android/data/com.bigcart.app/files/llm/gemma-4-E2B-it.litertlm catalog=391
+12-17 05:33:21.498 29620 29660 D LiteRtLmEngine: init gemma-4-E2B-it.litertlm CPU 334ms pss 222234→617609KB
+12-17 05:33:26.680 29620 29660 D LiteRtLmEngine: generate 5182ms out=70자 pss=1524856KB
+12-17 05:33:32.323 29620 29660 D LiteRtLmEngine: generate 5640ms out=70자 pss=1524856KB
+12-17 05:33:37.685 29620 29660 D LiteRtLmEngine: generate 5359ms out=64자 pss=1524856KB
+12-17 05:33:51.244 29620 29660 D LiteRtLmEngine: generate 13554ms out=445자 pss=1524856KB
+12-17 05:34:04.755 29620 29660 D LiteRtLmEngine: generate 13509ms out=445자 pss=1524856KB
+12-17 05:34:18.251 29620 29660 D LiteRtLmEngine: generate 13493ms out=445자 pss=1524856KB
+12-17 05:34:18.300 29620 29720 I OnDeviceEval: {"tag":"08_gemma4-e2b_cpu","noThink":false,"model":"gemma-4-E2B-it.litertlm","sizeBytes":2481831936,"req":"S1","request":"우유랑 계란 아침용","wallMs":57220,"calls":6,"formatErrors":3,"backend":"CPU","device":"SM-S911N","initMs":334,"pssBeforeKb":222234,"pssAfterInitKb":617609,"peakPssKb":1524856,"callMs":[5570,5641,5360,13555,13510,13494],"outChars":[70,70,64,445,445,445],"errors":["형식: {\"tool\":\"addCandidate\",\"args\":{\"productId\":33,\"qty\":1,\"reason\":\"아침용 우유\"}, {\"tool","형식: {\"tool\":\"addCandidate\",\"args\":{\"productId\":33,\"qty\":1,\"reason\":\"아침용 우유\"}, {\"tool","형식: {\"tool\":\"addCandidate\",\"args\":{\"productId\":33,\"qty\":1,\"reason\":\"아침용 우유\"}, {\"tool"],"outcome":"RULE_BASED","total":145220,"dropped":0,"items":[{"id":62,"name":"한스팜 유기농계란15ea x 2","category":"계란","qty":1,"price":19990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":378,"name":"자연을 품은 계란 60구","category":"계란","qty":1,"price":12790,"reason":"인기 상품 (규칙 기반 추천)"},{"id":386,"name":"자연을 품은 유기농 계란 30구","category":"계란","qty":1,"price":15990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":387,"name":"자연을 품은 동물복지인증계란 60구","category":"계란","qty":1,"price":16990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":388,"name":"풀무원 동물복지인증계란 30구","category":"계란","qty":1,"price":9990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":33,"name":"연세우유소화가잘되는멸균우유190ml x 24 x 2","category":"유제품","qty":1,"price":25990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":34,"name":"연세우유 멸균우유 200ml x 24 x 2","category":"유제품","qty":1,"price":27990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":35,"name":"연세우유 멸균우유 200ml x 24","category":"유제품","qty":1,"price":15490,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 05:34:24.788 29620 29660 D LiteRtLmEngine: generate 6363ms out=84자 pss=1562281KB
+12-17 05:34:43.334 29620 29660 D LiteRtLmEngine: generate 18543ms out=647자 pss=1565186KB
+12-17 05:34:50.572 29620 29660 D LiteRtLmEngine: generate 7235ms out=77자 pss=1566399KB
+12-17 05:34:56.733 29620 29660 D LiteRtLmEngine: generate 6159ms out=17자 pss=1566519KB
+12-17 05:34:56.752 29620 29720 I OnDeviceEval: {"tag":"08_gemma4-e2b_cpu","noThink":false,"model":"gemma-4-E2B-it.litertlm","sizeBytes":2481831936,"req":"S2","request":"2박3일 캠핑 고기 위주로 10만원","wallMs":38349,"calls":4,"formatErrors":0,"backend":"CPU","device":"SM-S911N","initMs":334,"pssBeforeKb":222234,"pssAfterInitKb":617609,"peakPssKb":1566519,"callMs":[6364,18544,7237,6159],"outChars":[84,647,77,17],"errors":[],"outcome":"RULE_BASED","total":94380,"dropped":0,"items":[{"id":154,"name":"캠핑 & 통그릴 부어스트500g x 3","category":"가공육","qty":1,"price":16990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":241,"name":"1등급 한우 불고기 2kg","category":"정육","qty":1,"price":65900,"reason":"인기 상품 (규칙 기반 추천)"},{"id":368,"name":"돈육 고추장불고기 (미국산) 1kg","category":"정육","qty":1,"price":11490,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 05:35:00.303 29620 29660 D LiteRtLmEngine: generate 3452ms out=93자 pss=1580443KB
+12-17 05:35:03.529 29620 29660 D LiteRtLmEngine: generate 3224ms out=93자 pss=1580558KB
+12-17 05:35:06.969 29620 29660 D LiteRtLmEngine: generate 3435ms out=93자 pss=1580558KB
+12-17 05:35:10.474 29620 29660 D LiteRtLmEngine: generate 3502ms out=97자 pss=1580682KB
+12-17 05:35:13.739 29620 29660 D LiteRtLmEngine: generate 3260ms out=93자 pss=1580689KB
+12-17 05:35:17.162 29620 29660 D LiteRtLmEngine: generate 3418ms out=93자 pss=1580931KB
+12-17 05:35:19.801 29620 29660 D LiteRtLmEngine: generate 2634ms out=72자 pss=1580931KB
+12-17 05:35:23.297 29620 29660 D LiteRtLmEngine: generate 3479ms out=93자 pss=1580931KB
+12-17 05:35:23.317 29620 29720 I OnDeviceEval: {"tag":"08_gemma4-e2b_cpu","noThink":false,"model":"gemma-4-E2B-it.litertlm","sizeBytes":2481831936,"req":"S3","request":"4인 가족 일주일 장보기 15만원","wallMs":26473,"calls":8,"formatErrors":0,"backend":"CPU","device":"SM-S911N","initMs":334,"pssBeforeKb":222234,"pssAfterInitKb":617609,"peakPssKb":1580931,"callMs":[3452,3225,3436,3504,3262,3420,2636,3480],"outChars":[93,93,93,97,93,93,72,93],"errors":[],"outcome":"RULE_BASED","total":148250,"dropped":0,"items":[{"id":1,"name":"커클랜드 시그니춰 호두 1.36kg","category":"견과류","qty":1,"price":15490,"reason":"인기 상품 (규칙 기반 추천)"},{"id":2,"name":"커클랜드 시그니춰 아몬드 1.36kg","category":"견과류","qty":1,"price":21990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":3,"name":"커클랜드 시그니춰 피칸 908g","category":"견과류","qty":1,"price":20990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":4,"name":"리얼 넛츠 오리진 25G X 100","category":"견과류","qty":1,"price":57900,"reason":"인기 상품 (규칙 기반 추천)"},{"id":5,"name":"커클랜드 시그니춰 피스타치오 1.36kg","category":"견과류","qty":1,"price":28990,"reason":"인기 상품 (규칙 기반 추천)"},{"id":377,"name":"SUMIFRU 바나나 (필리핀산) 1.2kg","category":"과일","qty":1,"price":2890,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 05:35:29.313 29620 29660 D LiteRtLmEngine: generate 5887ms out=68자 pss=1616120KB
+12-17 05:35:47.557 29620 29660 D LiteRtLmEngine: generate 18241ms out=648자 pss=1617288KB
+12-17 05:35:57.736 29620 29660 D LiteRtLmEngine: generate 10177ms out=90자 pss=2124796KB
+12-17 05:36:05.983 29620 29660 D LiteRtLmEngine: generate 8245ms out=17자 pss=2124896KB
+12-17 05:36:05.988 29620 29720 I OnDeviceEval: {"tag":"08_gemma4-e2b_cpu","noThink":false,"model":"gemma-4-E2B-it.litertlm","sizeBytes":2481831936,"req":"C1","request":"나는 아보카도 오일 잘 먹었는데 비슷하게 추천하는 리스트 알려줘","wallMs":42581,"calls":4,"formatErrors":0,"backend":"CPU","device":"SM-S911N","initMs":334,"pssBeforeKb":222234,"pssAfterInitKb":617609,"peakPssKb":2124896,"callMs":[5888,18242,10178,8247],"outChars":[68,648,90,17],"errors":[],"outcome":"MODEL","total":63980,"dropped":0,"items":[{"id":308,"name":"초슨푸드 아보카도 오일1L","category":"오일","qty":1,"price":23990,"reason":"아보카도 오일과 유사한 오일 추천"},{"id":198,"name":"이바라 엑스트라 버진 올리브 오일 1L x 2","category":"오일","qty":1,"price":39990,"reason":"아보카도 오일과 유사한 올리브 오일 추천"}]}
+12-17 05:36:13.461 29620 29660 D LiteRtLmEngine: generate 7353ms out=88자 pss=2161463KB
+12-17 05:36:33.101 29620 29660 D LiteRtLmEngine: generate 19637ms out=629자 pss=2161463KB
+12-17 05:36:42.701 29620 29660 D LiteRtLmEngine: generate 9597ms out=79자 pss=2161463KB
+12-17 05:36:52.203 29620 29660 D LiteRtLmEngine: generate 9499ms out=78자 pss=2161463KB
+12-17 05:37:01.728 29620 29660 D LiteRtLmEngine: generate 9523ms out=84자 pss=2161463KB
+12-17 05:37:22.931 29620 29660 D LiteRtLmEngine: generate 21199ms out=611자 pss=2161463KB
+12-17 05:37:32.651 29620 29660 D LiteRtLmEngine: generate 9718ms out=17자 pss=2161463KB
+12-17 05:37:32.656 29620 29720 I OnDeviceEval: {"tag":"08_gemma4-e2b_cpu","noThink":false,"model":"gemma-4-E2B-it.litertlm","sizeBytes":2481831936,"req":"C2","request":"다이어트 중이라 고단백 위주로 담아줘, 단 거랑 과자는 빼고 10만원","wallMs":86565,"calls":7,"formatErrors":0,"backend":"CPU","device":"SM-S911N","initMs":334,"pssBeforeKb":222234,"pssAfterInitKb":617609,"peakPssKb":2161463,"callMs":[7354,19638,9598,9501,9525,21200,9719],"outChars":[88,629,79,78,84,611,17],"errors":[],"outcome":"MODEL","total":79980,"dropped":2,"items":[{"id":157,"name":"더건강한 닭가슴살 소시지 120g x 14","category":"가공육","qty":2,"price":39990,"reason":"닭가슴살 소시지 추가"}]}
+12-17 05:37:39.246 29620 29660 D LiteRtLmEngine: generate 6479ms out=92자 pss=2183220KB
+12-17 05:37:45.169 29620 29660 D LiteRtLmEngine: generate 5920ms out=80자 pss=2183280KB
+12-17 05:37:51.337 29620 29660 D LiteRtLmEngine: generate 6163ms out=92자 pss=2183420KB
+12-17 05:37:58.008 29620 29660 D LiteRtLmEngine: generate 6666ms out=90자 pss=2183536KB
+12-17 05:38:04.892 29620 29660 D LiteRtLmEngine: generate 6880ms out=90자 pss=2183548KB
+12-17 05:38:11.805 29620 29660 D LiteRtLmEngine: generate 6908ms out=90자 pss=2186004KB
+12-17 05:38:18.658 29620 29660 D LiteRtLmEngine: generate 6847ms out=90자 pss=2186044KB
+12-17 05:38:25.485 29620 29660 D LiteRtLmEngine: generate 6823ms out=90자 pss=2186044KB
+12-17 05:38:25.512 29620 29720 I OnDeviceEval: {"tag":"08_gemma4-e2b_cpu","noThink":false,"model":"gemma-4-E2B-it.litertlm","sizeBytes":2481831936,"req":"C3","request":"아이가 견과류 알레르기가 있어. 견과류 들어간 건 빼고 아이 간식 3만원","wallMs":52760,"calls":8,"formatErrors":0,"backend":"CPU","device":"SM-S911N","initMs":334,"pssBeforeKb":222234,"pssAfterInitKb":617609,"peakPssKb":2186044,"callMs":[6481,5921,6165,6668,6881,6910,6849,6825],"outChars":[92,80,92,90,90,90,90,90],"errors":[],"outcome":"RULE_BASED","total":26980,"dropped":0,"items":[{"id":350,"name":"MACKIE'S 데어리 아이스크림 2L","category":"디저트","qty":1,"price":11490,"reason":"인기 상품 (규칙 기반 추천)"},{"id":35,"name":"연세우유 멸균우유 200ml x 24","category":"유제품","qty":1,"price":15490,"reason":"인기 상품 (규칙 기반 추천)"}]}
+12-17 05:38:25.577 29620 29720 I OnDeviceEval: written /storage/emulated/0/Android/data/com.bigcart.app/files/eval/ondevice-1797453201007.jsonl
+12-17 05:38:25.577 29620 29720 I OnDeviceEval: DONE gemma-4-E2B-it.litertlm

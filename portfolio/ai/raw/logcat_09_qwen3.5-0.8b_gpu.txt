@@ -1,0 +1,22 @@
+--------- beginning of main
+12-17 00:04:49.528 29469 29524 I OnDeviceEval: START model=Qwen3.5-0.8B_int8.litertlm file=/storage/emulated/0/Android/data/com.bigcart.app/files/llm/Qwen3.5-0.8B_int8.litertlm catalog=391
+12-17 00:06:05.411   985   994 I lowmemorykiller: Process 30117 was reaped in 12ms
+12-17 00:06:06.472   985   995 I lowmemorykiller: Process 30476 was reaped in 24ms
+12-17 00:06:07.899   985   994 I lowmemorykiller: Process 30743 was reaped in 12ms
+12-17 00:06:08.053   985   994 I lowmemorykiller: Process 30471 was reaped in 36ms
+12-17 00:06:08.110   985   995 I lowmemorykiller: Process 30708 was reaped in 16ms
+12-17 00:06:08.156   985   994 I lowmemorykiller: Process 30548 was reaped in 32ms
+12-17 00:06:08.187   985   995 I lowmemorykiller: Process 30676 was reaped in 16ms
+12-17 00:06:08.704   985   995 I lowmemorykiller: Process 30769 was reaped in 36ms
+12-17 00:06:09.347   985   994 I lowmemorykiller: Process 29944 was reaped in 32ms
+12-17 00:06:09.425  2979  4744 D PowerManagerService: [api] handleWakeLockDeath : release WakeLock : PARTIAL_WAKE_LOCK                 'NetworkLocationScanner' ACQ=-1s927ms (uid=10275 isFrozen=false pid=29944 ws=WorkSource{ chains=WorkChain{(10275), (10275, com.google.android.gms)}} displayId=0 lock=2a84999)
+12-17 00:06:09.427  2979  4742 D PowerManagerService: [api] handleWakeLockDeath : release WakeLock : PARTIAL_WAKE_LOCK                 'GCoreFlp' ACQ=-1s723ms (uid=10275 isFrozen=false pid=29944 ws=WorkSource{10275 com.google.android.gms} displayId=0 lock=7aae655)
+12-17 00:06:09.437   985   995 I lowmemorykiller: Process 30916 was reaped in 20ms
+12-17 00:06:09.513   985   994 I lowmemorykiller: Process 30928 was reaped in 20ms
+12-17 00:06:09.567   985   994 I lowmemorykiller: Process 29960 was reaped in 8ms
+12-17 00:06:09.580   985   995 I lowmemorykiller: Process 30567 was reaped in 4ms
+12-17 00:06:09.587   985   994 W lowmemorykiller: Failed to get t_pid for '0' of pid(7472)
+12-17 00:06:09.596   985   994 I lowmemorykiller: Process 7472 was reaped in 8ms
+12-17 00:06:09.654   985   995 I lowmemorykiller: Process 4313 was reaped in 24ms
+12-17 00:06:09.697   985   985 I lmkd    : Reclaim 'com.bigcart.app' (29469), uid 10425, oom_score_adj 0, state 2 to free 2332668kB rss, 2485848kB swap; reason: min2x watermark is breached even after kill; level: 2
+12-17 00:06:10.477   985   994 I lowmemorykiller: Process 29469 was reaped in 780ms

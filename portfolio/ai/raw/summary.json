@@ -1,0 +1,370 @@
+[
+ {
+  "model": "Gemma 4 E2B",
+  "run": {
+   "tag": "04_gemma4-e2b_gpu",
+   "label": "GPU"
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 10875,
+   "pssBefore": 218870,
+   "pssInit": 2254772,
+   "peak": 2609262,
+   "modelOk": 3,
+   "n": 6,
+   "nCalls": 39,
+   "fmt": 0,
+   "fmtRate": 0,
+   "wallAvg": 17169.166666666668,
+   "wallP50": 11807,
+   "wallMax": 34533,
+   "callP50": 1537,
+   "callP95": 8403,
+   "firstCall": 13703,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Gemma 4 E2B",
+  "run": {
+   "tag": "08_gemma4-e2b_cpu",
+   "label": "CPU"
+  },
+  "s": {
+   "backend": "CPU",
+   "initMs": 334,
+   "pssBefore": 222234,
+   "pssInit": 617609,
+   "peak": 2186044,
+   "modelOk": 2,
+   "n": 6,
+   "nCalls": 37,
+   "fmt": 3,
+   "fmtRate": 0.08108108108108109,
+   "wallAvg": 50658,
+   "wallP50": 42581,
+   "wallMax": 86565,
+   "callP50": 6825,
+   "callP95": 19638,
+   "firstCall": 5570,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Gemma 4 E4B",
+  "run": {
+   "tag": "05_gemma4-e4b_gpu",
+   "label": "GPU"
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 19388,
+   "pssBefore": 222775,
+   "pssInit": 4424873,
+   "peak": 4560681,
+   "modelOk": 3,
+   "n": 6,
+   "nCalls": 44,
+   "fmt": 0,
+   "fmtRate": 0,
+   "wallAvg": 35690.166666666664,
+   "wallP50": 33602,
+   "wallMax": 51139,
+   "callP50": 3523,
+   "callP95": 14312,
+   "firstCall": 28917,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 12,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen2.5-1.5B",
+  "run": {
+   "tag": "03_qwen2.5-1.5b_gpu",
+   "label": "GPU"
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 11540,
+   "pssBefore": 209619,
+   "pssInit": 3231275,
+   "peak": 3444493,
+   "modelOk": 1,
+   "n": 6,
+   "nCalls": 40,
+   "fmt": 6,
+   "fmtRate": 0.15,
+   "wallAvg": 29318.5,
+   "wallP50": 29895,
+   "wallMax": 51292,
+   "callP50": 3797,
+   "callP95": 7126,
+   "firstCall": 15789,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3-0.6B int4",
+  "run": {
+   "tag": "01_qwen3-0.6b-dyn_gpu",
+   "label": "GPU, thinking 켜짐(기본값)"
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 2535,
+   "pssBefore": 211074,
+   "pssInit": 2939389,
+   "peak": 2986207,
+   "modelOk": 0,
+   "n": 6,
+   "nCalls": 33,
+   "fmt": 18,
+   "fmtRate": 0.5454545454545454,
+   "wallAvg": 261063.5,
+   "wallP50": 241273,
+   "wallMax": 359495,
+   "callP50": 39175,
+   "callP95": 90348,
+   "firstCall": 11409,
+   "viol": 0,
+   "thinkShare": 0.023183925811437356,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3-0.6B int4",
+  "run": {
+   "tag": "06_qwen3-0.6b-dyn_gpu_nothink",
+   "label": "GPU, thinking 끔(/no_think)",
+   "note": "사용자 메시지 끝에 `/no_think` 를 붙였다(Qwen3 소프트 스위치). 측정 진입점에서만 붙이고 앱 코드는 그대로다."
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 3761,
+   "pssBefore": 219397,
+   "pssInit": 2923332,
+   "peak": 2982358,
+   "modelOk": 0,
+   "n": 6,
+   "nCalls": 46,
+   "fmt": 3,
+   "fmtRate": 0.06521739130434782,
+   "wallAvg": 50285.333333333336,
+   "wallP50": 14417,
+   "wallMax": 222489,
+   "callP50": 1746,
+   "callP95": 72431,
+   "firstCall": 5677,
+   "viol": 0,
+   "thinkShare": 0.006026464037730883,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3-0.6B int8",
+  "run": {
+   "tag": "02_qwen3-0.6b_gpu",
+   "label": "GPU, thinking 켜짐(기본값)"
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 5715,
+   "pssBefore": 211920,
+   "pssInit": 2679799,
+   "peak": 3191511,
+   "modelOk": 0,
+   "n": 6,
+   "nCalls": 45,
+   "fmt": 12,
+   "fmtRate": 0.26666666666666666,
+   "wallAvg": 439369,
+   "wallP50": 313793,
+   "wallMax": 785092,
+   "callP50": 29163,
+   "callP95": 201477,
+   "firstCall": 34214,
+   "viol": 0,
+   "thinkShare": 0.021264028352037778,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3-0.6B int8",
+  "run": {
+   "tag": "07_qwen3-0.6b_gpu_nothink",
+   "label": "GPU, thinking 끔(/no_think)",
+   "note": "사용자 메시지 끝에 `/no_think` 를 붙였다."
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 3164,
+   "pssBefore": 227565,
+   "pssInit": 2798229,
+   "peak": 3185224,
+   "modelOk": 0,
+   "n": 4,
+   "nCalls": 32,
+   "fmt": 3,
+   "fmtRate": 0.09375,
+   "wallAvg": 44937.5,
+   "wallP50": 43004,
+   "wallMax": 52962,
+   "callP50": 5478,
+   "callP95": 8128,
+   "firstCall": 8425,
+   "viol": 0,
+   "thinkShare": 0.1776504297994269,
+   "lmk": 18,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3.5-0.8B",
+  "run": {
+   "tag": "10_qwen3.5-0.8b_cpu",
+   "label": "CPU"
+  },
+  "s": {
+   "backend": "CPU",
+   "initMs": 5302,
+   "pssBefore": 222323,
+   "pssInit": 1275423,
+   "peak": 2780694,
+   "modelOk": 0,
+   "n": 6,
+   "nCalls": 48,
+   "fmt": 0,
+   "fmtRate": 0,
+   "wallAvg": 60679.5,
+   "wallP50": 71001,
+   "wallMax": 76911,
+   "callP50": 6880,
+   "callP95": 12876,
+   "firstCall": 9899,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3.5-0.8B",
+  "run": {
+   "tag": "09_qwen3.5-0.8b_gpu",
+   "label": "GPU",
+   "missing": "**로딩 중 메모리 부족(OOM)으로 앱 강제 종료.** 화면 앞 상태(oom_adj 0)에서 약 80초 만에 lmkd 가 BigCart 를 회수했다(RSS 2.3GB + swap 2.5GB). 결과 행이 없다."
+  },
+  "s": null
+ },
+ {
+  "model": "LFM3-1.7B",
+  "run": {
+   "tag": "11_lfm3-1.7b_gpu",
+   "label": "GPU (S1~S3 까지 측정 후 중단)"
+  },
+  "s": {
+   "backend": "GPU",
+   "initMs": 10822,
+   "pssBefore": 220821,
+   "pssInit": 3353165,
+   "peak": 3353165,
+   "modelOk": 0,
+   "n": 3,
+   "nCalls": 14,
+   "fmt": 9,
+   "fmtRate": 0.6428571428571429,
+   "wallAvg": 649356.6666666666,
+   "wallP50": 570800,
+   "wallMax": 889333,
+   "callP50": 137716,
+   "callP95": 211116,
+   "firstCall": 75089,
+   "viol": 0,
+   "thinkShare": 0.1541950113378685,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "LFM3-1.7B",
+  "run": {
+   "tag": "12_lfm3-1.7b_cpu",
+   "label": "CPU (4개 요청, 80분 제한에서 종료)"
+  },
+  "s": {
+   "backend": "CPU",
+   "initMs": 13603,
+   "pssBefore": 120556,
+   "pssInit": 674760,
+   "peak": 2205205,
+   "modelOk": 0,
+   "n": 4,
+   "nCalls": 22,
+   "fmt": 9,
+   "fmtRate": 0.4090909090909091,
+   "wallAvg": 1025582,
+   "wallP50": 946015,
+   "wallMax": 1275656,
+   "callP50": 175667,
+   "callP95": 256815,
+   "firstCall": 192752,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3.5-2B",
+  "run": {
+   "tag": "14_qwen3.5-2b_cpu",
+   "label": "CPU (1차 측정, 화면 상태 미확인)"
+  },
+  "s": {
+   "backend": "CPU",
+   "initMs": 21979,
+   "pssBefore": 120395,
+   "pssInit": 1082726,
+   "peak": 3708730,
+   "modelOk": 4,
+   "n": 6,
+   "nCalls": 44,
+   "fmt": 3,
+   "fmtRate": 0.06818181818181818,
+   "wallAvg": 80594.33333333333,
+   "wallP50": 79713,
+   "wallMax": 121496,
+   "callP50": 10221,
+   "callP95": 15762,
+   "firstCall": 34124,
+   "viol": 0,
+   "thinkShare": 0,
+   "lmk": 0,
+   "died": false
+  }
+ },
+ {
+  "model": "Qwen3.5-2B",
+  "run": {
+   "tag": "13_qwen3.5-2b_gpu",
+   "label": "GPU",
+   "missing": "**로딩 중 메모리 부족으로 앱 강제 종료(3회 모두).** 매번 로딩 시작 약 60초 뒤 lmkd 가 BigCart 를 회수했다(RSS 1.3~1.5GB + swap 1.3~1.6GB). 세 번째 시도는 폰 재부팅 직후(백그라운드 앱이 거의 없는 상태)였는데, lmkd 가 우선순위가 낮은 앱(oom_adj 200 이상)을 모두 정리하고도 메모리가 모자라 BigCart 를 회수했다(\"min2x watermark is breached even after kill\"). 세 번 모두 알림 권한 창이 앱 위에 떠 있어 BigCart 가 oom_adj 101 이었지만, 다른 회수 대상이 이미 없었으므로 완전한 화면 앞 상태(0)였어도 결과는 같았을 것으로 본다. **S23 에서 Qwen3.5-2B GPU 는 쓸 수 없다.**"
+  },
+  "s": null
+ }
+]

@@ -28,3 +28,6 @@ scripts/seed/raw/
 # 온디바이스 LLM 모델 파일 (용량이 큼)
 models/
 *.litertlm
+
+# OCR 테스트용 영수증·회원권 사진 (개인정보)
+docs/ocr_test/
