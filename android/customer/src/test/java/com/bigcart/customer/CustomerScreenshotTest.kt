@@ -243,7 +243,7 @@ class CustomerScreenshotTest {
     // ---------- 하단 탭 화면 ----------
 
     private fun homeVm(products: ProductRepository = Products(), cart: CartRepository = cartRepo(emptyList())) =
-        HomeViewModel(products, StoreSelection(), cart, Orders())
+        HomeViewModel(products, StoreSelection(), cart, Orders(), Members())
 
     @Test fun home() = shot("home") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm()) } }
     @Test fun home_withCart() = shot("home_withCart") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(cart = cartRepo())) } }
@@ -299,10 +299,10 @@ class CustomerScreenshotTest {
     @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection())) }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection())) }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null })) }
 
     @Test fun checkout_outOfRange() = shot("checkout_outOfRange") {
-        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), StoreSelection()))
+        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), StoreSelection(), { null }))
     }
 
     private fun detailVm(o: OrderDetailDto) =

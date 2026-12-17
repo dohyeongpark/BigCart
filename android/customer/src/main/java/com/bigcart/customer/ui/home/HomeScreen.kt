@@ -61,6 +61,7 @@ import com.bigcart.customer.data.CartSummary
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.quoted
+import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.common.orderCountText
@@ -79,6 +80,8 @@ data class HomeUiState(
     val storeId: Long = 1,
     val query: String = "",
     val products: UiState<List<ProductDto>> = UiState.Loading,
+    /** 안 읽은 알림이 있는지(서버 알림함의 read 값). 종 아이콘 빨간 점에 쓴다. */
+    val hasUnread: Boolean = false,
 ) {
     val storeName: String get() = stores.firstOrNull { it.id == storeId }?.name ?: "매장 선택"
 }
@@ -89,6 +92,7 @@ class HomeViewModel @Inject constructor(
     private val storeSelection: StoreSelection,
     private val cart: CartRepository,
     orders: OrderRepository,
+    private val members: MemberRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState(storeId = storeSelection.storeId.value))
     val state = _state.asStateFlow()
@@ -102,6 +106,13 @@ class HomeViewModel @Inject constructor(
             products.getStores().onSuccess { s -> _state.update { it.copy(stores = s) } }
             load()
         }
+        refreshUnread()
+    }
+
+    /** 알림함에 안 읽은 알림이 있으면 빨간 점. 실패하면 점을 끈다(없는 알림을 있다고 보이지 않게). */
+    fun refreshUnread() = viewModelScope.launch {
+        val unread = members.getNotifications().getOrNull()?.any { !it.read } ?: false
+        _state.update { it.copy(hasUnread = unread) }
     }
 
     fun selectStore(id: Long) {
@@ -144,10 +155,15 @@ fun HomeScreen(
     androidx.compose.runtime.LaunchedEffect(Unit) {
         vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
     }
+    // 알림함을 보고 돌아오면(재진입) 빨간 점을 다시 계산한다.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        vm.refreshUnread()
+        onPauseOrDispose { }
+    }
 
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
-            StoreTopAppBar(s.storeName, onStoreClick = { storeSheet = true }, onNotifications = onNotifications, hasUnread = true)
+            StoreTopAppBar(s.storeName, onStoreClick = { storeSheet = true }, onNotifications = onNotifications, hasUnread = s.hasUnread)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = 96.dp),
