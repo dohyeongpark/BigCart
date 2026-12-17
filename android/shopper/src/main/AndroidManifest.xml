@@ -6,6 +6,8 @@
     <!-- 매장 도착 확인용 위치. 판단(매장 반경)은 서버가 한다. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 앱이 꺼져 있어도 매장 도착을 알리기 위한 "항상 허용" 위치. 첫 실행 안내 뒤 설정 화면에서 받는다. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- 고객 앱과 같은 APK 라서 기능이 없는 기기에도 설치되게 required=false. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -27,6 +29,10 @@
     </queries>
 
     <application>
+        <!-- S02 매장 지오펜스 진입 → 도착 알림(앱이 꺼져 있어도 Play services 가 깨운다). -->
+        <receiver
+            android:name=".device.GeofenceArrivalReceiver"
+            android:exported="false" />
         <!-- 문 앞 배달 사진을 시스템 카메라가 저장할 임시 파일(cache 아래 photos). -->
         <provider
             android:name="androidx.core.content.FileProvider"

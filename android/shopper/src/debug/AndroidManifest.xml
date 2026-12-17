@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 디버그 전용: adb 로 현재 위치에 매장 지오펜스를 걸어 도착 알림을 확인한다(GeofenceDebugReceiver 참고). -->
+        <receiver
+            android:name=".device.GeofenceDebugReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

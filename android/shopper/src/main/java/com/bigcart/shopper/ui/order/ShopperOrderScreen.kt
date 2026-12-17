@@ -80,6 +80,7 @@ import com.bigcart.shopper.device.ArrivalInfo
 import com.bigcart.shopper.device.arrivalInfo
 import com.bigcart.shopper.device.currentLocation
 import com.bigcart.shopper.device.hasLocationPermission
+import com.bigcart.shopper.device.StoreGeofence
 import com.bigcart.shopper.device.notifyArrival
 import com.bigcart.shopper.device.openMap
 import com.bigcart.shopper.device.rememberLocationUpdates
@@ -205,6 +206,11 @@ fun ShopperOrderScreen(
     val heading = order?.status == OrderStatus.ASSIGNED
     val location = rememberLocationUpdates(active = heading && locationAllowed, restartKey = locationAllowed)
     val arrival = arrivalInfo(order?.storeName, location?.latitude, location?.longitude, locationAllowed)
+    // 앱이 꺼져 있어도 매장 도착을 알리는 지오펜스: 매장 이동(ASSIGNED) 중이면 걸고, 그 뒤 상태(장보기 시작·취소 등)면 지운다.
+    LaunchedEffect(order?.id, order?.status, locationAllowed) {
+        if (order == null) return@LaunchedEffect
+        if (heading) StoreGeofence.register(context, order.id, order.storeName) else StoreGeofence.remove(context, order.id)
+    }
     var arrivalNotified by rememberSaveable(vm.orderId) { mutableStateOf(false) }
     LaunchedEffect(heading, arrival.near) {
         if (heading && arrival.near && !arrivalNotified && order != null) {
@@ -317,11 +323,12 @@ private fun StatusCard(o: ShopperOrderDetailDto) {
         OrderStatus.PLACED -> NoticeCard("새 주문 요청", "${o.storeName} · 상품 ${o.items.size}개 · 문 앞 배송", NoticeTone.Info)
         OrderStatus.ASSIGNED -> NoticeCard("${o.storeName}(으)로 이동해 주세요", "매장에 도착하면 GPS로 확인 후 장보기가 시작돼요", NoticeTone.Info, icon = BcIcons.location)
         OrderStatus.SHOPPING -> NoticeCard(
-            "${o.storeName}에 도착했어요", "GPS로 확인했어요 · ${formatHm(o.arrivedAt)} 장보기 시작", NoticeTone.Success, icon = BcIcons.check,
+            "${o.storeName}에 도착했어요", "매장 도착 확인 · ${formatHm(o.arrivedAt)} 장보기 시작", NoticeTone.Success, icon = BcIcons.check,
         )
         OrderStatus.PAID -> NoticeCard(
             "결제 완료 처리했어요",
-            "상품 금액 ${(o.paidAmount ?: o.itemsAmount).toWon()}" + (if (o.refundAmount > 0) " · 품절 환불 ${o.refundAmount.toWon()}" else ""),
+            // 결제 금액(서버 값)이 있으면 그 이름으로 보여 준다. 상품 금액(품절 포함)과 헷갈리지 않게.
+            (o.paidAmount?.let { "결제 금액 ${it.toWon()}" } ?: "상품 금액 ${o.itemsAmount.toWon()}") + (if (o.refundAmount > 0) " · 품절 환불 ${o.refundAmount.toWon()}" else ""),
             NoticeTone.Success, icon = BcIcons.checkCircle,
         )
         OrderStatus.DELIVERING -> NoticeCard(

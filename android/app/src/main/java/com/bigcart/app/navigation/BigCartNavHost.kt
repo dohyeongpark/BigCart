@@ -14,7 +14,10 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.ui.platform.LocalContext
+import com.bigcart.shopper.device.StoreGeofence
 import androidx.navigation.toRoute
 import com.bigcart.core.datastore.TokenStore
 import com.bigcart.core.designsystem.LoadingBox
@@ -46,15 +49,35 @@ private fun NavHostController.resetTo(route: Route) = navigate(route) {
     launchSingleTop = true
 }
 
+/**
+ * @param openShopperOrder 매장 도착 알림을 눌러 들어왔을 때 열 쇼퍼 주문. 승인된 쇼퍼 화면에 도착하면 그 주문 화면으로 보내고 [onShopperOrderOpened] 를 부른다.
+ */
 @Composable
-fun BigCartNavHost(session: SessionViewModel = hiltViewModel()) {
+fun BigCartNavHost(
+    openShopperOrder: Long? = null,
+    onShopperOrderOpened: () -> Unit = {},
+    session: SessionViewModel = hiltViewModel(),
+) {
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val logout: () -> Unit = {
         scope.launch {
+            StoreGeofence.removeAll(context) // 로그아웃한 쇼퍼의 매장 도착 알림이 남지 않게
             session.tokenStore.clear()
             nav.resetTo(Route.Login)
         }
+    }
+
+    // 매장 도착 알림 → 그 주문 화면. 자동 로그인(Splash)이 끝나 승인된 쇼퍼 화면에 온 뒤에 연다.
+    val current by nav.currentBackStackEntryAsState()
+    LaunchedEffect(openShopperOrder, current) {
+        val id = openShopperOrder ?: return@LaunchedEffect
+        val here = current?.destination ?: return@LaunchedEffect
+        val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class).any { here.hasRoute(it) }
+        if (!inShopper) return@LaunchedEffect
+        onShopperOrderOpened()
+        nav.navigate(Route.ShopperOrder(id)) { launchSingleTop = true }
     }
 
     // 토큰 만료(401): 어느 화면에 있든 로그인 화면으로 돌려보낸다. 로그인·가입 흐름 중이면 그대로 둔다.
