@@ -79,5 +79,24 @@
 ### 서버(B)에 전할 것 (회원권)
 
 - `POST /api/shoppers/membership` 에 앱이 `ocrText`(text/plain) 파트를 함께 보낸다. 지금 서버는 이 파트를 받지 않아 버려진다. `shopper_membership.ocr_text` 컬럼을 두고 관리자 목록에 사진 옆에 보여 주면 심사에 쓸 수 있다.
-- 앞에 적은 `/verify`·`validUntil` 요청은 취소한다(앱이 더 이상 쓰지 않는다). 만료일을 두려면 서버가 승인일 기준으로 정해 status 에 반영하면 된다.
+- 앞에 적은 `/verify` 요청은 취소한다(앱이 더 이상 쓰지 않는다). 승인 1년 만료(EXPIRED·validUntil)는 B 의 SCRUM-37 로 들어왔고 앱이 아래 22~26 처럼 반영했다.
 - 시드 쇼퍼 `shopper2@bigcart.test` 의 회원권 사진(`/uploads/membership/demo-shopper2.jpg`)이 404 다.
+
+## 회원권 만료·재진입 반영 (22~26) — 로컬 서버(B 의 SCRUM-37 반영본) 기준
+
+B 가 회원권 승인 1년 만료(EXPIRED, `validUntil`)와 심사 뒤 사진 삭제를 서버에 넣었다(7db5858). 앱을 거기에 맞췄다.
+
+- 쇼퍼는 로그인 응답·자동 로그인에 저장된 `approved` 를 믿지 않고, 앱을 열 때마다 인증 화면이 `GET /api/shoppers/membership` 으로 지금 상태를 확인해 APPROVED 일 때만 쇼퍼 홈으로 보낸다. 관리자가 승인하면 다시 로그인하지 않아도 반영되고, 만료되면 바로 막힌다.
+- EXPIRED 는 "인증이 만료됐어요" + 만료일 + 다시 제출하기. 앱이 모르는 상태 값은 심사 중·승인으로 짐작하지 않고 "인증 상태를 확인할 수 없어요" + 새로고침.
+- 문구: "심사가 끝나면 사진을 삭제해요". 10MB 를 넘는 사진은 올리지 않고 다시 찍게 한다(카메라 사진은 긴 변 1600px JPEG 라 보통 1MB 안팎).
+
+| 파일 | 화면 | 확인한 것 |
+|---|---|---|
+| `22_membership_notice_photo_deleted.png` | 회원권 촬영 | 안내 "이름이 맞는 사진만 올라가요. 심사가 끝나면 사진을 삭제해요." |
+| `23_pending_after_submit.png` | 제출 뒤 | `validUntil` null, status PENDING → 심사 중(유효기간 표시 없음) |
+| `24_admin_pending_photo_delete_notice.jpg` | 로컬 관리자 웹 | 제출 사진이 목록에 보임, "승인하거나 반려하면 회원권 사진은 바로 삭제돼요" → 승인 |
+| `25_relaunch_shopper_home.png` | 앱 다시 열기(다시 로그인 안 함) | 로그인 때 받은 `approved` 는 false 였지만 상태 조회가 APPROVED → 쇼퍼 홈 |
+| `26_shopper_expired.png` | 승인 1년 지난 쇼퍼 | status EXPIRED, validUntil 2025-12-10 → "인증이 만료됐어요" + 다시 제출하기. 서버도 주문 API 를 403 MEMBERSHIP_NOT_APPROVED 로 막음 |
+
+만료 화면은 로컬 복사본의 시드 쇼퍼 `shopper1@bigcart.test` 승인일을 2024-12-10 으로 바꿔 만들었다(저장소 시드는 그대로).
+로컬 H2 는 MySQL 의 `DATE(...) + INTERVAL 1 YEAR` 를 읽지 못해 복사본에서만 `DATEADD(YEAR, 1, ...)` 로 바꿔 돌렸다. 배포 서버(MySQL)에는 해당 없다.
