@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +104,8 @@ fun ShopperMainScreen(onOrder: (Long) -> Unit, onLogout: () -> Unit, vm: Shopper
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 탭 화면 재진입 시 재조회
     LaunchedEffect(Unit) { vm.loadProfile() }
     var tab by rememberSaveable { mutableStateOf(ShopperTab.Today) }
+    // 다른 탭에서 뒤로 가기는 앱을 끄지 않고 오늘 주문 탭으로 돌아온다.
+    BackHandler(enabled = tab != ShopperTab.Today) { tab = ShopperTab.Today }
     val my = ShopperMyActions(
         onLogout = onLogout,
         // 앱 알림 설정(시스템 화면). 주문 알림은 FCM 채널로 온다.

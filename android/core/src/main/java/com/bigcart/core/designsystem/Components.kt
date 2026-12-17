@@ -698,6 +698,8 @@ fun BottomActionBar(content: @Composable () -> Unit) {
  */
 @Composable
 fun BcBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    // 시스템 뒤로 가기는 화면이 아니라 시트만 닫는다(없으면 시트가 열린 채 앱이 꺼진다).
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
     Box(
         Modifier.fillMaxSize().background(BcColor.Scrim).clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss,
