@@ -9,13 +9,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// 서버 주소는 local.properties 의 bigcart.baseUrl 로 바꾼다 (커밋 안 됨).
-// 기본값 10.0.2.2 는 에뮬레이터에서 PC의 localhost 를 가리킨다.
+// 서버 주소 기본값은 B 가 배포한 GCP 서버(2026-12-17). 로컬 서버로 바꿀 때만 local.properties 의 bigcart.baseUrl 을 쓴다(커밋 안 됨).
+// 예) bigcart.baseUrl=http://10.0.2.2:8080/  (에뮬레이터에서 PC 의 localhost)
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val baseUrl: String = localProps.getProperty("bigcart.baseUrl", "http://10.0.2.2:8080/")
+val baseUrl: String = localProps.getProperty("bigcart.baseUrl", "https://34-47-114-151.sslip.io/")
 
 android {
     namespace = "com.bigcart.core"

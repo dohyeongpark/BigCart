@@ -1,9 +1,9 @@
 package com.bigcart.customer.di
 
-import com.bigcart.customer.data.fake.FakeAuthRepository
-import com.bigcart.customer.data.fake.FakeMemberRepository
-import com.bigcart.customer.data.fake.FakeOrderRepository
-import com.bigcart.customer.data.fake.FakeProductRepository
+import com.bigcart.customer.data.remote.RemoteAuthRepository
+import com.bigcart.customer.data.remote.RemoteMemberRepository
+import com.bigcart.customer.data.remote.RemoteOrderRepository
+import com.bigcart.customer.data.remote.RemoteProductRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
@@ -15,15 +15,15 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * 가짜 ↔ 실제 교체 지점. 서버 API 가 열리면 Fake* 를 Remote* 로 바꾸기만 하면 된다.
- *   예) fun bindAuth(impl: RemoteAuthRepository): AuthRepository
- * (import 도 com.bigcart.customer.data.remote.* 로 바꾼다.)
+ * 가짜 ↔ 실제 교체 지점. 2026-12-17 부터 실서버(Remote*)에 연결한다. 서버 없이 화면만 볼 때는 Fake* 로 바꾼다.
+ *   예) fun bindAuth(impl: FakeAuthRepository): AuthRepository
+ * (import 도 com.bigcart.customer.data.fake 아래 클래스로 바꾼다.)
  */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
-    @Binds @Singleton abstract fun bindAuth(impl: FakeAuthRepository): AuthRepository
-    @Binds @Singleton abstract fun bindProduct(impl: FakeProductRepository): ProductRepository
-    @Binds @Singleton abstract fun bindOrder(impl: FakeOrderRepository): OrderRepository
-    @Binds @Singleton abstract fun bindMember(impl: FakeMemberRepository): MemberRepository
+    @Binds @Singleton abstract fun bindAuth(impl: RemoteAuthRepository): AuthRepository
+    @Binds @Singleton abstract fun bindProduct(impl: RemoteProductRepository): ProductRepository
+    @Binds @Singleton abstract fun bindOrder(impl: RemoteOrderRepository): OrderRepository
+    @Binds @Singleton abstract fun bindMember(impl: RemoteMemberRepository): MemberRepository
 }

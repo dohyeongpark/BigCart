@@ -52,7 +52,8 @@ Gradle 8.x 는 JBR 25 에서 실행되지 않는다. Paparazzi 2.0.0-alpha05 이
 `customer/.../di/RepositoryModule.kt`, `shopper/.../di/ShopperRepositoryModule.kt` 의 `@Binds` 대상만 `Fake*Repository` → `Remote*Repository` 로 바꾼다.
 인터페이스(`data/repository/Repositories.kt`)는 명세서 9장 API 와 1:1 이다.
 
-서버 주소는 `android/local.properties` 에 넣는다(커밋 안 됨). 기본값은 에뮬레이터용 `http://10.0.2.2:8080/`.
+2026-12-17 부터 두 모듈 모두 `Remote*Repository` 에 연결돼 있고, 서버 주소 기본값은 배포 서버 `https://34-47-114-151.sslip.io/` 다(Swagger: `/swagger-ui/index.html`).
+PC 의 로컬 서버를 쓸 때만 `android/local.properties` 에 넣는다(커밋 안 됨).
 
 ```
 bigcart.baseUrl=http://10.0.2.2:8080/

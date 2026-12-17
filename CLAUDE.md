@@ -97,5 +97,5 @@ docs/      명세서, prompts/(생성형 AI 프롬프트 원문, 제출물)
 - 빌드: `./gradlew assembleDebug` (Gradle JDK = Android Studio 내장 JBR, Android SDK 36)
 - 화면 PNG: `./gradlew :customer:recordPaparazziDebug :shopper:recordPaparazziDebug :ai:recordPaparazziDebug` (테스트는 각 모듈 `src/test` 의 `*ScreenshotTest`)
 - 단위 테스트: `./gradlew testDebugUnitTest`, A01 하네스만: `./gradlew :ai:testDebugUnitTest`
-- 서버 주소: `android/local.properties` 의 `bigcart.baseUrl` (기본 `http://10.0.2.2:8080/`)
-- 가짜 로그인: 아무 이메일 → 고객 홈, `shopper*` → 쇼퍼 홈, `pending*` → 승인 대기
+- 서버 주소: 기본 `https://34-47-114-151.sslip.io/`(B 배포 서버, Swagger `/swagger-ui/index.html`). 로컬 서버는 `android/local.properties` 의 `bigcart.baseUrl=http://10.0.2.2:8080/`
+- 가짜 로그인(Fake 저장소로 바꿨을 때만): 아무 이메일 → 고객 홈, `shopper*` → 쇼퍼 홈, `pending*` → 승인 대기
