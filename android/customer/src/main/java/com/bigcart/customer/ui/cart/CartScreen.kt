@@ -115,7 +115,7 @@ fun CartScreen(onBack: () -> Unit, onCheckout: () -> Unit, onShop: () -> Unit, v
 @Composable
 private fun CartRow(item: CartItemEntity, vm: CartViewModel) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProductThumb(ProductVisual.art(item.name), Modifier.size(56.dp), iconSize = 20)
+        ProductThumb(ProductVisual.art(item.name), Modifier.size(56.dp), iconSize = 20, imageUrl = item.imageUrl)
         Column(Modifier.weight(1f)) {
             Text(item.name, style = BcType.body14Medium, color = BcColor.Text)
             Text(item.price.toWon(), style = BcType.caption12, color = BcColor.Sub)

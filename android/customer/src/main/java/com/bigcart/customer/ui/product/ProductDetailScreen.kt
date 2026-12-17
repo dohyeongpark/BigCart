@@ -99,7 +99,7 @@ class ProductDetailViewModel @Inject constructor(
 
     fun addToCart() = viewModelScope.launch {
         val p = (state.value as? UiState.Success)?.data ?: return@launch
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price)
+        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("장바구니에 담았어요")
     }
 }
@@ -124,7 +124,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                         Box(Modifier.statusBarsPadding()) {
                             IconBox(BcIcons.back, "뒤로", onBack)
                         }
-                        ProductThumb(ProductVisual.art(p.name, p.category), Modifier.align(Alignment.Center).size(160.dp), iconSize = 56)
+                        ProductThumb(ProductVisual.art(p.name, p.category), Modifier.align(Alignment.Center).size(160.dp), iconSize = 56, imageUrl = p.imageUrl)
                         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box(Modifier.width(14.dp).height(4.dp).clip(CircleShape).background(BcColor.Text))
                             repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(BcColor.Disabled)) }

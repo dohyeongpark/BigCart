@@ -100,7 +100,7 @@ class CategoryViewModel @Inject constructor(
     }
 
     fun add(p: ProductDto) = viewModelScope.launch {
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price)
+        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("${p.name}을(를) 담았어요")
     }
 }
@@ -147,7 +147,7 @@ fun CategoryScreen(initialCategory: String, onProduct: (Long) -> Unit, vm: Categ
                     items(p.data, key = { it.id }) { item ->
                         ProductCardList(
                             name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
-                            art = ProductVisual.art(item.name, item.category),
+                            art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
                             onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
                         )
                     }

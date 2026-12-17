@@ -100,3 +100,22 @@ B 가 회원권 승인 1년 만료(EXPIRED, `validUntil`)와 심사 뒤 사진 �
 
 만료 화면은 로컬 복사본의 시드 쇼퍼 `shopper1@bigcart.test` 승인일을 2024-12-10 으로 바꿔 만들었다(저장소 시드는 그대로).
 로컬 H2 는 MySQL 의 `DATE(...) + INTERVAL 1 YEAR` 를 읽지 못해 복사본에서만 `DATEADD(YEAR, 1, ...)` 로 바꿔 돌렸다. 배포 서버(MySQL)에는 해당 없다.
+
+## 상품 사진 (27~30) — 로컬 서버 기준
+
+2026-12-17 사용자 결정: 상품 사진은 서버가 주는 `imageUrl`(코스트코 쇼핑몰 이미지 주소, https)로 앱에서 띄운다. 이미지 로더는 Coil 3.3.0.
+
+- 사진이 있으면 사진(흰 배경, 잘리지 않게 Fit), 불러오는 중·실패·주소 없음이면 기존 카테고리 아이콘 그림.
+- 미리보기·스냅샷(Paparazzi)은 네트워크 없이 아이콘 그림 그대로.
+- 이미지 요청에는 앱 API 클라이언트(JWT 를 붙임)를 쓰지 않고 Coil 기본 OkHttp 로 보낸다(토큰이 외부 쇼핑몰로 가지 않게).
+- 장바구니(Room `cart_item`)에 `imageUrl` 칸을 추가했다(DB 버전 2, 기존 장바구니는 지우지 않고 칸만 추가).
+- 주소 확인: `https://www.costco.co.kr/medias/...jpg` 가 앱과 같은 요청(okhttp)으로 200 image/jpeg. 핫링크 차단 없음.
+
+| 파일 | 화면 | 확인한 것 |
+|---|---|---|
+| `27_home_product_photos.png` | 홈 "지금 많이 담는 상품" | 그리드 카드에 상품 사진 |
+| `28_product_detail_photo.png` | 상품 상세 | 상단 이미지 영역에 사진 |
+| `29_category_list_photos.png` | 카테고리(정육·수산) | 목록 카드에 사진 |
+| `30_cart_photo.png` | 장바구니 | 상세에서 담은 상품이 사진과 함께 보임 |
+
+사진이 아직 아이콘인 곳(서버 응답에 사진 주소가 없음): 주문 상세 품목(`OrderItemDto`), 쇼퍼 장보기 품목(`ShopperOrderItemDto`), AI 장보기 후보(`GET /api/catalog` 항목). 서버(B)가 이 응답에 `imageUrl` 을 넣어 주면 앱은 같은 썸네일 컴포넌트에 넘기기만 하면 된다.

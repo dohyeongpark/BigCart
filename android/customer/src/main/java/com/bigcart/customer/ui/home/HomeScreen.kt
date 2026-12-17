@@ -133,7 +133,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun add(p: ProductDto) = viewModelScope.launch {
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price)
+        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("${p.name}을(를) 담았어요")
     }
 }
@@ -194,6 +194,7 @@ fun HomeScreen(
                                 priceText = item.price.toWon(),
                                 orderCountText = orderCountText(item.orderCount),
                                 art = ProductVisual.art(item.name, item.category),
+                                imageUrl = item.imageUrl,
                                 onClick = { onProduct(item.id) },
                             )
                         }

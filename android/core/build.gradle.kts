@@ -59,6 +59,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
+    // 상품 사진. 네트워크는 Coil 기본 OkHttp 클라이언트를 쓴다(앱 API 클라이언트는 JWT 를 붙이므로 외부 이미지 서버에 쓰지 않는다).
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

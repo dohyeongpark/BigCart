@@ -60,6 +60,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import coil3.compose.AsyncImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -375,8 +378,36 @@ fun FloatingCartBar(
  * false 면 AI 장보기 후보 행처럼 파스텔 사각에 아이콘만 둔다.
  */
 @Composable
-fun ProductThumb(art: ProductArt, modifier: Modifier = Modifier, iconSize: Int = 24, inCircle: Boolean = true) {
-    Box(modifier.clip(ThumbShape).background(art.background), contentAlignment = Alignment.Center) {
+fun ProductThumb(
+    art: ProductArt,
+    modifier: Modifier = Modifier,
+    iconSize: Int = 24,
+    inCircle: Boolean = true,
+    imageUrl: String? = null,
+) {
+    // 서버 imageUrl(외부 쇼핑몰 주소)이 있으면 사진을 띄우고, 불러오는 중·실패·주소 없음이면 아이콘 그림을 그대로 둔다.
+    // 미리보기·스냅샷(LocalInspectionMode)에서는 네트워크를 쓰지 않고 아이콘만 그린다.
+    val url = imageUrl?.takeIf { it.isNotBlank() && !LocalInspectionMode.current }
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(modifier.clip(ThumbShape).background(if (loaded) BcColor.Background else art.background), contentAlignment = Alignment.Center) {
+        if (!loaded) ProductThumbIcon(art, iconSize, inCircle)
+        if (url != null) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                // 상품 사진은 흰 배경 누끼가 많아 잘리지 않게 Fit 으로 둔다.
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.matchParentSize(),
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProductThumbIcon(art: ProductArt, iconSize: Int, inCircle: Boolean) {
+    run {
         if (inCircle) {
             // 가로로 긴 썸네일에서도 원이 찌그러지지 않게 높이 기준 정사각형으로 둔다.
             Box(Modifier.fillMaxHeight(0.66f).aspectRatio(1f).clip(CircleShape).background(BcColor.Background), contentAlignment = Alignment.Center) {
@@ -399,13 +430,14 @@ fun ProductCardGrid(
     art: ProductArt,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    imageUrl: String? = null,
 ) {
     Column(
         modifier.clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
             .clickable(onClick = onClick).padding(BcSpace.sm.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        ProductThumb(art, Modifier.fillMaxWidth().aspectRatio(1.4f), iconSize = 36)
+        ProductThumb(art, Modifier.fillMaxWidth().aspectRatio(1.4f), iconSize = 36, imageUrl = imageUrl)
         Spacer(Modifier.height(BcSpace.sm.dp))
         Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
@@ -424,6 +456,7 @@ fun ProductCardList(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     added: Boolean = false,
+    imageUrl: String? = null,
 ) {
     Row(
         modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
@@ -431,7 +464,7 @@ fun ProductCardList(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        ProductThumb(art, Modifier.size(76.dp), iconSize = 28)
+        ProductThumb(art, Modifier.size(76.dp), iconSize = 28, imageUrl = imageUrl)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
