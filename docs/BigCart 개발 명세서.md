@@ -101,7 +101,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ③ 처리 단계 (하네스)
 
-1. **카탈로그 동기화**: 앱 실행 시 `GET /api/catalog?version=` 으로 공통 상품 목록(id, 이름, 카테고리, 가격, 용량, 태그)을 받아 Room에 캐시한다. 버전이 같으면 받지 않는다.
+1. **카탈로그 동기화**: 앱 실행 시 `GET /api/catalog?version=` 으로 공통 상품 목록(id, 이름, 카테고리, 가격, 용량, 태그, 사진 주소)를 받아 Room에 캐시한다. 버전이 같으면 받지 않는다.
 2. **입력 가드**: 길이 제한(제안: 200자), 장보기와 무관한 요청 거절, 예산·기간·인원 숫자는 규칙(정규식)으로 먼저 추출한다.
 3. **RAG 검색**: 카탈로그와 기기에 저장된 내 주문 이력에서 관련 상품을 찾아 프롬프트에 넣는다.
 4. **Gemma + 도구 호출**: 모델이 `searchProducts(query, category, maxPrice)` 와 `addCandidate(productId, qty, reason)` 를 호출해 후보를 만든다. 한 요청당 도구 호출 상한을 둔다(제안: 8회).
@@ -308,7 +308,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /admin/memberships/{id}/approve, /reject | 승인·반려(사유) (관리자 웹, 폼) | M01 |
 | GET | /api/stores | 매장 목록(위치·전화 포함) | F16, F18 |
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
-| GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304) | A01 |
+| GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304). 상품마다 사진 주소 `imageUrl`(없으면 null) | A01 |
 | GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
 | GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
@@ -316,11 +316,11 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
 | GET | /api/orders | 내 주문 목록 | F07, F22 |
-| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null) | F08, O01, F10 |
+| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null) | F08, O01, F10 |
 | POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만) | O04 |
 | GET | /api/shopper/orders/available | 수락 대기 주문. 각 주문에 매장 좌표 `storeLatitude`·`storeLongitude` 포함 | S01 |
 | GET | /api/shopper/orders | 내가 맡은 주문 | S01 |
-| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세. 매장 좌표 `storeLatitude`·`storeLongitude` 포함(쇼퍼 동작 API 응답도 같은 모양) | S02, S03 |
+| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세. 매장 좌표 `storeLatitude`·`storeLongitude`, 품목마다 `imageUrl` 포함(쇼퍼 동작 API 응답도 같은 모양) | S02, S03 |
 | POST | /api/shopper/orders/{orderId}/accept | 수락 → `ASSIGNED` | S01 |
 | POST | /api/shopper/orders/{orderId}/arrive | \[장보기 시작\] + 좌표 → 반경 검증 후 `SHOPPING` | S02 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/pick | 품목 담음 | S03 |

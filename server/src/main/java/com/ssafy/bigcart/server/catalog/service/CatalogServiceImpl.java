@@ -57,7 +57,8 @@ public class CatalogServiceImpl implements CatalogService {
                 p.getPrice(),
                 p.getUnitDesc(),
                 p.getTotalOrderCount(),
-                splitTags(p.getTags()));
+                splitTags(p.getTags()),
+                p.getImage());
     }
 
     static List<String> splitTags(String tags) {

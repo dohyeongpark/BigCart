@@ -350,7 +350,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         ShopperOrderRowDto o = mapper.selectOrder(orderId, false);
         List<ShopperOrderItemDto> items = mapper.selectItems(orderId).stream()
                 .map(i -> new ShopperOrderItemDto(i.getId(), i.getProductId(), i.getProductName(),
-                        i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus()))
+                        i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus(), i.getImage()))
                 .toList();
         // 장보기 중에도 final_amount 가 환불 반영으로 바뀌므로, 결제 금액은 결제 시각이 있을 때만 보여 준다.
         Integer paidAmount = o.getPaidAt() == null ? null : o.getFinalAmount();

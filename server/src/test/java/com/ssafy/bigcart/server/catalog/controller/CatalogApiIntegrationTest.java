@@ -45,6 +45,8 @@ class CatalogApiIntegrationTest {
                     json.assertThat().extractingPath("$.items[0].price").asNumber().isNotNull();
                     json.assertThat().extractingPath("$.items[0].unitDesc").asString().isNotBlank();
                     json.assertThat().extractingPath("$.items[0].keywords").asArray().isNotEmpty();
+                    json.assertThat().extractingPath("$.items[0].imageUrl").isEqualTo(
+                            "https://www.costco.co.kr/medias/sys_master/images/h09/h49/9867687002142.jpg");
                 });
     }
 
