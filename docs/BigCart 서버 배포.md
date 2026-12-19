@@ -66,7 +66,12 @@ cd server && docker compose -f compose.prod.yaml up -d --build app
 ## 6. 자동 배포 (GitLab CI/CD)
 
 lab.ssafy.com 에는 공용 러너가 없어서 VM 에 GitLab Runner(shell executor)를 설치한다.
-설정 후에는 master 에 `server/` 변경이 push 되면 `.gitlab-ci.yml` 의 `deploy-server` 작업이 VM 에서 돈다.
+설정 후에는 master 에 `server/` 변경이 push 되면 `.gitlab-ci.yml` 의 `test-server` 작업이 먼저 돌고, 통과해야 `deploy-server` 작업이 VM 에서 돈다. MR 에서 `server/` 나 `.gitlab-ci.yml` 이 바뀌어도 `test-server` 가 돈다(배포는 안 함).
+
+- 테스트는 `server/ci-test.sh` 가 `maven:3.9-eclipse-temurin-21` 컨테이너 안에서 돌린다(VM 에 JDK 를 깔지 않는다). Testcontainers 가 VM 의 Docker 로 테스트용 MySQL 을 띄운다.
+- 운영 서버 보호: 남은 메모리가 1500MiB 보다 적으면 테스트를 시작하지 않고 실패한다(그러면 배포도 멈춘다). 테스트 JVM 컨테이너는 1200MiB 로 묶고, 테스트용 MySQL 은 한 번에 하나만 뜬다(`server/src/test/resources/spring.properties`).
+- Maven 의존성은 VM 의 `/home/gitlab-runner/.m2-bigcart-ci` 에 쌓아 두고 다시 쓴다.
+- 로컬에서도 `server/ci-test.sh` 로 같은 방식의 테스트를 돌려 볼 수 있다(Docker 필요).
 
 1. **러너 만들기 (GitLab 웹)**: 프로젝트 → Settings → CI/CD → Runners → **New project runner**
    - Tags: `bigcart-vm`, "Run untagged jobs" 는 끈다.
