@@ -315,12 +315,23 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
     }
 
-    /** 업로드 폴더의 folder 아래에 {주문id}-{uuid}.jpg 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다. */
+    /**
+     * 업로드 폴더의 folder 아래에 {주문id}-{uuid}.확장자 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다.
+     * 공개 주소로 내려가므로 사진(image/*)만 받고, 확장자는 형식에 맞춘다(회원권 사진과 같은 규칙).
+     */
     private String saveUpload(String folder, long orderId, MultipartFile file) {
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "사진 파일만 올릴 수 있어요.");
+        }
         try {
             Path dir = uploadDir.resolve(folder);
             Files.createDirectories(dir);
-            String fileName = orderId + "-" + UUID.randomUUID() + ".jpg";
+            String fileName = orderId + "-" + UUID.randomUUID() + switch (contentType) {
+                case "image/png" -> ".png";
+                case "image/webp" -> ".webp";
+                default -> ".jpg";
+            };
             file.transferTo(dir.resolve(fileName).toAbsolutePath());
             return UPLOAD_URL_PREFIX + folder + "/" + fileName;
         } catch (IOException e) {

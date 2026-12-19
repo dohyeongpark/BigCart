@@ -138,6 +138,22 @@ class ShopperOrderApiIntegrationTest {
     }
 
     @Test
+    void 사진이_아닌_파일은_영수증과_문_앞_사진으로_받지_않고_사진은_형식에_맞는_확장자로_저장한다() {
+        long shopping = insertOrder("SHOPPING", SHOPPER, 21990);
+        long delivering = insertOrder("DELIVERING", SHOPPER, 21990);
+        MockMultipartFile html = new MockMultipartFile("image", "receipt.jpg", "text/html", "<script>".getBytes());
+        MockMultipartFile png = new MockMultipartFile("image", "receipt.png", "image/png", new byte[] {1, 2, 3});
+        MockMultipartFile doorText = new MockMultipartFile("photo", "door.jpg", "text/plain", new byte[] {1, 2, 3});
+
+        assertThat(upload(shopping, "/receipt", html))
+                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+        assertThat(upload(delivering, "/door-delivered", doorText))
+                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+        assertThat(upload(shopping, "/receipt", png))
+                .hasStatusOk().bodyJson().extractingPath("$.receiptImageUrl").asString().endsWith(".png");
+    }
+
+    @Test
     void 두_쇼퍼가_동시에_수락하면_한_명만_성공한다() throws Exception {
         long otherShopper = insertApprovedShopper();
         long orderId = insertOrder("PLACED", null, 24990);
@@ -250,6 +266,11 @@ class ShopperOrderApiIntegrationTest {
         return mvc.post().uri("/api/shopper/orders/" + orderId + "/receipt").multipart().file(image)
                 .param("matchedCount", matchedCount).param("recognizedTotal", recognizedTotal)
                 .header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    private MvcTestResult upload(long orderId, String action, MockMultipartFile file) {
+        return mvc.post().uri("/api/shopper/orders/" + orderId + action).multipart().file(file)
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER").exchange();
     }
 
     private MvcTestResult doorDelivered(long userId, long orderId) {
