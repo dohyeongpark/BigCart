@@ -32,12 +32,21 @@ public class ReviewSummaryServiceImpl implements ReviewSummaryService {
             return null;
         }
         ReviewSummaryRowDto cached = mapper.selectByProductId(productId);
-        if (cached == null || reviewCount - cached.getBasedOnCount() >= REFRESH_STEP) {
+        if (needsSummary(reviewCount, cached)) {
             requestGeneration(productId);
         }
         return cached == null ? null
                 : new ReviewSummaryDto(cached.getPros(), cached.getCons(), cached.getRecommendedFor(),
                         cached.getBasedOnCount());
+    }
+
+    /**
+     * 요약을 새로 만들어야 하는지. 후기가 5개 이상이고, 요약이 없거나 그 뒤로 후기가 5개 이상 늘었을 때다.
+     * 상세 조회(큐에 넣을지)와 생성 작업(실행할 때 다시 확인)이 같이 쓴다.
+     */
+    static boolean needsSummary(int reviewCount, ReviewSummaryRowDto cached) {
+        return reviewCount >= MIN_REVIEWS
+                && (cached == null || reviewCount - cached.getBasedOnCount() >= REFRESH_STEP);
     }
 
     /** 생성 요청이 실패해도 상품 상세 응답에는 영향을 주지 않는다. */
