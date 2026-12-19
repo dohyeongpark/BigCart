@@ -26,6 +26,8 @@ public enum ErrorCode {
     MEMBERSHIP_NOT_APPROVED(HttpStatus.FORBIDDEN, "회원권 인증이 끝난 뒤에 이용할 수 있어요."),
     INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
+    // TODO: 앱 ApiErrorCode 에 TOO_MANY_REQUESTS 추가를 요청한다. 그전까지 앱은 429 를 UNKNOWN("잠시 후 다시 시도해 주세요.")으로 보여 준다.
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많아요. 10분 뒤에 다시 시도해 주세요."),
 
     // 주문
     ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "지금은 주문을 취소할 수 없어요."),
