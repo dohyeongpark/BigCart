@@ -184,6 +184,16 @@ class AuthApiIntegrationTest {
     }
 
     @Test
+    void 비밀번호가_72바이트를_넘으면_400_INVALID_INPUT_이다() {
+        // 한글은 3바이트라 25자면 75바이트다. BCrypt 는 72바이트까지만 받는다
+        assertThat(mvc.post().uri("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"long-pw@bigcart.test\",\"password\":\"" + "가".repeat(25)
+                        + "\",\"name\":\"테스트\",\"phone\":\"010-1234-5678\"}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+    }
+
+    @Test
     void 비밀번호가_틀리면_401_INVALID_CREDENTIALS_이다() {
         assertThat(login("minji@bigcart.test", "wrong-password"))
                 .hasStatus(HttpStatus.UNAUTHORIZED)
