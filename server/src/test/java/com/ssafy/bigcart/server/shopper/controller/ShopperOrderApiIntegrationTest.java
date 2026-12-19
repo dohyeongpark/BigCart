@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.shopper.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -43,10 +44,12 @@ class ShopperOrderApiIntegrationTest {
     static final double STORE_LAT = 35.9063933;
     static final double STORE_LNG = 128.6159164;
 
+    static Path uploadDir;
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) throws Exception {
         registry.add("bigcart.auth.dev-header-enabled", () -> "true");
-        Path uploadDir = Files.createTempDirectory("bigcart-uploads");
+        uploadDir = Files.createTempDirectory("bigcart-uploads");
         registry.add("bigcart.upload-dir", uploadDir::toString);
     }
 
@@ -151,6 +154,18 @@ class ShopperOrderApiIntegrationTest {
                 .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
         assertThat(upload(shopping, "/receipt", png))
                 .hasStatusOk().bodyJson().extractingPath("$.receiptImageUrl").asString().endsWith(".png");
+    }
+
+    @Test
+    void 영수증을_다시_올리면_앞_사진_파일을_지운다() throws Exception {
+        long orderId = insertOrder("SHOPPING", SHOPPER, 21990);
+        String first = JsonPath.read(uploadReceipt(SHOPPER, orderId, "1", "21990")
+                .getResponse().getContentAsString(), "$.receiptImageUrl");
+        String second = JsonPath.read(uploadReceipt(SHOPPER, orderId, "1", "21990")
+                .getResponse().getContentAsString(), "$.receiptImageUrl");
+
+        assertThat(Files.exists(uploadDir.resolve(first.substring("/uploads/".length())))).isFalse();
+        assertThat(Files.exists(uploadDir.resolve(second.substring("/uploads/".length())))).isTrue();
     }
 
     @Test

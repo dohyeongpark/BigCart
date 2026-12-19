@@ -31,9 +31,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -43,6 +47,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /** 수령 방식은 문 앞 배송 하나뿐이다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거 */
     private static final String RECEIVE_TYPE_DELIVERY = "DELIVERY";
     /** 업로드 파일을 내려주는 URL 접두어(시드의 /uploads/... 와 같은 형식). */
+    private static final Logger log = LoggerFactory.getLogger(ShopperOrderServiceImpl.class);
     private static final String UPLOAD_URL_PREFIX = "/uploads/";
 
     private final ShopperOrderMapper mapper;
@@ -178,7 +183,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         if ((matchedCount != null && matchedCount < 0) || (recognizedTotal != null && recognizedTotal < 0)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "일치 품목 수와 합계는 0 이상이어야 해요.");
         }
-        mapper.updateReceipt(orderId, saveUpload("receipt", orderId, image), matchedCount, recognizedTotal);
+        mapper.updateReceipt(orderId, saveUpload("receipt", orderId, image, order.getReceiptImageUrl()),
+                matchedCount, recognizedTotal);
         return detail(orderId);
     }
 
@@ -227,7 +233,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "배달 완료 사진이 필요해요.");
         }
         transition(() -> OrderStateMachine.complete(status(order)));
-        String photoUrl = saveUpload("door", orderId, photo);
+        String photoUrl = saveUpload("door", orderId, photo, null);
         if (mapper.markCompleted(orderId, photoUrl) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
@@ -318,8 +324,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /**
      * 업로드 폴더의 folder 아래에 {주문id}-{uuid}.확장자 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다.
      * 공개 주소로 내려가므로 사진(image/*)만 받고, 확장자는 형식에 맞춘다(회원권 사진과 같은 규칙).
+     * 트랜잭션이 커밋되면 바꿔 끼운 앞 파일(replacedUrl, 없으면 null)을, 롤백되면 방금 저장한 파일을 지운다.
      */
-    private String saveUpload(String folder, long orderId, MultipartFile file) {
+    private String saveUpload(String folder, long orderId, MultipartFile file, String replacedUrl) {
         String contentType = file.getContentType();
         if (contentType == null || !contentType.startsWith("image/")) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "사진 파일만 올릴 수 있어요.");
@@ -333,9 +340,37 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 default -> ".jpg";
             };
             file.transferTo(dir.resolve(fileName).toAbsolutePath());
-            return UPLOAD_URL_PREFIX + folder + "/" + fileName;
+            String savedUrl = UPLOAD_URL_PREFIX + folder + "/" + fileName;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    deleteUpload(folder, status == STATUS_COMMITTED ? replacedUrl : savedUrl);
+                }
+            });
+            return savedUrl;
         } catch (IOException e) {
             throw new UncheckedIOException("업로드 파일을 저장하지 못했습니다: " + folder, e);
+        }
+    }
+
+    /**
+     * 저장 경로(/uploads/folder/파일명)의 파일을 지운다. folder 바로 아래 파일만 지우고(옛 시드 경로처럼 밖을 가리키면 둔다),
+     * 이미 끝난 요청을 실패로 만들지 않도록 예외는 경고 로그로 끝낸다.
+     */
+    private void deleteUpload(String folder, String url) {
+        String prefix = UPLOAD_URL_PREFIX + folder + "/";
+        if (url == null || !url.startsWith(prefix)) {
+            return;
+        }
+        Path dir = uploadDir.resolve(folder);
+        Path target = dir.resolve(url.substring(prefix.length())).normalize();
+        if (!dir.equals(target.getParent())) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(target);
+        } catch (IOException e) {
+            log.warn("업로드 파일을 지우지 못했습니다: {}, 원인={}", url, e.getClass().getSimpleName());
         }
     }
 
