@@ -69,7 +69,7 @@ lab.ssafy.com 에는 공용 러너가 없어서 VM 에 GitLab Runner(shell execu
 설정 후에는 master 에 `server/` 변경이 push 되면 `.gitlab-ci.yml` 의 `test-server` 작업이 먼저 돌고, 통과해야 `deploy-server` 작업이 VM 에서 돈다. MR 에서 `server/` 나 `.gitlab-ci.yml` 이 바뀌어도 `test-server` 가 돈다(배포는 안 함).
 
 - 테스트는 `server/ci-test.sh` 가 `maven:3.9-eclipse-temurin-21` 컨테이너 안에서 돌린다(VM 에 JDK 를 깔지 않는다). Testcontainers 가 VM 의 Docker 로 테스트용 MySQL 을 띄운다.
-- 운영 서버 보호: 남은 메모리가 1500MiB 보다 적으면 테스트를 시작하지 않고 실패한다(그러면 배포도 멈춘다). 테스트 JVM 컨테이너는 1200MiB 로 묶고, 테스트용 MySQL 은 한 번에 하나만 뜬다(`server/src/test/resources/spring.properties`).
+- 운영 서버 보호: 남은 메모리나 남은 디스크가 1500MiB 보다 적으면 테스트를 시작하지 않고 실패한다(그러면 배포도 멈춘다). 앞 작업이 취소돼 남은 테스트 컨테이너(`bigcart-ci-test`)는 다음 작업이 시작할 때 지운다. 테스트 JVM 컨테이너는 1200MiB 로 묶고, 테스트용 MySQL 은 한 번에 하나만 뜬다(`server/src/test/resources/spring.properties`).
 - Maven 의존성은 VM 의 `/home/gitlab-runner/.m2-bigcart-ci` 에 쌓아 두고 다시 쓴다.
 - 로컬에서도 `server/ci-test.sh` 로 같은 방식의 테스트를 돌려 볼 수 있다(Docker 필요).
 
@@ -109,3 +109,4 @@ compose 프로젝트 이름이 `bigcart-prod` 로 고정돼 있어서, 손으로
 - 처음부터 다시 만들어도 되는 시점(데이터가 시드뿐일 때)에만 `down -v` 후 `up -d --build` 로 초기화한다.
 - 프로젝트가 끝나면 VM, 디스크, **고정 IP** 를 모두 삭제한다. 고정 IP 는 남겨 두기만 해도 요금이 나간다.
 - TODO: Swagger 를 시연 후에도 공개로 둘지 정한다(`springdoc.swagger-ui.enabled=false`).
+- **디스크**: 루트 디스크가 10GB 라 쉽게 찬다. 2026-12-19 에 꽉 찼을 때 원인은 권한 없는 Google Cloud Ops Agent 가 실패 로그를 syslog(868MB)와 자기 로그(702MB)에 쌓은 것이었다. 에이전트를 끄고 로그를 비워 2.8GB 를 확보했다. 공간을 볼 때는 `df -h /`, `sudo du -xh --max-depth=1 / | sort -rh`, `docker system df` 를 쓴다. `docker volume prune`·`system prune --volumes` 는 운영 DB 와 업로드 파일을 지우므로 쓰지 않는다.
