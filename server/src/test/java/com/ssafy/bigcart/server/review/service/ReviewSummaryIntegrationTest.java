@@ -44,10 +44,12 @@ class ReviewSummaryIntegrationTest {
     }
 
     static class FakeClient implements ReviewSummaryClient {
+        final AtomicInteger calls = new AtomicInteger();
         final AtomicInteger failedCalls = new AtomicInteger();
 
         @Override
         public GeneratedSummaryDto summarize(List<ReviewInputDto> reviews) {
+            calls.incrementAndGet();
             if (reviews.stream().anyMatch(r -> r.content().contains(FAIL_MARKER))) {
                 failedCalls.incrementAndGet();
                 throw new ReviewSummaryException("가짜 실패");
@@ -102,12 +104,26 @@ class ReviewSummaryIntegrationTest {
     }
 
     @Test
-    void 요약_생성이_실패하면_한_번_재시도하고_상세는_요약_없이_정상_응답한다() {
+    void 같은_상품_요약_작업이_두_번_돌아도_모델은_한_번만_부른다() {
+        // 상세를 여러 번 열면 같은 상품 작업이 큐에 쌓인다. 앞 작업이 요약을 저장했으면 뒤 작업은 건너뛴다
+        long productId = insertProductWithReviews(5, "신선해요");
+        int before = fakeClient.calls.get();
+
+        assertThat(generator.generateNow(productId)).isTrue();
+        assertThat(generator.generateNow(productId)).isFalse();
+        assertThat(fakeClient.calls.get() - before).isEqualTo(1);
+    }
+
+    @Test
+    void 요약_생성이_실패하면_한_번_재시도하고_10분_동안은_다시_부르지_않는다() {
         long productId = insertProductWithReviews(5, FAIL_MARKER);
         int before = fakeClient.failedCalls.get();
 
         assertThat(generator.generateNow(productId)).isFalse();
-        assertThat(fakeClient.failedCalls.get() - before).isGreaterThanOrEqualTo(2);
+        assertThat(fakeClient.failedCalls.get() - before).isEqualTo(2);
+        assertThat(generator.generateNow(productId)).isFalse();
+        assertThat(fakeClient.failedCalls.get() - before).as("10분 안에는 모델을 다시 부르지 않는다").isEqualTo(2);
+        // 상세는 요약 없이 정상 응답한다
         assertThat(mvc.get().uri("/api/products/" + productId))
                 .hasStatusOk().bodyJson().extractingPath("$.reviewSummary").isNull();
         assertThat(summaryCount(productId)).isZero();
