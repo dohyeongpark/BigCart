@@ -1,0 +1,438 @@
+# BigCart 서버 구조
+
+> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다.
+> 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, API 요청·응답 필드와 오류 코드 원문은 `docs/BigCart 개발 명세서.md` 9장, 앱 구조는 `docs/code-overview.md` 를 본다.
+
+## 목차
+
+1. [한눈에 보기](#1-한눈에-보기)
+2. [빌드와 설정](#2-빌드와-설정)
+3. [아키텍처 원칙](#3-아키텍처-원칙)
+4. [패키지와 계층](#4-패키지와-계층)
+5. [요청 처리: 인증과 오류](#5-요청-처리-인증과-오류)
+6. [주문 상태와 금액](#6-주문-상태와-금액)
+7. [쇼퍼 진행 단계](#7-쇼퍼-진행-단계)
+8. [알림 (알림함 + FCM)](#8-알림-알림함--fcm)
+9. [A02 후기 요약](#9-a02-후기-요약)
+10. [회원권 심사와 관리자 웹](#10-회원권-심사와-관리자-웹)
+11. [업로드 파일](#11-업로드-파일)
+12. [DB](#12-db)
+13. [배포](#13-배포)
+14. [API 목록](#14-api-목록)
+15. [테스트](#15-테스트)
+16. [남은 TODO와 알려진 문제](#16-남은-todo와-알려진-문제)
+
+---
+
+## 1. 한눈에 보기
+
+- **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
+- 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
+- **규모**: 앱 API 39개(로그인 필요 26개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 22개 클래스 108개.
+- **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
+
+```
+server/
+├─ src/main/java/com/ssafy/bigcart/server/
+│  ├─ global/                                  auth(JWT·@LoginUser), config, error(ErrorCode·전역 예외 처리)
+│  ├─ auth/ member/ membership/ admin/         가입·로그인, 내 정보, 쇼퍼 회원권, 관리자 웹
+│  ├─ store/ product/ catalog/ review/         매장, 상품, A01 카탈로그, 후기와 A02 요약
+│  └─ order/ shopper/ stamp/ notification/ setting/   고객 주문, 쇼퍼 진행, Stamp, 알림, 설정값
+├─ src/main/resources/
+│  ├─ mapper/            MyBatis XML (기능별 폴더)
+│  ├─ db/                01_schema ~ 05_seed_order (빈 DB 를 처음 만들 때만 실행)
+│  ├─ templates/admin/   login.html, memberships.html
+│  └─ nickname/          닉네임 금지어·허용어 목록
+├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
+├─ compose.yaml          로컬 MySQL
+├─ compose.prod.yaml     운영 (MySQL + 서버 + Caddy)
+└─ Dockerfile, Caddyfile
+```
+
+---
+
+## 2. 빌드와 설정
+
+| 파일 | 내용 |
+|---|---|
+| `pom.xml` | Spring Boot 4.2.0 부모, Java 21, 라이브러리 버전 |
+| `src/main/resources/application.properties` | 공통 설정. 비밀 값은 모두 환경 변수로 받는다 |
+| `src/main/resources/application-local.properties` | `local` 프로필: `server/.env` 를 읽어 로컬 MySQL 에 접속, 개발용 헤더 인증을 켠다 |
+| `src/test/resources/config/application.properties` | 테스트에서 GMS·FCM·메일 키를 비워 외부 호출을 막는다 |
+| `compose.yaml` / `compose.prod.yaml` | 로컬 MySQL / 운영 전체 구성 |
+| `Dockerfile` | 2단계 빌드(Maven → temurin 21 JRE). 이미지 빌드에서는 테스트를 건너뛴다 |
+| `../.gitlab-ci.yml` | master 에 `server/` 변경이 올라오면 VM 에 자동 배포 |
+
+로컬 실행: `cd server && docker compose up -d` 로 MySQL 을 띄우고 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` (IntelliJ 는 활성 프로필 `local`). 시연 계정은 `docs/BigCart DB 설계.md` 1장.
+
+| 설정 키 | 기본값 | 내용 |
+|---|---|---|
+| `bigcart.jwt.secret` | 환경 변수 `BIGCART_JWT_SECRET` | 32바이트 이상. 비면 실행할 때마다 임의 키를 만든다(로컬·테스트) |
+| `bigcart.jwt.expiration` | `P7D` | 토큰 유효 기간 7일. 재발급 API 는 없다 |
+| `bigcart.auth.dev-header-enabled` | `false` (`local` 프로필과 통합 테스트는 `true`) | 토큰 없이 `X-User-Id`·`X-User-Role` 헤더로 로그인 사용자를 정한다. 운영에서는 끈다 |
+| `bigcart.upload-dir` | `uploads` (운영 `/app/uploads` 볼륨) | 업로드 파일 폴더 |
+| `spring.servlet.multipart.max-file-size` / `max-request-size` | 10MB / 20MB | 넘으면 400 `INVALID_INPUT` |
+| `bigcart.fcm.credentials-path` | 환경 변수 `BIGCART_FCM_CREDENTIALS` | Firebase 서비스 계정 키 경로. 비면 FCM 대신 로그만 남긴다 |
+| `bigcart.gms.api-key` / `model` / `url` / `timeout` | `GMS_API_KEY` / `gpt-5.4-nano` / SSAFY GMS 주소 / 10초 | 키가 비면 A02 요약을 만들지 않는다 |
+| `spring.mail.username` / `password` | `MAIL_USERNAME` / `MAIL_PASSWORD` | Gmail SMTP. 비면 인증번호를 메일 대신 서버 로그에 남긴다 |
+
+---
+
+## 3. 아키텍처 원칙
+
+코드 전체에 반복되는 규칙이다.
+
+1. **금액과 상태는 서버만 정한다.** 견적(`POST /api/orders/quote`)과 주문(`POST /api/orders`)은 같은 계산(`OrderServiceImpl.price`)을 거치고, 앱이 보낸 금액은 받지 않는다. 주문할 때 상품 이름·단가·수수료율·할인율·할증 여부를 주문 행에 복사해 두므로 나중에 가격이나 설정이 바뀌어도 주문 금액은 그대로다.
+2. **규칙은 순수 Java 클래스에 둔다.** 상태 전이(`OrderStateMachine`), 금액(`PriceCalculator`), 환불(`RefundCalculator`), 배달 거리(`DeliveryRangeChecker`), 등급(`StampGrade`), 닉네임 검사(`Nickname`)는 Spring·DB 없이 단위 테스트한다. 서비스는 그 결과를 DB 와 알림에 반영한다.
+3. **상태 변경은 두 겹으로 막는다.** 쇼퍼 동작은 주문 행을 `SELECT … FOR UPDATE OF o` 로 잠그고, 상태를 바꾸는 UPDATE 에는 `WHERE status = 이전 상태` 조건을 붙인다. 바뀐 행이 0이면 `INVALID_STATUS`(수락 경쟁이면 `ORDER_ALREADY_ASSIGNED`)로 거부한다.
+4. **상태가 바뀔 때마다 `order_status_history` 에 한 줄을 남긴다.**
+5. **알림은 커밋 뒤에만 보낸다.** 알림함 행은 같은 트랜잭션에 쓰고, FCM 은 커밋이 끝난 뒤 별도 스레드에서 보낸다. 롤백되면 FCM 도 나가지 않는다.
+6. **오류 응답은 한 가지 모양이다.** 서비스는 `BusinessException(ErrorCode)` 만 던지고 응답은 항상 `{"code": …, "message": …}` 다. 코드 이름은 앱 `ApiErrorCode`(`android/core` 의 `network/ApiResult.kt`)와 1:1 로 맞춘다.
+7. **SQL 은 매퍼 XML 에만 둔다.** 스키마는 `db/01_schema.sql` 이 기준이고, 운영 DB 변경은 `db-migration/` 스크립트로 한다. ORM 자동 생성은 쓰지 않는다.
+8. **외부 키가 없어도 돈다.** FCM(`FcmSender`)과 인증번호 메일(`VerificationCodeSender`)은 실제 구현과 로그만 남기는 구현이 있고, 설정값이 비면 로그 쪽이 뜬다. GMS 키가 비면 요약 카드만 빠진다. 로컬과 테스트는 외부 키 없이 돈다.
+
+---
+
+## 4. 패키지와 계층
+
+- 계층: `controller → service(인터페이스 + Impl) → mapper(인터페이스 + XML)`. 다른 기능이 필요하면 그 기능의 서비스 인터페이스를 부른다(예: `NotificationService`, `StampService`, `MembershipService`).
+- 이름: 요청·응답·DB 행 모두 `…Dto`(DB 행은 `…RowDto`), 서비스 구현은 `…ServiceImpl`. 순수 규칙은 각 기능의 `domain/`.
+
+| 패키지 | 주요 클래스 | 하는 일 |
+|---|---|---|
+| `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role` | JWT 발급·검증, `@LoginUser` 로 로그인 사용자 주입, 역할 검사 |
+| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/receipt`·`/uploads/door`) 제공, BCrypt, Swagger |
+| `global/error` | `ErrorCode`(21개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
+| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분, 재설정 토큰 10분, 서버 메모리에 보관) |
+| `member` | `MemberServiceImpl`, `domain/Nickname`, `domain/Profanity` | 내 정보(Stamp·등급 포함), 닉네임 변경, FCM 토큰 등록 |
+| `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
+| `admin` | `AdminController`, `AdminSessionInterceptor` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려) |
+| `store` | `StoreServiceImpl` | 매장 목록 |
+| `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(후기·AI 요약 포함). 푸드코트는 뺀다 |
+| `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304 |
+| `review` | `ReviewServiceImpl`, `ReviewSummaryGenerator`, `GmsReviewSummaryClient` | 후기 쓰기·고치기·지우기, A02 요약 |
+| `order` | `OrderServiceImpl`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 상태 전이·금액·환불·배달 거리 규칙 |
+| `shopper` | `ShopperOrderServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지 |
+| `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
+| `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
+| `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
+
+---
+
+## 5. 요청 처리: 인증과 오류
+
+```mermaid
+flowchart LR
+    App[앱] -->|HTTPS| Caddy
+    Caddy -->|HTTP 8080| MVC[Spring MVC]
+    MVC --> R["LoginUserArgumentResolver<br/>(@LoginUser 가 있는 API)"]
+    R --> C["Controller<br/>@Valid 요청 검사"]
+    C --> S["Service @Transactional<br/>역할 검사 · 규칙 · 상태 전이"]
+    S --> M[Mapper XML]
+    M --> DB[(MySQL)]
+    S -.->|커밋 뒤| F[FCM 발송 스레드]
+    S -.->|BusinessException| H[GlobalExceptionHandler]
+    H -.->|"code · message JSON"| App
+```
+
+### 5.1 인증
+
+- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(26개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다.
+- `LoginUserArgumentResolver` 순서
+  1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id)와 `role` 을 꺼낸다.
+  2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다.
+  3. 둘 다 아니면 401 `UNAUTHORIZED`.
+- 역할은 서비스가 `user.requireRole(Role.CUSTOMER)` 처럼 직접 검사한다(다르면 403 `FORBIDDEN`). 쇼퍼의 주문 목록·수락은 회원권 승인(`MembershipService.isApproved`)도 본다.
+- JWT 는 서버에 저장하지 않는다(무상태, 7일). 로그아웃은 `users.fcm_token` 만 지운다.
+- 로그인 응답은 `accessToken`, `role`, `approved`. 승인 전 쇼퍼도 로그인은 되고, 앱이 `approved=false` 를 보고 "인증 대기 중" 화면을 띄운다.
+- 관리자 웹은 JWT 가 아니라 서버 세션을 쓴다(10장).
+
+### 5.2 오류 응답
+
+| 경우 | HTTP | code |
+|---|---|---|
+| 서비스가 던진 `BusinessException` | `ErrorCode` 에 정한 상태 | 그 코드 |
+| `@Valid` 검사 실패 | 400 | `INVALID_INPUT` (메시지에 필드 이름) |
+| 본문 JSON 이 깨짐, 필수 파라미터·헤더·파트 없음, 타입 불일치 | 400 | `INVALID_INPUT` |
+| 업로드 크기 초과 | 400 | `INVALID_INPUT` |
+| 없는 경로 | 404 | `NOT_FOUND` |
+| 지원하지 않는 메서드 | 405 | `NOT_FOUND` |
+| 그 밖의 예외 | 500 | `INTERNAL_ERROR` (내용은 로그에만 남긴다) |
+
+| 구분 | 오류 코드 (HTTP) |
+|---|---|
+| 공통 | `INVALID_INPUT`(400), `UNAUTHORIZED`(401), `FORBIDDEN`(403), `NOT_FOUND`(404), `INTERNAL_ERROR`(500) |
+| 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400) |
+| 주문 | `ORDER_NOT_CANCELABLE`(409), `OUT_OF_DELIVERY_RANGE`(400), `INVALID_STATUS`(409) |
+| 쇼퍼 | `ORDER_ALREADY_ASSIGNED`(409), `NOT_AT_STORE`(400), `ITEMS_PENDING`(409), `RECEIPT_MISMATCH`(400, 지금은 쓰는 곳 없음) |
+| 후기 | `REVIEW_ALREADY_WRITTEN`(409) |
+
+---
+
+## 6. 주문 상태와 금액
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLACED: 고객 주문
+    PLACED --> ASSIGNED: 쇼퍼 수락
+    PLACED --> CANCELED: 고객 취소
+    ASSIGNED --> SHOPPING: 매장 도착 (반경 200m 안)
+    SHOPPING --> PAID: 결제 (모든 품목 처리, 전부 품절은 아님)
+    SHOPPING --> CANCELED: 전 품목 품절 자동 취소
+    PAID --> DELIVERING: 배송 출발
+    DELIVERING --> COMPLETED: 문 앞 사진 업로드
+    COMPLETED --> [*]
+    CANCELED --> [*]
+```
+
+- 전이 규칙은 `order/domain/OrderStateMachine` 한 곳에 있다. 서비스는 이 클래스가 던진 `IllegalStateException` 을 `INVALID_STATUS`(고객 취소는 `ORDER_NOT_CANCELABLE`)로 바꾼다.
+- 품목 상태: `PENDING → PICKED` 또는 `PENDING → SOLD_OUT`. 한 번 처리한 품목은 되돌릴 수 없고, 대체 상품은 없다.
+- 고객 취소는 `PLACED` 에서만 된다.
+- 배달 가능 거리: 매장에서 배송지까지 직선(하버사인) 거리가 `store.delivery_radius_km`(20km) 이하. 넘으면 견적은 `deliveryAvailable=false` 와 사유를 주고, 주문은 `OUT_OF_DELIVERY_RANGE` 로 거부한다.
+
+### 6.1 금액
+
+`PriceCalculator`, `RefundCalculator`. 설정값은 `app_setting` 에서 읽는다.
+
+| 항목 | 계산 |
+|---|---|
+| 상품 금액 | Σ(단가 × 수량) |
+| 대행 수수료 | 상품 금액 × `fee_rate`(0.10) × (1 − 등급 할인율), 원 미만 버림 |
+| 배송비 | `delivery_fee` 3,500원. `surcharge_on=true` 면 `surcharge_fee` 4,500원 |
+| 승인 금액 | 상품 금액 + 수수료 + 배송비. 주문할 때 고정 |
+| 품절 환불 | 품절 품목의 단가 × 수량. 수수료와 배송비는 그대로 |
+| 전 품목 품절 | 자동 취소, 승인 금액 전액 환불 |
+| 최종 금액 | 승인 금액 − 환불액. 결제(`PAID`) 때 확정 |
+
+등급(`StampGrade`, 수령 완료 주문 1건에 Stamp 1개): WELCOME 0~2개 0% · SILVER 3~9개 10% · GOLD 10~19개 20% · VIP 20개 이상 30%. 할인은 대행 수수료에만 붙는다. 구간과 할인율은 `TODO(명세 11장)` 로 확정 전이다.
+
+---
+
+## 7. 쇼퍼 진행 단계
+
+경로는 모두 `/api/shopper/orders/{orderId}/` 아래다.
+
+| 단계 | API | 서버가 확인하는 것 | 결과 | 고객 알림 |
+|---|---|---|---|---|
+| 수락 | `accept` | 회원권 승인, `PLACED` 이고 담당 쇼퍼 없음 (조건부 UPDATE 로 한 명만 성공) | `ASSIGNED` | 알림함 + FCM |
+| 매장 도착 | `arrive` (위도·경도) | 매장 반경(`store.arrive_radius_m`, 200m) 안 | `SHOPPING` | 알림함 + FCM |
+| 담음 | `items/{orderItemId}/pick` | 장보기 중이고 품목이 `PENDING` | 품목 `PICKED` | FCM 만 (화면 갱신용) |
+| 품절 | `items/{orderItemId}/sold-out` | 같음 | 품목 `SOLD_OUT`, 환불액 다시 계산. 전부 품절이면 `CANCELED` | 알림함 + FCM |
+| 영수증 | `receipt` (사진 `image`, `matchedCount`, `recognizedTotal`) | 장보기 중, 숫자는 0 이상 | 사진과 앱(A03)이 낸 대조 결과 저장 | 없음 |
+| 결제 | `pay` | 모든 품목 처리, 전부 품절은 아님 | `PAID`, 최종 금액 확정 | 알림함 + FCM |
+| 배송 출발 | `depart` | `PAID` | `DELIVERING` | 알림함 + FCM |
+| 문 앞 완료 | `door-delivered` (사진 `photo`) | 사진 필수 | `COMPLETED`, 고객 Stamp +1 | 알림함 + FCM |
+
+- 영수증은 결제 조건이 아니다(결제 정책 B, 2026-12-14). 영수증 없이도 결제된다.
+- 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
+- `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다.
+
+---
+
+## 8. 알림 (알림함 + FCM)
+
+```mermaid
+sequenceDiagram
+    participant S as 서비스 (트랜잭션 안)
+    participant N as NotificationServiceImpl
+    participant DB as MySQL
+    participant E as fcmExecutor (2스레드, 큐 200)
+    participant F as FCM HTTP v1
+    S->>N: notify(userId, type, 제목, 본문, orderId)
+    N->>DB: INSERT notification (같은 트랜잭션)
+    N->>N: afterCommit 에 발송 등록
+    Note over S,DB: 커밋. 롤백되면 여기서 끝나고 FCM 은 나가지 않는다
+    N->>E: 발송 작업 (큐가 차면 요청 스레드가 직접 보낸다)
+    E->>F: data 메시지 (type, orderId, title, body), priority high
+    F-->>E: 실패하면 한 번 더 보낸다
+```
+
+- 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼가 받는 알림은 회원권 심사 결과뿐이고, 새 주문을 쇼퍼에게 알리는 기능은 아직 없다.
+- FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
+- 담음(`pick`)은 알림함에 남기지 않고 FCM 만 보낸다(`refreshOrder`).
+- 알림함 조회(`GET /api/notifications`)는 최근 50건. 읽음 표시는 없어서 `read` 는 항상 `false` 다.
+- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고 로그아웃 때 지운다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
+
+---
+
+## 9. A02 후기 요약
+
+```mermaid
+flowchart LR
+    D["상품 상세 조회"] --> Q{후기 5개 이상?}
+    Q -- 아니오 --> NONE[요약 없음]
+    Q -- 예 --> C[저장된 요약을 바로 응답]
+    C --> T{"요약이 없거나<br/>그 뒤 후기가 5개 이상 늘었나?"}
+    T -- 예 --> G["@Async 생성 요청<br/>reviewSummaryExecutor"]
+    G --> GMS["GMS Chat Completions<br/>json_schema strict, 10초"]
+    GMS --> V{3줄 검사 통과?}
+    V -- 예 --> SAVE[(review_summary 저장)]
+    V -- 아니오 --> RETRY[한 번 더 시도. 그래도 실패면 다음 조회 때 다시]
+```
+
+- 상품 상세 응답은 생성을 기다리지 않는다. 후기가 처음 5개가 된 직후에는 요약이 없고, 생성이 끝난 뒤 조회부터 보인다.
+- 입력은 최근 후기 100개, 출력은 장점·아쉬운 점·추천 대상 3줄이다. 줄마다 50자 이하, 한 문장, "요" 또는 "분"으로 끝나야 통과하고, 어긋나면 자르거나 고치지 않고 실패로 본다.
+- 실행기는 2스레드, 큐 50, 넘치면 버린다(다음 조회 때 다시 요청). 같은 상품을 동시에 두 번 만들지 않게 막는다.
+- 프롬프트 원문은 `review/client/ReviewSummaryPrompt.java`, 제출용 사본은 `docs/prompts/A02_후기_3줄_요약.md`.
+- 후기는 받은 품목(수령 완료 주문의 담은 품목)에만 품목당 1개 쓸 수 있다. 쓰거나 고치거나 지우면 `product` 행을 잠그고 평점 평균과 후기 수를 다시 계산한다.
+
+---
+
+## 10. 회원권 심사와 관리자 웹
+
+```mermaid
+sequenceDiagram
+    participant SA as 쇼퍼 앱
+    participant API as POST /api/shoppers/membership
+    participant DB as shopper_membership
+    participant AW as 관리자 웹 /admin
+    SA->>API: 회원권 사진 (image/*)
+    API->>DB: 새 줄 PENDING
+    AW->>DB: 목록 조회 (사진은 관리자 세션에서만 열린다)
+    AW->>DB: 승인 APPROVED 또는 반려 REJECTED + 사유
+    AW-->>SA: 알림함 + FCM (NOTICE)
+    Note over AW: 커밋 뒤 회원권 사진 파일 삭제
+```
+
+- 제출할 때마다 한 줄이 쌓이고 가장 최근 줄이 현재 상태다. 심사 중(`PENDING`)이거나 승인(`APPROVED`) 상태면 다시 제출할 수 없다(`INVALID_STATUS`).
+- 승인은 심사일 + 1년(같은 날까지) 유효하다. 그다음 날부터는 SQL 이 `EXPIRED` 로 계산하고, 쇼퍼는 다시 제출해야 한다.
+- 승인 여부(`isApproved`)는 로그인 응답의 `approved`, 쇼퍼 주문 목록·수락에서 쓴다.
+
+관리자 웹 (`admin/`, Thymeleaf)
+
+- `/admin/login`: `role=ADMIN` 계정만 들어간다(BCrypt 비밀번호). 성공하면 세션 id 를 새로 바꾸고(세션 고정 방지) 세션에 관리자 id 와 CSRF 토큰을 넣는다.
+- `AdminSessionInterceptor`: `/admin/**`(로그인 화면 제외)에 걸린다. 세션이 없으면 로그인으로 보낸다. POST 는 폼의 `_csrf` 값이 세션 값과 같아야 한다(아니면 403).
+- 회원권 사진: `GET /admin/memberships/{id}/photo` 로만 내려준다. `card_image_url` 의 저장 경로를 회원권 폴더 바로 아래 파일로 바꿔 읽고, 심사가 끝나 지워졌으면 404. 컨트롤러 매핑과 인터셉터는 같은 방식으로 주소를 해석해서, 주소를 `//`·`/./` 로 바꿔 써도 세션 검사를 건너뛰지 못한다(SCRUM-67).
+- 화면: 회원권 목록 → 사진 확인 → 승인 또는 반려(사유 1~200자). 반려 알림 본문은 사유에 22자를 붙이므로 `notification.body`(255자) 안에 들어가게 200자로 막는다(SCRUM-68).
+- Spring Security 없이 세션과 인터셉터로만 막는다.
+
+---
+
+## 11. 업로드 파일
+
+| 폴더 | 무엇 | 파일 이름 | 열 수 있는 사람 | 지우는 때 |
+|---|---|---|---|---|
+| `membership/` | 쇼퍼 회원권 사진 (`image/*` 만 받음) | `{userId}-{uuid}.{확장자}` | 관리자 세션 (`/admin/memberships/{id}/photo`) | 승인·반려 커밋 뒤 |
+| `receipt/` | 영수증 사진 | `{orderId}-{uuid}.jpg` | 주소를 아는 누구나 | 지우지 않음 |
+| `door/` | 문 앞 배달 사진 | `{orderId}-{uuid}.jpg` | 주소를 아는 누구나 | 지우지 않음 |
+
+- 위치는 `bigcart.upload-dir`(운영은 Docker 볼륨 `uploads` 를 `/app/uploads` 에 연결).
+- `WebMvcConfig` 는 허용 목록 폴더(`receipt`, `door`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
+- DB 에는 `/uploads/폴더/파일명` 경로만 저장한다(`orders.receipt_image_url`, `orders.delivery_photo_url`, `shopper_membership.card_image_url`).
+- 운영 DB 의 시드 주문 2건은 영수증 경로가 옛 시드 값 `/uploads/receipts/…` 다. 시연용 영수증 이미지를 넣을 때는 `uploads/receipt/` 에 두고 경로를 고친다(SQL 은 `portfolio/server/2026-12-19-membership-photo-admin-only.md`).
+
+---
+
+## 12. DB
+
+MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, 설명과 ERD 는 `docs/BigCart DB 설계.md`.
+
+| 테이블 | 내용 |
+|---|---|
+| `app_setting` | 키-값 설정: `fee_rate` 0.10, `delivery_fee` 3500, `surcharge_fee` 4500, `surcharge_on`, `catalog_version` |
+| `users` | 고객·쇼퍼·관리자(`role`), BCrypt 비밀번호, 닉네임(UNIQUE), `stamp_count`, `fcm_token` |
+| `shopper_membership` | 회원권 제출 이력. 최신 줄이 현재 상태 |
+| `store` | 매장 2곳: 좌표, 도착 반경 200m, 배달 반경 20km |
+| `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
+| `orders` | 주문: 상태, 배송지와 좌표, 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증·문 앞 사진 |
+| `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태 |
+| `order_status_history` | 상태 변경 기록(누가, 언제) |
+| `review` | 후기. 주문 품목당 1개(`uk_review_order_item`), 시드 후기는 `is_seed` |
+| `review_summary` | A02 요약 캐시. 상품당 1줄, 만들 때의 후기 수(`based_on_count`) |
+| `stamp_history` | Stamp 적립 기록. 주문당 1개(`uk_stamp_order`) |
+| `notification` | 알림함 |
+
+- **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 3개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(지금 8). 앱은 버전이 다를 때만 전체를 다시 받는다.
+
+---
+
+## 13. 배포
+
+```
+앱 ──HTTPS──▶ Caddy(:443, 인증서 자동 발급) ──▶ app(:8080, Spring) ──▶ mysql(:3306, 내부망만)
+                                                ├─ 볼륨 uploads → /app/uploads
+                                                └─ /srv/bigcart/secrets → /app/secrets (읽기 전용, FCM 키)
+
+master push (server/ 변경) ─▶ VM 의 GitLab shell runner (태그 bigcart-vm)
+   ─▶ docker compose -f compose.prod.yaml up -d --build ─▶ /api/catalog 응답 확인 (최대 90초)
+```
+
+- GCP VM 한 대, 도메인은 `{외부 IP}.sslip.io`. 비밀 값은 VM 의 `/srv/bigcart/.env` 에만 둔다.
+- 서버 컨테이너 메모리 한도 1GB, 힙은 그 75%.
+- Caddy 뒤에 있으므로 `SERVER_FORWARD_HEADERS_STRATEGY=framework` 로 `X-Forwarded-*` 를 믿는다(Swagger 서버 주소가 https 로 나온다).
+- 이미지 빌드와 CI 에서는 테스트를 돌리지 않는다. master 에 올리기 전에 로컬에서 `./mvnw test` 를 돌린다.
+- 자세한 절차는 `docs/BigCart 서버 배포.md`.
+
+---
+
+## 14. API 목록
+
+Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 명세서 9장과 Swagger 를 본다.
+로그인 열: `-` 필요 없음, `로그인` 역할 상관없음, `고객`·`쇼퍼` 그 역할만.
+
+| 구분 | 메서드·경로 | 로그인 |
+|---|---|---|
+| 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`, `GET /api/auth/nickname-check`, `POST /api/auth/login` | - |
+| 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - |
+| 인증 | `POST /api/auth/logout` | 로그인 |
+| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/fcm-token` | 로그인 |
+| 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - |
+| 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - |
+| 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 |
+| A01 | `GET /api/catalog?version=` (최신이면 304) | - |
+| 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | 고객 |
+| 알림 | `GET /api/notifications` | 로그인 |
+| 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
+| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
+| 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
+| 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 |
+
+---
+
+## 15. 테스트
+
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-19 `b4bf05c` 기준 22개 클래스 108개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 57초).
+
+| 종류 | 테스트 | 내용 |
+|---|---|---|
+| 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
+| 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료, 토큰, 인증 해석, 오류 응답 |
+| 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
+| 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려 등) |
+
+- 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
+- 외부 호출 대체: FCM·메일은 `@MockitoBean`, GMS 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다.
+- 통합 테스트의 로그인 사용자는 개발용 헤더(`X-User-Id`, `X-User-Role`)로 넣는다.
+
+---
+
+## 16. 남은 TODO와 알려진 문제
+
+코드에서 `TODO` 로 검색한다 (2026-12-19 기준).
+
+- 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
+- 새 주문을 쇼퍼에게 알리기, `product.total_order_count` 집계 (`OrderServiceImpl`, 집계는 SCRUM-70).
+- 알림 읽음 처리 (`NotificationResponseDto`, SCRUM-69), FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-71).
+- Stamp 등급 구간 확정 (`StampGrade`, 명세 11장).
+- `PageResponseDto` 를 `global` 로 옮기기.
+- `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80).
+
+2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다.
+
+| 문제 | 위치 | 영향 | Jira |
+|---|---|---|---|
+| 알림 읽음 처리가 없다 | `NotificationResponseDto` | 앱 홈의 알림 빨간 점이 꺼지지 않음 | SCRUM-69 |
+| `total_order_count` 가 오르지 않는다 | `OrderServiceImpl` | 상품 목록 순서와 카탈로그 인기도가 시드 값에 멈춤 | SCRUM-70 |
+| 같은 FCM 토큰이 여러 계정에 남을 수 있다 | `MemberMapper.xml` `updateFcmToken` | 다른 계정의 주문 알림이 같은 폰으로 감 | SCRUM-71 |
+| FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
+| 관리자 세션 쿠키에 `Secure` 가 없고 로그인 직후 주소에 `;jsessionid=` 가 붙는다 | 세션 설정 없음, `compose.prod.yaml` | 세션 id 노출 가능성 | SCRUM-73 |
+| CI 에 서버 테스트 단계가 없다 | `.gitlab-ci.yml` | 테스트를 거치지 않고 master 가 배포됨 | SCRUM-74 |
+| 잘못된 Content-Type, 아주 큰 견적 금액(int 범위 초과), 72바이트를 넘는 비밀번호(한글 25자 이상)가 400 대신 500 이 된다 | `GlobalExceptionHandler`, `PriceCalculator`, 가입·재설정 DTO | 잘못된 입력에 500 과 ERROR 로그 | SCRUM-75 |
+| 영수증·문 앞 사진을 형식 검사 없이 저장하고, 영수증을 다시 올리면 앞 파일이 남는다 | `ShopperOrderServiceImpl.saveUpload` | 사진이 아닌 파일이 공개 주소로 올라감, 파일이 쌓임 | SCRUM-76 |
+| 쇼퍼 대기 목록이 고객 원본 이름을 보낸다 | `ShopperOrderSummaryDto` | 맡기 전 쇼퍼에게 이름 노출 | SCRUM-77 |
+| 비밀번호 재설정 인증번호를 다시 요청하면 실패 횟수가 0이 되고, 요청 횟수 제한이 없다 | `PasswordResetStore` | 인증번호를 계속 맞혀 볼 수 있고 메일이 반복 발송됨 | SCRUM-78 |
+| 후기 요약 생성 작업이 큐에 겹쳐 쌓이면 같은 상품 요약을 다시 만든다 | `ReviewSummaryGenerator` | LLM 호출 낭비 | SCRUM-79 |
+| 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
+| 명세서 서버 부분(기술 스택, 내 정보 API, 알림 삭제)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |
