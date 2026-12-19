@@ -7,4 +7,14 @@
           FROM app_setting
          WHERE setting_key = #{key}
     </select>
+
+    <!-- catalog_version 을 정한(updated_at) 뒤 수령 완료된 주문이 있으면 버전을 1 올린다. 바뀐 행 수(0 또는 1)를 돌려준다 -->
+    <update id="bumpCatalogVersionIfOrdersCompleted">
+        UPDATE app_setting s
+           SET s.setting_value = CAST(s.setting_value AS UNSIGNED) + 1
+         WHERE s.setting_key = 'catalog_version'
+           AND EXISTS (SELECT 1
+                         FROM order_status_history h
+                        WHERE h.status = 'COMPLETED' AND h.changed_at > s.updated_at)
+    </update>
 </mapper>

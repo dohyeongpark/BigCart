@@ -9,4 +9,7 @@ public interface AppSettingMapper {
 
     /** 키에 해당하는 setting_value. 키가 없으면 null. */
     String selectValue(@Param("key") String key);
+
+    /** catalog_version 을 정한 뒤 수령 완료된 주문이 있으면 버전을 1 올린다. 올렸으면 1, 아니면 0. */
+    int bumpCatalogVersionIfOrdersCompleted();
 }

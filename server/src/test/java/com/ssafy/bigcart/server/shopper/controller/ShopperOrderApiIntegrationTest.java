@@ -64,6 +64,7 @@ class ShopperOrderApiIntegrationTest {
         long orderId = insertOrder("PLACED", null, 24990, 16990);
         List<Long> items = itemIds(orderId);
         int stampsBefore = stampCount(2);
+        int orderCountBefore = totalOrderCount(124);
 
         // 수락 응답에 매장 좌표가 있어야 앱이 매장까지 거리·길 찾기를 띄운다
         assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/accept"))
@@ -110,6 +111,8 @@ class ShopperOrderApiIntegrationTest {
         assertThat(stampCount(2)).isEqualTo(stampsBefore + 1);
         assertThat(jdbc.queryForObject("SELECT user_id FROM stamp_history WHERE order_id = ?", Long.class, orderId))
                 .isEqualTo(2L);
+        // 받은 주문에서 담은(PICKED) 수량만 상품 누적 주문 수에 더한다. 두 품목 모두 상품 124 이고 하나는 품절이라 +1
+        assertThat(totalOrderCount(124)).isEqualTo(orderCountBefore + 1);
     }
 
     @Test
@@ -270,6 +273,10 @@ class ShopperOrderApiIntegrationTest {
     }
 
     // ---- 도우미 ----
+
+    private int totalOrderCount(long productId) {
+        return jdbc.queryForObject("SELECT total_order_count FROM product WHERE id = ?", Integer.class, productId);
+    }
 
     private int stampCount(long userId) {
         return jdbc.queryForObject("SELECT stamp_count FROM users WHERE id = ?", Integer.class, userId);
