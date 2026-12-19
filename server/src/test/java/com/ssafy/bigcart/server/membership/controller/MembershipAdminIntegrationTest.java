@@ -118,6 +118,35 @@ class MembershipAdminIntegrationTest {
     }
 
     @Test
+    void 반려_사유는_200자까지_받고_넘으면_반려하지_않는다() {
+        long shopper = insertUser("SHOPPER");
+        submit(shopper);
+        long membershipId = latestMembershipId(shopper);
+        Path photo = photoFile(imageUrl(membershipId));
+        MockHttpSession admin = adminLogin();
+
+        // 201자 사유는 거절되고 신청은 심사 중 그대로, 사진도 남는다
+        assertThat(mvc.post().uri("/admin/memberships/" + membershipId + "/reject").session(admin)
+                .param("_csrf", csrf(admin)).param("reason", "가".repeat(201)))
+                .hasStatus3xxRedirection().flash().containsKey("error");
+        assertThat(getStatus(shopper)).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+        assertThat(photo).exists();
+
+        // 200자 사유는 반려되고 알림 본문에 사유가 그대로 담긴다
+        String reason = "나".repeat(200);
+        assertThat(mvc.post().uri("/admin/memberships/" + membershipId + "/reject").session(admin)
+                .param("_csrf", csrf(admin)).param("reason", reason))
+                .hasStatus3xxRedirection();
+        assertThat(getStatus(shopper)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.status").isEqualTo("REJECTED");
+            json.assertThat().extractingPath("$.rejectReason").isEqualTo(reason);
+        });
+        assertThat(jdbc.queryForList(
+                "SELECT body FROM notification WHERE user_id = ? AND type = 'MEMBERSHIP_RESULT'",
+                String.class, shopper)).singleElement().asString().contains(reason);
+    }
+
+    @Test
     void 승인은_1년_뒤_같은_날까지_유효하고_다음_날부터_EXPIRED라_다시_제출해야_한다() {
         long shopper = insertUser("SHOPPER");
 

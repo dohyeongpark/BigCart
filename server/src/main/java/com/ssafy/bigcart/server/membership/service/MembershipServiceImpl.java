@@ -35,7 +35,8 @@ public class MembershipServiceImpl implements MembershipService {
 
     /** 회원권 사진을 내려주는 URL 접두어(시드의 /uploads/membership/... 와 같은 형식). */
     private static final String PHOTO_URL_PREFIX = "/uploads/membership/";
-    static final int MAX_REASON_LENGTH = 255;
+    /** 반려 알림 본문은 사유 앞뒤에 22자를 붙이고 notification.body 는 255자라, 사유는 200자까지만 받는다. */
+    static final int MAX_REASON_LENGTH = 200;
 
     private final MembershipMapper mapper;
     private final NotificationService notificationService;
