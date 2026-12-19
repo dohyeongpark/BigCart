@@ -140,6 +140,8 @@ public class AuthServiceImpl implements AuthService {
         String passwordHash = encodePassword(request.newPassword());
         long memberId = passwordResetStore.consumeResetToken(request.resetToken());
         memberMapper.updatePasswordHash(memberId, passwordHash);
+        // TODO(SCRUM-78): 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일) 전까지 쓸 수 있다.
+        //  막으려면 users 에 비밀번호 변경 시각을 두고 그보다 먼저 발급한 토큰을 거부해야 한다(DB 변경 + 요청마다 조회).
     }
 
     /** BCrypt 는 72바이트까지만 받는다. 한글은 3바이트라 24자까지다. */
