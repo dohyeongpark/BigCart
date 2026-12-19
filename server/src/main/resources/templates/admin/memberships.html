@@ -47,7 +47,7 @@
             </form>
             <form method="post" th:action="@{/admin/memberships/{id}/reject(id=${m.id})}">
                 <input type="hidden" name="_csrf" th:value="${csrf}">
-                <input type="text" name="reason" maxlength="255" placeholder="반려 사유" required>
+                <input type="text" name="reason" maxlength="200" placeholder="반려 사유" required>
                 <button type="submit">반려</button>
             </form>
         </td>
