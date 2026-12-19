@@ -9,9 +9,12 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** @LoginUser 해석기를 등록하고, 업로드 파일을 /uploads/** 로 내려준다. */
+/** @LoginUser 해석기를 등록하고, 공개 업로드 폴더(영수증·배달 사진)를 /uploads 아래로 내려준다. */
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
+
+    /** 인증 없이 열리는 업로드 폴더. 회원권 사진 폴더(membership)는 넣지 않는다. */
+    private static final List<String> PUBLIC_UPLOAD_FOLDERS = List.of("receipt", "door");
 
     private final LoginUserArgumentResolver loginUserArgumentResolver;
     private final String uploadDir;
@@ -28,16 +31,20 @@ public class WebMvcConfig implements WebMvcConfigurer {
     }
 
     /**
-     * 저장한 파일 경로(/uploads/door/파일명 등)를 그대로 열 수 있게 한다.
+     * 공개 폴더마다 저장한 파일 경로(/uploads/door/파일명 등)를 그대로 열 수 있게 한다.
      * 파일 이름에 UUID 가 들어가 추측하기 어렵지만 인증 없이 열린다.
-     * 회원권 사진(/uploads/membership/**)은 admin/config/AdminWebConfig 의 인터셉터가 관리자 세션에서만 열어 준다(SCRUM-37).
+     * 폴더마다 위치를 따로 잡아 주소를 ./ · // 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다.
+     * 회원권 사진은 여기서 내려주지 않고 관리자 웹(/admin/memberships/{id}/photo)에서만 연다(SCRUM-67).
      */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        String location = Path.of(uploadDir).toAbsolutePath().normalize().toUri().toString();
-        if (!location.endsWith("/")) {
-            location += "/";
+        Path root = Path.of(uploadDir).toAbsolutePath().normalize();
+        for (String folder : PUBLIC_UPLOAD_FOLDERS) {
+            String location = root.resolve(folder).toUri().toString();
+            if (!location.endsWith("/")) {
+                location += "/";
+            }
+            registry.addResourceHandler("/uploads/" + folder + "/**").addResourceLocations(location);
         }
-        registry.addResourceHandler("/uploads/**").addResourceLocations(location);
     }
 }

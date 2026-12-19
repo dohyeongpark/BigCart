@@ -5,8 +5,8 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * 관리자 세션 검사 등록. 인터셉터는 정적 파일(/uploads 리소스 핸들러)에도 걸리므로,
- * 회원권 사진 폴더는 공통 WebMvcConfig 를 고치지 않고도 관리자만 볼 수 있다.
+ * 관리자 세션 검사 등록. 회원권 사진도 /admin 아래 컨트롤러로만 내려주므로 /admin/** 만 지키면 된다.
+ * 컨트롤러 매핑과 인터셉터는 같은 경로 비교를 쓰므로 주소를 ./ · // 로 바꿔 써도 검사를 건너뛰지 못한다.
  */
 @Configuration
 public class AdminWebConfig implements WebMvcConfigurer {
@@ -14,7 +14,7 @@ public class AdminWebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new AdminSessionInterceptor())
-                .addPathPatterns("/admin/**", "/uploads/membership/**")
+                .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/login");
     }
 }

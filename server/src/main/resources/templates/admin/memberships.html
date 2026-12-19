@@ -33,7 +33,7 @@
     </thead>
     <tbody>
     <tr th:each="m : ${memberships}">
-        <td><a th:href="${m.cardImageUrl}" target="_blank"><img th:src="${m.cardImageUrl}" alt="회원권 사진"></a></td>
+        <td><a th:href="@{/admin/memberships/{id}/photo(id=${m.id})}" target="_blank"><img th:src="@{/admin/memberships/{id}/photo(id=${m.id})}" alt="회원권 사진"></a></td>
         <td>
             <div th:text="${m.userName}">이름</div>
             <div th:text="${m.userEmail}">이메일</div>

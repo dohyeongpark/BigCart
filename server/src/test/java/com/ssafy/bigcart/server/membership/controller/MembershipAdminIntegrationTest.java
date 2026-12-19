@@ -7,6 +7,8 @@ import com.ssafy.bigcart.server.admin.config.AdminSessionInterceptor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,14 +76,16 @@ class MembershipAdminIntegrationTest {
 
         MockHttpSession admin = adminLogin();
         // 관리자 목록에 보이고, 회원권 사진은 관리자 세션에서만 열린다
+        String photoUrl = "/admin/memberships/" + membershipId + "/photo";
         assertThat(mvc.get().uri("/admin/memberships").session(admin))
-                .hasStatusOk().bodyText().contains(imageUrl);
-        assertThat(mvc.get().uri(imageUrl).session(admin)).hasStatusOk();
-        assertThat(mvc.get().uri(imageUrl)).hasStatus(HttpStatus.NOT_FOUND);
+                .hasStatusOk().bodyText().contains(photoUrl);
+        assertThat(mvc.get().uri(photoUrl).session(admin)).hasStatusOk().body().containsExactly(1, 2, 3);
+        assertThat(mvc.get().uri(photoUrl)).hasStatus3xxRedirection().hasRedirectedUrl("/admin/login");
 
         assertThat(mvc.post().uri("/admin/memberships/" + membershipId + "/approve").session(admin)
                 .param("_csrf", csrf(admin)))
                 .hasStatus3xxRedirection();
+        assertThat(mvc.get().uri(photoUrl).session(admin)).hasStatus(HttpStatus.NOT_FOUND);
 
         assertThat(loginApproved(shopper)).isTrue();
         LocalDate approvedOn = jdbc.queryForObject(
@@ -94,6 +98,26 @@ class MembershipAdminIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM notification WHERE user_id = ? AND type = 'MEMBERSHIP_RESULT'",
                 Integer.class, shopper)).isEqualTo(1);
+    }
+
+    @Test
+    void 회원권_사진은_관리자_세션_없이_어떤_주소로도_열리지_않는다() {
+        long shopper = insertUser("SHOPPER");
+        submit(shopper);
+        long membershipId = latestMembershipId(shopper);
+        String imageUrl = imageUrl(membershipId);
+        String fileName = imageUrl.substring("/uploads/membership/".length());
+
+        // 저장 경로를 그대로, 또는 ./ · // · ../ 로 바꿔 써도 세션이 없으면 사진이 내려가지 않아야 한다
+        Map<String, Integer> statuses = new LinkedHashMap<>();
+        for (String uri : List.of(imageUrl,
+                "/uploads/./membership/" + fileName,
+                "/uploads//membership/" + fileName,
+                "/uploads/receipt/../membership/" + fileName,
+                "/admin/memberships/" + membershipId + "/photo")) {
+            statuses.put(uri, mvc.get().uri(uri).exchange().getResponse().getStatus());
+        }
+        assertThat(statuses).doesNotContainValue(HttpStatus.OK.value());
     }
 
     @Test

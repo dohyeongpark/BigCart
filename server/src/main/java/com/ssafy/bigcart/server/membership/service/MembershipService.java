@@ -3,7 +3,9 @@ package com.ssafy.bigcart.server.membership.service;
 import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.membership.dto.MembershipRowDto;
 import com.ssafy.bigcart.server.membership.dto.MembershipStatusDto;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.web.multipart.MultipartFile;
 
 /** 쇼퍼 회원권 사진 제출(F02)과 관리자 심사(M01). */
@@ -20,6 +22,9 @@ public interface MembershipService {
 
     /** 관리자 웹: 승인 대기 목록. */
     List<MembershipRowDto> getPending();
+
+    /** 관리자 웹: 회원권 사진 파일. 신청이 없거나 심사가 끝나 파일이 지워졌으면 비어 있다. */
+    Optional<Path> findPhoto(long membershipId);
 
     /** 관리자 웹: 승인(1년 유효). 사진 파일을 지운다. 이미 처리됐으면 false. */
     boolean approve(long membershipId, long adminId);
