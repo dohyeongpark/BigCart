@@ -7,6 +7,7 @@ import java.util.List;
  * 쇼퍼 주문 상세. 상세 조회와 모든 쇼퍼 동작 API 가 바뀐 주문을 이 모양으로 돌려준다.
  * 앱 core/network/dto/ShopperDto.kt 의 ShopperOrderDetailDto 와 같은 모양이다.
  *
+ * @param customerName 고객 표시 이름. 닉네임, 없으면 가린 실명("김○○"). 쇼퍼에게 실명은 보내지 않는다.
  * @param receiveType 항상 "DELIVERY". 픽업 수령은 없어졌다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거
  * @param lockerName  항상 null(보관함 없음). TODO: 앱에서 필드를 지우면 함께 제거
  * @param requestNote 고객 요청 사항(orders.request_note)

@@ -65,16 +65,27 @@ class ShopperOrderApiIntegrationTest {
         List<Long> items = itemIds(orderId);
         int stampsBefore = stampCount(2);
 
-        // 수락 응답에 매장 좌표가 있어야 앱이 매장까지 거리·길 찾기를 띄운다
-        assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/accept"))
-                .hasStatusOk().bodyJson().satisfies(json -> {
-                    json.assertThat().extractingPath("$.status").isEqualTo("ASSIGNED");
-                    json.assertThat().extractingPath("$.storeLatitude").isEqualTo(STORE_LAT);
-                    json.assertThat().extractingPath("$.storeLongitude").isEqualTo(STORE_LNG);
-                    // 품목마다 상품 사진 주소(시드 상품 124)가 있어야 쇼퍼가 매장에서 상품을 알아본다
-                    json.assertThat().extractingPath("$.items[0].imageUrl").isEqualTo(
-                            "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg");
-                });
+        // 쇼퍼에게는 고객 실명을 보내지 않는다. 닉네임이 없으면 가린 이름, 있으면 닉네임(후기 작성자와 같은 규칙)
+        assertThat(get(SHOPPER, "/api/shopper/orders/available"))
+                .hasStatusOk().bodyJson().extractingPath("$[?(@.id == " + orderId + ")].customerName")
+                .asArray().containsExactly("김○○");
+        // 이 클래스의 테스트는 같은 DB 를 쓰므로 시드 고객 2의 닉네임은 확인 뒤 되돌린다
+        jdbc.update("UPDATE users SET nickname = '장보기왕' WHERE id = 2");
+        try {
+            // 수락 응답에 매장 좌표가 있어야 앱이 매장까지 거리·길 찾기를 띄운다
+            assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/accept"))
+                    .hasStatusOk().bodyJson().satisfies(json -> {
+                        json.assertThat().extractingPath("$.status").isEqualTo("ASSIGNED");
+                        json.assertThat().extractingPath("$.customerName").isEqualTo("장보기왕");
+                        json.assertThat().extractingPath("$.storeLatitude").isEqualTo(STORE_LAT);
+                        json.assertThat().extractingPath("$.storeLongitude").isEqualTo(STORE_LNG);
+                        // 품목마다 상품 사진 주소(시드 상품 124)가 있어야 쇼퍼가 매장에서 상품을 알아본다
+                        json.assertThat().extractingPath("$.items[0].imageUrl").isEqualTo(
+                                "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg");
+                    });
+        } finally {
+            jdbc.update("UPDATE users SET nickname = NULL WHERE id = 2");
+        }
         assertThat(postJson(SHOPPER, "/api/shopper/orders/" + orderId + "/arrive",
                 "{\"latitude\":" + STORE_LAT + ",\"longitude\":" + STORE_LNG + "}"))
                 .hasStatusOk().bodyJson().satisfies(json -> {

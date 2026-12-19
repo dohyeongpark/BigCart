@@ -4,6 +4,7 @@ import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.Role;
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.member.domain.NameMasker;
 import com.ssafy.bigcart.server.membership.service.MembershipService;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.service.NotificationService;
@@ -402,7 +403,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         Integer paidAmount = o.getPaidAt() == null ? null : o.getFinalAmount();
         // 보관함이 없어져 lockerName·lockerAddress 는 null 로 준다. TODO: 앱에서 필드를 지우면 함께 제거
         return new ShopperOrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                o.getCustomerName(), o.getCustomerPhone(), o.getAddress(), null, null,
+                customerDisplayName(o), o.getCustomerPhone(), o.getAddress(), null, null,
                 o.getRequestNote(), o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
                 o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt(),
                 o.getReceiptImageUrl(), o.getReceiptMatchCount(), o.getReceiptTotal(),
@@ -411,8 +412,16 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     private ShopperOrderSummaryDto toSummary(ShopperOrderRowDto o) {
         return new ShopperOrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                o.getCustomerName(), o.getItemCount(), o.getCreatedAt(), destination(o),
+                customerDisplayName(o), o.getItemCount(), o.getCreatedAt(), destination(o),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue());
+    }
+
+    /**
+     * 쇼퍼에게는 고객 실명을 보내지 않는다. 닉네임, 없으면 가린 실명("김○○")이다.
+     * 배송에는 주소와 전화번호를 쓰고, 쇼퍼 앱도 이름을 표시에만 쓴다.
+     */
+    private static String customerDisplayName(ShopperOrderRowDto o) {
+        return NameMasker.displayName(o.getCustomerNickname(), o.getCustomerName());
     }
 
     /** 목록에는 정확한 주소 대신 동네만 보여 준다: 주소 앞 두 단어(예: "대구광역시 북구"). */

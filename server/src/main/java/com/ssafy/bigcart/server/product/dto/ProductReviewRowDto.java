@@ -1,5 +1,6 @@
 package com.ssafy.bigcart.server.product.dto;
 
+import com.ssafy.bigcart.server.member.domain.NameMasker;
 import java.time.LocalDateTime;
 
 /**
@@ -19,19 +20,7 @@ public record ProductReviewRowDto(
 
     /** 작성자는 닉네임이 있으면 닉네임, 없으면 이름을 가린 값("정○○")으로 보여준다. */
     public ProductReviewDto toDto() {
-        String author = authorNickname != null ? authorNickname : maskName(authorName);
+        String author = NameMasker.displayName(authorNickname, authorName);
         return new ProductReviewDto(id, author, rating, content, createdAt);
-    }
-
-    /** 앱 NameMasker 와 같은 규칙: 첫 글자만 남기고 ○ 로 가린다. "정하늘" → "정○○" */
-    private static String maskName(String name) {
-        String n = name == null ? "" : name.trim();
-        if (n.isEmpty()) {
-            return "";
-        }
-        if (n.length() == 1) {
-            return "○";
-        }
-        return n.charAt(0) + "○".repeat(n.length() - 1);
     }
 }

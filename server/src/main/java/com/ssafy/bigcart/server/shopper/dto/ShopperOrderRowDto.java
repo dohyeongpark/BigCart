@@ -14,7 +14,10 @@ public class ShopperOrderRowDto {
     private BigDecimal storeLng;
     private int arriveRadiusM;
     private String status;
+    /** 고객 실명. 응답에 그대로 내보내지 않고 닉네임이 없을 때 가려서 쓴다. */
     private String customerName;
+    /** 고객 닉네임. 정하지 않았으면 null. */
+    private String customerNickname;
     private String customerPhone;
     private String address;
     private String requestNote;
@@ -53,6 +56,8 @@ public class ShopperOrderRowDto {
     public void setStatus(String status) { this.status = status; }
     public String getCustomerName() { return customerName; }
     public void setCustomerName(String customerName) { this.customerName = customerName; }
+    public String getCustomerNickname() { return customerNickname; }
+    public void setCustomerNickname(String customerNickname) { this.customerNickname = customerNickname; }
     public String getCustomerPhone() { return customerPhone; }
     public void setCustomerPhone(String customerPhone) { this.customerPhone = customerPhone; }
     public String getAddress() { return address; }
