@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +34,7 @@ public class MembershipServiceImpl implements MembershipService {
     static final String PENDING = "PENDING";
     static final String APPROVED = "APPROVED";
 
-    /** 회원권 사진을 내려주는 URL 접두어(시드의 /uploads/membership/... 와 같은 형식). */
+    /** card_image_url 에 저장하는 경로 접두어(시드의 /uploads/membership/... 와 같은 형식). 이 주소로 사진을 내려주지는 않는다. */
     private static final String PHOTO_URL_PREFIX = "/uploads/membership/";
     static final int MAX_REASON_LENGTH = 255;
 
@@ -91,6 +92,15 @@ public class MembershipServiceImpl implements MembershipService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Path> findPhoto(long membershipId) {
+        MembershipRowDto row = mapper.selectById(membershipId);
+        Path photo = row == null ? null : photoPath(row);
+        // 심사가 끝나 지워졌거나 시드 행처럼 파일이 원래 없을 수 있다.
+        return photo != null && Files.isRegularFile(photo) ? Optional.of(photo) : Optional.empty();
+    }
+
+    @Override
     public boolean approve(long membershipId, long adminId) {
         MembershipRowDto row = mapper.selectById(membershipId);
         if (row == null || mapper.approve(membershipId, adminId) == 0) {
@@ -134,10 +144,8 @@ public class MembershipServiceImpl implements MembershipService {
     /** 회원권 사진 폴더 바로 아래 파일만 지운다. 이미 커밋된 심사를 실패로 만들지 않도록 예외는 경고 로그로 끝낸다. */
     private void deletePhoto(MembershipRowDto row) {
         try {
-            String url = row.getCardImageUrl();
-            Path photo = url.startsWith(PHOTO_URL_PREFIX)
-                    ? photoDir.resolve(url.substring(PHOTO_URL_PREFIX.length())).normalize() : null;
-            if (photo == null || !photoDir.equals(photo.getParent())) {
+            Path photo = photoPath(row);
+            if (photo == null) {
                 log.warn("회원권 사진 폴더 밖의 주소라 지우지 않았습니다: membershipId={}", row.getId());
                 return;
             }
@@ -149,7 +157,17 @@ public class MembershipServiceImpl implements MembershipService {
         }
     }
 
-    /** 사진을 회원권 사진 폴더에 저장하고 URL 경로(/uploads/membership/파일명)를 돌려준다. */
+    /** 저장 경로(/uploads/membership/파일명)를 회원권 사진 폴더 바로 아래 파일로 바꾼다. 폴더 밖을 가리키면 null. */
+    private Path photoPath(MembershipRowDto row) {
+        String path = row.getCardImageUrl();
+        if (!path.startsWith(PHOTO_URL_PREFIX)) {
+            return null;
+        }
+        Path photo = photoDir.resolve(path.substring(PHOTO_URL_PREFIX.length())).normalize();
+        return photoDir.equals(photo.getParent()) ? photo : null;
+    }
+
+    /** 사진을 회원권 사진 폴더에 저장하고 card_image_url 에 넣을 저장 경로(/uploads/membership/파일명)를 돌려준다. */
     private String saveImage(long userId, MultipartFile image) {
         try {
             Files.createDirectories(photoDir);

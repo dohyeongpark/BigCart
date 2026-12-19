@@ -6,7 +6,14 @@ import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.membership.service.MembershipService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,6 +83,18 @@ public class AdminController {
         model.addAttribute("memberships", membershipService.getPending());
         model.addAttribute("csrf", session.getAttribute(AdminSessionInterceptor.CSRF_TOKEN));
         return "admin/memberships";
+    }
+
+    /** 회원권 사진은 이 주소로만 내려준다. 공개 /uploads 경로로는 열리지 않는다(SCRUM-67). */
+    @GetMapping("/memberships/{id}/photo")
+    public ResponseEntity<Resource> photo(@PathVariable long id) {
+        Optional<Path> photo = membershipService.findPhoto(id);
+        if (photo.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        MediaType type = MediaTypeFactory.getMediaType(photo.get().getFileName().toString())
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return ResponseEntity.ok().contentType(type).body(new FileSystemResource(photo.get()));
     }
 
     @PostMapping("/memberships/{id}/approve")
