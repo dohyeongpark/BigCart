@@ -1,6 +1,6 @@
 # BigCart 서버 구조
 
-> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다.
+> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다. 이어서 SCRUM-75·76 과 SCRUM-70·73·77·78·79(`925d49b`)에서 바뀐 동작을 반영했다.
 > 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, API 요청·응답 필드와 오류 코드 원문은 `docs/BigCart 개발 명세서.md` 9장, 앱 구조는 `docs/code-overview.md` 를 본다.
 
 ## 목차
@@ -28,7 +28,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 39개(로그인 필요 26개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 22개 클래스 108개.
+- **규모**: 앱 API 39개(로그인 필요 26개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 23개 클래스 118개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -102,17 +102,17 @@ server/
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role` | JWT 발급·검증, `@LoginUser` 로 로그인 사용자 주입, 역할 검사 |
 | `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/receipt`·`/uploads/door`) 제공, BCrypt, Swagger |
-| `global/error` | `ErrorCode`(21개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
-| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분, 재설정 토큰 10분, 서버 메모리에 보관) |
-| `member` | `MemberServiceImpl`, `domain/Nickname`, `domain/Profanity` | 내 정보(Stamp·등급 포함), 닉네임 변경, FCM 토큰 등록 |
+| `global/error` | `ErrorCode`(22개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
+| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·이메일당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관). 비밀번호는 UTF-8 72바이트 이하 |
+| `member` | `MemberServiceImpl`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
 | `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
 | `admin` | `AdminController`, `AdminSessionInterceptor` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려) |
 | `store` | `StoreServiceImpl` | 매장 목록 |
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(후기·AI 요약 포함). 푸드코트는 뺀다 |
-| `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304 |
+| `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryGenerator`, `GmsReviewSummaryClient` | 후기 쓰기·고치기·지우기, A02 요약 |
 | `order` | `OrderServiceImpl`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 상태 전이·금액·환불·배달 거리 규칙 |
-| `shopper` | `ShopperOrderServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지 |
+| `shopper` | `ShopperOrderServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명 |
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
 | `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
 | `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
@@ -153,7 +153,7 @@ flowchart LR
 |---|---|---|
 | 서비스가 던진 `BusinessException` | `ErrorCode` 에 정한 상태 | 그 코드 |
 | `@Valid` 검사 실패 | 400 | `INVALID_INPUT` (메시지에 필드 이름) |
-| 본문 JSON 이 깨짐, 필수 파라미터·헤더·파트 없음, 타입 불일치 | 400 | `INVALID_INPUT` |
+| 본문 JSON 이 깨짐, Content-Type 이 다름, 필수 파라미터·헤더·파트 없음, 타입 불일치 | 400 | `INVALID_INPUT` |
 | 업로드 크기 초과 | 400 | `INVALID_INPUT` |
 | 없는 경로 | 404 | `NOT_FOUND` |
 | 지원하지 않는 메서드 | 405 | `NOT_FOUND` |
@@ -162,7 +162,7 @@ flowchart LR
 | 구분 | 오류 코드 (HTTP) |
 |---|---|
 | 공통 | `INVALID_INPUT`(400), `UNAUTHORIZED`(401), `FORBIDDEN`(403), `NOT_FOUND`(404), `INTERNAL_ERROR`(500) |
-| 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400) |
+| 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400), `TOO_MANY_REQUESTS`(429) |
 | 주문 | `ORDER_NOT_CANCELABLE`(409), `OUT_OF_DELIVERY_RANGE`(400), `INVALID_STATUS`(409) |
 | 쇼퍼 | `ORDER_ALREADY_ASSIGNED`(409), `NOT_AT_STORE`(400), `ITEMS_PENDING`(409), `RECEIPT_MISMATCH`(400, 지금은 쓰는 곳 없음) |
 | 후기 | `REVIEW_ALREADY_WRITTEN`(409) |
@@ -189,6 +189,7 @@ stateDiagram-v2
 - 품목 상태: `PENDING → PICKED` 또는 `PENDING → SOLD_OUT`. 한 번 처리한 품목은 되돌릴 수 없고, 대체 상품은 없다.
 - 고객 취소는 `PLACED` 에서만 된다.
 - 배달 가능 거리: 매장에서 배송지까지 직선(하버사인) 거리가 `store.delivery_radius_km`(20km) 이하. 넘으면 견적은 `deliveryAvailable=false` 와 사유를 주고, 주문은 `OUT_OF_DELIVERY_RANGE` 로 거부한다.
+- 한 번에 품목 100줄, 상품 금액 1,000만 원까지 받는다. 넘으면 견적·주문 모두 `INVALID_INPUT`(400)이다.
 
 ### 6.1 금액
 
@@ -221,7 +222,7 @@ stateDiagram-v2
 | 영수증 | `receipt` (사진 `image`, `matchedCount`, `recognizedTotal`) | 장보기 중, 숫자는 0 이상 | 사진과 앱(A03)이 낸 대조 결과 저장 | 없음 |
 | 결제 | `pay` | 모든 품목 처리, 전부 품절은 아님 | `PAID`, 최종 금액 확정 | 알림함 + FCM |
 | 배송 출발 | `depart` | `PAID` | `DELIVERING` | 알림함 + FCM |
-| 문 앞 완료 | `door-delivered` (사진 `photo`) | 사진 필수 | `COMPLETED`, 고객 Stamp +1 | 알림함 + FCM |
+| 문 앞 완료 | `door-delivered` (사진 `photo`) | 사진 필수 | `COMPLETED`, 고객 Stamp +1, 담은 수량만큼 상품 누적 주문 수 증가 | 알림함 + FCM |
 
 - 영수증은 결제 조건이 아니다(결제 정책 B, 2026-12-14). 영수증 없이도 결제된다.
 - 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
@@ -267,12 +268,12 @@ flowchart LR
     G --> GMS["GMS Chat Completions<br/>json_schema strict, 10초"]
     GMS --> V{3줄 검사 통과?}
     V -- 예 --> SAVE[(review_summary 저장)]
-    V -- 아니오 --> RETRY[한 번 더 시도. 그래도 실패면 다음 조회 때 다시]
+    V -- 아니오 --> RETRY[한 번 더 시도. 그래도 실패면 10분 뒤 조회 때 다시]
 ```
 
 - 상품 상세 응답은 생성을 기다리지 않는다. 후기가 처음 5개가 된 직후에는 요약이 없고, 생성이 끝난 뒤 조회부터 보인다.
 - 입력은 최근 후기 100개, 출력은 장점·아쉬운 점·추천 대상 3줄이다. 줄마다 50자 이하, 한 문장, "요" 또는 "분"으로 끝나야 통과하고, 어긋나면 자르거나 고치지 않고 실패로 본다.
-- 실행기는 2스레드, 큐 50, 넘치면 버린다(다음 조회 때 다시 요청). 같은 상품을 동시에 두 번 만들지 않게 막는다.
+- 실행기는 2스레드, 큐 50, 넘치면 버린다(다음 조회 때 다시 요청). 같은 상품을 동시에 두 번 만들지 않게 막고, 큐에 겹쳐 쌓인 작업은 실행할 때 요약이 아직 필요한지 다시 확인해 모델을 한 번만 부른다(SCRUM-79).
 - 프롬프트 원문은 `review/client/ReviewSummaryPrompt.java`, 제출용 사본은 `docs/prompts/A02_후기_3줄_요약.md`.
 - 후기는 받은 품목(수령 완료 주문의 담은 품목)에만 품목당 1개 쓸 수 있다. 쓰거나 고치거나 지우면 `product` 행을 잠그고 평점 평균과 후기 수를 다시 계산한다.
 
@@ -304,6 +305,7 @@ sequenceDiagram
 - `AdminSessionInterceptor`: `/admin/**`(로그인 화면 제외)에 걸린다. 세션이 없으면 로그인으로 보낸다. POST 는 폼의 `_csrf` 값이 세션 값과 같아야 한다(아니면 403).
 - 회원권 사진: `GET /admin/memberships/{id}/photo` 로만 내려준다. `card_image_url` 의 저장 경로를 회원권 폴더 바로 아래 파일로 바꿔 읽고, 심사가 끝나 지워졌으면 404. 컨트롤러 매핑과 인터셉터는 같은 방식으로 주소를 해석해서, 주소를 `//`·`/./` 로 바꿔 써도 세션 검사를 건너뛰지 못한다(SCRUM-67).
 - 화면: 회원권 목록 → 사진 확인 → 승인 또는 반려(사유 1~200자). 반려 알림 본문은 사유에 22자를 붙이므로 `notification.body`(255자) 안에 들어가게 200자로 막는다(SCRUM-68).
+- 세션 쿠키는 `HttpOnly`·`Secure`·`SameSite=Lax` 이고, 세션 id 를 주소(`;jsessionid=`)로 넘기지 않는다. http 로 띄우는 `local` 프로필만 `Secure` 를 끈다(SCRUM-73).
 - Spring Security 없이 세션과 인터셉터로만 막는다.
 
 ---
@@ -343,8 +345,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `notification` | 알림함 |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 3개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
-- **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(지금 8). 앱은 버전이 다를 때만 전체를 다시 받는다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 4개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 8). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
 
 ---
 
@@ -393,14 +395,15 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 15. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-19 `b4bf05c` 기준 22개 클래스 108개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 57초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-19 `925d49b` 기준 23개 클래스 118개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 70초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
 | 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
-| 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료, 토큰, 인증 해석, 오류 응답 |
+| 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
 | 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
 | 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려 등) |
+| 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, GMS 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다.
@@ -413,25 +416,19 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 코드에서 `TODO` 로 검색한다 (2026-12-19 기준).
 
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
-- 새 주문을 쇼퍼에게 알리기, `product.total_order_count` 집계 (`OrderServiceImpl`, 집계는 SCRUM-70).
+- 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
+- 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
 - 알림 읽음 처리 (`NotificationResponseDto`, SCRUM-69), FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-71).
 - Stamp 등급 구간 확정 (`StampGrade`, 명세 11장).
 - `PageResponseDto` 를 `global` 로 옮기기.
-- `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80).
+- `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80). `TOO_MANY_REQUESTS` 는 아직 앱에 없다(SCRUM-78).
 
-2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다.
+2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. 전후 비교는 `portfolio/server/` 에 있다.
 
 | 문제 | 위치 | 영향 | Jira |
 |---|---|---|---|
 | 알림 읽음 처리가 없다 | `NotificationResponseDto` | 앱 홈의 알림 빨간 점이 꺼지지 않음 | SCRUM-69 |
-| `total_order_count` 가 오르지 않는다 | `OrderServiceImpl` | 상품 목록 순서와 카탈로그 인기도가 시드 값에 멈춤 | SCRUM-70 |
 | 같은 FCM 토큰이 여러 계정에 남을 수 있다 | `MemberMapper.xml` `updateFcmToken` | 다른 계정의 주문 알림이 같은 폰으로 감 | SCRUM-71 |
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
-| 관리자 세션 쿠키에 `Secure` 가 없고 로그인 직후 주소에 `;jsessionid=` 가 붙는다 | 세션 설정 없음, `compose.prod.yaml` | 세션 id 노출 가능성 | SCRUM-73 |
-| CI 에 서버 테스트 단계가 없다 | `.gitlab-ci.yml` | 테스트를 거치지 않고 master 가 배포됨 | SCRUM-74 |
-| 잘못된 Content-Type, 아주 큰 견적 금액(int 범위 초과), 72바이트를 넘는 비밀번호(한글 25자 이상)가 400 대신 500 이 된다 | `GlobalExceptionHandler`, `PriceCalculator`, 가입·재설정 DTO | 잘못된 입력에 500 과 ERROR 로그 | SCRUM-75 |
-| 쇼퍼 대기 목록이 고객 원본 이름을 보낸다 | `ShopperOrderSummaryDto` | 맡기 전 쇼퍼에게 이름 노출 | SCRUM-77 |
-| 비밀번호 재설정 인증번호를 다시 요청하면 실패 횟수가 0이 되고, 요청 횟수 제한이 없다 | `PasswordResetStore` | 인증번호를 계속 맞혀 볼 수 있고 메일이 반복 발송됨 | SCRUM-78 |
-| 후기 요약 생성 작업이 큐에 겹쳐 쌓이면 같은 상품 요약을 다시 만든다 | `ReviewSummaryGenerator` | LLM 호출 낭비 | SCRUM-79 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 명세서 서버 부분(기술 스택, 내 정보 API, 알림 삭제)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |
