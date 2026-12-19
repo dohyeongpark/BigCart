@@ -18,6 +18,7 @@ import com.ssafy.bigcart.server.member.domain.Nickname;
 import com.ssafy.bigcart.server.member.dto.MemberDto;
 import com.ssafy.bigcart.server.member.mapper.MemberMapper;
 import com.ssafy.bigcart.server.membership.service.MembershipService;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -63,7 +64,7 @@ public class AuthServiceImpl implements AuthService {
         }
         MemberDto member = new MemberDto();
         member.setEmail(email);
-        member.setPasswordHash(passwordEncoder.encode(request.password()));
+        member.setPasswordHash(encodePassword(request.password()));
         member.setName(request.name().trim());
         member.setNickname(nickname);
         member.setPhone(request.phone().trim());
@@ -136,8 +137,17 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void resetPassword(PasswordResetRequestDto request) {
+        String passwordHash = encodePassword(request.newPassword());
         long memberId = passwordResetStore.consumeResetToken(request.resetToken());
-        memberMapper.updatePasswordHash(memberId, passwordEncoder.encode(request.newPassword()));
+        memberMapper.updatePasswordHash(memberId, passwordHash);
+    }
+
+    /** BCrypt 는 72바이트까지만 받는다. 한글은 3바이트라 24자까지다. */
+    private String encodePassword(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "비밀번호가 너무 길어요. 한글은 24자, 영문은 64자까지 쓸 수 있어요.");
+        }
+        return passwordEncoder.encode(password);
     }
 
     /**

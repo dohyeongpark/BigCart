@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -38,9 +39,10 @@ public class GlobalExceptionHandler {
         return invalidInput(message);
     }
 
-    /** 본문 JSON 이 깨졌거나, 필수 파라미터·헤더·파트가 없거나, 타입이 맞지 않는 경우. */
+    /** 본문 JSON 이 깨졌거나, Content-Type 이 맞지 않거나, 필수 파라미터·헤더·파트가 없거나, 타입이 맞지 않는 경우. */
     @ExceptionHandler({
             HttpMessageNotReadableException.class,
+            HttpMediaTypeNotSupportedException.class,
             MissingServletRequestParameterException.class,
             MissingRequestHeaderException.class,
             MissingServletRequestPartException.class,

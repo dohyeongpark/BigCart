@@ -16,9 +16,4 @@ public record PriceItem(int unitPrice, int quantity) {
             throw new IllegalArgumentException("수량은 1 이상이어야 합니다: " + quantity);
         }
     }
-
-    /** 단가 × 수량. int 범위를 넘으면 ArithmeticException. */
-    public int amount() {
-        return Math.multiplyExact(unitPrice, quantity);
-    }
 }

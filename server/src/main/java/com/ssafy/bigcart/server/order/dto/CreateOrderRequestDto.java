@@ -16,7 +16,7 @@ import java.util.List;
 public record CreateOrderRequestDto(
         @NotNull Long storeId,
         String receiveType,
-        @NotEmpty List<@NotNull @Valid OrderItemRequestDto> items,
+        @NotEmpty @Size(max = 100) List<@NotNull @Valid OrderItemRequestDto> items,
         @NotBlank @Size(max = 255) String address,
         @NotNull Double latitude,
         @NotNull Double longitude,

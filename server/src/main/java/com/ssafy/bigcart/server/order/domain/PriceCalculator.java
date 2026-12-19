@@ -1,5 +1,7 @@
 package com.ssafy.bigcart.server.order.domain;
 
+import com.ssafy.bigcart.server.global.error.BusinessException;
+import com.ssafy.bigcart.server.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -21,6 +23,9 @@ import java.util.Objects;
  */
 public class PriceCalculator {
 
+    /** 한 주문의 상품 금액 상한(원). 이 아래면 수수료·배송비를 더해도 int 를 넘지 않는다. */
+    static final int MAX_ITEM_AMOUNT = 10_000_000;
+
     /**
      * 주문서 금액을 계산한다.
      *
@@ -28,7 +33,7 @@ public class PriceCalculator {
      * @param discountRate 등급별 수수료 할인율 (0 이상 1 이하, 지금은 0)
      * @param settings     주문 시점 금액 설정값
      * @throws IllegalArgumentException 품목이 없거나 할인율이 범위를 벗어날 때
-     * @throws ArithmeticException      금액이 int 범위를 넘을 때
+     * @throws BusinessException        상품 금액이 MAX_ITEM_AMOUNT 를 넘을 때 (INVALID_INPUT)
      */
     public PriceQuote quote(List<PriceItem> items, BigDecimal discountRate, PriceSettings settings) {
         Objects.requireNonNull(items, "items");
@@ -50,13 +55,16 @@ public class PriceCalculator {
                 settings.feeRate(), discountRate, settings.surchargeOn());
     }
 
-    /** 상품 금액 = Σ(단가 × 수량). */
+    /** 상품 금액 = Σ(단가 × 수량). long 으로 더해 상한을 넘으면 INVALID_INPUT. */
     static int itemAmount(List<PriceItem> items) {
-        int sum = 0;
+        long sum = 0;
         for (PriceItem item : items) {
-            sum = Math.addExact(sum, item.amount());
+            sum += (long) item.unitPrice() * item.quantity();
         }
-        return sum;
+        if (sum > MAX_ITEM_AMOUNT) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "한 번에 주문할 수 있는 상품 금액은 1,000만 원까지예요.");
+        }
+        return (int) sum;
     }
 
     /** 대행 수수료 = 상품 금액 × 수수료율 × (1 − 할인율), 원 미만 버림. */

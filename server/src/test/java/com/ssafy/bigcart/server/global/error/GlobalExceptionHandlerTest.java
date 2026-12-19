@@ -47,6 +47,13 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void JSON_자리에_다른_Content_Type_을_보내면_400_INVALID_INPUT_이다() {
+        assertThat(mvc.post().uri("/test/valid").contentType(MediaType.TEXT_PLAIN).content("name=민지"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+    }
+
+    @Test
     void 예상하지_못한_오류는_500_이고_내부_내용을_보여주지_않는다() {
         assertThat(mvc.get().uri("/test/unexpected"))
                 .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import com.ssafy.bigcart.server.global.error.BusinessException;
+import com.ssafy.bigcart.server.global.error.ErrorCode;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,16 @@ class PriceCalculatorTest {
         assertThat(PriceCalculator.fee(12345, new BigDecimal("0.10"), BigDecimal.ZERO)).isEqualTo(1234);
         // 10,001 × 0.10 × (1 − 0.15) = 850.085 → 850
         assertThat(PriceCalculator.fee(10001, new BigDecimal("0.10"), new BigDecimal("0.15"))).isEqualTo(850);
+    }
+
+    @Test
+    void 상품_금액이_천만_원을_넘으면_INVALID_INPUT_이다() {
+        // 131,900원 × 999개 × 17줄 = 약 22억 원. 전에는 int 가 넘쳐 500 이었다
+        List<PriceItem> items = Collections.nCopies(17, new PriceItem(131900, 999));
+
+        assertThatThrownBy(() -> calculator.quote(items, BigDecimal.ZERO, 기본설정(false)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     }
 
     @Test
