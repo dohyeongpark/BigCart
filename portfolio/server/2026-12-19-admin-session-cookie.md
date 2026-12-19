@@ -30,7 +30,14 @@
   - 변경 후: 통과(`Secure`·`HttpOnly`·`SameSite=Lax` 와 세션 id 없는 이동 주소).
 - `local` 프로필: 빌드한 jar 를 `--spring.profiles.active=local` 로 띄우고 `curl -D - http://localhost:18080/admin/login` 으로 `Set-Cookie: JSESSIONID=…; Path=/; HttpOnly; SameSite=Lax` 를 확인했다(Secure 없음).
 - 서버 테스트 전체 114개 통과(`./mvnw clean test`, 로컬).
-- 배포 서버: 확인 안 함. 성능 수치: 해당 없음, 측정 안 함.
+- 배포 서버(https://34-47-114-151.sslip.io, master 머지 `d81153b`, pipeline #312615): 같은 `curl -D - /admin/login` 을 배포 직전(23:52)과 직후(23:55)에 보냈다. 이 화면은 `HttpSession` 인자 때문에 로그인 전에도 세션을 만들어서 비밀번호 없이 쿠키를 볼 수 있다.
+
+  | 배포 서버 | 배포 전 | 배포 후 |
+  | --- | --- | --- |
+  | `Set-Cookie` | `JSESSIONID=…; Path=/; HttpOnly` | `JSESSIONID=…; Path=/; Secure; HttpOnly; SameSite=Lax` |
+  | 로그인 폼 `action` | `/admin/login;jsessionid=…` | `/admin/login` |
+
+- 성능 수치: 해당 없음, 측정 안 함.
 
 ## 결론과 포기한 것
 
