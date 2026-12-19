@@ -41,6 +41,9 @@ public interface ShopperOrderMapper {
     /** 문 앞 배달 완료: DELIVERING → COMPLETED, 사진 경로 저장. */
     int markCompleted(@Param("orderId") long orderId, @Param("deliveryPhotoUrl") String deliveryPhotoUrl);
 
+    /** 수령 완료한 주문의 담은(PICKED) 수량을 상품 누적 주문 수(total_order_count)에 더한다. */
+    void addPickedQuantityToProducts(@Param("orderId") long orderId);
+
     /** 전 품목 품절 자동 취소: SHOPPING → CANCELED, 전액 환불. */
     int cancelAllSoldOut(@Param("orderId") long orderId);
 

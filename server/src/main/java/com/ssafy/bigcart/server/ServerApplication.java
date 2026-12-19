@@ -2,8 +2,11 @@ package com.ssafy.bigcart.server;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
+/** 정해진 시각 작업(@Scheduled): 새벽 4시 카탈로그 버전 올리기(CatalogServiceImpl). */
 @SpringBootApplication
+@EnableScheduling
 public class ServerApplication {
 
     public static void main(String[] args) {

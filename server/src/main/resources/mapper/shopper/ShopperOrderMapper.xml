@@ -75,6 +75,16 @@
          WHERE id = #{orderId} AND status = 'DELIVERING'
     </update>
 
+    <!-- 수령 완료한 주문에서 담은(PICKED) 수량만큼 상품 누적 주문 수를 올린다. 05_seed_order.sql 의 집계와 같은 규칙 -->
+    <update id="addPickedQuantityToProducts">
+        UPDATE product p
+          JOIN (SELECT product_id, SUM(quantity) AS qty
+                  FROM order_item
+                 WHERE order_id = #{orderId} AND status = 'PICKED'
+                 GROUP BY product_id) picked ON picked.product_id = p.id
+           SET p.total_order_count = p.total_order_count + picked.qty
+    </update>
+
     <update id="cancelAllSoldOut">
         UPDATE orders
            SET status = 'CANCELED', cancel_reason = 'ALL_SOLD_OUT',

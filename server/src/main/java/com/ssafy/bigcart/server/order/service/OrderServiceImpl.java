@@ -118,7 +118,6 @@ public class OrderServiceImpl implements OrderService {
         }
         mapper.insertStatusHistory(orderId, OrderStatus.PLACED.name(), user.id());
         // TODO: 쇼퍼에게 새 주문 알림(어느 쇼퍼에게 보낼지 정한 뒤 추가)
-        // TODO: product.total_order_count 집계는 이번 범위가 아니다 (언제 올릴지 정한 뒤 추가)
         return new CreateOrderResponseDto(orderId);
     }
 

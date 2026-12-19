@@ -10,7 +10,7 @@ public record CatalogItemDto(
         int price,
         /** 포장 용량. 예: "1.13kg" */
         String unitDesc,
-        /** 누적 주문 수량. 규칙 기반 추천이 이 값으로 정렬한다. */
+        /** 누적 주문 수량. 규칙 기반 추천이 이 값으로 정렬한다. 수령 완료 때 오르고, 앱 캐시에는 새벽 버전 올리기 뒤에 반영된다. */
         int popularity,
         List<String> keywords,
         /** 상품 사진 주소(product.image). 없으면 null */

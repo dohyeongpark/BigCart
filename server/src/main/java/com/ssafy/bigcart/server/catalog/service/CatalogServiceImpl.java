@@ -8,12 +8,17 @@ import com.ssafy.bigcart.server.setting.SettingKey;
 import com.ssafy.bigcart.server.setting.mapper.AppSettingMapper;
 import java.util.Arrays;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
 public class CatalogServiceImpl implements CatalogService {
+
+    private static final Logger log = LoggerFactory.getLogger(CatalogServiceImpl.class);
 
     /**
      * A01 스냅샷에서 빼는 카테고리.
@@ -38,6 +43,16 @@ public class CatalogServiceImpl implements CatalogService {
             throw new IllegalStateException("app_setting.catalog_version is missing");
         }
         return Long.parseLong(value.trim());
+    }
+
+    /** 매 주문마다 올리면 앱이 카탈로그를 너무 자주 다시 받아서 하루 한 번(새벽 4시) 모아서 올린다. */
+    @Override
+    @Transactional
+    @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
+    public void bumpVersionIfPopularityChanged() {
+        if (appSettingMapper.bumpCatalogVersionIfOrdersCompleted() > 0) {
+            log.info("수령 완료된 주문이 있어 catalog_version 을 {} 로 올렸습니다", getCurrentVersion());
+        }
     }
 
     @Override
