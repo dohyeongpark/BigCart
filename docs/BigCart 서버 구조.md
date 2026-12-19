@@ -313,8 +313,8 @@ sequenceDiagram
 | 폴더 | 무엇 | 파일 이름 | 열 수 있는 사람 | 지우는 때 |
 |---|---|---|---|---|
 | `membership/` | 쇼퍼 회원권 사진 (`image/*` 만 받음) | `{userId}-{uuid}.{확장자}` | 관리자 세션 (`/admin/memberships/{id}/photo`) | 승인·반려 커밋 뒤 |
-| `receipt/` | 영수증 사진 | `{orderId}-{uuid}.jpg` | 주소를 아는 누구나 | 지우지 않음 |
-| `door/` | 문 앞 배달 사진 | `{orderId}-{uuid}.jpg` | 주소를 아는 누구나 | 지우지 않음 |
+| `receipt/` | 영수증 사진 (`image/*` 만 받음) | `{orderId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 다시 올려 바뀐 앞 파일은 커밋 뒤, 롤백되면 새 파일 |
+| `door/` | 문 앞 배달 사진 (`image/*` 만 받음) | `{orderId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 롤백되면 새 파일 |
 
 - 위치는 `bigcart.upload-dir`(운영은 Docker 볼륨 `uploads` 를 `/app/uploads` 에 연결).
 - `WebMvcConfig` 는 허용 목록 폴더(`receipt`, `door`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
@@ -430,7 +430,6 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 관리자 세션 쿠키에 `Secure` 가 없고 로그인 직후 주소에 `;jsessionid=` 가 붙는다 | 세션 설정 없음, `compose.prod.yaml` | 세션 id 노출 가능성 | SCRUM-73 |
 | CI 에 서버 테스트 단계가 없다 | `.gitlab-ci.yml` | 테스트를 거치지 않고 master 가 배포됨 | SCRUM-74 |
 | 잘못된 Content-Type, 아주 큰 견적 금액(int 범위 초과), 72바이트를 넘는 비밀번호(한글 25자 이상)가 400 대신 500 이 된다 | `GlobalExceptionHandler`, `PriceCalculator`, 가입·재설정 DTO | 잘못된 입력에 500 과 ERROR 로그 | SCRUM-75 |
-| 영수증·문 앞 사진을 형식 검사 없이 저장하고, 영수증을 다시 올리면 앞 파일이 남는다 | `ShopperOrderServiceImpl.saveUpload` | 사진이 아닌 파일이 공개 주소로 올라감, 파일이 쌓임 | SCRUM-76 |
 | 쇼퍼 대기 목록이 고객 원본 이름을 보낸다 | `ShopperOrderSummaryDto` | 맡기 전 쇼퍼에게 이름 노출 | SCRUM-77 |
 | 비밀번호 재설정 인증번호를 다시 요청하면 실패 횟수가 0이 되고, 요청 횟수 제한이 없다 | `PasswordResetStore` | 인증번호를 계속 맞혀 볼 수 있고 메일이 반복 발송됨 | SCRUM-78 |
 | 후기 요약 생성 작업이 큐에 겹쳐 쌓이면 같은 상품 요약을 다시 만든다 | `ReviewSummaryGenerator` | LLM 호출 낭비 | SCRUM-79 |

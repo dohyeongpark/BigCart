@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.shopper.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -43,10 +44,12 @@ class ShopperOrderApiIntegrationTest {
     static final double STORE_LAT = 35.9063933;
     static final double STORE_LNG = 128.6159164;
 
+    static Path uploadDir;
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) throws Exception {
         registry.add("bigcart.auth.dev-header-enabled", () -> "true");
-        Path uploadDir = Files.createTempDirectory("bigcart-uploads");
+        uploadDir = Files.createTempDirectory("bigcart-uploads");
         registry.add("bigcart.upload-dir", uploadDir::toString);
     }
 
@@ -135,6 +138,34 @@ class ShopperOrderApiIntegrationTest {
                     json.assertThat().extractingPath("$.status").isEqualTo("PAID");
                     json.assertThat().extractingPath("$.receiptImageUrl").isNull();
                 });
+    }
+
+    @Test
+    void 사진이_아닌_파일은_영수증과_문_앞_사진으로_받지_않고_사진은_형식에_맞는_확장자로_저장한다() {
+        long shopping = insertOrder("SHOPPING", SHOPPER, 21990);
+        long delivering = insertOrder("DELIVERING", SHOPPER, 21990);
+        MockMultipartFile html = new MockMultipartFile("image", "receipt.jpg", "text/html", "<script>".getBytes());
+        MockMultipartFile png = new MockMultipartFile("image", "receipt.png", "image/png", new byte[] {1, 2, 3});
+        MockMultipartFile doorText = new MockMultipartFile("photo", "door.jpg", "text/plain", new byte[] {1, 2, 3});
+
+        assertThat(upload(shopping, "/receipt", html))
+                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+        assertThat(upload(delivering, "/door-delivered", doorText))
+                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+        assertThat(upload(shopping, "/receipt", png))
+                .hasStatusOk().bodyJson().extractingPath("$.receiptImageUrl").asString().endsWith(".png");
+    }
+
+    @Test
+    void 영수증을_다시_올리면_앞_사진_파일을_지운다() throws Exception {
+        long orderId = insertOrder("SHOPPING", SHOPPER, 21990);
+        String first = JsonPath.read(uploadReceipt(SHOPPER, orderId, "1", "21990")
+                .getResponse().getContentAsString(), "$.receiptImageUrl");
+        String second = JsonPath.read(uploadReceipt(SHOPPER, orderId, "1", "21990")
+                .getResponse().getContentAsString(), "$.receiptImageUrl");
+
+        assertThat(Files.exists(uploadDir.resolve(first.substring("/uploads/".length())))).isFalse();
+        assertThat(Files.exists(uploadDir.resolve(second.substring("/uploads/".length())))).isTrue();
     }
 
     @Test
@@ -250,6 +281,11 @@ class ShopperOrderApiIntegrationTest {
         return mvc.post().uri("/api/shopper/orders/" + orderId + "/receipt").multipart().file(image)
                 .param("matchedCount", matchedCount).param("recognizedTotal", recognizedTotal)
                 .header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
+    }
+
+    private MvcTestResult upload(long orderId, String action, MockMultipartFile file) {
+        return mvc.post().uri("/api/shopper/orders/" + orderId + action).multipart().file(file)
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER").exchange();
     }
 
     private MvcTestResult doorDelivered(long userId, long orderId) {
