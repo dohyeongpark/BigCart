@@ -98,6 +98,20 @@ class OrderApiIntegrationTest {
     }
 
     @Test
+    void 고객이_취소한_주문은_목록에서_결제_금액_0_환불액은_승인_금액으로_보인다() throws Exception {
+        long canceled = createOrder(NEAR);
+        assertThat(post(CUSTOMER, "/api/orders/" + canceled + "/cancel")).hasStatusOk();
+
+        String row = "$[?(@.id == " + canceled + ")]";
+        assertThat(get(CUSTOMER, "/api/orders"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath(row + ".status").asArray().containsExactly("CANCELED");
+                    json.assertThat().extractingPath(row + ".totalAmount").asArray().containsExactly(0);
+                    json.assertThat().extractingPath(row + ".refundAmount").asArray().containsExactly(82667);
+                });
+    }
+
+    @Test
     void 배송지가_20km_밖이면_견적은_배송_불가이고_주문은_OUT_OF_DELIVERY_RANGE다() {
         assertThat(postJson(CUSTOMER, "/api/orders/quote", "{\"storeId\":1," + ITEMS + "," + FAR + "}"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
