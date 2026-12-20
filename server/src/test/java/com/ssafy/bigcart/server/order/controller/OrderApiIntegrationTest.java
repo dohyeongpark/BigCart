@@ -30,7 +30,7 @@ class OrderApiIntegrationTest {
 
     static final long CUSTOMER = 2;
     static final long OTHER_CUSTOMER = 101;
-    /** 대구점에서 약 1.4km 떨어진 배송지 */
+    /** 대구점에서 약 1.3km 떨어진 배송지 */
     static final String NEAR = "\"address\":\"대구광역시 북구 복현로 100\",\"latitude\":35.8945,\"longitude\":128.6205";
     /** 서울시청: 대구점에서 200km 넘게 떨어진 배송지 */
     static final String FAR = "\"address\":\"서울특별시 중구 세종대로 110\",\"latitude\":37.5665,\"longitude\":126.9780";

@@ -41,8 +41,8 @@ class ShopperOrderApiIntegrationTest {
 
     static final long SHOPPER = 3;
     static final long PENDING_SHOPPER = 4;
-    static final double STORE_LAT = 35.9063933;
-    static final double STORE_LNG = 128.6159164;
+    static final double STORE_LAT = 35.9063700;
+    static final double STORE_LNG = 128.6180920;
 
     static Path uploadDir;
 
@@ -216,7 +216,7 @@ class ShopperOrderApiIntegrationTest {
     void 매장_반경_밖에서_장보기를_시작하면_NOT_AT_STORE_로_거부한다() {
         long orderId = insertOrder("ASSIGNED", SHOPPER, 24990);
 
-        // 매장에서 약 1.4km 떨어진 곳
+        // 매장에서 약 1.3km 떨어진 곳
         assertThat(postJson(SHOPPER, "/api/shopper/orders/" + orderId + "/arrive",
                 "{\"latitude\":35.8945,\"longitude\":128.6205}"))
                 .hasStatus(HttpStatus.BAD_REQUEST)
@@ -325,7 +325,7 @@ class ShopperOrderApiIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
-    /** 고객 2 의 문 앞 배송 주문을 만든다(매장 1 에서 약 1.4km). 단가만 다른 품목을 수량 1 로 넣는다. */
+    /** 고객 2 의 문 앞 배송 주문을 만든다(매장 1 에서 약 1.3km). 단가만 다른 품목을 수량 1 로 넣는다. */
     private long insertOrder(String status, Long shopperId, int... unitPrices) {
         int itemAmount = 0;
         for (int p : unitPrices) {

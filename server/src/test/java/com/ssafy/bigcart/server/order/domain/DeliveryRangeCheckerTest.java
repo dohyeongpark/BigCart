@@ -10,8 +10,8 @@ class DeliveryRangeCheckerTest {
     private final DeliveryRangeChecker checker = new DeliveryRangeChecker();
 
     /** 코스트코 대구점 (02_seed_base.sql) */
-    private static final double 대구점_위도 = 35.9063933;
-    private static final double 대구점_경도 = 128.6159164;
+    private static final double 대구점_위도 = 35.9063700;
+    private static final double 대구점_경도 = 128.6180920;
 
     /** 같은 경도에서 북쪽으로 km 만큼 떨어진 위도. 하버사인 거리와 정확히 맞도록 지구 반지름으로 계산한다. */
     private static double 북쪽으로(double lat, double km) {
