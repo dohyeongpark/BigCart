@@ -76,9 +76,9 @@ data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = 
 
 /**
  * GET /api/shoppers/membership 응답(서버 MembershipStatusDto). 아직 인증하지 않았으면 값이 모두 null.
- * status: PENDING(관리자 심사 중) / APPROVED(쇼퍼 활동 가능) / REJECTED(반려, 다시 제출). 승인 여부는 이 서버 값만 따른다.
- * [validUntil] 은 인증 만료일(yyyy-MM-dd).
- * 서버에는 아직 validUntil 이 없다(없으면 null). 앱은 이 값으로 승인 여부를 판단하지 않는다.
+ * status: PENDING(관리자 심사 중) / APPROVED(쇼퍼 활동 가능) / REJECTED(반려, 다시 제출) / EXPIRED(승인 1년 경과, 다시 제출).
+ * 승인 여부는 이 서버 값만 따른다.
+ * [validUntil] 은 인증 만료일(yyyy-MM-dd, 서버 LocalDate). 승인 전이면 null. 앱은 표시만 하고 이 값으로 만료를 판단하지 않는다.
  */
 @Serializable
 data class MembershipStatusDto(

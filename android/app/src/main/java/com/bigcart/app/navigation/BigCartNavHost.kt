@@ -23,6 +23,7 @@ import com.bigcart.core.datastore.TokenStore
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.dto.Role
+import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.navigation.customerGraph
 import com.bigcart.customer.ui.auth.FindIdScreen
 import com.bigcart.customer.ui.auth.FindPasswordScreen
@@ -35,7 +36,11 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SessionViewModel @Inject constructor(val tokenStore: TokenStore) : ViewModel()
+class SessionViewModel @Inject constructor(
+    val tokenStore: TokenStore,
+    /** 쇼퍼 로그아웃도 POST /api/auth/logout 을 불러 서버가 FCM 토큰을 지우게 한다(고객은 마이페이지 ViewModel 이 부른다). */
+    val auth: AuthRepository,
+) : ViewModel()
 
 /**
  * 역할로 첫 화면을 고른다. 쇼퍼는 로그인 때 받은(또는 자동 로그인에 저장된) approved 를 믿지 않고 항상 인증 화면(ShopperPending)을 거친다.
@@ -67,6 +72,7 @@ fun BigCartNavHost(
     val logout: () -> Unit = {
         scope.launch {
             StoreGeofence.removeAll(context) // 로그아웃한 쇼퍼의 매장 도착 알림이 남지 않게
+            session.auth.logout() // 서버가 FCM 토큰을 지워 로그아웃한 기기로 푸시가 가지 않게. 실패해도 로컬 세션은 지운다.
             session.tokenStore.clear()
             nav.resetTo(Route.Login)
         }
