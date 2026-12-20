@@ -50,7 +50,6 @@ import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
-import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.ui.common.ShopperTopBar
@@ -182,7 +181,7 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     o.destination?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
-                Text("고객 ${NameMasker.mask(o.customerName)}님", style = BcType.caption12, color = BcColor.Sub)
+                Text("고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
                 if (actionLabel != null) {
                     Spacer(Modifier.height(8.dp))
                     BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)

@@ -16,7 +16,7 @@ data class ShopperOrderSummaryDto(
     val id: Long,
     val storeName: String,
     val status: OrderStatus,
-    /** 원본 이름. 화면에서는 NameMasker 로 가려서 보여 준다. */
+    /** 서버가 정한 고객 표시 이름(닉네임, 없으면 이미 가린 실명 "김○○", SCRUM-77). 앱에서 다시 가리지 않는다. */
     val customerName: String,
     val itemCount: Int,
     val createdAt: String,

@@ -78,7 +78,6 @@ import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
-import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.ReceiptCameraPreview
@@ -813,7 +812,7 @@ private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
     ) {
         Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
         Text(o.address.orEmpty(), style = BcType.title18, color = BcColor.Navy)
-        Text("주문 #${o.id} · ${NameMasker.mask(o.customerName)} 님", style = BcType.body14Regular, color = BcColor.Sub)
+        Text("주문 #${o.id} · ${o.customerName} 님", style = BcType.body14Regular, color = BcColor.Sub)
     }
 }
 

@@ -182,7 +182,7 @@ class ApiContractTest {
             ShopperOrderDetailDto.serializer(),
             """
             {"id":7,"storeName":"코스트코 대구점","status":"ASSIGNED","receiveType":"DELIVERY",
-             "customerName":"국가희","customerPhone":"01000000000","address":"대구 동구",
+             "customerName":"장보기왕","customerPhone":"01000000000","address":"대구 동구",
              "lockerName":null,"lockerAddress":null,"requestNote":"문 앞에 두세요","arrivedAt":null,
              "items":[{"orderItemId":11,"productId":3,"name":"우유","quantity":2,"price":5990,"zone":"냉장","status":"PENDING"}],
              "itemsAmount":11980,"refundAmount":0,"paidAmount":null,"paidAt":null,"completedAt":null,
@@ -190,6 +190,7 @@ class ApiContractTest {
             """.trimIndent(),
         )
         assertEquals(OrderStatus.ASSIGNED, r.status)
+        assertEquals("장보기왕", r.customerName) // 닉네임(없으면 서버가 가린 이름, SCRUM-77)
         assertNull(r.paidAmount)
         assertEquals("냉장", r.items.single().zone)
     }

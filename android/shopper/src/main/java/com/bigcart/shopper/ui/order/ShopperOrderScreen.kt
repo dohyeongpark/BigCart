@@ -72,7 +72,6 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
-import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.ARRIVAL_RADIUS_M
@@ -493,7 +492,7 @@ private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit, onDire
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                 Icon(BcIcons.truck, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
                 Text("문 앞 배송", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
-                Text("고객 ${NameMasker.mask(o.customerName)}님", style = BcType.caption12, color = BcColor.Sub)
+                Text("고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
             }
             o.address?.let { Text(it, style = BcType.body14Regular, color = BcColor.Text) }
             o.requestNote?.let { Text("요청사항 · $it", style = BcType.caption12, color = BcColor.Primary) }

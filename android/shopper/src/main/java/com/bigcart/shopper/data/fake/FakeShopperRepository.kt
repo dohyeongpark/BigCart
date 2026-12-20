@@ -36,7 +36,7 @@ object FakeShopperData {
     /** 기획서 ⑤ 화면 그대로: 2/4 담음, 우유 대기, 베이글 품절. */
     private val shopping = ShopperOrderDetailDto(
         id = 1024, storeName = STORE, status = OrderStatus.SHOPPING,
-        customerName = "김민지", customerPhone = "010-0000-0000", address = "대구 수성구 ○○로 12, 101동 1001호",
+        customerName = "장보기왕", customerPhone = "010-0000-0000", address = "대구 수성구 ○○로 12, 101동 1001호",
         arrivedAt = "2026-12-12T17:02:00",
         items = listOf(
             ShopperOrderItemDto(1, 2, "무항생제 특란 30구", 1, 9_490, DAIRY, ItemStatus.PICKED),
@@ -53,7 +53,7 @@ object FakeShopperData {
         // 배정됨(매장 이동 중)
         ShopperOrderDetailDto(
             id = 1027, storeName = STORE, status = OrderStatus.ASSIGNED,
-            customerName = "최유나", customerPhone = "010-0000-0000", address = "대구 북구 침산동 ○○빌라 3층",
+            customerName = "최○○", customerPhone = "010-0000-0000", address = "대구 북구 침산동 ○○빌라 3층",
             items = listOf(
                 ShopperOrderItemDto(31, 8, "버터 크루아상 12입", 1, 11_990, BAKERY, ItemStatus.PENDING),
                 ShopperOrderItemDto(32, 11, "키친타올 12롤", 1, 18_990, LIVING, ItemStatus.PENDING),
@@ -63,7 +63,7 @@ object FakeShopperData {
         // 결제 완료(배송 출발 전)
         ShopperOrderDetailDto(
             id = 1021, storeName = STORE, status = OrderStatus.PAID,
-            customerName = "정다은", customerPhone = "010-0000-0000", address = "대구 수성구 범어동 ○○아파트 101동",
+            customerName = "정○○", customerPhone = "010-0000-0000", address = "대구 수성구 범어동 ○○아파트 101동",
             requestNote = "문 앞에 두고 벨 눌러 주세요", arrivedAt = "2026-12-12T15:30:00",
             items = listOf(
                 ShopperOrderItemDto(41, 9, "바나나 2.5kg", 1, 5_990, PRODUCE, ItemStatus.PICKED),
@@ -75,7 +75,7 @@ object FakeShopperData {
         // 배송 중
         ShopperOrderDetailDto(
             id = 1019, storeName = STORE, status = OrderStatus.DELIVERING,
-            customerName = "한지우", customerPhone = "010-0000-0000", address = "대구 수성구 ○○로 12, 102동 502호",
+            customerName = "한○○", customerPhone = "010-0000-0000", address = "대구 수성구 ○○로 12, 102동 502호",
             arrivedAt = "2026-12-12T14:10:00",
             items = listOf(ShopperOrderItemDto(51, 6, "아보카도 6입", 1, 9_990, PRODUCE, ItemStatus.PICKED)),
             itemsAmount = 9_990, paidAmount = 9_990, paidAt = "2026-12-12T14:40:00",
@@ -84,7 +84,7 @@ object FakeShopperData {
         // 배송 중 · 요청 사항 있음
         ShopperOrderDetailDto(
             id = 1018, storeName = STORE, status = OrderStatus.DELIVERING,
-            customerName = "오세훈", customerPhone = "010-0000-0000", address = "대구 중구 동인동 ○○오피스텔 805호",
+            customerName = "오○○", customerPhone = "010-0000-0000", address = "대구 중구 동인동 ○○오피스텔 805호",
             requestNote = "경비실에 맡겨 주세요", arrivedAt = "2026-12-12T13:20:00",
             items = listOf(ShopperOrderItemDto(61, 12, "3겹 화장지 30롤", 1, 21_990, LIVING, ItemStatus.PICKED)),
             itemsAmount = 21_990, paidAmount = 21_990, paidAt = "2026-12-12T13:45:00",
@@ -93,7 +93,7 @@ object FakeShopperData {
         // 완료
         ShopperOrderDetailDto(
             id = 1012, storeName = STORE, status = OrderStatus.COMPLETED,
-            customerName = "윤가람", address = "대구 북구 ○○로 5, 3층",
+            customerName = "윤○○", address = "대구 북구 ○○로 5, 3층",
             arrivedAt = "2026-12-12T11:02:00",
             items = listOf(ShopperOrderItemDto(71, 2, "무항생제 특란 30구", 1, 9_490, DAIRY, ItemStatus.PICKED)),
             itemsAmount = 9_490, paidAmount = 9_490, paidAt = "2026-12-12T11:30:00", completedAt = "2026-12-12T12:02:00",
@@ -104,7 +104,7 @@ object FakeShopperData {
     val available = listOf(
         ShopperOrderDetailDto(
             id = 1025, storeName = STORE, status = OrderStatus.PLACED,
-            customerName = "이서준", address = "대구 수성구 범어동 ○○아파트 101동", requestNote = "문 앞에 두고 벨 눌러 주세요",
+            customerName = "이○○", address = "대구 수성구 범어동 ○○아파트 101동", requestNote = "문 앞에 두고 벨 눌러 주세요",
             items = listOf(
                 ShopperOrderItemDto(11, 7, "미국산 삼겹살 2kg", 1, 32_900, MEAT, ItemStatus.PENDING),
                 ShopperOrderItemDto(12, 9, "바나나 2.5kg", 1, 5_990, PRODUCE, ItemStatus.PENDING),
@@ -114,7 +114,7 @@ object FakeShopperData {
         ),
         ShopperOrderDetailDto(
             id = 1026, storeName = STORE, status = OrderStatus.PLACED,
-            customerName = "박하늘", address = "대구 북구 ○○로 5, 2층",
+            customerName = "박○○", address = "대구 북구 ○○로 5, 2층",
             items = listOf(
                 ShopperOrderItemDto(21, 5, "노르웨이 생연어 필렛 1kg", 1, 32_900, MEAT, ItemStatus.PENDING),
                 ShopperOrderItemDto(22, 6, "아보카도 6입", 1, 9_990, PRODUCE, ItemStatus.PENDING),
