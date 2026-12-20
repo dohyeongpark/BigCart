@@ -43,6 +43,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.bigcart.core.designsystem.AmountLine
 import com.bigcart.core.designsystem.BadgeState
+import com.bigcart.core.designsystem.BcBottomSheet
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcCard
@@ -180,7 +181,10 @@ fun OrderDetailScreen(
     val error by vm.error.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 재진입 시 재조회
     val context = LocalContext.current
+    // 취소는 되돌릴 수 없어 한 번 더 묻는다(실기기 확인 2026-12-18: 버튼 한 번에 바로 취소됐다).
+    var confirmCancel by remember { mutableStateOf(false) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("주문 상세", onBack, actions = { NotificationAction(onNotifications) })
         when (val d = s) {
@@ -193,7 +197,7 @@ fun OrderDetailScreen(
                     when {
                         // 고객 취소는 PLACED 에서만 노출. 실제 허용 여부는 서버가 판단한다.
                         o.status == OrderStatus.PLACED ->
-                            BcButton("주문 취소", { vm.cancel() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                            BcButton("주문 취소", { confirmCancel = true }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
                         o.status == OrderStatus.CANCELED ->
                             BcButton("주문내역 보기", onOrderList, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
                         else -> BcButton(
@@ -205,6 +209,25 @@ fun OrderDetailScreen(
                 }
             }
         }
+    }
+        // 화면이 다시 불러와져 PLACED 가 아니게 되면(쇼퍼 배정 등) 시트도 닫힌다.
+        if (confirmCancel && (s as? UiState.Success)?.data?.status == OrderStatus.PLACED) {
+            CancelConfirmSheet(
+                onConfirm = { confirmCancel = false; vm.cancel() },
+                onDismiss = { confirmCancel = false },
+            )
+        }
+    }
+}
+
+/** 주문 취소 확인. 확인 전까지 서버에 아무것도 보내지 않는다. */
+@Composable
+private fun CancelConfirmSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    BcBottomSheet(onDismiss) {
+        Text("주문을 취소할까요?", style = BcType.title20, color = BcColor.Navy)
+        Text("취소한 주문은 되돌릴 수 없어요. 결제된 금액은 자동 환불돼요.", style = BcType.body14Regular, color = BcColor.Text)
+        BcButton("주문 취소", onConfirm, Modifier.fillMaxWidth())
+        BcButton("계속 주문하기", onDismiss, Modifier.fillMaxWidth(), type = BcButtonType.Text)
     }
 }
 
@@ -232,8 +255,9 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
 
         val picked = o.items.count { it.status == ItemStatus.PICKED }
         when {
-            o.status == OrderStatus.PLACED -> SectionHeader("주문한 상품")
-            canceled && allSoldOut -> SectionHeader("품절 상품")
+            // 고객이 취소한 주문은 담은 수가 의미 없으니 접수 때와 같은 제목만 둔다.
+            o.status == OrderStatus.PLACED || (canceled && !allSoldOut) -> SectionHeader("주문한 상품")
+            canceled -> SectionHeader("품절 상품")
             else -> SectionHeader("품목별 진행 현황", trailing = "${o.items.size}개 중 ${picked}개 담음")
         }
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {

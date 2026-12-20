@@ -119,3 +119,30 @@ B 가 회원권 승인 1년 만료(EXPIRED, `validUntil`)와 심사 뒤 사진 �
 | `30_cart_photo.png` | 장바구니 | 상세에서 담은 상품이 사진과 함께 보임 |
 
 사진이 아직 아이콘인 곳(서버 응답에 사진 주소가 없음): 주문 상세 품목(`OrderItemDto`), 쇼퍼 장보기 품목(`ShopperOrderItemDto`), AI 장보기 후보(`GET /api/catalog` 항목). 서버(B)가 이 응답에 `imageUrl` 을 넣어 주면 앱은 같은 썸네일 컴포넌트에 넘기기만 하면 된다.
+
+2026-12-18: 앱 `OrderItemDto`·`ShopperOrderItemDto`·`CatalogItemDto` 에 `imageUrl`(없으면 null)을 추가하고 주문 상세·쇼퍼 품목 화면이 사진 썸네일을 쓰게 연결했다. 서버 쪽은 2026-12-18 master 에 합쳐졌고, 12-20 배포 서버 `GET /api/catalog` 응답에 `imageUrl` 이 오는 것을 확인했다. AI 장보기 후보는 Room `catalog_cache` 에 칸이 없어 아직 아이콘이다.
+
+## 주문 취소 · 로그아웃 (31~37) — 로컬 서버 기준, 2026-12-18
+
+04~15 와 같은 방식(서버 master `c43ed3a` 의 복사본, H2, `adb reverse tcp:8080`, Galaxy S23). 로컬 고객 계정과 쇼퍼 계정(회원권 미제출)으로 확인했다. 배송 주소는 기기에서 한글을 칠 수 없어 영문 `Daegu Station` 으로 넣었다(Geocoder 로 좌표 변환, 대구점 20km 이내).
+
+| 파일 | 화면 | 확인한 API | 결과 |
+|---|---|---|---|
+| `31_order_placed_item_icon.png` | 주문 상세(주문 #4, 접수) | `POST /api/orders`, `GET /api/orders/{id}` | 서버가 품목 사진 주소를 주지 않아(null) 품목은 기존 아이콘으로 정상 표시 |
+| `32_order_cancel_confirm.png` | 주문 취소 확인 시트(주문 #5) | 없음(확인 전에는 보내지 않음) | "주문을 취소할까요?" + 주문 취소 / 계속 주문하기 |
+| `33_order_canceled.png` | 취소 뒤 주문 상세 | `POST /api/orders/{id}/cancel` | "주문이 취소됐어요", 스테퍼 숨김, 품목에 "대기" 배지 없음, 하단 "주문내역 보기" |
+| `34_order_list_canceled.png` | 주문내역 | `GET /api/orders` | 주문 #4·#5 "취소됨", 금액은 서버 값(0원) |
+| `35_customer_logout_relaunch_login.png` | 고객 로그아웃 → 앱 강제 종료 후 다시 실행 | `POST /api/auth/logout` → 204 | 로그인 화면. 자동 로그인으로 넘어가지 않음 |
+| `36_shopper_pending_before_logout.png` | 쇼퍼 로그인 직후(인증 대기) | `GET /api/shoppers/membership` | "회원권 인증이 필요해요" + 로그아웃 버튼 |
+| `37_shopper_logout_login.png` | 쇼퍼 로그아웃 뒤 | `POST /api/auth/logout` → 204 | 로그인 화면. 서버 로그에 쇼퍼 로그아웃 호출이 남음(서버가 FCM 토큰을 지움) |
+
+### 테스트 중 고친 앱 버그
+
+- **쇼퍼 로그아웃이 서버를 부르지 않음**: 토큰만 지워서 서버에 FCM 토큰이 남아, 로그아웃한 폰으로 주문 푸시가 계속 갈 수 있었다. 쇼퍼 홈·인증 대기 화면의 로그아웃도 `POST /api/auth/logout` 을 부른다(37번에서 204 확인).
+- **주문 취소 버튼이 한 번에 바로 취소**: 되돌릴 수 없는데 확인 없이 취소됐다. 확인 시트(32번)를 거친다.
+- **고객이 취소한 주문이 "품목별 진행 현황 · 1개 중 0개 담음"과 "대기" 배지로 보임**: 더 진행되지 않는 주문인데 진행 중처럼 보였다. 제목을 "주문한 상품"으로, 대기 품목은 배지 없이 보인다(33번). `ItemBadgeTest` 3개.
+
+### 확인하지 못한 것
+
+- 알림 삭제: 서버에 알림 삭제 API 가 없고(`GET /api/notifications` 만 있음) 앱에도 삭제 버튼이 없다. 서버(B) 작업이 먼저 필요하다.
+- 승인된 쇼퍼의 쇼퍼 홈에서 로그아웃: 같은 `logout` 함수를 쓰므로 인증 대기 화면(36~37)으로 대신 확인했다.

@@ -11,10 +11,15 @@ fun orderCountText(count: Int): String? =
     if (count <= 0) null else "누적 ${NumberFormat.getNumberInstance(Locale.KOREA).format(count)}개 주문"
 
 /** 서버 품목 상태 → 배지. PENDING 은 장보는 중이면 "찾는 중", 아니면 "대기"로 보여 준다(표시만). */
-fun ItemStatus.badge(orderStatus: OrderStatus): BadgeState = when (this) {
+fun ItemStatus.badge(orderStatus: OrderStatus): BadgeState? = when (this) {
     ItemStatus.PICKED -> BadgeState.Packed
     ItemStatus.SOLD_OUT -> BadgeState.OutOfStock
-    ItemStatus.PENDING -> if (orderStatus == OrderStatus.SHOPPING) BadgeState.Searching else BadgeState.Waiting
+    ItemStatus.PENDING -> when (orderStatus) {
+        OrderStatus.SHOPPING -> BadgeState.Searching
+        // 취소된 주문의 품목은 더 진행되지 않으니 "대기"를 붙이지 않는다(실기기 확인 2026-12-18).
+        OrderStatus.CANCELED -> null
+        else -> BadgeState.Waiting
+    }
 }
 
 /** 기획서 주문 상세 헤더 문구. */
