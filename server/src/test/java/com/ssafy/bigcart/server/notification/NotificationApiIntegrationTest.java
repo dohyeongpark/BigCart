@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.timeout;
@@ -79,6 +80,19 @@ class NotificationApiIntegrationTest {
     }
 
     @Test
+    void 같은_폰에서_다른_계정으로_토큰을_등록하면_앞_계정_알림은_그_폰으로_가지_않는다() {
+        registerFcmToken(CUSTOMER, "CUSTOMER", "shared-device");
+        // 같은 폰에서 로그아웃 없이 쇼퍼 계정으로 로그인했다
+        registerFcmToken(SHOPPER, "SHOPPER", "shared-device");
+
+        notificationService.notify(CUSTOMER, NotificationType.STATUS_CHANGED, "민지 알림", "민지 주문", null);
+        notificationService.notify(SHOPPER, NotificationType.STATUS_CHANGED, "쇼퍼 알림", "쇼퍼 주문", null);
+
+        verify(fcmSender, timeout(2000)).send(eq("shared-device"), argThat(data -> "쇼퍼 알림".equals(data.get("title"))));
+        verify(fcmSender, after(500).never()).send(eq("shared-device"), argThat(data -> "민지 알림".equals(data.get("title"))));
+    }
+
+    @Test
     void 쇼퍼가_주문을_수락하면_고객_알림함에_쌓이고_커밋_뒤_FCM을_보낸다() {
         jdbc.update("UPDATE users SET fcm_token = 'minji-device' WHERE id = 2");
         long orderId = insertPlacedOrder();
@@ -143,6 +157,13 @@ class NotificationApiIntegrationTest {
                 .usingGeneratedKeyColumns("id")
                 .executeAndReturnKey(Map.of("user_id", userId, "type", "STATUS_CHANGED", "title", title, "body", "테스트"))
                 .longValue();
+    }
+
+    private void registerFcmToken(long userId, String role, String token) {
+        assertThat(mvc.put().uri("/api/members/me/fcm-token")
+                .header("X-User-Id", userId).header("X-User-Role", role)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + token + "\"}"))
+                .hasStatus(HttpStatus.NO_CONTENT);
     }
 
     private long insertPlacedOrder() {

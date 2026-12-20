@@ -253,7 +253,7 @@ sequenceDiagram
 - 담음(`pick`)은 알림함에 남기지 않고 FCM 만 보낸다(`refreshOrder`).
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. 읽음 표시는 없어서 `read` 는 항상 `false` 다.
 - 알림 삭제(`DELETE /api/notifications/{notificationId}`)는 본인 알림만 지운다. `WHERE id = ? AND user_id = ?` 조건으로 한 번에 지워 주인까지 확인하고, 지운 행이 없으면 없는 알림과 남의 알림을 나누지 않고 404 `NOT_FOUND` 로 답한다.
-- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고 로그아웃 때 지운다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
+- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고 로그아웃 때 지운다. 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
 
 ---
 
@@ -419,17 +419,16 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
 - 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
 - 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
-- 알림 읽음 처리 (`NotificationResponseDto`, SCRUM-69), FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-71).
+- 알림 읽음 처리 (`NotificationResponseDto`, SCRUM-69), FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`. 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다).
 - Stamp 등급 구간 확정 (`StampGrade`, 명세 11장).
 - `PageResponseDto` 를 `global` 로 옮기기.
 - `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80). `TOO_MANY_REQUESTS` 는 아직 앱에 없다(SCRUM-78).
 
-2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. 전후 비교는 `portfolio/server/` 에 있다.
+2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. SCRUM-71(같은 FCM 토큰이 여러 계정에 남음)도 고쳐서 지웠다(브랜치 `feature/SCRUM-71-fcm-token-dedupe`). 전후 비교는 `portfolio/server/` 에 있다.
 
 | 문제 | 위치 | 영향 | Jira |
 |---|---|---|---|
 | 알림 읽음 처리가 없다 | `NotificationResponseDto` | 앱 홈의 알림 빨간 점이 꺼지지 않음 | SCRUM-69 |
-| 같은 FCM 토큰이 여러 계정에 남을 수 있다 | `MemberMapper.xml` `updateFcmToken` | 다른 계정의 주문 알림이 같은 폰으로 감 | SCRUM-71 |
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 명세서 서버 부분(기술 스택, 내 정보 API)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |

@@ -45,6 +45,8 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public void updateFcmToken(AuthUser user, String token) {
+        // 같은 폰에서 로그아웃 없이 계정을 바꾸면 앞 계정에 토큰이 남아 그 계정 알림이 이 폰으로 온다
+        memberMapper.clearFcmTokenOfOthers(user.id(), token);
         memberMapper.updateFcmToken(user.id(), token);
     }
 }
