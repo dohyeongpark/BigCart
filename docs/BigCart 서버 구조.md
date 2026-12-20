@@ -28,7 +28,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 39개(로그인 필요 26개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 23개 클래스 118개.
+- **규모**: 앱 API 40개(로그인 필요 27개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 23개 클래스 122개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -396,7 +396,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 15. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-19 `925d49b` 기준 23개 클래스 118개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 70초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-20 `9c8c76f` 기준 23개 클래스 122개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 70초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -424,7 +424,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - `PageResponseDto` 를 `global` 로 옮기기.
 - `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80). `TOO_MANY_REQUESTS` 는 아직 앱에 없다(SCRUM-78).
 
-2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. SCRUM-71(같은 FCM 토큰이 여러 계정에 남음)도 고쳐서 지웠다(브랜치 `feature/SCRUM-71-fcm-token-dedupe`). 전후 비교는 `portfolio/server/` 에 있다.
+2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. SCRUM-71(같은 FCM 토큰이 여러 계정에 남음)도 고쳐서 지웠다(`9c8c76f`). 전후 비교는 `portfolio/server/` 에 있다.
 
 | 문제 | 위치 | 영향 | Jira |
 |---|---|---|---|

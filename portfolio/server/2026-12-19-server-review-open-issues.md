@@ -18,6 +18,7 @@
 | SCRUM-73 | 관리자 세션 쿠키 `Secure` 없음, 주소에 `;jsessionid=` | `2026-12-19-admin-session-cookie.md` |
 | SCRUM-70 | 상품 누적 주문 수가 오르지 않음 | `2026-12-19-total-order-count.md` |
 | SCRUM-79 | 후기 요약을 같은 상품에 여러 번 생성 | `2026-12-19-review-summary-dedupe.md` |
+| SCRUM-71 | 같은 FCM 토큰이 여러 계정에 남아 다른 계정의 알림이 감. 등록할 때 다른 계정의 같은 토큰을 비움(FCM `UNREGISTERED` 정리는 남음) | `2026-12-20-fcm-token-dedupe.md` |
 
 ## 한눈에 보기
 
@@ -25,24 +26,12 @@
 
 | 우선 | Jira | 분류 | 문제 | 영향 |
 | --- | --- | --- | --- | --- |
-| 1 | SCRUM-71 | 버그 | 같은 FCM 토큰이 여러 계정에 남음 | 다른 계정의 주문 알림이 같은 폰으로 감(시연 중 계정 전환 때 생김) |
 | 2 | SCRUM-72 | 안정성 | FCM 호출에 타임아웃 없음 | FCM 이 느리면 API 요청 스레드까지 묶일 수 있음 |
 | 2 | SCRUM-69 | 기능 | 알림 읽음 처리 없음 | 앱 홈 알림 빨간 점이 꺼지지 않음 |
 | 3 | SCRUM-80 | 정리 | 중복 상수, 지난 주석, 끝난 TODO, LIKE 이스케이프 | 동작 영향 거의 없음 |
 | 3 | SCRUM-81 | 문서 | 명세서 서버 부분이 코드와 다름 | 문서를 믿고 작업하면 어긋남 |
 
 ## 항목별 상황과 해결 방법
-
-### SCRUM-71 같은 FCM 토큰이 여러 계정에 남는 문제
-
-**상황.** `PUT /api/members/me/fcm-token` 은 내 행에만 토큰을 쓴다(`MemberMapper.xml` `updateFcmToken`: `UPDATE users SET fcm_token = ? WHERE id = ?`). 한 폰에서 로그아웃 없이(앱 삭제, 토큰 만료 등) 다른 계정으로 로그인하면 같은 토큰이 두 계정에 남는다. 그러면 앞 계정의 주문 알림(제목·본문 포함)이 그 폰으로 간다. 한 폰으로 고객·쇼퍼 계정을 바꿔 가며 시연하면 생길 수 있다. (코드로 확인)
-
-**해결 방법.**
-1. 토큰을 등록하는 같은 트랜잭션에서 그 토큰을 가진 다른 사용자 행을 먼저 비운다. `UPDATE users SET fcm_token = NULL WHERE fcm_token = ? AND id <> ?` 다음에 내 행을 쓴다.
-2. FCM 이 `404 UNREGISTERED` 를 돌려주면 그 토큰을 DB 에서 지운다(`HttpV1FcmSender` 의 TODO).
-3. 테스트: 두 계정에 같은 토큰을 차례로 등록하면 마지막 계정에만 남는지 본다.
-
-**포기하는 것.** 한 계정이 여러 폰에서 알림을 받는 구조는 지금도 없다(사용자당 토큰 1개). 바꾸지 않는다.
 
 ### SCRUM-72 FCM 호출 타임아웃
 
@@ -86,7 +75,7 @@
 
 ## 정리
 
-- 시연 전에 고칠 것: SCRUM-71(계정 전환 시 알림 섞임). 서버만 고치면 되고 앱 변경이 없다.
+- 시연 전에 고칠 것: 없음. SCRUM-71 은 2026-12-20 에 고쳤다. 거기서 뺀 FCM `UNREGISTERED` 토큰 정리(`HttpV1FcmSender` 의 TODO)는 실제 FCM 으로만 확인할 수 있어 남겼다. TODO: Jira 이슈 만들기.
 - 실제 운영 전에 반드시 고칠 것: SCRUM-72, SCRUM-78 에서 TODO 로 남긴 비밀번호 변경 뒤 JWT 무효화. 테스트 서버에서는 공격·부하가 없어 드러나지 않지만, 공개 서비스에서는 계정 탈취와 장애로 이어질 수 있다.
 - 앱과 같이 움직여야 하는 것: SCRUM-69(읽음 API), SCRUM-80(`RECEIPT_MISMATCH`). 서버를 고친 SCRUM-78(앱 `ApiErrorCode` 에 `TOO_MANY_REQUESTS`)과 SCRUM-77(쇼퍼 화면에서 `NameMasker` 를 빼고 닉네임 표시)은 앱 작업이 남았다.
 - 수치: 이 문서의 항목은 아직 고치지 않아 전후 수치가 없다(측정 안 함).
