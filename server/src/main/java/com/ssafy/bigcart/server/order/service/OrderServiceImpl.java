@@ -117,7 +117,7 @@ public class OrderServiceImpl implements OrderService {
             mapper.insertItem(orderId, p.getId(), p.getName(), item.quantity(), p.getPrice());
         }
         mapper.insertStatusHistory(orderId, OrderStatus.PLACED.name(), user.id());
-        // TODO: 쇼퍼에게 새 주문 알림(어느 쇼퍼에게 보낼지 정한 뒤 추가)
+        notificationService.notifyNewOrder(orderId, store.getName(), request.items().size());
         return new CreateOrderResponseDto(orderId);
     }
 
@@ -157,6 +157,7 @@ public class OrderServiceImpl implements OrderService {
         }
         mapper.insertStatusHistory(orderId, OrderStatus.CANCELED.name(), user.id());
         notificationService.notifyOrderStatus(orderId, OrderStatus.CANCELED);
+        notificationService.refreshAvailableOrders(orderId);
         return detail(mapper.selectOrder(orderId, false));
     }
 

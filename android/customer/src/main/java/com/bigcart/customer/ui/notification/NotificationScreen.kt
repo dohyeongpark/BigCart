@@ -32,6 +32,7 @@ import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.customer.data.repository.MemberRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,10 +46,14 @@ class NotificationViewModel @Inject constructor(private val members: MemberRepos
     private val _state = MutableStateFlow<UiState<List<NotificationDto>>>(UiState.Loading)
     val state = _state.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+        // 알림함을 보고 있을 때 온 알림도 바로 보이게 한다.
+        viewModelScope.launch { FcmEventBus.events.collect { load() } }
+    }
 
     fun load() = viewModelScope.launch {
-        _state.value = UiState.Loading
+        if (_state.value !is UiState.Success) _state.value = UiState.Loading // 보던 목록은 새 목록이 올 때까지 둔다
         members.getNotifications()
             .onSuccess { _state.value = UiState.Success(it) }
             .onFailure { _state.value = UiState.Error(it.message ?: "알림을 불러오지 못했어요.") }

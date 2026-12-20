@@ -58,12 +58,12 @@ private fun NavHostController.resetTo(route: Route) = navigate(route) {
 }
 
 /**
- * @param openShopperOrder 매장 도착 알림을 눌러 들어왔을 때 열 쇼퍼 주문. 승인된 쇼퍼 화면에 도착하면 그 주문 화면으로 보내고 [onShopperOrderOpened] 를 부른다.
+ * @param openOrder 알림(주문 푸시·매장 도착)을 눌러 들어왔을 때 열 주문. 고객 화면이나 승인된 쇼퍼 화면에 도착하면 그 역할의 주문 화면으로 보내고 [onOrderOpened] 를 부른다.
  */
 @Composable
 fun BigCartNavHost(
-    openShopperOrder: Long? = null,
-    onShopperOrderOpened: () -> Unit = {},
+    openOrder: Long? = null,
+    onOrderOpened: () -> Unit = {},
     session: SessionViewModel = hiltViewModel(),
 ) {
     val nav = rememberNavController()
@@ -78,15 +78,22 @@ fun BigCartNavHost(
         }
     }
 
-    // 매장 도착 알림 → 그 주문 화면. 자동 로그인(Splash)이 끝나 승인된 쇼퍼 화면에 온 뒤에 연다.
+    // 알림 → 그 주문 화면. 자동 로그인(Splash)이 끝나 고객 화면이나 승인된 쇼퍼 화면에 온 뒤에 연다.
     val current by nav.currentBackStackEntryAsState()
-    LaunchedEffect(openShopperOrder, current) {
-        val id = openShopperOrder ?: return@LaunchedEffect
+    LaunchedEffect(openOrder, current) {
+        val id = openOrder ?: return@LaunchedEffect
         val here = current?.destination ?: return@LaunchedEffect
         val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class).any { here.hasRoute(it) }
-        if (!inShopper) return@LaunchedEffect
-        onShopperOrderOpened()
-        nav.navigate(Route.ShopperOrder(id)) { launchSingleTop = true }
+        val inAuthFlow = listOf(
+            Route.Splash::class, Route.Login::class, Route.Signup::class, Route.FindId::class, Route.FindPassword::class,
+            Route.ShopperApply::class, Route.ShopperPending::class, Route.ShopperMembership::class,
+        ).any { here.hasRoute(it) }
+        if (inAuthFlow) return@LaunchedEffect
+        val target: Route = if (inShopper) Route.ShopperOrder(id) else Route.OrderDetail(id)
+        onOrderOpened()
+        // 다른 주문 화면이 열려 있으면 그 화면을 바꿔 끼운다(singleTop 은 앞 주문의 ViewModel 을 그대로 써서 주문이 안 바뀐다).
+        if (here.hasRoute(Route.ShopperOrder::class) || here.hasRoute(Route.OrderDetail::class)) nav.popBackStack()
+        nav.navigate(target)
     }
 
     // 토큰 만료(401): 어느 화면에 있든 로그인 화면으로 돌려보낸다. 로그인·가입 흐름 중이면 그대로 둔다.

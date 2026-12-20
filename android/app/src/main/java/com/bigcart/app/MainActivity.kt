@@ -22,6 +22,7 @@ import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
+import com.bigcart.core.fcm.EXTRA_OPEN_ORDER
 import com.bigcart.shopper.device.EXTRA_OPEN_SHOPPER_ORDER
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -33,8 +34,8 @@ class MainActivity : ComponentActivity() {
 
     private var notice by mutableStateOf<PermissionNotice?>(null)
 
-    /** 매장 도착 알림을 눌러 들어왔을 때 열 쇼퍼 주문. 화면으로 보낸 뒤 null 로 비운다. */
-    private var openShopperOrder by mutableStateOf<Long?>(null)
+    /** 주문 푸시나 매장 도착 알림을 눌러 들어왔을 때 열 주문. 화면으로 보낸 뒤 null 로 비운다. */
+    private var openOrder by mutableStateOf<Long?>(null)
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             BigCartTheme {
-                BigCartNavHost(openShopperOrder = openShopperOrder, onShopperOrderOpened = { openShopperOrder = null })
+                BigCartNavHost(openOrder = openOrder, onOrderOpened = { openOrder = null })
                 notice?.let { PermissionNoticeDialog(it) }
             }
         }
@@ -75,10 +76,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readOpenOrder(intent: Intent?) {
-        val id = intent?.getLongExtra(EXTRA_OPEN_SHOPPER_ORDER, -1L) ?: -1L
-        if (id > 0) {
-            openShopperOrder = id
-            intent?.removeExtra(EXTRA_OPEN_SHOPPER_ORDER) // 화면 회전 등으로 다시 열지 않게
+        for (key in listOf(EXTRA_OPEN_ORDER, EXTRA_OPEN_SHOPPER_ORDER)) {
+            val id = intent?.getLongExtra(key, -1L) ?: -1L
+            if (id > 0) {
+                openOrder = id
+                intent?.removeExtra(key) // 화면 회전 등으로 다시 열지 않게
+            }
         }
     }
 

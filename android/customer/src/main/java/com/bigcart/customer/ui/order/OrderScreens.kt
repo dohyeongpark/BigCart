@@ -92,6 +92,10 @@ class OrderListViewModel @Inject constructor(private val repo: OrderRepository) 
     private val _state = MutableStateFlow<UiState<List<OrderSummaryDto>>>(UiState.Loading)
     val state = _state.asStateFlow()
 
+    init {
+        viewModelScope.launch { FcmEventBus.events.collect { load() } }
+    }
+
     fun load() = viewModelScope.launch {
         repo.getMyOrders()
             .onSuccess { _state.value = UiState.Success(it) }

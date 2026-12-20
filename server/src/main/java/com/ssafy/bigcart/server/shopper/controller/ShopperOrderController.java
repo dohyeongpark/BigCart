@@ -47,7 +47,8 @@ public class ShopperOrderController {
         return service.getMyOrders(user);
     }
 
-    @Operation(summary = "주문 상세 (담당 쇼퍼만)")
+    @Operation(summary = "주문 상세 (담당 쇼퍼, 수락 전이면 승인된 쇼퍼)",
+            description = "수락 전 주문은 고객 전화번호·요청 사항을 null 로, 주소는 동네만 준다")
     @GetMapping("/{orderId}")
     public ShopperOrderDetailDto getOrder(@LoginUser AuthUser user, @PathVariable long orderId) {
         return service.getOrder(user, orderId);
