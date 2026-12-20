@@ -10,6 +10,9 @@ public interface NotificationService {
     /** 내 알림함(최신순). */
     List<NotificationResponseDto> getMyNotifications(long userId);
 
+    /** 내 알림 하나를 지운다. 없거나 남의 알림이면 둘을 나누지 않고 NOT_FOUND. */
+    void deleteMine(long userId, long notificationId);
+
     /**
      * 알림함에 저장하고, 트랜잭션이 커밋된 뒤 FCM 을 보낸다.
      * 롤백되면 보내지 않는다. FCM 실패는 1회 재시도하고 로그만 남긴다(요청은 실패시키지 않는다).
