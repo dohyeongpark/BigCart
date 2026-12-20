@@ -263,6 +263,7 @@ CREATE TABLE notification (
   body       VARCHAR(255) NOT NULL,
   order_id   BIGINT       NULL,
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at    DATETIME     NULL COMMENT '읽은 시각. NULL 이면 안 읽음',
   PRIMARY KEY (id),
   KEY idx_notification_user (user_id, created_at),
   CONSTRAINT fk_notification_user  FOREIGN KEY (user_id)  REFERENCES users (id),

@@ -277,7 +277,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | review | id(PK), user\_id, product\_id, order\_item\_id, rating, content, is\_seed, created\_at, updated\_at | is\_seed는 가상 후기 표시 |
 | review\_summary | product\_id(PK), pros, cons, recommended\_for, based\_on\_count, model, updated\_at | A02 캐시 |
 | stamp\_history | id(PK), user\_id, order\_id, created\_at | 주문 1건당 1행 |
-| notification | id(PK), user\_id, title, body, order\_id, created\_at | 알림함 (서버 저장) |
+| notification | id(PK), user\_id, type, title, body, order\_id, created\_at, read\_at | 알림함 (서버 저장). read\_at 이 NULL 이면 안 읽음 |
 | app\_setting | setting\_key(PK), setting\_value | fee\_rate, delivery\_fee, surcharge\_fee, surcharge\_on |
 
 기기 로컬(Room)에는 `catalog_cache`(상품 스냅샷), `cart_item`, `my_order_history`(A01 RAG 검색용)를 둔다.
@@ -299,8 +299,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/members/me | 내 정보(`nickname` 은 없으면 null) + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
 | PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED (앱 미연결) | F07 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 (같은 토큰을 가진 다른 계정의 토큰은 해제) | F17 |
-| GET | /api/notifications | 알림함 목록 | F17 |
+| GET | /api/notifications | 알림함 목록(최신 50개). 알림마다 `read` 는 읽음 여부 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND (앱 미연결) | F17 |
+| POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 (앱 미연결) | F17 |
 | POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 | F02, M01 |
 | GET | /api/shoppers/membership | 내 회원권 상태 `{status, rejectReason, submittedAt, reviewedAt, validUntil}`. `status` 는 PENDING·APPROVED·REJECTED·EXPIRED, `validUntil` 은 승인이 유효한 마지막 날(yyyy-MM-dd, APPROVED·EXPIRED 일 때만). 미제출이면 값이 모두 null | F02, M01 |
 | GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |

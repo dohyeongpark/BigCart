@@ -12,6 +12,7 @@ public class NotificationDto {
     private String body;
     private Long orderId;
     private LocalDateTime createdAt;
+    private LocalDateTime readAt;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -27,4 +28,6 @@ public class NotificationDto {
     public void setOrderId(Long orderId) { this.orderId = orderId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public LocalDateTime getReadAt() { return readAt; }
+    public void setReadAt(LocalDateTime readAt) { this.readAt = readAt; }
 }
