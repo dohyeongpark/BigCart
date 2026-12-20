@@ -52,4 +52,9 @@
     <update id="updateFcmToken">
         UPDATE users SET fcm_token = #{fcmToken} WHERE id = #{userId}
     </update>
+
+    <!-- 회원 수가 적어 fcm_token 인덱스 없이 users 전체를 훑는다. -->
+    <update id="clearFcmTokenOfOthers">
+        UPDATE users SET fcm_token = NULL WHERE fcm_token = #{fcmToken} AND id &lt;&gt; #{userId}
+    </update>
 </mapper>

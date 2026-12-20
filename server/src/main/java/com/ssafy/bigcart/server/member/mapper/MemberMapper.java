@@ -26,4 +26,7 @@ public interface MemberMapper {
     void updateNickname(@Param("userId") long userId, @Param("nickname") String nickname);
 
     void updateFcmToken(@Param("userId") long userId, @Param("fcmToken") String fcmToken);
+
+    /** 이 토큰을 가진 다른 회원의 토큰을 비운다. 한 폰에는 한 계정의 알림만 가게 한다. */
+    void clearFcmTokenOfOthers(@Param("userId") long userId, @Param("fcmToken") String fcmToken);
 }
