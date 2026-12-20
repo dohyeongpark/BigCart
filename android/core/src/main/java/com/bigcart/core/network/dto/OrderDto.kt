@@ -94,4 +94,6 @@ data class OrderItemDto(
     val quantity: Int,
     val price: Int,
     val status: ItemStatus,
+    /** 상품 사진 주소(서버 product.image). 서버가 안 주거나 없으면 null 이고 화면은 아이콘을 그린다. */
+    val imageUrl: String? = null,
 )

@@ -158,6 +158,25 @@ class ApiContractTest {
         assertNull(r.requestNote)
     }
 
+    // 서버 OrderItemDto·ShopperOrderItemDto·CatalogItemDto.imageUrl (2026-12-18 master 반영)
+    @Test fun `item imageUrl is read when server sends it and null when absent`() {
+        val withImage = json.decodeFromString(
+            com.bigcart.core.network.dto.OrderItemDto.serializer(),
+            """{"productId":3,"name":"우유","quantity":2,"price":5990,"status":"PICKED","reviewId":null,"imageUrl":"https://img.example/3.jpg"}""",
+        )
+        assertEquals("https://img.example/3.jpg", withImage.imageUrl)
+        val shopper = json.decodeFromString(
+            com.bigcart.core.network.dto.ShopperOrderItemDto.serializer(),
+            """{"orderItemId":9,"productId":3,"name":"우유","quantity":2,"price":5990,"zone":"냉장","status":"PENDING","imageUrl":null}""",
+        )
+        assertNull(shopper.imageUrl)
+        val catalog = json.decodeFromString(
+            com.bigcart.core.network.dto.CatalogItemDto.serializer(),
+            """{"id":3,"name":"우유","category":"유제품","price":5990,"keywords":[]}""",
+        )
+        assertNull(catalog.imageUrl)
+    }
+
     @Test fun `shopper order detail before payment`() {
         val r = json.decodeFromString(
             ShopperOrderDetailDto.serializer(),

@@ -504,6 +504,7 @@ fun ItemRow(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    imageUrl: String? = null,
 ) {
     val thumb = if (badge == BadgeState.OutOfStock) art.copy(background = BcColor.ErrorSurface) else art
     Column(
@@ -511,7 +512,7 @@ fun ItemRow(
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-            ProductThumb(thumb, Modifier.size(48.dp), iconSize = 18)
+            ProductThumb(thumb, Modifier.size(48.dp), iconSize = 18, imageUrl = imageUrl)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(detail, style = BcType.caption12, color = BcColor.Sub)

@@ -64,6 +64,8 @@ data class ShopperOrderItemDto(
     /** 매장 구역(예: "냉장 · 유제품 구역"). 기획서 화면처럼 구역별로 묶어 보여 준다. */
     val zone: String,
     val status: ItemStatus,
+    /** 상품 사진 주소(서버 product.image). 없으면 null 이고 화면은 아이콘을 그린다. */
+    val imageUrl: String? = null,
 )
 
 /** POST .../arrive. 위치 권한이 없거나 위치를 못 얻으면 null 로 보내고 서버가 판단한다. */

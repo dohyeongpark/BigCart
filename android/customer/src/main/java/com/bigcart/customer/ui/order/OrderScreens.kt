@@ -243,6 +243,7 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
                     detail = "${item.quantity}개 · ${item.price.toWon()}",
                     art = ProductVisual.art(item.name),
                     badge = item.status.badge(o.status),
+                    imageUrl = item.imageUrl,
                 )
             }
         }

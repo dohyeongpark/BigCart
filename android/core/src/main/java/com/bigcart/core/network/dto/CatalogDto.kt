@@ -23,4 +23,6 @@ data class CatalogItemDto(
     /** 인기 점수(판매량 등). 규칙 기반 추천 정렬에 쓴다. */
     val popularity: Int = 0,
     val keywords: List<String> = emptyList(),
+    /** 상품 사진 주소(서버 product.image). 없으면 null. AI 후보 화면은 아직 쓰지 않는다(Room catalog_cache 에 칸 없음). */
+    val imageUrl: String? = null,
 )

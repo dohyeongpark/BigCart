@@ -406,6 +406,7 @@ private fun ShoppingChecklist(o: ShopperOrderDetailDto, actions: ShopperOrderAct
                 name = item.name,
                 detail = "${item.quantity}개 · ${item.price.toWon()}",
                 art = ProductVisual.art(item.name),
+                imageUrl = item.imageUrl,
                 badge = when (item.status) {
                     ItemStatus.PICKED -> BadgeState.Packed
                     ItemStatus.SOLD_OUT -> BadgeState.OutOfStock
@@ -459,6 +460,7 @@ private fun ItemsReadOnly(o: ShopperOrderDetailDto) {
                 name = item.name,
                 detail = "${item.quantity}개 · ${item.price.toWon()}",
                 art = ProductVisual.art(item.name),
+                imageUrl = item.imageUrl,
                 badge = when {
                     item.status == ItemStatus.PICKED -> BadgeState.Packed
                     item.status == ItemStatus.SOLD_OUT -> BadgeState.OutOfStock
