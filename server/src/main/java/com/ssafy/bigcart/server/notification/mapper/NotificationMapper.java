@@ -13,6 +13,9 @@ public interface NotificationMapper {
     /** 최신순 최대 limit 개. */
     List<NotificationDto> findByUserId(@Param("userId") long userId, @Param("limit") int limit);
 
+    /** 내 알림 하나를 지운다. 지운 행 수를 돌려준다(없거나 남의 알림이면 0). */
+    int deleteMine(@Param("id") long id, @Param("userId") long userId);
+
     /** 받을 사람의 FCM 토큰. 로그아웃했거나 등록 전이면 null. */
     String findFcmToken(@Param("userId") long userId);
 

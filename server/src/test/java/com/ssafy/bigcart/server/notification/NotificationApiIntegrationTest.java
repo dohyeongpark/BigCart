@@ -112,6 +112,39 @@ class NotificationApiIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void 내_알림을_지우면_204이고_알림함에서_빠진다() {
+        long id = insertNotification(CUSTOMER, "지울 알림");
+
+        assertThat(mvc.delete().uri("/api/notifications/" + id)
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatusOk().bodyJson().extractingPath("$[*].id").asArray().doesNotContain((int) id);
+    }
+
+    @Test
+    void 남의_알림을_지우려_하면_404이고_주인의_알림함에_남는다() {
+        long id = insertNotification(SHOPPER, "쇼퍼 알림");
+
+        assertThat(mvc.delete().uri("/api/notifications/" + id)
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
+
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatusOk().bodyJson().extractingPath("$[*].id").asArray().contains((int) id);
+    }
+
+    private long insertNotification(long userId, String title) {
+        return new SimpleJdbcInsert(jdbc).withTableName("notification")
+                .usingColumns("user_id", "type", "title", "body")
+                .usingGeneratedKeyColumns("id")
+                .executeAndReturnKey(Map.of("user_id", userId, "type", "STATUS_CHANGED", "title", title, "body", "테스트"))
+                .longValue();
+    }
+
     private long insertPlacedOrder() {
         Map<String, Object> order = new HashMap<>();
         order.put("customer_id", CUSTOMER);

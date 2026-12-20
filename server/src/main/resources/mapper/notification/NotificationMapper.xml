@@ -15,6 +15,10 @@
         LIMIT #{limit}
     </select>
 
+    <delete id="deleteMine">
+        DELETE FROM notification WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
     <select id="findFcmToken" resultType="string">
         SELECT fcm_token FROM users WHERE id = #{userId}
     </select>

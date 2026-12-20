@@ -7,8 +7,12 @@ import com.ssafy.bigcart.server.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "Notification", description = "알림함 (F17)")
@@ -26,5 +30,12 @@ public class NotificationController {
     @GetMapping
     public List<NotificationResponseDto> getMyNotifications(@LoginUser AuthUser user) {
         return notificationService.getMyNotifications(user.id());
+    }
+
+    @Operation(summary = "알림 삭제", description = "내 알림만. 없거나 남의 알림이면 404 NOT_FOUND.")
+    @DeleteMapping("/{notificationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMine(@LoginUser AuthUser user, @PathVariable long notificationId) {
+        notificationService.deleteMine(user.id(), notificationId);
     }
 }

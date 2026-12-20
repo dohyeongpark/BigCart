@@ -252,6 +252,7 @@ sequenceDiagram
 - FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
 - 담음(`pick`)은 알림함에 남기지 않고 FCM 만 보낸다(`refreshOrder`).
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. 읽음 표시는 없어서 `read` 는 항상 `false` 다.
+- 알림 삭제(`DELETE /api/notifications/{notificationId}`)는 본인 알림만 지운다. `WHERE id = ? AND user_id = ?` 조건으로 한 번에 지워 주인까지 확인하고, 지운 행이 없으면 없는 알림과 남의 알림을 나누지 않고 404 `NOT_FOUND` 로 답한다.
 - 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고 로그아웃 때 지운다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
 
 ---
@@ -385,7 +386,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 |
 | A01 | `GET /api/catalog?version=` (최신이면 304) | - |
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | 고객 |
-| 알림 | `GET /api/notifications` | 로그인 |
+| 알림 | `GET /api/notifications`, `DELETE /api/notifications/{notificationId}` (지우기는 본인 알림만) | 로그인 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
@@ -431,4 +432,4 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 같은 FCM 토큰이 여러 계정에 남을 수 있다 | `MemberMapper.xml` `updateFcmToken` | 다른 계정의 주문 알림이 같은 폰으로 감 | SCRUM-71 |
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
-| 명세서 서버 부분(기술 스택, 내 정보 API, 알림 삭제)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |
+| 명세서 서버 부분(기술 스택, 내 정보 API)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |

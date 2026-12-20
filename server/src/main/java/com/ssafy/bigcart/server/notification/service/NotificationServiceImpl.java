@@ -1,5 +1,7 @@
 package com.ssafy.bigcart.server.notification.service;
 
+import com.ssafy.bigcart.server.global.error.BusinessException;
+import com.ssafy.bigcart.server.global.error.ErrorCode;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.dto.NotificationDto;
 import com.ssafy.bigcart.server.notification.dto.NotificationResponseDto;
@@ -42,6 +44,14 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional(readOnly = true)
     public List<NotificationResponseDto> getMyNotifications(long userId) {
         return mapper.findByUserId(userId, INBOX_LIMIT).stream().map(NotificationResponseDto::from).toList();
+    }
+
+    @Override
+    public void deleteMine(long userId, long notificationId) {
+        // 남의 알림 id 가 있는지 드러내지 않게 FORBIDDEN 과 나누지 않는다.
+        if (mapper.deleteMine(notificationId, userId) == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "알림을 찾을 수 없어요.");
+        }
     }
 
     @Override
