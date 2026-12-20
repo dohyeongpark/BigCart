@@ -28,7 +28,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 40개(로그인 필요 27개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 23개 클래스 122개.
+- **규모**: 앱 API 41개(로그인 필요 28개) + 관리자 웹 8개, 테이블 12개, 매퍼 XML 11개, Java 약 6천 줄, 테스트 23개 클래스 123개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -137,7 +137,7 @@ flowchart LR
 
 ### 5.1 인증
 
-- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(26개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다.
+- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(28개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다.
 - `LoginUserArgumentResolver` 순서
   1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id)와 `role` 을 꺼낸다.
   2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다.
@@ -251,7 +251,8 @@ sequenceDiagram
 - 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼가 받는 알림은 회원권 심사 결과뿐이고, 새 주문을 쇼퍼에게 알리는 기능은 아직 없다.
 - FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
 - 담음(`pick`)은 알림함에 남기지 않고 FCM 만 보낸다(`refreshOrder`).
-- 알림함 조회(`GET /api/notifications`)는 최근 50건. 읽음 표시는 없어서 `read` 는 항상 `false` 다.
+- 알림함 조회(`GET /api/notifications`)는 최근 50건. `read` 는 `notification.read_at` 이 있으면 `true` 다.
+- 모두 읽음(`POST /api/notifications/read-all`)은 앱이 알림함을 열 때 부른다. `UPDATE notification SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL` 한 문장이라 본인 알림만 바뀌고, 이미 읽은 알림의 시각은 그대로다. 여러 번 불러도 결과가 같다(204).
 - 알림 삭제(`DELETE /api/notifications/{notificationId}`)는 본인 알림만 지운다. `WHERE id = ? AND user_id = ?` 조건으로 한 번에 지워 주인까지 확인하고, 지운 행이 없으면 없는 알림과 남의 알림을 나누지 않고 404 `NOT_FOUND` 로 답한다.
 - 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고 로그아웃 때 지운다. 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
 
@@ -386,7 +387,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 |
 | A01 | `GET /api/catalog?version=` (최신이면 304) | - |
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | 고객 |
-| 알림 | `GET /api/notifications`, `DELETE /api/notifications/{notificationId}` (지우기는 본인 알림만) | 로그인 |
+| 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (읽음·지우기는 본인 알림만) | 로그인 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
@@ -396,7 +397,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 15. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-20 `9c8c76f` 기준 23개 클래스 122개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 70초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-20 SCRUM-69 작업 기준 23개 클래스 123개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 71초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -419,16 +420,15 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
 - 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
 - 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
-- 알림 읽음 처리 (`NotificationResponseDto`, SCRUM-69), FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`. 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다).
+- FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`. 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다).
 - Stamp 등급 구간 확정 (`StampGrade`, 명세 11장).
 - `PageResponseDto` 를 `global` 로 옮기기.
 - `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80). `TOO_MANY_REQUESTS` 는 아직 앱에 없다(SCRUM-78).
 
-2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. SCRUM-71(같은 FCM 토큰이 여러 계정에 남음)도 고쳐서 지웠다(`9c8c76f`). 전후 비교는 `portfolio/server/` 에 있다.
+2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. SCRUM-71(같은 FCM 토큰이 여러 계정에 남음)도 고쳐서 지웠다(`9c8c76f`). SCRUM-69(알림 읽음 처리 없음)도 고쳐서 지웠다. 전후 비교는 `portfolio/server/` 에 있다.
 
 | 문제 | 위치 | 영향 | Jira |
 |---|---|---|---|
-| 알림 읽음 처리가 없다 | `NotificationResponseDto` | 앱 홈의 알림 빨간 점이 꺼지지 않음 | SCRUM-69 |
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 명세서 서버 부분(기술 스택, 내 정보 API)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |

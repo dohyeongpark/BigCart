@@ -19,6 +19,7 @@
 | SCRUM-70 | 상품 누적 주문 수가 오르지 않음 | `2026-12-19-total-order-count.md` |
 | SCRUM-79 | 후기 요약을 같은 상품에 여러 번 생성 | `2026-12-19-review-summary-dedupe.md` |
 | SCRUM-71 | 같은 FCM 토큰이 여러 계정에 남아 다른 계정의 알림이 감. 등록할 때 다른 계정의 같은 토큰을 비움(FCM `UNREGISTERED` 정리는 남음) | `2026-12-20-fcm-token-dedupe.md` |
+| SCRUM-69 | 알림 읽음 처리 없음(앱 홈 빨간 점이 꺼지지 않음). `read_at` 컬럼과 `POST /api/notifications/read-all` 추가(앱 연동은 남음) | `2026-12-20-notification-read.md` |
 
 ## 한눈에 보기
 
@@ -27,7 +28,6 @@
 | 우선 | Jira | 분류 | 문제 | 영향 |
 | --- | --- | --- | --- | --- |
 | 2 | SCRUM-72 | 안정성 | FCM 호출에 타임아웃 없음 | FCM 이 느리면 API 요청 스레드까지 묶일 수 있음 |
-| 2 | SCRUM-69 | 기능 | 알림 읽음 처리 없음 | 앱 홈 알림 빨간 점이 꺼지지 않음 |
 | 3 | SCRUM-80 | 정리 | 중복 상수, 지난 주석, 끝난 TODO, LIKE 이스케이프 | 동작 영향 거의 없음 |
 | 3 | SCRUM-81 | 문서 | 명세서 서버 부분이 코드와 다름 | 문서를 믿고 작업하면 어긋남 |
 
@@ -41,16 +41,6 @@
 1. `RestClient` 에 연결 3초, 응답 5초 타임아웃을 둔 요청 팩토리를 넣는다.
 2. 큐가 찼을 때 요청 스레드가 직접 보내는 대신, 경고 로그를 남기고 버리는 정책으로 바꿀지 정한다. 알림함(DB)에는 이미 저장되므로 푸시 하나를 잃어도 앱이 다시 조회하면 보인다.
 3. 테스트: 응답을 늦게 주는 가짜 서버로 타임아웃 뒤 발송이 끝나는지 본다.
-
-### SCRUM-69 알림 읽음 처리
-
-**상황.** 알림 응답의 `read` 가 항상 `false` 다. `notification` 테이블에 읽음 컬럼이 없고 읽음 API 도 없다. 앱 홈은 안 읽은 알림이 하나라도 있으면 빨간 점을 띄워서, 알림이 한 번 오면 계속 켜져 있다. 명세 9장의 `DELETE /api/notifications/{id}` 도 없다.
-
-**해결 방법.**
-1. `notification.read_at` 컬럼을 추가한다. 시드 SQL 과 운영 DB 변경 SQL 을 같이 만든다.
-2. 읽음 API: 알림함을 열 때 부르는 `POST /api/notifications/read-all`(내 알림 모두 읽음). 응답의 `read` 는 `read_at` 이 있는지로 채운다.
-3. 알림 삭제 API 를 만들지, 명세에서 뺄지 정한다(SCRUM-81 과 같이).
-4. 앱 연동은 A 작업이라 API 모양을 먼저 공유한다.
 
 ### SCRUM-80 코드 정리
 
@@ -77,5 +67,5 @@
 
 - 시연 전에 고칠 것: 없음. SCRUM-71 은 2026-12-20 에 고쳤다. 거기서 뺀 FCM `UNREGISTERED` 토큰 정리(`HttpV1FcmSender` 의 TODO)는 실제 FCM 으로만 확인할 수 있어 남겼다. TODO: Jira 이슈 만들기.
 - 실제 운영 전에 반드시 고칠 것: SCRUM-72, SCRUM-78 에서 TODO 로 남긴 비밀번호 변경 뒤 JWT 무효화. 테스트 서버에서는 공격·부하가 없어 드러나지 않지만, 공개 서비스에서는 계정 탈취와 장애로 이어질 수 있다.
-- 앱과 같이 움직여야 하는 것: SCRUM-69(읽음 API), SCRUM-80(`RECEIPT_MISMATCH`). 서버를 고친 SCRUM-78(앱 `ApiErrorCode` 에 `TOO_MANY_REQUESTS`)과 SCRUM-77(쇼퍼 화면에서 `NameMasker` 를 빼고 닉네임 표시)은 앱 작업이 남았다.
+- 앱과 같이 움직여야 하는 것: SCRUM-80(`RECEIPT_MISMATCH`). 서버를 고친 SCRUM-69(앱이 알림함을 열 때 `read-all` 호출), SCRUM-78(앱 `ApiErrorCode` 에 `TOO_MANY_REQUESTS`)과 SCRUM-77(쇼퍼 화면에서 `NameMasker` 를 빼고 닉네임 표시)은 앱 작업이 남았다.
 - 수치: 이 문서의 항목은 아직 고치지 않아 전후 수치가 없다(측정 안 함).

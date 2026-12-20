@@ -204,6 +204,7 @@ erDiagram
         varchar title "NOT NULL"
         varchar body "NOT NULL"
         bigint order_id FK "NULL (회원권 심사 알림 등)"
+        datetime read_at "NULL = 안 읽음"
     }
 
     app_setting {
@@ -267,6 +268,7 @@ erDiagram
 - **상태 전이 순서**: DB는 값만 검사하고 순서는 검사하지 않는다. 전이할 때마다 `order_status_history` 에 한 행을 쌓는다.
 - **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (주문 `COMPLETED` 때 `PICKED` 수량만), `users.stamp_count` (Stamp 적립 때).
+- **알림 읽음**: `notification.read_at` 이 NULL 이면 안 읽음이다. `POST /api/notifications/read-all` 이 `WHERE user_id = ? AND read_at IS NULL` 로 본인의 안 읽은 알림에만 시각을 채운다.
 - **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
 
 ### 금액 규칙 (원 단위 정수)

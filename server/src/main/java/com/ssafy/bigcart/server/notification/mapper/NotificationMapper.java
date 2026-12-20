@@ -16,6 +16,9 @@ public interface NotificationMapper {
     /** 내 알림 하나를 지운다. 지운 행 수를 돌려준다(없거나 남의 알림이면 0). */
     int deleteMine(@Param("id") long id, @Param("userId") long userId);
 
+    /** 내 안 읽은 알림을 모두 지금 읽은 것으로 바꾼다. 이미 읽은 알림의 읽은 시각은 그대로 둔다. */
+    void markAllRead(@Param("userId") long userId);
+
     /** 받을 사람의 FCM 토큰. 로그아웃했거나 등록 전이면 null. */
     String findFcmToken(@Param("userId") long userId);
 

@@ -151,6 +151,41 @@ class NotificationApiIntegrationTest {
                 .hasStatusOk().bodyJson().extractingPath("$[*].id").asArray().contains((int) id);
     }
 
+    @Test
+    void 모두_읽음으로_바꾸면_내_알림만_읽음이_되고_새_알림은_안_읽음이다() {
+        long first = insertNotification(CUSTOMER, "읽을 알림 1");
+        long second = insertNotification(CUSTOMER, "읽을 알림 2");
+        long shopperOwn = insertNotification(SHOPPER, "쇼퍼 알림");
+
+        assertThat(mvc.post().uri("/api/notifications/read-all")
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath(readOf(first)).asArray().containsExactly(true);
+                    json.assertThat().extractingPath(readOf(second)).asArray().containsExactly(true);
+                });
+        // 남의 알림은 그대로 안 읽음이다
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatusOk().bodyJson().extractingPath(readOf(shopperOwn)).asArray().containsExactly(false);
+
+        // 모두 읽음 뒤에 온 알림은 안 읽음이다
+        long later = insertNotification(CUSTOMER, "나중 알림");
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatusOk().bodyJson().extractingPath(readOf(later)).asArray().containsExactly(false);
+
+        // 여러 번 불러도 같은 결과다
+        assertThat(mvc.post().uri("/api/notifications/read-all")
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    /** id 로 찾은 알림의 read 값. 다른 테스트가 쌓은 알림과 섞여 있어 위치로 찾지 않는다. */
+    private static String readOf(long id) {
+        return "$[?(@.id == " + id + ")].read";
+    }
+
     private long insertNotification(long userId, String title) {
         return new SimpleJdbcInsert(jdbc).withTableName("notification")
                 .usingColumns("user_id", "type", "title", "body")
