@@ -129,7 +129,7 @@ public class OrderServiceImpl implements OrderService {
         user.requireRole(Role.CUSTOMER);
         return mapper.selectOrdersByCustomer(user.id()).stream()
                 .map(o -> new OrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), o.currentAmount(),
-                        o.getCreatedAt(), o.getItemCount()))
+                        o.getCreatedAt(), o.getItemCount(), o.getRefundAmount()))
                 .toList();
     }
 

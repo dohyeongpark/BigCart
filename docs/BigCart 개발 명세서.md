@@ -315,7 +315,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
-| GET | /api/orders | 내 주문 목록 | F07, F22 |
+| GET | /api/orders | 내 주문 목록. 주문마다 `totalAmount`(승인 금액 − 환불액, 취소면 0)·`refundAmount`(환불액, 없으면 0) | F07, F22 |
 | GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null) | F08, O01, F10 |
 | POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만) | O04 |
 | GET | /api/shopper/orders/available | 수락 대기 주문. 각 주문에 매장 좌표 `storeLatitude`·`storeLongitude` 포함 | S01 |
