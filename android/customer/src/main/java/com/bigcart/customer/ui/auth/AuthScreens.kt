@@ -9,7 +9,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -203,6 +210,11 @@ data class SignupUiState(
     val name: String = "",
     val nickname: String = "",
     val phone: String = "",
+    /** 카카오(Daum) 우편번호 서비스에서 고른 우편번호·주소. 직접 입력하지 않는다. */
+    val zonecode: String = "",
+    val address: String = "",
+    /** 동·호수 등 상세 주소(직접 입력). */
+    val addressDetail: String = "",
     /** null = 확인 전, true = 사용 가능, false = 중복 */
     val emailAvailable: Boolean? = null,
     /** 닉네임 확인 결과(GET /api/auth/nickname-check). null = 확인 전, true = 사용 가능, false = 중복 */
@@ -224,6 +236,9 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
     fun onName(v: String) = _state.update { it.copy(name = v) }
     fun onNickname(v: String) = _state.update { it.copy(nickname = v, nicknameAvailable = null, nicknameError = null, error = null) }
     fun onPhone(v: String) = _state.update { it.copy(phone = v) }
+    /** 주소를 새로 고르면 앞 주소의 상세 주소는 맞지 않으므로 비운다. */
+    fun onAddressSelected(r: PostcodeResult) = _state.update { it.copy(zonecode = r.zonecode, address = r.address, addressDetail = "") }
+    fun onAddressDetail(v: String) = _state.update { it.copy(addressDetail = v) }
 
     /**
      * 닉네임 "중복 확인" 버튼. 글자 수(2~20자)는 앱에서 먼저 보고, 비속어·중복은 서버(GET /api/auth/nickname-check)가 판단한다.
@@ -260,6 +275,7 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
             _state.update { it.copy(error = "닉네임 중복 확인을 해 주세요.") }; return
         }
         _state.update { it.copy(loading = true) }
+        // TODO(B-서버): POST /api/auth/signup 에 주소 칸(우편번호·주소·상세 주소)이 없어 아직 보내지 않는다. 생기면 SignupRequest 에 넣는다.
         viewModelScope.launch {
             repo.signup(SignupRequest(s.email.trim(), s.password, s.name.trim(), s.phone.trim(), nickname = nickname))
                 .onSuccess { _state.update { it.copy(loading = false, done = true) } }
@@ -285,10 +301,43 @@ internal const val NICKNAME_LENGTH_MESSAGE = "닉네임은 ${NicknameRule.MIN_LE
 private fun Throwable.nicknameMessage(): String =
     if ((this as? ApiException)?.code == ApiErrorCode.INVALID_INPUT) NICKNAME_LENGTH_MESSAGE else userMessage()
 
+/**
+ * 주소 칸과 "주소 검색" 버튼 둘 다 우편번호 서비스 창을 연다.
+ * 고른 뒤에는 우편번호 · 주소(잘리지 않게 한 줄 전체) · 상세 주소로 나눠 보여 준다.
+ */
+@Composable
+private fun SignupAddressFields(s: SignupUiState, onSearch: () -> Unit, onDetail: (String) -> Unit) {
+    val selected = s.address.isNotEmpty()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+        AddressSearchField(s.zonecode, if (selected) "우편번호" else "주소 (선택)", onSearch, Modifier.weight(1f))
+        BcButton("주소 검색", onSearch, type = BcButtonType.Secondary)
+    }
+    if (selected) {
+        AddressSearchField(s.address, "주소", onSearch, Modifier.fillMaxWidth())
+        BcTextField(s.addressDetail, onDetail, "상세 주소 (동·호수)")
+    }
+}
+
+/** 직접 입력하지 않고 누르면 주소 검색을 여는 칸. 포커스(키보드)를 받지 않고, 위에 덮은 칸이 누르기를 받는다. */
+@Composable
+private fun AddressSearchField(value: String, label: String, onSearch: () -> Unit, modifier: Modifier) {
+    Box(modifier) {
+        BcTextField(value, {}, label, Modifier.fillMaxWidth().focusProperties { canFocus = false })
+        Box(Modifier.matchParentSize().clickable(onClickLabel = "주소 검색", role = SemanticsRole.Button, onClick = onSearch))
+    }
+}
+
 @Composable
 fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.done) { if (s.done) onDone() }
+    var searchingAddress by rememberSaveable { mutableStateOf(false) }
+    if (searchingAddress) {
+        PostcodeSearchDialog(
+            onSelected = { vm.onAddressSelected(it); searchingAddress = false },
+            onDismiss = { searchingAddress = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background).navigationBarsPadding().imePadding()) {
         DetailTopAppBar("회원가입", onBack = onDone)
@@ -317,6 +366,7 @@ fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
                 s.nicknameAvailable == false -> Text("이미 사용 중인 닉네임이에요.", style = BcType.caption12, color = BcColor.ErrorText)
             }
             BcTextField(s.phone, vm::onPhone, "휴대폰 번호", keyboardType = KeyboardType.Phone)
+            SignupAddressFields(s, onSearch = { searchingAddress = true }, onDetail = vm::onAddressDetail)
             s.error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         }
         BottomActionBar {

@@ -54,6 +54,7 @@ import com.bigcart.customer.ui.auth.LoginScreen
 import com.bigcart.customer.ui.auth.LoginUiState
 import com.bigcart.customer.ui.auth.ShopperApplyScreen
 import com.bigcart.customer.ui.auth.LoginViewModel
+import com.bigcart.customer.ui.auth.PostcodeResult
 import com.bigcart.customer.ui.auth.SignupScreen
 import com.bigcart.customer.ui.auth.SignupViewModel
 import com.bigcart.customer.ui.cart.CartScreen
@@ -350,4 +351,7 @@ class CustomerScreenshotTest {
     @Test fun findPw_done() = findPwShot("findPw_done", FindPasswordUiState(step = FindPasswordStep.Done))
     @Test fun shopperApply() = shot("shopperApply") { ShopperApplyScreen({}) }
     @Test fun signup() = shot("signup") { SignupScreen({}, SignupViewModel(Auth())) }
+    @Test fun signup_address() = shot("signup_address") {
+        SignupScreen({}, SignupViewModel(Auth()).apply { onAddressSelected(PostcodeResult("41585", "대구 북구 대학로 80")); onAddressDetail("101동 1001호") })
+    }
 }

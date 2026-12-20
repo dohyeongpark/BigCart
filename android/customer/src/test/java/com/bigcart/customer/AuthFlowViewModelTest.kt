@@ -14,6 +14,7 @@ import com.bigcart.customer.ui.auth.FindPasswordStep
 import com.bigcart.customer.ui.auth.FindPasswordViewModel
 import com.bigcart.customer.ui.auth.LoginViewModel
 import com.bigcart.customer.ui.auth.NICKNAME_LENGTH_MESSAGE
+import com.bigcart.customer.ui.auth.PostcodeResult
 import com.bigcart.customer.ui.auth.SignupViewModel
 import kotlinx.coroutines.test.TestScope
 import com.bigcart.customer.ui.auth.formatRemaining
@@ -78,6 +79,19 @@ class AuthFlowViewModelTest {
         vm.login(); advanceUntilIdle()
         assertNull(repo.lastExpectedRole)
         assertNotNull(vm.state.value.error)
+    }
+
+    // ---------- 회원가입 주소 ----------
+
+    @Test fun `우편번호 서비스에서 주소를 다시 고르면 상세 주소를 비운다`() {
+        val vm = SignupViewModel(repo)
+        vm.onAddressSelected(PostcodeResult("41585", "대구 북구 대학로 80"))
+        vm.onAddressDetail("101호")
+        assertEquals("101호", vm.state.value.addressDetail)
+        vm.onAddressSelected(PostcodeResult("13529", "경기 성남시 분당구 판교역로 166"))
+        assertEquals("13529", vm.state.value.zonecode)
+        assertEquals("경기 성남시 분당구 판교역로 166", vm.state.value.address)
+        assertEquals("", vm.state.value.addressDetail)
     }
 
     // ---------- 아이디 찾기 ----------
