@@ -1,7 +1,7 @@
 # 알림 읽음 처리 추가
 
 - Jira: SCRUM-69 (관련: SCRUM-29 FCM 발송·알림함, SCRUM-85 알림 삭제)
-- 커밋: 이 문서가 들어간 `SCRUM-69 feat: 알림 읽음 처리 API 추가` 커밋 (브랜치 `feature/SCRUM-69-notification-read`)
+- 커밋: `7354ba6` `SCRUM-69 feat: 알림 읽음 처리 API 추가` (브랜치 `feature/SCRUM-69-notification-read`, master 병합 `00be8e0`)
 
 ## 배경
 
@@ -61,7 +61,7 @@ UPDATE notification SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL
 
 ## 배포 순서
 
-새 서버는 알림을 조회할 때 `read_at` 을 읽는다. 컬럼이 없는 DB 에 새 서버를 먼저 올리면 `GET /api/notifications` 가 500 을 낼 것이다(코드로 추론, 실행해 보지 않음). 그래서 배포 전에 VM 에서 `db-migration/2026-12-20_notification_read_at.sql` 을 먼저 실행한다. 지금 배포된 서버는 `read_at` 을 읽지 않고, 알림을 넣을 때 컬럼 이름을 적어서 넣는다. 그래서 컬럼이 먼저 생겨도 그대로 돈다(코드로 확인).
+새 서버는 알림을 조회할 때 `read_at` 을 읽는다. 컬럼이 없는 DB 에 새 서버를 먼저 올리면 `GET /api/notifications` 가 500 을 낼 것이다(코드로 추론, 실행해 보지 않음). 그래서 배포 전에 VM 에서 `db-migration/2026-12-20_notification_read_at.sql` 을 먼저 실행한다. 이전 서버는 `read_at` 을 읽지 않고, 알림을 넣을 때 컬럼 이름을 적어서 넣는다. 그래서 컬럼이 먼저 생겨도 그대로 돈다(코드로 확인). 2026-12-20 배포도 이 순서로 했다(아래 확인).
 
 ## 확인
 
@@ -74,11 +74,16 @@ UPDATE notification SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL
   - 한 번 더 실행하면 `ERROR 1060 Duplicate column name 'read_at'` 이 나고, 테이블 정의는 그대로다.
   - 새 `01_schema.sql` 로 만든 DB 와 `SHOW CREATE TABLE notification` 결과가 같다.
 - 실행 계획: 같은 컨테이너, 시드 알림 4행에서 `EXPLAIN UPDATE notification SET read_at = NOW() WHERE user_id = 2 AND read_at IS NULL` 을 봤다. 결과는 `type=range`, `key=idx_notification_user`, `key_len=8`, `rows=4` 다. 내 알림만 인덱스로 찾고 테이블 전체를 훑지 않는다. 행이 4개뿐이라 시간은 재지 않았다.
-- 앱 화면, 배포 서버: 확인 안 함. 응답 시간 같은 성능 수치: 측정 안 함.
+- 배포 서버 (2026-12-20)
+  - VM 에서 변경 SQL 을 먼저 실행했다. `read_at` 컬럼이 생겼고, 기존 알림 5행은 모두 안 읽음(NULL)으로 남았다.
+  - 그다음 master 를 푸시했다. 파이프라인 #312956 이 성공했다. test-server 214초(테스트 123개, 실패 0), deploy-server 72초.
+  - 토큰 없이 `POST /api/notifications/read-all` 을 불렀다. 배포 전에는 405, 배포 뒤에는 401(`UNAUTHORIZED`)이다. 경로가 생겼고 로그인을 요구한다는 뜻이다. `/v3/api-docs` 에도 이 경로가 204 응답으로 생겼다.
+  - 로그인한 사용자로 배포 서버에서 알림 조회와 모두 읽음을 부르는 것은 확인 안 함.
+- 앱 화면: 확인 안 함(앱 연동 전). 응답 시간 같은 성능 수치: 측정 안 함.
 
 ## 결론과 포기한 것
 
-- 서버가 읽음 상태를 저장하고 돌려준다. 빨간 점이 실제로 꺼지려면 앱이 알림함을 열 때 `read-all` 을 불러야 한다. 이 연동은 A 작업으로 남았다.
+- 서버가 읽음 상태를 저장하고 돌려준다. 빨간 점이 실제로 꺼지려면 앱이 알림함을 열 때 `read-all` 을 불러야 한다. 이 연동은 A 작업으로 남았고, 방법은 SCRUM-69 댓글로 전했다.
 - 알림함 목록을 받은 뒤 `read-all` 을 부르기 전에 새 알림이 오면, 그 알림은 목록에서 보기 전에 읽음이 된다. 두 요청 사이는 짧고, 그 알림의 FCM 푸시는 그대로 뜬다. 막으려면 `read-all` 에 마지막으로 본 알림 id 를 넘기면 된다. 앱이 넘길 값이 늘어서 이번에는 넣지 않았다.
 - 알림 하나만 읽음으로 바꾸기, 안 읽음으로 되돌리기는 만들지 않았다. 빨간 점을 끄는 데는 필요 없다.
 - 쇼퍼 앱에는 아직 알림함 화면이 없다. API 는 역할을 가리지 않으므로, 화면이 생기면 같은 API 를 쓴다.
