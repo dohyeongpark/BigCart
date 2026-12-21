@@ -17,7 +17,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -28,7 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-/** AI 장보기 담기 버튼: 누르는 즉시 로컬 장바구니(cart_item)에 넣고, 다시 누르면 AI 가 담은 수량만 뺀다. */
+/** AI 장보기 [모두 담기]/[선택한 것만 담기]: 넘겨받은 후보를 로컬 장바구니(cart_item)에 넣고, 이미 있으면 수량을 더한다. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AiCartViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -41,27 +43,26 @@ class AiCartViewModelTest {
     private fun vm() = AiCartViewModel(cart, StoreSelection(), Stores())
     private fun candidate(id: Long, qty: Int) = Candidate(productId = id, name = "상품$id", category = "", unitPrice = 1_000, quantity = qty, reason = "테스트")
 
-    @Test fun `담기 버튼을 누르면 바로 장바구니에 들어간다`() = runTest(dispatcher) {
+    @Test fun `담기를 누르면 후보 전부가 장바구니에 들어가고 몇 개 담았는지 알려 준다`() = runTest(dispatcher) {
         val vm = vm()
-        vm.add(candidate(7, 2)); advanceUntilIdle()
+        val messages = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.messages.collect { messages += it } }
+        vm.addAll(listOf(candidate(7, 2), candidate(8, 1))); advanceUntilIdle()
         assertEquals(2, dao.items.value[7]?.quantity)
+        assertEquals(1, dao.items.value[8]?.quantity)
+        assertEquals(listOf("2개를 장바구니에 담았어요"), messages)
         assertEquals("코스트코 대구점", vm.storeName.value)
     }
 
-    @Test fun `담기를 취소하면 AI 가 담은 수량만 빼고 직접 담은 수량은 남긴다`() = runTest(dispatcher) {
+    @Test fun `이미 장바구니에 있는 상품은 수량을 더한다`() = runTest(dispatcher) {
         cart.add(7, 1, "상품7", 1_000, 1) // 사용자가 직접 담은 1개
-        val vm = vm()
-        vm.add(candidate(7, 2)); advanceUntilIdle()
+        vm().addAll(listOf(candidate(7, 2))); advanceUntilIdle()
         assertEquals(3, dao.items.value[7]?.quantity)
-        vm.remove(candidate(7, 2)); advanceUntilIdle()
-        assertEquals(1, dao.items.value[7]?.quantity)
     }
 
-    @Test fun `AI 로만 담은 상품은 취소하면 장바구니에서 지운다`() = runTest(dispatcher) {
-        val vm = vm()
-        vm.add(candidate(9, 1)); advanceUntilIdle()
-        vm.remove(candidate(9, 1)); advanceUntilIdle()
-        assertNull(dao.items.value[9])
+    @Test fun `빈 목록이면 아무것도 담지 않는다`() = runTest(dispatcher) {
+        vm().addAll(emptyList()); advanceUntilIdle()
+        assertNull(dao.items.value[7])
     }
 }
 
