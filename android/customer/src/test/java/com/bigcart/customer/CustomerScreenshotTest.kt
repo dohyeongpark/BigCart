@@ -337,7 +337,7 @@ class CustomerScreenshotTest {
         CheckoutContent(
             CheckoutUiState(
                 address = "대구 수성구 · 101동 1203호", requestNote = "공동현관을 지나 집 문 앞에 놓아 주세요.",
-                items = checkoutItems, quote = QuoteResponse(34_440, 3_444, 3_500, 41_384), storeDistanceM = 4_800.0,
+                items = checkoutItems, quote = QuoteResponse(34_440, 3_500, 3_500, 41_440), storeDistanceM = 4_800.0,
             ),
             {}, {}, {}, {},
         )
@@ -348,7 +348,7 @@ class CustomerScreenshotTest {
             CheckoutUiState(
                 address = "서울 중구 세종대로 110", items = checkoutItems, storeDistanceM = 236_000.0,
                 quote = QuoteResponse(
-                    34_440, 3_444, 3_500, 41_384,
+                    34_440, 3_500, 3_500, 41_440,
                     deliveryAvailable = false, deliveryUnavailableReason = "선택한 매장에서 20km 이내만 배송할 수 있어요.",
                 ),
             ),
