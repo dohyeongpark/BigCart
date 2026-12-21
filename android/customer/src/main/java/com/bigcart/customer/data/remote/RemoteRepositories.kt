@@ -68,6 +68,8 @@ class RemoteProductRepository @Inject constructor(private val api: ProductApi) :
     override suspend fun getStores() = apiCall { api.getStores() }
     override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int) =
         apiCall { api.getProducts(storeId, category, keyword, page) }
+    override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int, sort: String?) =
+        apiCall { api.getProducts(storeId, category, keyword, page, sort = sort) }
     override suspend fun getProduct(productId: Long) = apiCall { api.getProduct(productId) }
 }
 

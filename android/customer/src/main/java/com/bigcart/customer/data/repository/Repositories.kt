@@ -53,6 +53,10 @@ interface AuthRepository {
 interface ProductRepository {
     suspend fun getStores(): Result<List<StoreDto>>
     suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>>
+
+    /** 정렬([sort] = GET /api/products 의 sort 값)을 붙인 목록. 기본은 정렬 없이 부른다(가짜 저장소는 앱에서 정렬). */
+    suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int, sort: String?): Result<PageResponse<ProductDto>> =
+        getProducts(storeId, category, keyword, page)
     suspend fun getProduct(productId: Long): Result<ProductDetailDto>
 }
 

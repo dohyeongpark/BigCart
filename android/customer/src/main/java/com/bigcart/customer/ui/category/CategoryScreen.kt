@@ -21,6 +21,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +52,8 @@ import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
+import com.bigcart.core.designsystem.IconBox
+import com.bigcart.core.designsystem.ProductCardGrid
 import com.bigcart.core.designsystem.ProductCardList
 import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.UiState
@@ -56,6 +71,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -65,6 +81,8 @@ data class CategoryUiState(
     /** 상위 탭 안의 하위 카테고리(DB product.category). null = 탭 전체 */
     val sub: String? = null,
     val products: UiState<List<ProductDto>> = UiState.Loading,
+    val sort: ProductSort = ProductSort.Popular,
+    val layout: ProductLayout = ProductLayout.List,
 )
 
 @HiltViewModel
@@ -97,12 +115,27 @@ class CategoryViewModel @Inject constructor(
 
     fun retry() = load()
 
+    /** 정렬을 바꾸면 서버에 sort 를 붙여 다시 받는다(서버가 아직 무시해서 앱에서도 같은 기준으로 늘어놓는다). */
+    fun selectSort(sort: ProductSort) {
+        if (_state.value.sort == sort) return
+        _state.update { it.copy(sort = sort) }
+        load()
+    }
+
+    fun toggleLayout() = _state.update {
+        it.copy(layout = if (it.layout == ProductLayout.List) ProductLayout.Grid else ProductLayout.List)
+    }
+
+    private var loadJob: Job? = null
+
+    /** 20개 한 페이지가 아니라 마지막 페이지까지 모두 받아 보여 준다. 탭·정렬을 빨리 바꾸면 앞 요청은 취소한다. */
     private fun load() {
         val s = _state.value
         _state.update { it.copy(products = UiState.Loading) }
-        viewModelScope.launch {
-            repo.getProducts(storeSelection.storeId.value, (s.sub ?: s.category).ifBlank { null }, null, 0)
-                .onSuccess { page -> _state.update { it.copy(products = UiState.Success(page.content)) } }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            repo.getAllProducts(storeSelection.storeId.value, (s.sub ?: s.category).ifBlank { null }, s.sort.apiValue)
+                .onSuccess { list -> _state.update { it.copy(products = UiState.Success(s.sort.applyTo(list))) } }
                 .onFailure { e -> _state.update { it.copy(products = UiState.Error(e.message ?: "오류")) } }
         }
     }
@@ -157,17 +190,93 @@ fun CategoryScreen(
             is UiState.Success -> if (p.data.isEmpty()) {
                 ContentState(BcIcons.inventory, "이 카테고리에는 아직 상품이 없어요")
             } else {
-                LazyColumn(contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                    items(p.data, key = { it.id }) { item ->
-                        ProductCardList(
-                            name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
-                            art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
-                            onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
-                        )
+                ListToolbar(
+                    count = p.data.size, sort = s.sort, layout = s.layout,
+                    onSort = vm::selectSort, onToggleLayout = vm::toggleLayout,
+                )
+                when (s.layout) {
+                    ProductLayout.List -> LazyColumn(
+                        contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
+                        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                    ) {
+                        items(p.data, key = { it.id }) { item ->
+                            ProductCardList(
+                                name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
+                                art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
+                                onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
+                            )
+                        }
+                    }
+                    ProductLayout.Grid -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
+                        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                    ) {
+                        gridItems(p.data, key = { it.id }) { item ->
+                            ProductCardGrid(
+                                name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
+                                art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
+                                onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 목록 위 줄: "상품 N개" · 정렬 드롭다운 · 카드/리스트 전환 버튼. */
+@Composable
+private fun ListToolbar(
+    count: Int,
+    sort: ProductSort,
+    layout: ProductLayout,
+    onSort: (ProductSort) -> Unit,
+    onToggleLayout: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = BcSpace.lg.dp, end = BcSpace.sm.dp, top = BcSpace.sm.dp, bottom = BcSpace.xs.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        Text("상품 ${count}개", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+        var open by remember { mutableStateOf(false) }
+        Box {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(BcRadius.button.dp))
+                    .border(1.dp, BcColor.Line, RoundedCornerShape(BcRadius.button.dp))
+                    .clickable(onClickLabel = "정렬 바꾸기") { open = true }
+                    .padding(start = BcSpace.md.dp, end = BcSpace.sm.dp, top = BcSpace.xs.dp, bottom = BcSpace.xs.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+            ) {
+                Text(sort.label, style = BcType.body14Medium, color = BcColor.Text)
+                Icon(BcIcons.down, null, tint = BcColor.Sub, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BcColor.Background) {
+                ProductSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                option.label,
+                                style = if (option == sort) BcType.body14Medium else BcType.body14Regular,
+                                color = if (option == sort) BcColor.Primary else BcColor.Text,
+                            )
+                        },
+                        trailingIcon = if (option == sort) {
+                            { Icon(BcIcons.check, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp)) }
+                        } else null,
+                        onClick = { open = false; onSort(option) },
+                    )
+                }
+            }
+        }
+        // 지금 보기의 반대쪽 아이콘을 보여 준다: 리스트일 때 카드 아이콘, 카드일 때 리스트 아이콘.
+        if (layout == ProductLayout.List) IconBox(BcIcons.gridView, "카드로 보기", onToggleLayout)
+        else IconBox(BcIcons.listView, "리스트로 보기", onToggleLayout)
     }
 }
 
