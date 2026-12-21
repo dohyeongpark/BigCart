@@ -64,7 +64,14 @@ data class ShopperMyActions(
 private val SUPPORT_PHONE: String? = null
 
 @Composable
-fun ShopperMainScreen(onOrder: (Long) -> Unit, onLogout: () -> Unit, vm: ShopperHomeViewModel = hiltViewModel()) {
+fun ShopperMainScreen(
+    onOrder: (Long) -> Unit,
+    onLogout: () -> Unit,
+    vm: ShopperHomeViewModel = hiltViewModel(),
+    /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
+    requestedTab: ShopperTab? = null,
+    onTabConsumed: () -> Unit = {},
+) {
     val context = LocalContext.current
     val s by vm.state.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
@@ -73,6 +80,12 @@ fun ShopperMainScreen(onOrder: (Long) -> Unit, onLogout: () -> Unit, vm: Shopper
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 탭 화면 재진입 시 재조회
     LaunchedEffect(Unit) { vm.loadProfile() }
     var tab by rememberSaveable { mutableStateOf(ShopperTab.Today) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            tab = requestedTab
+            onTabConsumed()
+        }
+    }
     // 다른 탭에서 뒤로 가기는 앱을 끄지 않고 오늘 주문 탭으로 돌아온다.
     BackHandler(enabled = tab != ShopperTab.Today) { tab = ShopperTab.Today }
     val my = ShopperMyActions(

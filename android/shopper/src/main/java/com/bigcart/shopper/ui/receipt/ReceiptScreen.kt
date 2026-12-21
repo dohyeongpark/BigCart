@@ -509,7 +509,13 @@ class ReceiptViewModel @Inject constructor(
 }
 
 @Composable
-fun ReceiptScreen(onBack: () -> Unit, onDeparted: () -> Unit = onBack, vm: ReceiptViewModel = hiltViewModel()) {
+fun ReceiptScreen(
+    onBack: () -> Unit,
+    onDeparted: () -> Unit = onBack,
+    vm: ReceiptViewModel = hiltViewModel(),
+    /** 결제 완료 [배달 준비 보기](시안 12-21 ReceiptPaid → ShopperDelivery): 쇼퍼 홈 배달 탭. */
+    onDeliveryReady: () -> Unit = onBack,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val o by vm.order.collectAsStateWithLifecycle()
@@ -560,7 +566,7 @@ fun ReceiptScreen(onBack: () -> Unit, onDeparted: () -> Unit = onBack, vm: Recei
         onOpenPhotoSource = vm::openPhotoSource,
         onClosePhotoSource = vm::closePhotoSource,
         // 시안 ReceiptPaid → ReceiptDeliveryReady: 주문 화면으로 돌아가 [배송 출발] 을 누른다.
-        onDeliveryReady = onBack,
+        onDeliveryReady = onDeliveryReady,
     )
 
     when (val d = o) {

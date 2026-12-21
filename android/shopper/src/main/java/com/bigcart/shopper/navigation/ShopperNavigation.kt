@@ -1,8 +1,11 @@
 package com.bigcart.shopper.navigation
 
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.navigation.Route
 import com.bigcart.shopper.ui.main.ShopperMainScreen
 import com.bigcart.shopper.ui.membership.MembershipVerifyScreen
@@ -14,6 +17,9 @@ import com.bigcart.shopper.ui.receipt.ReceiptScreen
  * 쇼퍼 화면 그래프. app 의 NavHost 에서 호출한다.
  * 버튼 동작(수락·도착·담음/품절·영수증·배송)은 각 화면의 ViewModel 이 서버 API 로 처리하고, 여기서는 화면 이동만 잇는다.
  */
+/** 쇼퍼 홈에 열어 달라고 할 탭(ShopperTab 이름). */
+const val REQUESTED_SHOPPER_TAB = "requestedShopperTab"
+
 fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> Unit) {
     val back: () -> Unit = { navController.popBackStack() }
 
@@ -31,9 +37,15 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
         )
     }
     composable<Route.ShopperMembership> { MembershipVerifyScreen(onBack = back) }
-    composable<Route.ShopperHome> {
+    composable<Route.ShopperHome> { entry ->
         // 하단 탭 4개(오늘 주문·피킹·배달·마이). 주문 상세·영수증은 이 위에 쌓인다.
-        ShopperMainScreen(onOrder = { navController.navigate(Route.ShopperOrder(it)) }, onLogout = onLogout)
+        val requested by entry.savedStateHandle.getStateFlow<String?>(REQUESTED_SHOPPER_TAB, null).collectAsStateWithLifecycle()
+        ShopperMainScreen(
+            onOrder = { navController.navigate(Route.ShopperOrder(it)) },
+            onLogout = onLogout,
+            requestedTab = requested?.let { runCatching { ShopperTab.valueOf(it) }.getOrNull() },
+            onTabConsumed = { entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null },
+        )
     }
     composable<Route.ShopperOrder> {
         ShopperOrderScreen(
@@ -43,6 +55,13 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
     }
     composable<Route.ShopperReceipt> {
         // 배송 출발까지 마치면 주문 화면으로 돌아간다(주문 화면은 재진입 시 서버에서 다시 불러온다).
-        ReceiptScreen(onBack = back, onDeparted = back)
+        ReceiptScreen(
+            onBack = back,
+            onDeparted = back,
+            onDeliveryReady = {
+                runCatching { navController.getBackStackEntry(Route.ShopperHome).savedStateHandle[REQUESTED_SHOPPER_TAB] = ShopperTab.Delivery.name }
+                navController.popBackStack(Route.ShopperHome, inclusive = false)
+            },
+        )
     }
 }
