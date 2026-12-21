@@ -21,6 +21,7 @@ import com.bigcart.core.network.dto.PasswordResetVerifyRequest
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.ReviewCreateRequest
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewUpdateRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
@@ -91,6 +92,8 @@ class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : Ord
 }
 
 class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : ReviewRepository {
+    override suspend fun getReviews(productId: Long, sort: ReviewSort, page: Int) =
+        apiCall { api.getReviews(productId, sort = sort.name, page = page, size = REVIEW_PAGE_SIZE) }
     override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
         var page = 0
         while (true) {
@@ -113,3 +116,6 @@ class RemoteMemberRepository @Inject constructor(private val api: MemberApi) : M
     override suspend fun getNotifications() = apiCall { api.getNotifications() }
     override suspend fun registerFcmToken(token: String) = apiCall { api.updateFcmToken(FcmTokenRequest(token)) }
 }
+
+/** 상품 상세에서 한 번에 불러오는 상품평 수. 더 보기를 누르면 다음 쪽을 읽는다. */
+private const val REVIEW_PAGE_SIZE = 10

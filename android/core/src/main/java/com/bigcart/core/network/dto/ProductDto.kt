@@ -65,6 +65,8 @@ data class ReviewDto(
     val authorNickname: String,
     val rating: Int,
     val content: String,
+    /** 작성 시각(서버 LocalDateTime 문자열, 예: 2026-12-04T12:00:00). 날짜만 잘라 표시한다. */
+    val createdAt: String? = null,
 )
 
 /** POST /api/products/{productId}/reviews 요청. 받은 주문 품목 하나에 하나만 쓸 수 있다(서버 ReviewCreateRequestDto). */
@@ -86,6 +88,16 @@ data class ReviewUpdateRequest(
 object ReviewRule {
     const val MAX_RATING = 5
     const val MAX_CONTENT = 1_000
+
+    /** 서버가 AI 후기 요약(A02)을 만드는 최소 후기 수(서버 ReviewSummaryServiceImpl.MIN_REVIEWS). 안내 문구에만 쓴다. */
+    const val SUMMARY_MIN_REVIEWS = 5
+}
+
+/** GET /api/products/{productId}/reviews 의 sort 값(서버 ReviewSort). */
+enum class ReviewSort(val label: String) {
+    LATEST("최신순"),
+    HIGHEST("별점 높은 순"),
+    LOWEST("별점 낮은 순"),
 }
 
 @Serializable

@@ -311,7 +311,7 @@ class CustomerScreenshotTest {
     // ---------- 상세 화면 ----------
 
     @Test fun productDetail() {
-        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), cartRepo(emptyList()), StoreSelection())
+        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), DetailReviews(), cartRepo(emptyList()), StoreSelection())
         shot("productDetail") { ProductDetailScreen({}, vm) }
     }
 

@@ -14,6 +14,7 @@ import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 
@@ -72,6 +73,12 @@ interface OrderRepository {
 
 /** 상품평(F10~F13). 받은 품목에만 쓸 수 있고, 본인 글만 고치거나 지울 수 있다(판단은 서버). */
 interface ReviewRepository {
+    /**
+     * 상품의 상품평 목록(F11, GET /api/products/{productId}/reviews). 작성자 이름은 서버가 가려서 준다.
+     * 기본 구현은 이 기능을 쓰지 않는 테스트용 가짜를 위한 것이다.
+     */
+    suspend fun getReviews(productId: Long, sort: ReviewSort, page: Int): Result<PageResponse<ReviewDto>> =
+        Result.failure(UnsupportedOperationException("getReviews"))
     /**
      * 내가 쓴 상품평을 수정 화면에 채우기 위해 읽는다. 없으면 NOT_FOUND.
      * TODO(B-서버): 한 건 조회 API(GET /api/reviews/{reviewId})가 없어 상품의 상품평 목록에서 id 로 찾는다.

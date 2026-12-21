@@ -19,6 +19,7 @@ import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
@@ -44,6 +45,16 @@ import javax.inject.Singleton
 private const val FAKE_DELAY = 300L
 
 object FakeData {
+    /** 상품 상세 상품평 예시(가린 이름은 서버가 준다고 가정). */
+    val sampleReviews = listOf(
+        ReviewDto(101, "정○○", 5, "냉동했다가 구워 먹으면 갓 산 것 같아요. 크림치즈랑 같이 담는 걸 추천해요.", "2026-12-04T12:00:00"),
+        ReviewDto(102, "배○○", 4, "맛은 좋은데 양이 많아서 반은 냉동했어요.", "2026-11-29T12:00:00"),
+        ReviewDto(103, "송○○", 5, "크기가 커서 하나로도 든든해요. 아침 대용으로 딱이에요.", "2026-11-23T12:00:00"),
+        ReviewDto(104, "강○○", 3, "혼자 먹기엔 많아요. 소분해서 보관하세요.", "2026-11-18T12:00:00"),
+        ReviewDto(105, "임○○", 5, "가격 대비 양이 정말 많아요.", "2026-11-14T12:00:00"),
+        ReviewDto(106, "윤○○", 4, "쫄깃해요. 다음에도 살 거예요.", "2026-11-09T12:00:00"),
+        ReviewDto(107, "한○○", 5, "가족들이 다 좋아해요.", "2026-11-05T12:00:00"),
+    )
     val stores = listOf(
         StoreDto(1, "코스트코 대구점", "대구 북구 검단로 97", 35.90637, 128.618092, tel = "1899-9900"),
         StoreDto(2, "코스트코 대구혁신도시점", "대구 동구 첨단로 10", 35.877005, 128.730747, tel = "1899-9900"),
@@ -250,16 +261,16 @@ class FakeProductRepository @Inject constructor() : ProductRepository {
         return Result.success(
             ProductDetailDto(
                 id = p.id, name = p.name, category = p.category, price = p.price, imageUrl = p.imageUrl, unit = p.unit,
-                rating = 4.7, reviewCount = 312, orderCount = p.orderCount, storeName = "코스트코 대구점",
+                rating = 4.4, reviewCount = FakeData.sampleReviews.size, orderCount = p.orderCount, storeName = "코스트코 대구점",
                 unitPriceLabel = if (p.id == 1L) "개당 749원" else null,
                 // A02(B 담당) 응답 예시. 서버가 없을 때만 쓰는 고정 문구.
                 reviewSummary = ReviewSummaryDto(
                     pros = "쫄깃하고 크기가 커서 하나로도 든든해요",
                     cons = "혼자 먹기엔 많아서 냉동 보관이 필요해요",
                     recommendedFor = "아침을 간단히 해결하고 싶은 분",
-                    analyzedCount = 312,
+                    analyzedCount = FakeData.sampleReviews.size,
                 ),
-                reviews = listOf(ReviewDto(1, "민트초코", 5, "냉동했다가 구워 먹으면 갓 산 것 같아요. 크림치즈랑 같이 담는 걸 추천해요.")),
+                reviews = FakeData.sampleReviews.take(5),
             ),
         )
     }
@@ -338,6 +349,21 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
 @Singleton
 class FakeReviewRepository @Inject constructor() : ReviewRepository {
     private val reviews = mutableMapOf<Long, ReviewDto>()
+
+    /** 서버 없이 상품 상세의 상품평 목록·정렬·더 보기를 확인하는 고정 예시. 내가 쓴 상품평이 앞에 붙는다. */
+    override suspend fun getReviews(productId: Long, sort: ReviewSort, page: Int): Result<PageResponse<ReviewDto>> {
+        delay(FAKE_DELAY)
+        val all = (reviews.values.toList() + FakeData.sampleReviews).let { list ->
+            when (sort) {
+                ReviewSort.LATEST -> list
+                ReviewSort.HIGHEST -> list.sortedByDescending { it.rating }
+                ReviewSort.LOWEST -> list.sortedBy { it.rating }
+            }
+        }
+        val size = 5
+        val chunk = all.drop(page * size).take(size)
+        return Result.success(PageResponse(chunk, page, size, all.size.toLong(), last = (page + 1) * size >= all.size))
+    }
 
     override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
         delay(FAKE_DELAY)
