@@ -263,7 +263,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ## 8. 데이터 모델 (MySQL)
 
-기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
+기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림·찜 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
 
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
@@ -278,6 +278,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | review\_summary | product\_id(PK), pros, cons, recommended\_for, based\_on\_count, model, updated\_at | A02 캐시 |
 | stamp\_history | id(PK), user\_id, order\_id, created\_at | 주문 1건당 1행 |
 | notification | id(PK), user\_id, type, title, body, order\_id, created\_at, read\_at | 알림함 (서버 저장). read\_at 이 NULL 이면 안 읽음 |
+| wishlist | user\_id(PK, FK), product\_id(PK, FK), created\_at | 고객이 찜한 상품. 한 상품을 한 번만 찜할 수 있음(기본키), 찜한 순서는 created\_at |
 | app\_setting | setting\_key(PK), setting\_value | fee\_rate, delivery\_fee, surcharge\_fee, surcharge\_on |
 
 기기 로컬(Room)에는 `catalog_cache`(상품 스냅샷), `cart_item`, `my_order_history`(A01 RAG 검색용)를 둔다.
@@ -302,6 +303,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/notifications | 알림함 목록(최신 50개). 알림마다 `read` 는 읽음 여부 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND (앱 미연결) | F17 |
 | POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 (앱 미연결) | F17 |
+| GET | /api/wishlist | 내 찜 목록(고객). 상품 목록의 상품 한 개와 같은 모양 `{id, name, category, price, imageUrl, unit, orderCount}` 의 배열을 가장 최근에 찜한 순으로 준다. 페이지 없음. 상품 목록·상세 응답에는 찜 여부가 없으므로 앱은 이 목록의 `id` 로 하트를 칠한다 (앱 미연결) | — |
+| PUT / DELETE | /api/wishlist/{productId} | 찜하기·찜 풀기(고객) → 204. 여러 번 불러도 결과가 같다(이미 찜한 상품을 또 찜하거나 찜하지 않은 상품을 풀어도 204). 없는 상품이나 푸드코트 메뉴를 찜하면 NOT\_FOUND (앱 미연결) | — |
 | POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 | F02, M01 |
 | GET | /api/shoppers/membership | 내 회원권 상태 `{status, rejectReason, submittedAt, reviewedAt, validUntil}`. `status` 는 PENDING·APPROVED·REJECTED·EXPIRED, `validUntil` 은 승인이 유효한 마지막 날(yyyy-MM-dd, APPROVED·EXPIRED 일 때만). 미제출이면 값이 모두 null | F02, M01 |
 | GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |
