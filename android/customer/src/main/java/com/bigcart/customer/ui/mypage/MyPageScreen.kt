@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -50,6 +51,7 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
@@ -57,6 +59,8 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.core.util.NameMasker
+import com.bigcart.core.util.openDialer
+import com.bigcart.core.util.openMapSearch
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
@@ -201,6 +205,7 @@ fun MyPageContent(
 /** 이용 매장 안내: 서버 매장 목록(이름·주소). 배송은 선택 매장에서 직선 20km 이내만 가능하다는 안내를 함께 둔다. */
 @Composable
 private fun StoresSheet(stores: UiState<List<StoreDto>>, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     BcBottomSheet(onDismiss) {
         Text("이용 매장 안내", style = BcType.title20, color = BcColor.Navy)
         when (stores) {
@@ -213,6 +218,8 @@ private fun StoresSheet(stores: UiState<List<StoreDto>>, onRetry: () -> Unit, on
                         Text(st.name, style = BcType.body15Medium, color = BcColor.Text)
                         Text(st.address, style = BcType.caption12, color = BcColor.Sub)
                     }
+                    IconBox(BcIcons.directions, "${st.name} 길 찾기", { openMapSearch(context, st.name, st.address) }, tint = BcColor.Primary)
+                    if (st.tel != null) IconBox(BcIcons.phone, "${st.name} 전화", { openDialer(context, st.tel) }, tint = BcColor.Primary)
                 }
             }
         }
