@@ -166,7 +166,9 @@ class AiShoppingViewModel @Inject constructor(
         val head = if (_state.value.offlineCatalog) "기기에 저장된 매장 상품에서 ${o.candidates.size}개를 골랐어요."
         else "${storeName}에서 판매하는 상품으로 ${o.candidates.size}개를 골랐어요."
         val amount = if (period == null) head else "$head ${people}인 기준 $period 분량이에요."
-        // 무엇을 기준으로 골랐는지 한 줄("고기·소시지·채소 위주예요"). 슬롯이 하나면 생략.
+        // 모델이 쓴 설명(숫자·가격은 걸러진 문장)이 있으면 그것을, 없으면 고른 기준 한 줄("고기·소시지·채소 위주예요").
+        // 개수·인원·기간은 모델이 아니라 하네스 값이다.
+        o.modelMessage?.let { return "$amount $it" }
         return if (o.basis.size < 2) amount else "$amount ${o.basis.joinToString("·")} 위주예요."
     }
 

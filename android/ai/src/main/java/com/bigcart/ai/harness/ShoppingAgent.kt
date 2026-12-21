@@ -48,6 +48,8 @@ class ShoppingAgent(
             val emptyMessage: String? = null,
             /** 고른 기준(슬롯 라벨, 우선순위 순). 답변 문구 "고기·채소 위주예요" 에 쓴다. */
             val basis: List<String> = emptyList(),
+            /** 모델이 쓴 한두 문장 답변(ModelTextGuard 통과분). 규칙 기반이거나 걸러졌으면 null → 화면은 하네스 문구. */
+            val modelMessage: String? = null,
         ) : Outcome {
             /** 카탈로그 가격 기준 합계(A01 예산 비교·표시용). 주문 금액은 서버 quote 가 정답. */
             val estimatedTotal: Int get() = candidates.sumOf { it.unitPrice * it.quantity }
@@ -128,7 +130,8 @@ class ShoppingAgent(
         // ④ 후보표 → 모델 선택(실패하면 규칙 기반)
         val rows = buildTable(pools)
         val reasonOf = { slot: Slot -> reason(plan, slot) }
-        val modelPicks = if (engine.isAvailable()) selectWithModel(guarded.text, constraints, rows, reasonOf) else null
+        val modelSelection = if (engine.isAvailable()) selectWithModel(guarded.text, constraints, rows, reasonOf) else null
+        val modelPicks = modelSelection?.picks
         val first = modelPicks ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
         // 예산이 남으면 펼친 부분을 채운다(최대 15개).
         val extra = if (constraints.budget != null) {
@@ -150,6 +153,7 @@ class ShoppingAgent(
             notices = notices(plan),
             emptyMessage = if (validated.candidates.isEmpty()) MSG_NOT_FOUND else null,
             basis = basisOf(pools, validated.candidates),
+            modelMessage = modelSelection?.message,
         )
     }
 
@@ -204,28 +208,43 @@ class ShoppingAgent(
         return rows
     }
 
-    /** 형식 오류는 재시도, 연속 [MAX_FORMAT_RETRIES]회 실패하거나 고른 게 없으면 null(규칙 기반). */
+    /** 모델 선택 결과(검증 통과분). [message] 는 ModelTextGuard 를 통과한 답변, 없으면 null. */
+    private data class ModelSelection(val picks: List<RawCandidate>, val message: String?)
+
+    /**
+     * 모델은 후보표 안에서만 고르고 이유·답변을 자유롭게 쓴다. 형식 오류는 재시도,
+     * 연속 [MAX_FORMAT_RETRIES]회 실패하거나 고른 게 없으면 null(규칙 기반).
+     * 이유는 "슬롯 · 모델 이유"(예: "고기 · 숯불에 굽기 좋아요"), 이유가 걸러지면 하네스 문구.
+     */
     private suspend fun selectWithModel(
         request: String,
         constraints: Constraints,
         rows: List<PromptBuilder.Row>,
         reasonOf: (Slot) -> String,
-    ): List<RawCandidate>? {
+    ): ModelSelection? {
         val byNumber = rows.associateBy { it.number }
         val tableCatalog = rows.associate { it.item.id to it.item }
         val user = PromptBuilder.selectUser(request, constraints, rows)
         repeat(MAX_FORMAT_RETRIES) {
             val output = runCatching { engine.generate(PromptBuilder.SELECT_SYSTEM, user) }.getOrElse { return null }
-            val picks = try {
-                ModelOutputParser.parsePick(output)
+            val selection = try {
+                ModelOutputParser.parseSelection(output)
             } catch (e: ModelFormatException) {
                 return@repeat
             }
             // 후보표 밖 번호는 버린다 → 없는 상품이 끼어들 경로가 없다.
-            val raw = picks.mapNotNull { (n, q) -> byNumber[n]?.let { RawCandidate(it.item.id, q, reasonOf(it.slot)) } }
+            val raw = selection.picks.mapNotNull { p ->
+                byNumber[p.number]?.let { row ->
+                    val why = ModelTextGuard.reason(p.reason)
+                    RawCandidate(row.item.id, p.quantity, if (why != null) "${row.slot.label} · $why" else reasonOf(row.slot))
+                }
+            }
             val validated = OutputValidator.validate(raw, tableCatalog, constraints.budget).candidates.take(VISIBLE_COUNT)
             if (validated.isEmpty()) return null
-            return validated.map { RawCandidate(it.productId, it.quantity, it.reason) }
+            return ModelSelection(
+                validated.map { RawCandidate(it.productId, it.quantity, it.reason) },
+                ModelTextGuard.message(selection.say),
+            )
         }
         return null
     }
@@ -248,7 +267,8 @@ class ShoppingAgent(
     companion object {
         const val VISIBLE_COUNT = 5
         const val MAX_FORMAT_RETRIES = 3
-        const val MAX_TABLE_ROWS = 25
+        /** 모델에게 보여 줄 후보 수(10~20개). 많으면 느리고 작은 모델이 헷갈린다. */
+        const val MAX_TABLE_ROWS = 20
         const val POOL_SIZE = 15
         const val PRIVACY_NOTICE = "기기 안에서 처리돼요 · 대화 내용은 서버로 보내지 않아요"
         const val MSG_NOT_FOUND = "관련 상품을 찾지 못했어요"
