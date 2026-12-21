@@ -160,6 +160,8 @@ class FakeAuthRepository @Inject constructor(
     private val registered = mutableSetOf("test@bigcart.com")
     /** 이미 쓰는 닉네임. 서버 흉내. */
     private val nicknames = mutableSetOf("빅카트")
+    /** 쇼퍼로 가입한 이메일. 로그인하면 승인 전 쇼퍼다. */
+    private val shoppers = mutableSetOf<String>()
 
     override suspend fun signup(request: SignupRequest): Result<Unit> {
         delay(FAKE_DELAY)
@@ -167,6 +169,7 @@ class FakeAuthRepository @Inject constructor(
         if (request.email in registered) return Result.failure(ApiException(ApiErrorCode.EMAIL_DUPLICATED))
         if (nickname != null && nickname in nicknames) return Result.failure(ApiException(ApiErrorCode.NICKNAME_DUPLICATED))
         registered += request.email
+        if (request.role == Role.SHOPPER) shoppers += request.email
         if (nickname != null) nicknames += nickname
         return Result.success(Unit)
     }
@@ -191,7 +194,7 @@ class FakeAuthRepository @Inject constructor(
         if (password.length < 4) return Result.failure(ApiException(ApiErrorCode.INVALID_CREDENTIALS))
         val res = when {
             email.startsWith("shopper") -> LoginResponse("fake-token", Role.SHOPPER, approved = true)
-            email.startsWith("pending") -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
+            email.startsWith("pending") || email in shoppers -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
             else -> LoginResponse("fake-token", Role.CUSTOMER)
         }
         if (expectedRole != null && res.role != expectedRole) return Result.failure(RoleMismatchException(res.role))

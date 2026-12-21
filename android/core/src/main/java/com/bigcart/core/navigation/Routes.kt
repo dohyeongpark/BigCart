@@ -16,6 +16,8 @@ sealed interface Route {
     @Serializable data class FindPassword(val shopper: Boolean = false) : Route
     /** 쇼퍼 지원 안내(로그인 화면 쇼퍼 회원 탭). */
     @Serializable data object ShopperApply : Route
+    /** 쇼퍼 가입(쇼퍼 지원하기 → role=SHOPPER 가입 → 자동 로그인 → 인증 대기). */
+    @Serializable data object ShopperSignup : Route
     @Serializable data object ShopperPending : Route
     @Serializable data object ShopperHome : Route
 

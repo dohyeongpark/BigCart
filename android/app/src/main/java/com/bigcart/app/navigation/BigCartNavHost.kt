@@ -4,10 +4,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -137,9 +134,11 @@ fun BigCartNavHost(
                 )
             }
             composable<Route.ShopperApply> {
-                // TODO(B-서버): 쇼퍼 지원서 제출 API 가 생기면 실제로 제출한다. 지금은 접수 준비 중 안내만.
-                var applied by rememberSaveable { mutableStateOf(false) }
-                ShopperApplyScreen(onBack = { nav.popBackStack() }, onApply = { applied = true }, applied = applied)
+                ShopperApplyScreen(onBack = { nav.popBackStack() }, onApply = { nav.navigate(Route.ShopperSignup) })
+            }
+            composable<Route.ShopperSignup> {
+                // 가입 뒤 자동 로그인되면 쇼퍼 첫 화면(인증 대기 → 회원권 인증)으로 간다.
+                SignupScreen(onDone = { nav.popBackStack() }, shopper = true, onLoggedIn = { nav.resetTo(homeFor(it)) })
             }
             composable<Route.FindPassword> {
                 FindPasswordScreen(onBack = { nav.popBackStack() }, onDone = { nav.popBackStack(Route.Login, inclusive = false) })

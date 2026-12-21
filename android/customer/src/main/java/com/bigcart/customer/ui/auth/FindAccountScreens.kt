@@ -415,12 +415,12 @@ fun FindPasswordContent(s: FindPasswordUiState, shopper: Boolean, onBack: () -> 
 // ---------------- 쇼퍼 지원 안내 ----------------
 
 /**
- * 로그인 화면 쇼퍼 회원 탭의 "쇼퍼 지원하기". 지원 자격·준비물 안내만 한다.
- * TODO(B-서버): 쇼퍼 지원서 제출 API(서류 업로드·심사 상태)가 생기면 [onApply] 를 연결한다. TODO(명세 9장)
+ * 로그인 화면 쇼퍼 회원 탭의 "쇼퍼 지원하기". 지원 자격·준비물을 안내하고, [지원하기]는 쇼퍼 가입(role=SHOPPER)으로 보낸다.
+ * 가입 뒤에는 바로 로그인돼 인증 대기 화면에서 회원권 사진을 내고 관리자 승인을 기다린다(SCRUM-99).
  * TODO: 지원 자격·제출 서류 목록은 운영 정책이 정해지면 고친다(지금은 앱 기능에서 필요한 것만 적었다).
  */
 @Composable
-fun ShopperApplyScreen(onBack: () -> Unit, onApply: () -> Unit = {}, applied: Boolean = false) {
+fun ShopperApplyScreen(onBack: () -> Unit, onApply: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(BcColor.Background).navigationBarsPadding()) {
         DetailTopAppBar("쇼퍼 지원하기", onBack, actions = { BcRoleBadge(true, Modifier.padding(end = BcSpace.md.dp)) })
         Column(Modifier.weight(1f)) {
@@ -439,15 +439,14 @@ fun ShopperApplyScreen(onBack: () -> Unit, onApply: () -> Unit = {}, applied: Bo
                 ApplySection(
                     "준비할 것",
                     listOf(
-                        BcIcons.shield to "본인 확인 서류",
+                        BcIcons.camera to "코스트코 회원권(앞면·뒷면 촬영)",
                         BcIcons.receipt to "정산 받을 계좌",
                     ),
                 )
                 NoticeCard("관리자 승인 후 주문을 받을 수 있어요", "승인 전에 로그인하면 \"인증 대기 중\" 화면이 보여요.", NoticeTone.Info, icon = BcIcons.clock)
-                if (applied) NoticeCard("지원서 접수는 준비 중이에요", "접수가 열리면 이 화면에서 바로 지원할 수 있어요.", NoticeTone.Neutral)
             }
         }
-        BottomActionBar { BcButton("지원하기", onApply, Modifier.fillMaxWidth(), enabled = !applied) }
+        BottomActionBar { BcButton("쇼퍼로 가입하기", onApply, Modifier.fillMaxWidth()) }
     }
 }
 
