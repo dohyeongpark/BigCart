@@ -84,6 +84,8 @@ interface ReviewRepository {
 
 interface MemberRepository {
     suspend fun getMe(): Result<MemberDto>
+    /** PUT /api/members/me/nickname. 겹치면 NICKNAME_DUPLICATED, 비속어면 NICKNAME_NOT_ALLOWED. */
+    suspend fun updateNickname(nickname: String): Result<Unit>
     suspend fun getNotifications(): Result<List<NotificationDto>>
     suspend fun registerFcmToken(token: String): Result<Unit>
 }

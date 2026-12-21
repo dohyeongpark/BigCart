@@ -32,6 +32,7 @@ fun CustomerMainScreen(
     onOrder: (Long) -> Unit,
     onNotifications: () -> Unit,
     onLoggedOut: () -> Unit,
+    onNickname: () -> Unit,
     /** 다른 화면이 요청한 탭(예: 취소된 주문의 "주문내역 보기"). 열고 나면 [onTabConsumed] 로 지운다. */
     requestedTab: CustomerTab? = null,
     onTabConsumed: () -> Unit = {},
@@ -63,6 +64,7 @@ fun CustomerMainScreen(
                     onLoggedOut = onLoggedOut,
                     onNotifications = onNotifications,
                     onOrders = { tab = CustomerTab.Orders },
+                    onNickname = onNickname,
                     onCart = onCart,
                 )
             }

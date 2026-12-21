@@ -366,7 +366,20 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
 
 @Singleton
 class FakeMemberRepository @Inject constructor() : MemberRepository {
-    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER))
+    private var nickname: String? = null
+
+    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER, nickname = nickname))
+
+    /** 서버 흉내: FakeAuthRepository 의 닉네임 확인과 같은 규칙. */
+    override suspend fun updateNickname(nickname: String): Result<Unit> {
+        delay(FAKE_DELAY)
+        val n = nickname.trim()
+        if (!NicknameRule.isValidLength(n)) return Result.failure(ApiException(ApiErrorCode.INVALID_INPUT))
+        if ("바보" in n) return Result.failure(ApiException(ApiErrorCode.NICKNAME_NOT_ALLOWED))
+        if (n == "빅카트") return Result.failure(ApiException(ApiErrorCode.NICKNAME_DUPLICATED))
+        this.nickname = n
+        return Result.success(Unit)
+    }
 
     override suspend fun getNotifications() = Result.success(
         listOf(

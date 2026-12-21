@@ -14,6 +14,7 @@ import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.FindEmailRequest
 import com.bigcart.core.network.dto.LoginRequest
+import com.bigcart.core.network.dto.NicknameRequest
 import com.bigcart.core.network.dto.PasswordResetCodeRequest
 import com.bigcart.core.network.dto.PasswordResetRequest
 import com.bigcart.core.network.dto.PasswordResetVerifyRequest
@@ -108,6 +109,7 @@ class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : R
 
 class RemoteMemberRepository @Inject constructor(private val api: MemberApi) : MemberRepository {
     override suspend fun getMe() = apiCall { api.getMe() }
+    override suspend fun updateNickname(nickname: String) = apiCall { api.updateNickname(NicknameRequest(nickname)) }
     override suspend fun getNotifications() = apiCall { api.getNotifications() }
     override suspend fun registerFcmToken(token: String) = apiCall { api.updateFcmToken(FcmTokenRequest(token)) }
 }

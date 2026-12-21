@@ -191,6 +191,7 @@ class CustomerScreenshotTest {
 
     private class Members(private val notifications: List<NotificationDto> = SAMPLE_NOTIFICATIONS) : MemberRepository {
         override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER))
+        override suspend fun updateNickname(nickname: String) = Result.success(Unit)
         override suspend fun getNotifications() = Result.success(notifications)
         override suspend fun registerFcmToken(token: String) = Result.success(Unit)
     }
@@ -295,7 +296,7 @@ class CustomerScreenshotTest {
         shot("orderList_empty") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
     }
 
-    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList()))) } }
+    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList())).also { it.loadMember() }) } }
 
     @Test fun myPage_stores() = shot("myPage_stores") {
         MyPageContent(MyPageUiState(stores = UiState.Success(FakeData.stores)), MySheet.Stores, {}, {}, {}, {})

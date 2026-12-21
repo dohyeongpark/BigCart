@@ -28,6 +28,8 @@ sealed interface Route {
     @Serializable data object OrderList : Route
     @Serializable data class OrderDetail(val orderId: Long) : Route
     @Serializable data object MyPage : Route
+    /** 닉네임 설정·변경(마이 탭). */
+    @Serializable data object NicknameEdit : Route
     /** 배달 완료 화면(받은 상품마다 상품평 버튼). 주문 상세의 배달 완료 안내에서 연다. */
     @Serializable data class DeliveryCompleted(val orderId: Long) : Route
     /**
