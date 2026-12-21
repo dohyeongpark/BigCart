@@ -1,5 +1,6 @@
 package com.bigcart.customer.ui.order
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,23 +29,26 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.bigcart.core.designsystem.BcBottomSheet
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcFilledField
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
-import com.bigcart.core.designsystem.BcTextField
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.NoticeCard
+import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.OrderItemRequest
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
+import com.bigcart.customer.data.SavedAddress
+import com.bigcart.customer.data.SavedAddresses
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartItemEntity
 import com.bigcart.customer.data.cart.CartRepository
@@ -61,9 +65,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import javax.inject.Inject
+
+/** 주문서 안에서 바뀌는 단계(시안 2026-12-21 03_일반_주문서). 같은 화면의 상태라 NavHost 경로를 따로 두지 않는다. */
+enum class CheckoutStep { Form, Calendar, AddressList, AddressEdit }
 
 data class CheckoutUiState(
     /** 문 앞 배송 주소. 수령 방식은 문 앞 배송 하나뿐이다. */
@@ -76,16 +85,32 @@ data class CheckoutUiState(
     val quote: QuoteResponse? = null,
     /** 매장에서 배송지까지 직선 거리(m). 안내 표시용이고 배송 가능 여부는 [quote] 의 서버 판정을 쓴다. */
     val storeDistanceM: Double? = null,
-    /** 배송 주소를 바꾸는 시트가 열려 있다. */
+    /** (이전 시안) 배송 주소 시트. 12-21 시안부터는 [step] 의 AddressList·AddressEdit 를 쓴다. */
     val addressSheet: Boolean = false,
-    /** 배달 받을 30분 구간. null 이면 가능한 빨리. */
+    /** (이전 시안) 배달 받을 30분 구간. 12-21 시안부터는 [deliveryDate]·[checkoutSlot] 를 쓴다. */
     val deliverySlot: DeliverySlot? = null,
-    /** 시간 선택 시트에 보여 줄 날짜들. null 이면 시트가 닫혀 있다. */
+    /** (이전 시안) 시간 선택 시트에 보여 줄 날짜들. */
     val timeSheet: List<DeliveryDay>? = null,
     val loading: Boolean = false,
     val error: String? = null,
     val createdOrderId: Long? = null,
-)
+
+    // ---- 12-21 시안 ----
+    val step: CheckoutStep = CheckoutStep.Form,
+    /** 고른 배송 날짜. null 이면 시간대·결제 버튼이 비활성화. */
+    val deliveryDate: LocalDate? = null,
+    /** 고른 2시간 배송 시간대. null 이면 결제 버튼 비활성화. */
+    val checkoutSlot: CheckoutSlot? = null,
+    /** 지금 고른 배송지(목록의 한 곳). 기본 배송지면 "기본 배송지" 표시. */
+    val selectedAddress: SavedAddress? = null,
+    val savedAddresses: List<SavedAddress> = emptyList(),
+    /** 주문 접수 화면의 결제 금액·요일(주문 뒤 장바구니가 비어도 보이게 남겨 둔다). */
+    val placedTotal: Int? = null,
+    val placedDate: LocalDate? = null,
+) {
+    /** 날짜와 시간대를 모두 골라야 결제할 수 있다. */
+    val scheduleReady: Boolean get() = deliveryDate != null && checkoutSlot != null
+}
 
 @HiltViewModel
 class CheckoutViewModel @Inject constructor(
@@ -94,6 +119,7 @@ class CheckoutViewModel @Inject constructor(
     private val storeSelection: StoreSelection,
     private val locator: AddressLocator,
     private val products: ProductRepository,
+    private val addressBook: SavedAddresses = SavedAddresses(),
 ) : ViewModel() {
     /** 배달 시간은 기기 시간대와 상관없이 매장이 있는 한국 시간으로 센다. 테스트에서 바꾼다. */
     internal var clock: Clock = Clock.system(ZoneId.of("Asia/Seoul"))
@@ -103,15 +129,45 @@ class CheckoutViewModel @Inject constructor(
 
     init {
         refreshQuote()
+        viewModelScope.launch { addressBook.items.collect { list -> _state.update { it.copy(savedAddresses = list) } } }
     }
+
+    fun now(): LocalDateTime = LocalDateTime.now(clock)
 
     fun setAddress(v: String) = _state.update { it.copy(address = v, error = null) }
 
-    fun openAddressSheet() = _state.update { it.copy(addressSheet = true) }
+    /** 화면을 처음 열 때 기본 배송지를 고른다(시안: 기본 배송지가 미리 선택됨). 좌표·20km 판정은 결제할 때 한다. */
+    fun useDefaultAddressIfEmpty() {
+        val s = _state.value
+        if (s.address.isNotBlank() || s.selectedAddress != null) return
+        val default = addressBook.items.value.firstOrNull { it.isDefault } ?: return
+        _state.update { it.copy(selectedAddress = default, address = default.full) }
+    }
 
-    fun closeAddressSheet() = _state.update { it.copy(addressSheet = false) }
+    fun openAddressSheet() = _state.update { it.copy(step = CheckoutStep.AddressList) }
 
-    /** 시트에서 고른 주소로 바로 좌표·견적(서버 20km 판정)을 받아 "매장에서 N km · 배송 가능"을 보여 준다. */
+    fun closeAddressSheet() = _state.update { it.copy(addressSheet = false, step = CheckoutStep.Form) }
+
+    fun openStep(step: CheckoutStep) = _state.update { it.copy(step = step, error = null) }
+
+    /** 주문서 안의 뒤로 가기: 새 배송지 → 배송지 목록, 목록·달력 → 주문서. */
+    fun backStep() = _state.update {
+        it.copy(step = if (it.step == CheckoutStep.AddressEdit) CheckoutStep.AddressList else CheckoutStep.Form)
+    }
+
+    /** 배송지 목록에서 "이 배송지로 주문": 그 주소로 바꾸고 날짜·시간을 다시 고르게 한다(시안 CheckoutAlternateAddress). */
+    fun chooseAddress(item: SavedAddress) {
+        _state.update { it.copy(selectedAddress = item, step = CheckoutStep.Form, deliveryDate = null, checkoutSlot = null) }
+        confirmAddress(item.full, _state.value.requestNote)
+    }
+
+    /** 새 배송지 "이 주소로 주문": 목록에 더하고 그 주소로 주문한다. */
+    fun addAddressAndChoose(zonecode: String, roadAddress: String, detail: String) {
+        if (roadAddress.isBlank()) { _state.update { it.copy(error = "도로명 주소를 입력해 주세요.") }; return }
+        chooseAddress(addressBook.add(zonecode, roadAddress, detail))
+    }
+
+    /** 고른 주소로 바로 좌표·견적(서버 20km 판정)을 받아 "매장에서 N km · 배송 가능"을 보여 준다. */
     fun confirmAddress(address: String, requestNote: String) {
         _state.update {
             it.copy(
@@ -130,11 +186,22 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    fun openTimeSheet() = _state.update { it.copy(timeSheet = deliveryDays(LocalDateTime.now(clock))) }
+    /** 12-21 시안: "배송 날짜 선택" → 달력. */
+    fun openTimeSheet() = _state.update { it.copy(step = CheckoutStep.Calendar, error = null) }
 
     fun closeTimeSheet() = _state.update { it.copy(timeSheet = null) }
 
     fun setDeliverySlot(slot: DeliverySlot?) = _state.update { it.copy(deliverySlot = slot, timeSheet = null, error = null) }
+
+    /** 달력에서 날짜 확정 → 주문서로 돌아가 그날 시간대를 보여 준다. 다른 날이면 시간대는 다시 고른다. */
+    fun selectDate(date: LocalDate) = _state.update {
+        it.copy(deliveryDate = date, checkoutSlot = it.checkoutSlot?.takeIf { s -> s.date == date }, step = CheckoutStep.Form, error = null)
+    }
+
+    fun selectSlot(slot: CheckoutSlot) {
+        if (slot.isClosed(now())) { _state.update { it.copy(error = DELIVERY_TIME_PASSED) }; return }
+        _state.update { it.copy(checkoutSlot = slot, error = null) }
+    }
 
     private suspend fun items() = cart.getForOrder().map { OrderItemRequest(it.productId, it.quantity) }
 
@@ -166,7 +233,7 @@ class CheckoutViewModel @Inject constructor(
         val s = _state.value
         val address = s.address.trim()
         if (address.isEmpty()) { _state.update { it.copy(error = "배송 주소를 입력해 주세요.") }; return }
-        if (s.deliverySlot?.isSelectable(LocalDateTime.now(clock)) == false) {
+        if (s.deliverySlot?.isSelectable(now()) == false || s.checkoutSlot?.isClosed(now()) == true) {
             _state.update { it.copy(error = DELIVERY_TIME_PASSED) }
             return
         }
@@ -182,7 +249,7 @@ class CheckoutViewModel @Inject constructor(
                 _state.update { it.copy(loading = false) }
                 return@launch
             }
-            // TODO(B-서버): 주문 API 에 배달 희망 시간 항목이 없어 s.deliverySlot 은 아직 보내지 않는다. 항목이 생기면 여기서 함께 보낸다. TODO(명세 9장)
+            // TODO(B-서버): 주문 API 에 배송 날짜·시간대 항목이 없어 s.deliveryDate·s.checkoutSlot 은 아직 보내지 않는다. TODO(명세 9장)
             orders.createOrder(
                 CreateOrderRequest(
                     storeId = storeSelection.storeId.value, items = items(),
@@ -191,7 +258,7 @@ class CheckoutViewModel @Inject constructor(
                 ),
             ).onSuccess { id ->
                 cart.removeOrdered()
-                _state.update { it.copy(loading = false, createdOrderId = id) }
+                _state.update { it.copy(loading = false, createdOrderId = id, placedTotal = quote.totalAmount, placedDate = it.deliveryDate) }
             }.onFailure { e ->
                 _state.update { it.copy(loading = false, error = (e as? ApiException)?.code?.message ?: "주문에 실패했어요.") }
             }
@@ -202,23 +269,51 @@ class CheckoutViewModel @Inject constructor(
 internal const val ADDRESS_NOT_FOUND = "주소를 찾지 못했어요. 도로명 주소로 다시 입력해 주세요."
 internal const val DELIVERY_TIME_PASSED = "고른 배달 시간을 더는 쓸 수 없어요. 시간을 다시 골라 주세요."
 
+/**
+ * 주문서. 결제가 끝나면 같은 자리에서 "주문 접수" 화면을 보여 주고, [주문 상세 보기] 로 [onOrderPlaced] 한다.
+ * [onDone] 은 주문 접수 화면의 뒤로 가기(메인으로).
+ */
 @Composable
-fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (Long) -> Unit, vm: CheckoutViewModel = hiltViewModel()) {
+fun CheckoutScreen(
+    onBack: () -> Unit,
+    onOrderPlaced: (Long) -> Unit,
+    onDone: () -> Unit = onBack,
+    vm: CheckoutViewModel = hiltViewModel(),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(s.createdOrderId) { s.createdOrderId?.let(onOrderPlaced) }
-    Box(Modifier.fillMaxSize()) {
-        CheckoutContent(
+    LaunchedEffect(Unit) { vm.useDefaultAddressIfEmpty() }
+    val placedId = s.createdOrderId
+    if (placedId != null) {
+        BackHandler { onDone() }
+        CheckoutPlacedContent(placedId, s.placedTotal, s.placedDate, onBack = onDone, onDetail = { onOrderPlaced(placedId) })
+        return
+    }
+    BackHandler(enabled = s.step != CheckoutStep.Form) { vm.backStep() }
+    when (s.step) {
+        CheckoutStep.Form -> CheckoutContent(
             s, onBack,
             onChangeAddress = vm::openAddressSheet,
             onOpenTime = vm::openTimeSheet,
             onPlaceOrder = vm::placeOrder,
+            onSelectSlot = vm::selectSlot,
+            now = vm.now(),
         )
-        if (s.addressSheet) AddressSheet(s.address, s.requestNote, vm::confirmAddress, vm::closeAddressSheet)
-        s.timeSheet?.let { DeliveryTimeSheet(it, s.deliverySlot, vm::setDeliverySlot, vm::closeTimeSheet) }
+        CheckoutStep.Calendar -> CheckoutCalendar(
+            YearMonth.from(s.deliveryDate ?: vm.now().toLocalDate()), vm.now(), s.deliveryDate,
+            onBack = vm::backStep, onSelect = vm::selectDate,
+        )
+        CheckoutStep.AddressList -> AddressListContent(
+            s.savedAddresses, onBack = vm::backStep, onChoose = vm::chooseAddress,
+            onNew = { vm.openStep(CheckoutStep.AddressEdit) },
+        )
+        CheckoutStep.AddressEdit -> AddressEditContent(onBack = vm::backStep, error = s.error, onSubmit = vm::addAddressAndChoose)
     }
 }
 
-/** 주문서 시안(2026-12-21): 문 앞 배송 → 주문 상품 → 결제 예정 금액 → 하단 "N원 주문하기". */
+/**
+ * 주문서 시안(2026-12-21): 배송 날짜 → 배송 시간(14·16·18시, 마감 표시) → 배송지(배송지 변경) → 결제 예정 금액
+ * → 하단 "N원 결제하기"(날짜·시간 고르기 전에는 회색 안내).
+ */
 @Composable
 internal fun CheckoutContent(
     s: CheckoutUiState,
@@ -226,87 +321,105 @@ internal fun CheckoutContent(
     onChangeAddress: () -> Unit,
     onOpenTime: () -> Unit,
     onPlaceOrder: () -> Unit,
+    onSelectSlot: (CheckoutSlot) -> Unit = {},
+    now: LocalDateTime = LocalDateTime.now(ZoneId.of("Asia/Seoul")),
 ) {
     val deliveryBlocked = s.quote?.deliveryAvailable == false
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("주문서", onBack)
-        HorizontalDivider(color = BcColor.Line)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp + BcSpace.sm.dp),
-            verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
+                .padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
-            // 문 앞 배송
-            Text("문 앞 배송", style = BcType.title20, color = BcColor.Navy)
-            AddressCard(s.address, s.requestNote, onChangeAddress)
-            DeliveryRangeLine(s.quote, s.storeDistanceM, hasAddress = s.address.isNotBlank())
-            // 시안에는 없지만 배달 희망 시간(30분 단위) 선택을 유지한다.
-            DeliveryTimeCard(s.deliverySlot, onOpenTime)
+            CheckoutSectionTitle("배송 날짜")
+            CheckoutDateField(s.deliveryDate, onOpenTime)
 
-            // 주문 상품
-            Row(Modifier.fillMaxWidth().padding(top = BcSpace.sm.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("주문 상품", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.weight(1f))
-                Text("총 ${s.items.sumOf { it.quantity }}개", style = BcType.body14Regular, color = BcColor.Sub)
+            CheckoutSectionTitle("배송 시간")
+            val date = s.deliveryDate
+            if (date == null) Text("배송 날짜를 고르면 시간을 선택할 수 있어요.", style = BcType.body14Regular, color = BcColor.Sub)
+            Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                if (date == null) {
+                    CHECKOUT_SLOT_STARTS.forEach { start ->
+                        val label = CheckoutSlot(LocalDate.MIN, start).label
+                        CheckoutSlotRow(label, enabled = false, closed = false, selected = false) {}
+                    }
+                } else {
+                    checkoutSlots(date).forEach { slot ->
+                        CheckoutSlotRow(slot.label, enabled = true, closed = slot.isClosed(now), selected = slot == s.checkoutSlot) { onSelectSlot(slot) }
+                    }
+                }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                s.items.forEach { OrderLine(it) }
-            }
-            HorizontalDivider(color = BcColor.Line)
+
+            AddressCard(s.selectedAddress, s.address, onChangeAddress)
+            DeliveryRangeLine(s.quote, s.storeDistanceM, hasAddress = s.address.isNotBlank())
 
             // 결제 예정 금액
-            Text("결제 예정 금액", style = BcType.title20, color = BcColor.Navy)
-            val q = s.quote
-            if (q == null) {
-                Text("견적을 불러오는 중…", style = BcType.body14Regular, color = BcColor.Sub)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                    FeeLine("상품 금액", q.itemsAmount.toWon())
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface)
+                    .padding(BcSpace.lg.dp),
+                verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+            ) {
+                Text("결제 예정 금액", style = BcType.title20, color = BcColor.Navy)
+                val q = s.quote
+                if (q == null) {
+                    Text("견적을 불러오는 중…", style = BcType.body14Regular, color = BcColor.Sub)
+                } else {
+                    FeeLine("상품가", q.itemsAmount.toWon())
                     // TODO(명세 9장): 수수료율은 서버 정책(10%)을 글자로만 적었다. 서버가 비율을 주면 그 값을 쓴다.
                     FeeLine("대행 수수료 (10%)", q.serviceFee.toWon())
                     FeeLine("배송비", q.deliveryFee.toWon())
                     // TODO(B-서버): 견적 응답에 등급 할인 항목이 없어 0원으로 둔다. 항목이 생기면 그 값을 표시한다. TODO(명세 9장)
                     FeeLine("등급 할인", 0.toWon())
+                    HorizontalDivider(color = BcColor.Line)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("총 결제 예정 금액", style = BcType.price, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                        Text(q.totalAmount.toWon(), style = BcType.title20, color = BcColor.Navy)
+                    }
+                    Text("품절 상품 금액은 자동으로 환불돼요.", style = BcType.caption12, color = BcColor.Sub)
                 }
-                HorizontalDivider(color = BcColor.Line, modifier = Modifier.padding(vertical = BcSpace.sm.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("총 결제 예정 금액", style = BcType.price, color = BcColor.Navy, modifier = Modifier.weight(1f))
-                    Text(q.totalAmount.toWon(), style = BcType.title24, color = BcColor.Navy)
+            }
+
+            // 주문 상품(이전 시안에서 이어 온 목록)
+            if (s.items.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = BcSpace.sm.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("주문 상품", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                    Text("총 ${s.items.sumOf { it.quantity }}개", style = BcType.body14Regular, color = BcColor.Sub)
                 }
-                Text("품절 상품 금액은 자동으로 환불돼요.", style = BcType.caption12, color = BcColor.Sub)
+                s.items.forEach { OrderLine(it) }
             }
             s.error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         }
-        HorizontalDivider(color = BcColor.Line)
         BottomActionBar {
-            BcButton(
-                s.quote?.let { "${it.totalAmount.toWon()} 주문하기" } ?: "주문하기",
-                onPlaceOrder, Modifier.fillMaxWidth(), enabled = !s.loading && s.quote != null && !deliveryBlocked,
-            )
+            val q = s.quote
+            when {
+                s.deliveryDate == null -> com.bigcart.customer.ui.groupbuy.SplitDisabledBar("배송 날짜와 시간을 선택해 주세요")
+                s.checkoutSlot == null -> com.bigcart.customer.ui.groupbuy.SplitDisabledBar("배송 시간을 선택해 주세요")
+                else -> BcButton(
+                    q?.let { "${it.totalAmount.toWon()} 결제하기" } ?: "결제하기",
+                    onPlaceOrder, Modifier.fillMaxWidth(), enabled = !s.loading && q != null && !deliveryBlocked,
+                )
+            }
         }
     }
 }
 
-/** 회색 주소 카드: "배송 주소" + 주소 + 요청 사항, 오른쪽 흰 "변경" 버튼. */
+/** 연파랑 배송지 카드: "배송지" (+ 기본 배송지), 주소, 받는 사람, [배송지 변경]. */
 @Composable
-private fun AddressCard(address: String, requestNote: String, onChange: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface)
-            .padding(horizontal = BcSpace.lg.dp + BcSpace.xs.dp, vertical = BcSpace.lg.dp + BcSpace.xs.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun AddressCard(selected: SavedAddress?, address: String, onChange: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.InfoSurface)
+            .padding(BcSpace.lg.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-            Text("배송 주소", style = BcType.label12, color = BcColor.Sub)
-            if (address.isBlank()) {
-                Text("배송 주소를 입력해 주세요", style = BcType.title18, color = BcColor.Sub)
-            } else {
-                Text(address, style = BcType.title18, color = BcColor.Navy)
-            }
-            Text(
-                requestNote.ifBlank { "배송 요청 사항이 없어요" },
-                style = BcType.caption12, color = BcColor.Sub,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("배송지", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            if (selected?.isDefault == true) Text("기본 배송지", style = BcType.caption12, color = BcColor.Primary)
         }
-        BcButton("변경", onChange, Modifier.padding(start = BcSpace.md.dp), type = BcButtonType.Secondary)
+        val shown = selected?.display ?: address
+        Text(shown.ifBlank { "배송지를 선택해 주세요" }, style = BcType.body15Regular, color = if (shown.isBlank()) BcColor.Sub else BcColor.Text)
+        selected?.recipient?.let { Text(it, style = BcType.body14Regular, color = BcColor.Sub) }
+        BcButton("배송지 변경", onChange, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
     }
 }
 
@@ -342,27 +455,84 @@ private fun OrderLine(item: CartItemEntity) {
 @Composable
 private fun FeeLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = BcType.body15Regular, color = BcColor.Sub)
-        Text(value, style = BcType.body15Regular, color = BcColor.Text)
+        Text(label, style = BcType.body15Medium, color = BcColor.Text)
+        Text(value, style = BcType.body15Regular, color = BcColor.Sub)
     }
 }
 
-/** 배송 주소·요청 사항을 바꾸는 시트. 주소는 우편번호 검색이나 직접 입력. */
+/** 배송지 변경(시안 CheckoutAddressList): 저장된 배송지마다 [이 배송지로 주문], 아래 [새 배송지 입력]. */
 @Composable
-private fun AddressSheet(address: String, requestNote: String, onConfirm: (String, String) -> Unit, onDismiss: () -> Unit) {
-    var draftAddress by remember { mutableStateOf(address) }
-    var draftNote by remember { mutableStateOf(requestNote) }
+internal fun AddressListContent(items: List<SavedAddress>, onBack: () -> Unit, onChoose: (SavedAddress) -> Unit, onNew: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+        DetailTopAppBar("배송지 변경", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
+        ) {
+            items.forEach { item ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.lg.dp),
+                    verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                ) {
+                    Text(item.label, style = BcType.title20, color = BcColor.Navy)
+                    Text(item.display, style = BcType.body15Regular, color = BcColor.Text)
+                    BcButton("이 배송지로 주문", { onChoose(item) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                }
+            }
+        }
+        BottomActionBar { BcButton("새 배송지 입력", onNew, Modifier.fillMaxWidth()) }
+    }
+}
+
+/** 새 배송지(시안 CheckoutAddressEdit): 우편번호 · 도로명 주소(우편번호 검색) · 상세 주소 → [이 주소로 주문]. */
+@Composable
+internal fun AddressEditContent(onBack: () -> Unit, error: String?, onSubmit: (String, String, String) -> Unit) {
+    var zonecode by remember { mutableStateOf("") }
+    var road by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    BcBottomSheet(onDismiss) {
-        Text("배송 주소", style = BcType.title18, color = BcColor.Text)
-        Text("선택한 매장에서 20km 이내만 배송할 수 있어요", style = BcType.caption12, color = BcColor.Sub)
-        BcTextField(draftAddress, { draftAddress = it }, "주소")
-        BcButton("주소 검색", { searching = true }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
-        BcTextField(draftNote, { draftNote = it }, "배송 요청 사항 (예: 문 앞에 놓아 주세요)")
-        BcButton("이 주소로 받기", { onConfirm(draftAddress, draftNote) }, Modifier.fillMaxWidth(), enabled = draftAddress.isNotBlank())
+    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+        DetailTopAppBar("새 배송지", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+        ) {
+            Text("배달받을 주소를 알려 주세요", style = BcType.title20, color = BcColor.Navy)
+            BcFilledField(zonecode, { zonecode = it }, label = "우편번호", trailingText = "검색", trailingColor = BcColor.Primary, onTrailingClick = { searching = true })
+            BcFilledField(road, { road = it }, label = "도로명 주소")
+            BcFilledField(detail, { detail = it }, label = "상세 주소")
+            NoticeCard("문 앞 배달로 진행해요", "동·호수 등 기사님이 확인할 수 있는 정보를 적어 주세요.", NoticeTone.Info)
+            error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
+        }
+        BottomActionBar { BcButton("이 주소로 주문", { onSubmit(zonecode, road, detail) }, Modifier.fillMaxWidth(), enabled = road.isNotBlank()) }
     }
     if (searching) {
-        PostcodeSearchDialog(onSelected = { draftAddress = it.address; searching = false }, onDismiss = { searching = false })
+        PostcodeSearchDialog(onSelected = { zonecode = it.zonecode; road = it.address; searching = false }, onDismiss = { searching = false })
+    }
+}
+
+/** 주문 접수(시안 CheckoutPlaced): 초록 "주문이 접수됐어요 · 주문 번호", "토요일 문 앞 배달 · 결제 N원", [주문 상세 보기]. */
+@Composable
+internal fun CheckoutPlacedContent(orderId: Long, total: Int?, date: LocalDate?, onBack: () -> Unit, onDetail: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+        DetailTopAppBar("주문 접수", onBack)
+        Column(
+            Modifier.weight(1f).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
+        ) {
+            // TODO(명세 9장): 시안의 주문 번호 형식(BC-261219-1042)은 서버에 없다. 서버 주문 id 를 그대로 보여 준다.
+            NoticeCard("주문이 접수됐어요", "주문 번호 $orderId", NoticeTone.Success)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.lg.dp),
+                verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+            ) {
+                Text("${date?.let { weekdayName(it) + " " }.orEmpty()}문 앞 배달", style = BcType.title20, color = BcColor.Navy)
+                Text("선택한 시간에 맞춰 배달할게요.", style = BcType.body15Regular, color = BcColor.Text)
+                total?.let { Text("결제 ${it.toWon()}", style = BcType.title18, color = BcColor.Primary) }
+            }
+            Text("장보기 진행은 주문 상세에서 확인할 수 있어요.", style = BcType.body14Regular, color = BcColor.Sub)
+        }
+        BottomActionBar { BcButton("주문 상세 보기", onDetail, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -372,34 +542,59 @@ private val previewItems = listOf(
     CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 1),
     CartItemEntity(4, 1, "우유 2.3L×2", 7_980, 1),
 )
+private val previewAddress = SavedAddress(1, "기본 배송지", "03925", "서울 마포구 월드컵북로 21", "302호", "민지 · 010-0000-4829", true)
+private val previewNow = LocalDateTime.of(2026, 12, 19, 10, 0)
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 900)
+@Preview(showBackground = true, widthDp = 360, heightDp = 1000, name = "날짜·시간 선택 전")
 @Composable
 private fun CheckoutContentPreview() = BigCartTheme {
     CheckoutContent(
-        CheckoutUiState(
-            address = "대구 수성구 · 101동 1203호", requestNote = "공동현관을 지나 집 문 앞에 놓아 주세요.",
-            items = previewItems, quote = QuoteResponse(34_440, 3_500, 3_500, 41_440), storeDistanceM = 4_800.0,
-        ),
-        {}, {}, {}, {},
+        CheckoutUiState(selectedAddress = previewAddress, address = previewAddress.full, items = previewItems, quote = QuoteResponse(26_460, 2_646, 3_500, 34_440)),
+        {}, {}, {}, {}, now = previewNow,
     )
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 900)
+@Preview(showBackground = true, widthDp = 360, heightDp = 1000, name = "16시 선택")
 @Composable
-private fun CheckoutContentLoadingPreview() = BigCartTheme {
-    CheckoutContent(CheckoutUiState(items = previewItems), {}, {}, {}, {})
+private fun CheckoutSlotPreview() = BigCartTheme {
+    val date = LocalDate.of(2026, 12, 19)
+    CheckoutContent(
+        CheckoutUiState(
+            selectedAddress = previewAddress, address = previewAddress.full, items = previewItems,
+            quote = QuoteResponse(26_460, 2_646, 3_500, 34_440), deliveryDate = date, checkoutSlot = checkoutSlots(date)[1],
+        ),
+        {}, {}, {}, {}, now = previewNow,
+    )
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 900)
+@Preview(showBackground = true, widthDp = 360, heightDp = 900, name = "견적 불러오는 중")
+@Composable
+private fun CheckoutContentLoadingPreview() = BigCartTheme {
+    CheckoutContent(CheckoutUiState(items = previewItems), {}, {}, {}, {}, now = previewNow)
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 900, name = "배송 불가")
 @Composable
 private fun CheckoutContentOutOfRangePreview() = BigCartTheme {
     CheckoutContent(
         CheckoutUiState(
             address = "서울 중구 세종대로 110", items = previewItems, storeDistanceM = 236_000.0,
             quote = QuoteResponse(34_440, 3_500, 3_500, 41_440, deliveryAvailable = false, deliveryUnavailableReason = "선택한 매장에서 20km 이내만 배송할 수 있어요."),
-            error = null,
         ),
-        {}, {}, {}, {},
+        {}, {}, {}, {}, now = previewNow,
     )
 }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "배송지 변경")
+@Composable
+private fun AddressListPreview() = BigCartTheme {
+    AddressListContent(listOf(previewAddress, SavedAddress(2, "직장", "04048", "서울 마포구 독막로 18", "1202호")), {}, {}, {})
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "새 배송지")
+@Composable
+private fun AddressEditPreview() = BigCartTheme { AddressEditContent({}, null) { _, _, _ -> } }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "주문 접수")
+@Composable
+private fun PlacedPreview() = BigCartTheme { CheckoutPlacedContent(1042, 34_440, LocalDate.of(2026, 12, 19), {}, {}) }
