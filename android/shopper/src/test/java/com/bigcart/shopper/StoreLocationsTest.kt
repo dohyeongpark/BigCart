@@ -61,11 +61,11 @@ class StoreLocationsTest {
     }
 
     @Test fun `매장 50m 앞이면 도착 안내, 1km 밖이면 아니다`() {
-        val near = arrivalInfo("코스트코 대구점", 35.91105, 128.6110, locationAllowed = true)
+        val near = arrivalInfo("코스트코 대구점", 35.90682, 128.618092, locationAllowed = true)
         assertTrue(near.near)
         assertEquals("50m", near.distanceText)
 
-        val far = arrivalInfo("코스트코 대구점", 35.9206, 128.6110, locationAllowed = true)
+        val far = arrivalInfo("코스트코 대구점", 35.91637, 128.618092, locationAllowed = true)
         assertFalse(far.near)
         assertEquals("1.1km", far.distanceText)
     }
