@@ -271,3 +271,17 @@ CREATE TABLE notification (
   CONSTRAINT ck_notification_type CHECK (type IN
     ('STATUS_CHANGED', 'ITEM_PICKED', 'ITEM_SOLD_OUT', 'AUTO_CANCELED', 'STORE_ARRIVED', 'MEMBERSHIP_RESULT'))
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 13. 찜 목록
+--     created_at 은 목록을 찜한 순서로 정렬하는 데 쓰므로 다른 테이블과 달리 밀리초까지 둔다.
+-- ---------------------------------------------------------------------
+CREATE TABLE wishlist (
+  user_id    BIGINT      NOT NULL,
+  product_id BIGINT      NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (user_id, product_id),
+  KEY idx_wishlist_product (product_id),
+  CONSTRAINT fk_wishlist_user    FOREIGN KEY (user_id)    REFERENCES users (id)   ON DELETE CASCADE,
+  CONSTRAINT fk_wishlist_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
