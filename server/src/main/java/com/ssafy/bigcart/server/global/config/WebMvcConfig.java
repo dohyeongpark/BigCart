@@ -13,8 +13,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    /** 인증 없이 열리는 업로드 폴더. 회원권 사진 폴더(membership)는 넣지 않는다. */
-    private static final List<String> PUBLIC_UPLOAD_FOLDERS = List.of("receipt", "door");
+    /** 인증 없이 열리는 업로드 폴더(문 앞 배달 사진). 회원권 사진 폴더(membership)는 넣지 않는다. */
+    private static final List<String> PUBLIC_UPLOAD_FOLDERS = List.of("door");
 
     private final LoginUserArgumentResolver loginUserArgumentResolver;
     private final String uploadDir;

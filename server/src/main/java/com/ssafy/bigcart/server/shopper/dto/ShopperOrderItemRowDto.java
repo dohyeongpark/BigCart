@@ -11,6 +11,7 @@ public class ShopperOrderItemRowDto {
     private String status;
     private String zone;
     private String image;
+    private Integer receiptPrice;
 
     public long getId() { return id; }
     public void setId(long id) { this.id = id; }
@@ -28,6 +29,8 @@ public class ShopperOrderItemRowDto {
     public void setZone(String zone) { this.zone = zone; }
     public String getImage() { return image; }
     public void setImage(String image) { this.image = image; }
+    public Integer getReceiptPrice() { return receiptPrice; }
+    public void setReceiptPrice(Integer receiptPrice) { this.receiptPrice = receiptPrice; }
 
     /** 단가 × 수량. */
     public int amount() {

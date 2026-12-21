@@ -113,7 +113,7 @@ class MembershipAdminIntegrationTest {
         for (String uri : List.of(imageUrl,
                 "/uploads/./membership/" + fileName,
                 "/uploads//membership/" + fileName,
-                "/uploads/receipt/../membership/" + fileName,
+                "/uploads/door/../membership/" + fileName,
                 "/admin/memberships/" + membershipId + "/photo")) {
             statuses.put(uri, mvc.get().uri(uri).exchange().getResponse().getStatus());
         }
