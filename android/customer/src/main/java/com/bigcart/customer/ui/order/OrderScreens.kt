@@ -113,7 +113,13 @@ class OrderListViewModel @Inject constructor(private val repo: OrderRepository, 
 }
 
 @Composable
-fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewModel(), onCart: () -> Unit = {}) {
+fun OrderListScreen(
+    onOrder: (Long) -> Unit,
+    vm: OrderListViewModel = hiltViewModel(),
+    onCart: () -> Unit = {},
+    /** 시안 12-21 [다시 담기] → 장바구니에 다시 담기 확인 화면. null 이면 바로 담는다(이전 동작). */
+    onReorder: ((Long) -> Unit)? = null,
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val reordering by vm.reorderState.running.collectAsStateWithLifecycle()
     ReorderEffect(vm.reorderState, onCart)
@@ -141,7 +147,7 @@ fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewMo
                         items(past, key = { it.id }) { o ->
                             OrderHistoryCard(o, { onOrder(o.id) }) {
                                 BcButton(
-                                    if (reordering == o.id) "담는 중..." else "다시 담기", { vm.reorder(o.id) },
+                                    if (reordering == o.id) "담는 중..." else "다시 담기", { onReorder?.invoke(o.id) ?: vm.reorder(o.id) },
                                     Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
                                 )
                             }

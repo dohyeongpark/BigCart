@@ -6,4 +6,6 @@ import kotlinx.serialization.Serializable
 sealed interface MyRoute {
     /** 찜 내역(05_찜_내역). */
     @Serializable data object Wishlist : MyRoute
+    /** 주문내역 [다시 담기] 확인(12번 customerReorderReviewScreen). */
+    @Serializable data class ReorderReview(val orderId: Long) : MyRoute
 }

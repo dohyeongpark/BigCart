@@ -9,6 +9,7 @@ import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.navigation.Route
 import com.bigcart.customer.ui.ai.AiShoppingRoute
 import com.bigcart.customer.ui.cart.CartScreen
+import com.bigcart.customer.ui.order.ReorderReviewScreen
 import com.bigcart.customer.ui.groupbuy.CartPurchaseTab
 import com.bigcart.customer.ui.groupbuy.SmallCheckoutScreen
 import com.bigcart.customer.ui.groupbuy.SmallOrderDoneScreen
@@ -111,7 +112,16 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     composable<Route.Notifications> { NotificationScreen(onBack = back, onOrder = toOrder) }
 
     // 탭 밖에서 직접 열 때(예: 푸시 알림 딥링크)용 단독 경로.
-    composable<Route.OrderList> { OrderListScreen(onOrder = toOrder, onCart = toCart) }
+    composable<Route.OrderList> {
+        OrderListScreen(onOrder = toOrder, onCart = toCart, onReorder = { navController.navigate(MyRoute.ReorderReview(it)) })
+    }
+    // 12번 customerReorderReviewScreen → [장바구니에 N개 담기] → 장바구니(확인 화면은 백스택에서 뺀다).
+    composable<MyRoute.ReorderReview> {
+        ReorderReviewScreen(
+            onBack = back,
+            onCart = { navController.navigate(Route.Cart) { popUpTo<MyRoute.ReorderReview> { inclusive = true }; launchSingleTop = true } },
+        )
+    }
     composable<Route.MyPage> {
         MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart)
     }
