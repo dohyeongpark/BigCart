@@ -1,0 +1,56 @@
+# Figma 2026-12-21(15:00 이후) 화면 구현 진행표
+
+기준: `docs/figma/화면별_상호작용.md` + `docs/figma/BigCart_2026-12-21_After_1500_PNG/` 의 폴더 01~13.
+브랜치: `feature/figma-1221-screens` (master 6a35786 에서 분기). 커밋·push 안 함.
+
+## 진행 규칙 (사용자 지시 요약)
+- 번호 순서대로, 테스트·에뮬레이터·실제 API 없이 가짜 데이터만.
+- 이미 만든 화면은 UI 를 다시 만들지 않는다. 단 `화면별_상호작용.md` 에 바뀐 동작이 있으면 반드시 고친다.
+- 같은 화면의 다른 상태 PNG 는 새 Screen 이 아니라 기존 Screen 의 상태로 넣는다.
+- 컴파일 확인은 4·8·11번 뒤에만.
+
+## 번호별 상태
+
+| 번호 | 폴더 | 상태 | 수정한 파일 | 남은 문제 |
+|---|---|---|---|---|
+| 1 | 01_쇼퍼_회원가입 | 완료(기존 화면, 문구만 수정) | shopper `ui/pending/ShopperPendingScreen.kt` | 가입·카드 촬영·OCR·재인증·승인 대기 화면은 이미 있어 UI 는 넘어감. 문서와 다른 점만 고침: 승인 대기 [확인]→로그인, 미인증 "멤버십 인증하기", 반려 "멤버십 다시 인증하기". 피그마의 "1초 후 자동 전환"은 실제 OCR·서버 응답 시간으로 대신함. 승인 대기 PNG 의 하단 쇼퍼 탭(잠김)은 기존 화면에 없음 → 확인 필요 |
+| 2 | 02_하단_내비게이션 | 완료 | core `designsystem/Components.kt`(CustomerTab.Orders → GroupBuy "소분 구매"), customer `ui/main/CustomerMainScreen.kt`, `navigation/CustomerNavigation.kt`, `navigation/GroupBuyRoutes.kt`(신규), `ui/groupbuy/GroupBuyTab.kt`(신규, 11번에서 채움), test `CustomerScreenshotTest.kt`(Orders → My 참조만) | 고객 탭: 홈/카테고리/AI 장보기/소분 구매/마이. 주문내역은 마이 → `Route.OrderList`. 주문 상세 "주문내역 보기"도 `Route.OrderList`. 쇼퍼 탭(오늘 주문/피킹/배달/마이)은 이미 같아서 그대로. 소분 구매 아이콘은 `BcIcons.box`(Inventory2) 로 대신함 → 확인 필요 |
+| 3 | 03_일반_주문서 | 완료 | `ui/order/CheckoutScreen.kt`(다시 씀), `ui/order/CheckoutSchedule.kt`(신규: 달력·2시간 시간대), `data/SavedAddresses.kt`(신규: 배송지 목록), `navigation/CustomerNavigation.kt` | 기존 주문서가 문서와 달라서 고침: 배송 날짜(달력, 토요일만 파랑) → 배송 시간 14·16·18시(준비 2시간 안은 "마감") → 배송지 카드(기본 배송지·받는 사람·[배송지 변경]) → 결제 예정 금액. 날짜·시간 전엔 하단이 회색 안내. 배송지 변경 → 목록 [이 배송지로 주문] / [새 배송지 입력] → 새 배송지(우편번호 검색) [이 주소로 주문]. 배송지를 바꾸면 날짜·시간을 다시 고름(문서 CheckoutAlternateAddress). 결제 뒤 "주문 접수" 화면 → [주문 상세 보기]. 이전 30분 시간 시트(DeliveryTime.kt)와 VM 함수는 테스트가 써서 지우지 않음. 주문 상품 목록은 시안에 없지만 금액 카드 아래에 남김 |
+| 4 | 04_마이페이지 | 완료 | `ui/mypage/MyPageScreen.kt`, `ui/main/CustomerMainScreen.kt` | 마이 화면은 있어서 문서와 다른 부분만 더함: "내 쇼핑" 카드(주문내역 → 주문내역 화면, 찜 내역 → 5번), "최근 주문" 카드(내 주문 중 가장 최근 1건 → 주문 상세). 시안의 "내 스탬프 N개"는 데이터가 없어 넣지 않음 → 확인 필요. 최근 주문의 "OO 외 2종"은 목록 응답에 상품명이 없어 "상품 N개"로 대신함. 컴파일 확인: `:app:compileDebugKotlin` BUILD SUCCESSFUL (12-21) |
+| 5 | 05_찜_내역 | 완료(신규) | `data/Wishlist.kt`(신규), `ui/wishlist/WishlistScreen.kt`(신규), `navigation/MyRoutes.kt`(신규), `ui/product/ProductDetailScreen.kt`(하트 ↔ 찜), `navigation/CustomerNavigation.kt`, `ui/main/CustomerMainScreen.kt` | 마이 → 찜 내역. "N개 상품" 목록(상품 → 상세, 하트 → 해제), 해제 뒤 [실행 취소](직전 1개를 원래 자리로), 비면 "아직 찜한 상품이 없어요" + [상품 둘러보기](→ 카테고리 탭). 상품 상세 하트가 찜 내역과 이어짐(WishlistDetail* 상태). 찜 API 가 없어 앱 메모리에만 둠(앱 재시작 시 비어 있음) → TODO(B-서버). 시안은 하트가 파란색인데 상품 상세의 기존 하트는 분홍(Accent) 그대로 둠 → 확인 필요 |
+| 6 | 06_카테고리 | 대기 | | |
+| 7 | 07_홈_검색 | 대기 | | |
+| 8 | 08_영수증_OCR | 대기 | | |
+| 9 | 09_배달_완료 | 대기 | | |
+| 10 | 10_소분_구매_이전_버전 | 대기 | | |
+| 11 | 11_소분_구매와_장바구니 | 대기 | | |
+| 12 | 12_Customer_실제_연결 | 대기 | | |
+| 13 | 13_Shopper_실제_연결 | 대기 | | |
+
+## 준비 단계 기록
+
+### 빠지거나 겹치는 번호
+- 폴더 번호 01~13 빠짐 없음.
+- 10번은 문서에 "개편 전 기록", 현재 소분 구매는 11번 → 10번은 11번과 겹침.
+- 12번(Customer 실제 연결)은 03·04·05·06·07·09·11 폴더 PNG 와 같은 파일명이 대부분(앱 흐름에 연결된 프레임). 새 PNG: ai*CartState, ai*CachedCartState, aiShopping*, homeScreen, product*, order*, customer*, 장바구니_일반구매_*, 마이_주문내역과_찜내역, Customer_delivery* 등.
+- 13번(Shopper 실제 연결)은 08 폴더 Receipt* 와 같은 파일명 + Shopper*, picking*, receipt*Screen.
+- 폴더 안 PNG 번호: 03번 폴더 `01_~05_` 연속, 11번 폴더 `01_~10_` 연속. 09번 폴더에 `CustomerMyNavigation.png`·`CustomerOrdersNavigation.png`·`MyPage.png` 가 02·04 폴더와 겹침.
+
+### 같은 화면의 다른 상태(새 Screen 아님)
+- 01: Membership* / Reverify* / Unreadable* = 회원권 촬영 화면 상태, ShopperApproval* = 승인 대기 화면 상태, ShopperLogin* = 로그인 결과.
+- 02: Customer*Navigation / Shopper*Navigation = 하단 탭 선택 상태.
+- 03: 01~05_주문서_*, Checkout26*, CheckoutAlternate*, CheckoutDate26 = 주문서 화면의 날짜·시간·주소 상태.
+- 05: Wishlist* = 찜 내역 화면의 목록·빈 상태, WishlistDetail* = 상품 상세의 찜 상태.
+- 06: Category{대분류}{소분류}{상품}Detail = 카테고리 화면 탭 상태 + 상품 상세.
+- 07: HomeSearch* = 홈 검색 상태(포커스·입력·결과).
+- 08: Receipt{결과}{Edit|Delete|Removed}{품목} = 영수증 결과 화면 상태.
+- 11: Request{상품}{n} = 수량 선택 화면 수량 n, SmallCart{상품}{n} = 장바구니 소액 탭, RegularFrom* = 장바구니 일반 탭, SmallCheckout{상품}{n}{Time*} = 소액 주문서 시간 선택 상태, Create{매장}{n} = 방 만들기 상품 n개, Pick* = 상품 고르기 시트, Published* = 개설 완료.
+
+### 공통으로 먼저 만든 것
+- (작성 중)
+
+## 임의로 결정한 것 / 확인 필요
+- (작성 중)
+
+## 남은 TODO
+- (작성 중)

@@ -19,6 +19,7 @@ import com.bigcart.customer.ui.order.OrderDetailScreen
 import com.bigcart.customer.ui.order.OrderListScreen
 import com.bigcart.customer.ui.product.ProductDetailScreen
 import com.bigcart.customer.ui.review.ReviewEditScreen
+import com.bigcart.customer.ui.wishlist.WishlistScreen
 
 /**
  * 고객 화면 그래프. app 의 NavHost 에서 호출한다.
@@ -32,15 +33,27 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     val toOrder: (Long) -> Unit = { navController.navigate(Route.OrderDetail(it)) }
     val toNickname: () -> Unit = { navController.navigate(Route.NicknameEdit) { launchSingleTop = true } }
     val toCart: () -> Unit = { navController.navigate(Route.Cart) { launchSingleTop = true } }
+    val toOrderList: () -> Unit = { navController.navigate(Route.OrderList) { launchSingleTop = true } }
+    /** 메인(하단 탭)으로 돌아가 [tab] 을 연다. */
+    val toMainTab: (CustomerTab) -> Unit = { tab ->
+        runCatching { navController.getBackStackEntry(Route.CustomerHome).savedStateHandle[REQUESTED_TAB] = tab.name }
+        navController.popBackStack(Route.CustomerHome, inclusive = false)
+    }
 
     composable<Route.CustomerHome> { entry ->
         // 다른 화면에서 "주문내역 탭으로" 같은 요청을 남기면(savedStateHandle) 그 탭을 연다.
         val requestedTab by entry.savedStateHandle.getStateFlow<String?>(REQUESTED_TAB, null).collectAsStateWithLifecycle()
+        val requestedSplitRoom by entry.savedStateHandle.getStateFlow<Long?>(REQUESTED_SPLIT_ROOM, null).collectAsStateWithLifecycle()
         CustomerMainScreen(
             requestedTab = requestedTab?.let { runCatching { CustomerTab.valueOf(it) }.getOrNull() },
             onTabConsumed = { entry.savedStateHandle[REQUESTED_TAB] = null },
+            requestedSplitRoom = requestedSplitRoom,
+            onSplitRoomConsumed = { entry.savedStateHandle[REQUESTED_SPLIT_ROOM] = null },
             onProduct = { navController.navigate(Route.ProductDetail(it)) },
             onCart = toCart,
+            onOrders = toOrderList,
+            onWishlist = { navController.navigate(MyRoute.Wishlist) { launchSingleTop = true } },
+            onSmallCart = { navController.navigate(GroupBuyRoute.SmallCart) { launchSingleTop = true } },
             onOrder = toOrder,
             onNotifications = { navController.navigate(Route.Notifications) },
             onLoggedOut = onLoggedOut,
@@ -56,9 +69,12 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         )
     }
     composable<Route.Checkout> {
-        CheckoutScreen(onBack = back, onOrderPlaced = { id ->
-            navController.navigate(Route.OrderDetail(id)) { popUpTo(Route.CustomerHome) }
-        })
+        CheckoutScreen(
+            onBack = back,
+            onOrderPlaced = { id -> navController.navigate(Route.OrderDetail(id)) { popUpTo(Route.CustomerHome) } },
+            // 주문 접수 화면의 뒤로 가기: 비워진 장바구니로 돌아가지 않고 메인으로.
+            onDone = { navController.popBackStack(Route.CustomerHome, inclusive = false) },
+        )
     }
     composable<Route.OrderDetail> {
         OrderDetailScreen(
@@ -68,9 +84,8 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onReview = { navController.navigate(it) { launchSingleTop = true } },
             onDeliveryCompleted = { navController.navigate(Route.DeliveryCompleted(it)) { launchSingleTop = true } },
             onOrderList = {
-                // 메인으로 돌아가 주문내역 탭을 연다.
-                runCatching { navController.getBackStackEntry(Route.CustomerHome).savedStateHandle[REQUESTED_TAB] = CustomerTab.Orders.name }
-                navController.popBackStack(Route.CustomerHome, inclusive = false)
+                // 피그마 12-21: 주문내역 탭이 소분 구매로 바뀌어, 주문내역 화면을 메인 위에 연다.
+                navController.navigate(Route.OrderList) { popUpTo(Route.CustomerHome) }
             },
         )
     }
@@ -87,4 +102,24 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart)
     }
     composable<Route.AiShopping> { AiShoppingRoute(onBack = back, onGoCart = toCart) }
+
+    // ---- 찜 내역 (피그마 2026-12-21 05_찜_내역) ----
+    composable<MyRoute.Wishlist> {
+        WishlistScreen(
+            onBack = back,
+            onProduct = { navController.navigate(Route.ProductDetail(it)) },
+            // 시안 WishlistBrowse: "상품 둘러보기" → 카테고리.
+            onBrowse = { toMainTab(CustomerTab.Category) },
+        )
+    }
+
+    // ---- 소분 구매 · 소액 구매 (피그마 2026-12-21 11_소분_구매와_장바구니) ----
+    composable<GroupBuyRoute.SmallCart> {
+        // TODO(11번): 장바구니를 "소액 구매" 탭으로 열기
+        CartScreen(
+            onBack = back,
+            onCheckout = { navController.navigate(Route.Checkout) },
+            onShop = { navController.popBackStack(Route.CustomerHome, inclusive = false) },
+        )
+    }
 }

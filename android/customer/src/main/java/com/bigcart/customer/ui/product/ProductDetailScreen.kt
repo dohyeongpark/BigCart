@@ -83,6 +83,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -121,8 +123,17 @@ class ProductDetailViewModel @Inject constructor(
     private val reviewRepo: ReviewRepository,
     private val cart: CartRepository,
     private val storeSelection: StoreSelection,
+    private val wishlist: com.bigcart.customer.data.Wishlist = com.bigcart.customer.data.Wishlist(),
 ) : ViewModel() {
     private val productId = savedStateHandle.toRoute<Route.ProductDetail>().productId
+
+    /** 찜 여부(시안 12-21 WishlistDetail*: 하트가 찜 내역과 이어진다). */
+    val liked = wishlist.items.map { list -> list.any { it.productId == productId } }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, wishlist.contains(productId))
+
+    fun toggleWish(p: ProductDetailDto) {
+        wishlist.toggle(com.bigcart.customer.data.WishItem(p.id, p.name, p.category, p.price, p.imageUrl))
+    }
     private val _state = MutableStateFlow<UiState<ProductDetailDto>>(UiState.Loading)
     val state = _state.asStateFlow()
     private val _reviews = MutableStateFlow(ReviewListState())
@@ -216,7 +227,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
     val reviews by vm.reviews.collectAsStateWithLifecycle()
     val gaveUp by vm.summaryGaveUp.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var liked by remember { mutableStateOf(false) }
+    val liked by vm.liked.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
@@ -259,7 +270,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(BcRadius.button.dp))
                                 .border(1.dp, BcColor.Line, RoundedCornerShape(BcRadius.button.dp))
-                                .clickable { liked = !liked },
+                                .clickable { vm.toggleWish(p) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
