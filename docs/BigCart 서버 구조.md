@@ -29,7 +29,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 44개(로그인 필요 31개) + 관리자 웹 8개, 테이블 13개, 매퍼 XML 12개, Java 약 6천 줄, 테스트 24개 클래스 131개.
+- **규모**: 앱 API 44개(로그인 필요 31개) + 관리자 웹 8개, 테이블 15개, 매퍼 XML 12개, Java 약 6천 줄, 테스트 24개 클래스 133개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -41,7 +41,7 @@ server/
 │  └─ order/ shopper/ stamp/ notification/ wishlist/ setting/   고객 주문, 쇼퍼 진행, Stamp, 알림, 찜 목록, 설정값
 ├─ src/main/resources/
 │  ├─ mapper/            MyBatis XML (기능별 폴더)
-│  ├─ db/                01_schema ~ 05_seed_order (빈 DB 를 처음 만들 때만 실행)
+│  ├─ db/                01_schema ~ 06_seed_product_detail (빈 DB 를 처음 만들 때만 실행)
 │  ├─ templates/admin/   login.html, memberships.html
 │  └─ nickname/          닉네임 금지어·허용어 목록
 ├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
@@ -109,7 +109,7 @@ server/
 | `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
 | `admin` | `AdminController`, `AdminSessionInterceptor` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려) |
 | `store` | `StoreServiceImpl` | 매장 목록 |
-| `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(후기·AI 요약 포함). 푸드코트는 뺀다 |
+| `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryGenerator`, `GmsReviewSummaryClient` | 후기 쓰기·고치기·지우기, A02 요약 |
 | `order` | `OrderServiceImpl`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 상태 전이·금액·환불·배달 거리 규칙 |
@@ -360,6 +360,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `shopper_membership` | 회원권 제출 이력. 최신 줄이 현재 상태 |
 | `store` | 매장 2곳: 좌표, 도착 반경 200m, 배달 반경 20km |
 | `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
+| `product_description` | 상품 설명(코스트코 몰 설명에서 배송 안내를 뺀 글자). 설명이 있는 상품만 1줄 |
+| `product_notice` | 상품정보제공 고시 항목. 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 줄 |
 | `orders` | 주문: 상태, 배송지와 좌표, 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증·문 앞 사진 |
 | `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태 |
 | `order_status_history` | 상태 변경 기록(누가, 언제) |
@@ -369,8 +371,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `notification` | 알림함 |
 | `wishlist` | 고객이 찜한 상품. `(user_id, product_id)` 가 기본키 |
 
-- **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 7개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 8개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 8). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
 
 ---
@@ -421,7 +423,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 16. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~05` 를 넣는다. 2026-12-21 찜 목록 작업 기준 24개 클래스 131개 모두 통과(로컬 Windows, `./mvnw test` 전체 약 2분 10초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-21 찜 목록과 상품 상세를 합친 뒤 기준 24개 클래스 133개 모두 통과(로컬 Mac, 테스트 실행 시간 합계 약 72초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|

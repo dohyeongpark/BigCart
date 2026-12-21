@@ -313,7 +313,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/stores | 매장 목록(위치·전화 포함) | F16, F18 |
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304). 상품마다 사진 주소 `imageUrl`(없으면 null) | A01 |
-| GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
+| GET | /api/products/{productId} | 상품 상세 + AI 요약. 상품 설명 `description`(코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 `\n`, 없으면 null)과 상품정보제공 고시 `notices`(`[{name, value}]`, 코스트코 몰 표시 순서, 없으면 `[]`) (앱 미연결) | F09, A02 |
 | GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |

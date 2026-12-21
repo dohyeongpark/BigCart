@@ -73,6 +73,39 @@ class ProductApiIntegrationTest {
     }
 
     @Test
+    void 상품_상세는_코스트코_설명과_고시_항목을_표시_순서대로_준다() {
+        // 상품 2(아몬드)는 06_seed_product_detail.sql 에 설명과 고시가 둘 다 있다
+        List<String> names = jdbc.queryForList(
+                "SELECT name FROM product_notice WHERE product_id = 2 ORDER BY seq", String.class);
+        List<String> values = jdbc.queryForList(
+                "SELECT value FROM product_notice WHERE product_id = 2 ORDER BY seq", String.class);
+        assertThat(names).as("시드에 상품 2의 고시 항목이 있어야 한다").isNotEmpty();
+
+        assertThat(mvc.get().uri("/api/products/2"))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    json.assertThat().extractingPath("$.description").asString()
+                            .contains("로스팅 하지 않은 생아몬드")
+                            .doesNotContain("<");
+                    json.assertThat().extractingPath("$.notices[*].name").isEqualTo(names);
+                    json.assertThat().extractingPath("$.notices[*].value").isEqualTo(values);
+                });
+    }
+
+    @Test
+    void 상세_정보가_없는_매장_전용_상품은_설명이_null이고_고시가_빈_목록이다() {
+        // 상품 378(자연을 품은 계란 60구)은 온라인몰에 없는 매장 전용 상품이라 받아 온 상세가 없다
+        assertThat(mvc.get().uri("/api/products/378"))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    json.assertThat().extractingPath("$.description").isNull();
+                    json.assertThat().extractingPath("$.notices").asArray().isEmpty();
+                });
+    }
+
+    @Test
     void 없는_상품은_404_NOT_FOUND다() {
         assertThat(mvc.get().uri("/api/products/999999"))
                 .hasStatus(HttpStatus.NOT_FOUND)

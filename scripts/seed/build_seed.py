@@ -1,9 +1,11 @@
 """시드 CSV·JSON → MySQL init 스크립트 생성.
 
-입력  scripts/seed/products.csv  (include=TRUE 인 행만)
-      scripts/seed/reviews.json  (가상 후기 작성자와 후기)
+입력  scripts/seed/products.csv          (include=TRUE 인 행만)
+      scripts/seed/reviews.json          (가상 후기 작성자와 후기)
+      scripts/seed/product_details.json  (상품 설명·고시. export_details.py 가 만든다)
 출력  server/src/main/resources/db/03_seed_product.sql
       server/src/main/resources/db/04_seed_review.sql
+      server/src/main/resources/db/06_seed_product_detail.sql
 
 - id 가 빈 행에는 기존 최대 id 다음 번호를 붙여 products.csv 에 다시 쓴다.
   후기·시연 주문이 이 id 로 상품을 찾으므로, 한 번 붙은 id 는 바꾸지 않는다.
@@ -11,6 +13,7 @@
 - 03 은 total_order_count, rating_avg, review_count 를 0 으로 넣고,
   04 가 후기를 넣은 뒤 rating_avg, review_count 를 후기에서 다시 계산한다.
 - demo_review=TRUE 인 상품은 후기가 5개 이상이어야 한다 (A02 요약 기준).
+- 06 은 두 상세 테이블을 비우고 다시 넣으므로 여러 번 실행해도 결과가 같다. 운영 DB 에도 그대로 실행한다.
 
 사용: python3 scripts/seed/build_seed.py [--check]   # --check: 파일을 쓰지 않고 검증만
 """
@@ -27,9 +30,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PRODUCTS = os.path.join(HERE, "products.csv")
 REVIEWS = os.path.join(HERE, "reviews.json")
+DETAILS = os.path.join(HERE, "product_details.json")
 OUT_DIR = os.path.join(ROOT, "server", "src", "main", "resources", "db")
 PRODUCT_SQL = os.path.join(OUT_DIR, "03_seed_product.sql")
 REVIEW_SQL = os.path.join(OUT_DIR, "04_seed_review.sql")
+DETAIL_SQL = os.path.join(OUT_DIR, "06_seed_product_detail.sql")
 
 # 02_seed_base.sql 의 시연 계정과 같은 비밀번호 해시 (비밀번호는 저장소 밖에서 따로 공유). 후기 작성자는 로그인할 일이 없다.
 DEMO_PASSWORD_HASH = "$2a$10$cTRGm573MEUCwHWsOdUWK.AI4oc8.hKar1yknHGsprG/ittCGLtEy"
@@ -42,6 +47,8 @@ LIMITS = {"name": 100, "category": 30, "zone": 30, "unit_desc": 50,
           "unit_basis": 20, "image_url": 500, "tags": 500}
 ZONES = {"상온", "냉장", "냉동"}
 BATCH = 50  # INSERT 한 문장에 넣을 행 수
+NOTICE_NAME_MAX = 100  # 01_schema.sql 의 product_notice.name 길이
+TEXT_MAX_BYTES = 65535  # MySQL TEXT 최대 바이트
 
 
 def clean(s):
@@ -69,6 +76,11 @@ def sql_str(s):
     if s is None or s == "":
         return "NULL"
     return "'" + s.replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def sql_text(s):
+    """여러 줄 글자. 줄바꿈을 \\n 으로 적어 한 행이 SQL 한 줄에 들어가게 한다 (sql_str 이 역슬래시를 먼저 겹쳐 둔다)."""
+    return sql_str(s).replace("\n", "\\n")
 
 
 def sql_int(s):
@@ -267,6 +279,80 @@ def build_review_sql(data):
     return "\n".join(lines), len(reviewers), len(reviews)
 
 
+def load_details():
+    with open(DETAILS, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def detail_rows(details, rows):
+    """(설명 행 [(id, content)], 고시 행 [(id, seq, name, value)], 오류). 상품 id 순, 고시는 코스트코 표시 순서."""
+    ids = {clean(r["source_code"]): int(r["id"]) for r in rows
+           if clean(r["source_code"]) and clean(r["include"]).upper() == "TRUE" and clean(r["id"]).isdigit()}
+    errors, descriptions, notices = [], [], []
+    for code, item in details.items():
+        where = f"product_details.json {code}"
+        if code not in ids:
+            errors.append(f"{where}: products.csv 에 없거나 include=FALSE 인 source_code")
+            continue
+        pid = ids[code]
+        content = item.get("description")
+        if content is not None:
+            if not content.strip():
+                errors.append(f"{where}: description 이 비어 있음 (없으면 키를 뺀다)")
+            elif len(content.encode("utf-8")) > TEXT_MAX_BYTES:
+                errors.append(f"{where}: description 이 {TEXT_MAX_BYTES}바이트를 넘음")
+            else:
+                descriptions.append((pid, content))
+        for seq, n in enumerate(item.get("notices", []), start=1):
+            name, value = n.get("name") or "", n.get("value") or ""
+            if not name.strip() or not value.strip():
+                errors.append(f"{where} 고시 #{seq}: name, value 가 비어 있으면 안 됨")
+            elif len(name) > NOTICE_NAME_MAX:
+                errors.append(f"{where} 고시 #{seq}: name 길이 {len(name)} > {NOTICE_NAME_MAX}")
+            elif len(value.encode("utf-8")) > TEXT_MAX_BYTES:
+                errors.append(f"{where} 고시 #{seq}: value 가 {TEXT_MAX_BYTES}바이트를 넘음")
+            else:
+                notices.append((pid, seq, name, value))
+        if not content and not item.get("notices"):
+            errors.append(f"{where}: description, notices 가 둘 다 없음 (그런 상품은 뺀다)")
+    descriptions.sort()
+    notices.sort(key=lambda n: (n[0], n[1]))
+    return descriptions, notices, errors
+
+
+def build_detail_sql(descriptions, notices):
+    products = len({d[0] for d in descriptions} | {n[0] for n in notices})
+    lines = [
+        "-- =====================================================================",
+        "-- BigCart 시드: 상품 상세 (설명, 상품정보제공 고시)",
+        "-- scripts/seed/build_seed.py 가 scripts/seed/product_details.json 으로 생성한 파일. 직접 고치지 않는다.",
+        f"-- 상품 {products}개: 설명 {len(descriptions)}개, 고시 {len(notices)}항목. 코스트코 몰에서 받아 배송 안내를 뺀 글자.",
+        "-- 두 테이블을 비우고 다시 넣으므로 여러 번 실행해도 결과가 같다.",
+        "-- 운영 DB: server/db-migration/2026-12-21_product_detail.sql 로 테이블을 만들고 서버를 배포한 뒤 이 파일도 실행한다.",
+        "-- =====================================================================",
+        "",
+        "USE bigcart;",
+        "SET NAMES utf8mb4;",
+        "",
+        "START TRANSACTION;",
+        "DELETE FROM product_notice;",
+        "DELETE FROM product_description;",
+        "",
+    ]
+    for i in range(0, len(descriptions), BATCH):
+        lines.append("INSERT INTO product_description (product_id, content) VALUES")
+        lines.append(",\n".join(f"  ({pid}, {sql_text(content)})"
+                                for pid, content in descriptions[i:i + BATCH]) + ";")
+        lines.append("")
+    for i in range(0, len(notices), BATCH):
+        lines.append("INSERT INTO product_notice (product_id, seq, name, value) VALUES")
+        lines.append(",\n".join(f"  ({pid}, {seq}, {sql_str(name)}, {sql_text(value)})"
+                                for pid, seq, name, value in notices[i:i + BATCH]) + ";")
+        lines.append("")
+    lines += ["COMMIT;", ""]
+    return "\n".join(lines), products
+
+
 def write_rows(fieldnames, rows, newline):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=fieldnames, lineterminator=newline)
@@ -284,7 +370,8 @@ def main():
     fieldnames, rows, newline = read_rows()
     assigned = assign_ids(rows)
     reviews = load_reviews()
-    errors = validate(rows) + validate_reviews(reviews, rows)
+    descriptions, notices, detail_errors = detail_rows(load_details(), rows)
+    errors = validate(rows) + validate_reviews(reviews, rows) + detail_errors
     if errors:
         print(f"검증 실패 {len(errors)}건:")
         for e in errors:
@@ -293,16 +380,20 @@ def main():
 
     product_sql, count = build_product_sql(rows)
     review_sql, n_users, n_reviews = build_review_sql(reviews)
+    detail_sql, n_detail = build_detail_sql(descriptions, notices)
     if args.check:
         print(f"검증 통과: 상품 {count}개 (새로 붙일 id {assigned}개), "
-              f"후기 작성자 {n_users}명, 후기 {n_reviews}개. 파일은 쓰지 않음")
+              f"후기 작성자 {n_users}명, 후기 {n_reviews}개, "
+              f"상세 상품 {n_detail}개 (설명 {len(descriptions)}개, 고시 {len(notices)}항목). 파일은 쓰지 않음")
         return
     if assigned:
         write_rows(fieldnames, rows, newline)
         print(f"products.csv: 빈 id {assigned}개에 번호를 붙임")
     os.makedirs(OUT_DIR, exist_ok=True)
     for path, sql, msg in ((PRODUCT_SQL, product_sql, f"상품 {count}개"),
-                           (REVIEW_SQL, review_sql, f"작성자 {n_users}명, 후기 {n_reviews}개")):
+                           (REVIEW_SQL, review_sql, f"작성자 {n_users}명, 후기 {n_reviews}개"),
+                           (DETAIL_SQL, detail_sql,
+                            f"상세 상품 {n_detail}개, 설명 {len(descriptions)}개, 고시 {len(notices)}항목")):
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(sql)
         print(f"생성: {os.path.relpath(path, ROOT)} ({msg})")
