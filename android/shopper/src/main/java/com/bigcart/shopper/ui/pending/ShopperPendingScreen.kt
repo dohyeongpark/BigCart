@@ -152,12 +152,17 @@ fun ShopperPendingContent(
         }
         Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (state) {
-                ShopperApproval.NotSubmitted -> BcButton("회원권 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
-                is ShopperApproval.Rejected, is ShopperApproval.Expired -> BcButton("다시 제출하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
-                ShopperApproval.Pending, is ShopperApproval.Error, is ShopperApproval.Unknown -> BcButton("승인 상태 새로고침", onRefresh, Modifier.fillMaxWidth())
+                // 피그마 12-21 ShopperApprovalUnverified·Rejected: "멤버십 인증하기"·"멤버십 다시 인증하기" → 재인증 촬영.
+                ShopperApproval.NotSubmitted -> BcButton("멤버십 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
+                is ShopperApproval.Rejected, is ShopperApproval.Expired -> BcButton("멤버십 다시 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
+                // 피그마 12-21 ShopperApprovalPending: [확인] → 로그인 화면.
+                ShopperApproval.Pending -> BcButton("확인", onLogout, Modifier.fillMaxWidth())
+                is ShopperApproval.Error, is ShopperApproval.Unknown -> BcButton("승인 상태 새로고침", onRefresh, Modifier.fillMaxWidth())
                 else -> Unit
             }
-            BcButton("로그아웃", onLogout, Modifier.fillMaxWidth().padding(bottom = 8.dp), type = BcButtonType.Secondary)
+            if (state != ShopperApproval.Pending) {
+                BcButton("로그아웃", onLogout, Modifier.fillMaxWidth().padding(bottom = 8.dp), type = BcButtonType.Secondary)
+            }
         }
     }
 }
