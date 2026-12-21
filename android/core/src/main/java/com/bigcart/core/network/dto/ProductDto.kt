@@ -62,6 +62,27 @@ data class ReviewDto(
     val content: String,
 )
 
+/** POST /api/products/{productId}/reviews 요청. 받은 주문 품목 하나에 하나만 쓸 수 있다(서버 ReviewCreateRequestDto). */
+@Serializable
+data class ReviewCreateRequest(
+    val orderItemId: Long,
+    val rating: Int,
+    val content: String,
+)
+
+/** PUT /api/reviews/{reviewId} 요청. 별점과 본문을 통째로 바꾼다. */
+@Serializable
+data class ReviewUpdateRequest(
+    val rating: Int,
+    val content: String,
+)
+
+/** 상품평 입력 규칙. 서버 ReviewCreateRequestDto 와 같다(별점 1~5, 본문 1~1000자). */
+object ReviewRule {
+    const val MAX_RATING = 5
+    const val MAX_CONTENT = 1_000
+}
+
 @Serializable
 data class PageResponse<T>(
     val content: List<T>,

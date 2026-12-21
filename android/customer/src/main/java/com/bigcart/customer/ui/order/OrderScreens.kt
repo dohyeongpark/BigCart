@@ -176,6 +176,9 @@ fun OrderDetailScreen(
     onNotifications: () -> Unit = {},
     onOrderList: () -> Unit = onBack,
     vm: OrderDetailViewModel = hiltViewModel(),
+    onReview: (Route.ReviewEdit) -> Unit = {},
+    /** 배달 완료 화면(받은 상품·상품평 버튼)을 연다. */
+    onDeliveryCompleted: (Long) -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -192,7 +195,7 @@ fun OrderDetailScreen(
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> {
                 val o = d.data
-                OrderDetailBody(o, error, Modifier.weight(1f))
+                OrderDetailBody(o, error, Modifier.weight(1f), onReview, onDeliveryCompleted = { onDeliveryCompleted(o.id) })
                 BottomActionBar {
                     when {
                         // 고객 취소는 PLACED 에서만 노출. 실제 허용 여부는 서버가 판단한다.
@@ -232,7 +235,7 @@ private fun CancelConfirmSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifier) {
+private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifier, onReview: (Route.ReviewEdit) -> Unit, onDeliveryCompleted: () -> Unit = {}) {
     val canceled = o.status == OrderStatus.CANCELED
     val allSoldOut = o.items.isNotEmpty() && o.items.all { it.status == ItemStatus.SOLD_OUT }
     Column(
@@ -247,6 +250,9 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
                 "품절로 주문이 취소됐어요", "모든 상품이 품절됐어요. 상품 금액과 수수료·배송비를 포함해 전액 환불돼요.", NoticeTone.Error, large = true,
             )
             canceled -> NoticeCard("주문이 취소됐어요", "결제된 금액은 자동 환불돼요.", NoticeTone.Neutral, large = true)
+            o.status == OrderStatus.COMPLETED -> NoticeCard(
+                "배달을 완료했어요", "받은 상품을 확인하고 상품평을 남겨 주세요.", NoticeTone.Success, large = true,
+            ) { BcButton("받은 상품·상품평 보기", onDeliveryCompleted, type = BcButtonType.Text) }
             else -> Unit // 진행 중 안내는 FCM 푸시(시스템 알림)로 받는다.
         }
         Text("주문 #${o.id} · 문 앞 배송", style = BcType.body14Medium, color = BcColor.Text)
@@ -268,6 +274,7 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
                     art = ProductVisual.art(item.name),
                     badge = item.status.badge(o.status),
                     imageUrl = item.imageUrl,
+                    actions = reviewRoute(o.status, item, o.id)?.let { route -> { ReviewButton(route, onReview) } },
                 )
             }
         }
@@ -288,6 +295,5 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
             }
         }
         error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
-        // TODO: COMPLETED 면 상품평 작성 진입
     }
 }

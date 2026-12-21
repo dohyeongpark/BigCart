@@ -13,9 +13,11 @@ import com.bigcart.customer.ui.main.CustomerMainScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.order.CheckoutScreen
+import com.bigcart.customer.ui.order.DeliveryCompletedScreen
 import com.bigcart.customer.ui.order.OrderDetailScreen
 import com.bigcart.customer.ui.order.OrderListScreen
 import com.bigcart.customer.ui.product.ProductDetailScreen
+import com.bigcart.customer.ui.review.ReviewEditScreen
 
 /**
  * 고객 화면 그래프. app 의 NavHost 에서 호출한다.
@@ -59,6 +61,8 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         OrderDetailScreen(
             onBack = back,
             onNotifications = { navController.navigate(Route.Notifications) { launchSingleTop = true } },
+            onReview = { navController.navigate(it) { launchSingleTop = true } },
+            onDeliveryCompleted = { navController.navigate(Route.DeliveryCompleted(it)) { launchSingleTop = true } },
             onOrderList = {
                 // 메인으로 돌아가 주문내역 탭을 연다.
                 runCatching { navController.getBackStackEntry(Route.CustomerHome).savedStateHandle[REQUESTED_TAB] = CustomerTab.Orders.name }
@@ -66,6 +70,10 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             },
         )
     }
+    composable<Route.DeliveryCompleted> {
+        DeliveryCompletedScreen(onBack = back, onReview = { navController.navigate(it) { launchSingleTop = true } })
+    }
+    composable<Route.ReviewEdit> { ReviewEditScreen(onBack = back) }
     composable<Route.Notifications> { NotificationScreen(onBack = back, onOrder = toOrder) }
 
     // 탭 밖에서 직접 열 때(예: 푸시 알림 딥링크)용 단독 경로.
