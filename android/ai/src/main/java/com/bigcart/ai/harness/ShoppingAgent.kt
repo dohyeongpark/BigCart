@@ -21,7 +21,9 @@ class ShoppingAgent(
     private val retriever = ProductRetriever(catalog)
     private val planner = ShoppingPlanner(retriever)
     private val guard = InputGuard(
-        catalog.flatMap { listOf(it.name, it.category) + it.keywords }.toSet(),
+        catalog.flatMap { listOf(it.name, it.category) + it.keywords }.toSet() +
+            ShoppingDictionary.substitutes.keys + ShoppingDictionary.pairings.flatMap { it.bases },
+        extraSignals = ShoppingDictionary.occasions.map { it.triggers } + ShoppingDictionary.PAIRING_CUE,
     )
 
     // ---- 세션(기기 메모리) ----
@@ -44,6 +46,8 @@ class ShoppingAgent(
             val notices: List<String> = emptyList(),
             /** 후보가 0개일 때 띄울 문구. */
             val emptyMessage: String? = null,
+            /** 고른 기준(슬롯 라벨, 우선순위 순). 답변 문구 "고기·채소 위주예요" 에 쓴다. */
+            val basis: List<String> = emptyList(),
         ) : Outcome {
             /** 카탈로그 가격 기준 합계(A01 예산 비교·표시용). 주문 금액은 서버 quote 가 정답. */
             val estimatedTotal: Int get() = candidates.sumOf { it.unitPrice * it.quantity }
@@ -66,7 +70,7 @@ class ShoppingAgent(
         val followUp = if (lastPlan != null) detectFollowUp(request) else null
 
         // ① 입력 가드 (후속 요청 "다른 거" 처럼 장보기 단어가 없는 짧은 말도 세션 안에서는 통과)
-        val guarded = when (val g = guard.check(request, allowWithoutSignal = followUp != null)) {
+        val guarded = when (val g = guard.check(request, allowWithoutSignal = followUp != null, catalogHit = mentionsProduct(request))) {
             is InputGuard.Result.Rejected -> return Outcome.Rejected(g.reason.message)
             is InputGuard.Result.Accepted -> g
         }
@@ -91,6 +95,7 @@ class ShoppingAgent(
                 previous!!.copy(
                     slots = (added.slots + previous.slots).distinctBy { it.label },
                     missing = added.missing,
+                    substituted = added.substituted,
                     excludeIds = previous.excludeIds + added.excludeIds,
                 )
             }
@@ -112,7 +117,7 @@ class ShoppingAgent(
         // ③ 슬롯별 검색
         val pools = retrieve(plan, constraints, exclude + plan.excludeIds, cheaper)
         if (pools.isEmpty()) {
-            lastPlan = plan.copy(missing = emptyList())
+            lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
             return Outcome.Recommended(
                 candidates = emptyList(), source = RecommendationSource.RULE_BASED, constraints = constraints,
                 dropped = emptyList(), notices = notices(plan),
@@ -134,7 +139,7 @@ class ShoppingAgent(
 
         // ⑤ 출력 검증(카탈로그 값으로 덮어쓰기, 예산 초과분 제거)
         val validated = OutputValidator.validate(first + extra, catalogById, constraints.budget)
-        lastPlan = plan.copy(missing = emptyList())
+        lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
         shownIds += validated.candidates.map { it.productId }
         lastBatch = validated.candidates.map { it.productId }.toSet()
         return Outcome.Recommended(
@@ -144,11 +149,34 @@ class ShoppingAgent(
             dropped = validated.dropped,
             notices = notices(plan),
             emptyMessage = if (validated.candidates.isEmpty()) MSG_NOT_FOUND else null,
+            basis = basisOf(pools, validated.candidates),
         )
     }
 
-    private fun notices(plan: Plan): List<String> =
-        if (plan.missing.isEmpty()) emptyList() else listOf("${KoreanText.topic(plan.missing.joinToString(", "))} 매장 상품에 없어요")
+    /** 요청에 상품 단어가 있는지("김치", "새우", "김"). 상품 이름만 입력해도 거절하지 않기 위해 쓴다. */
+    private fun mentionsProduct(text: String): Boolean = KoreanText.rawTokens(text).any { t ->
+        KoreanText.stems(t).any { s ->
+            s !in ShoppingDictionary.GENERIC_WORDS && (
+                s in ShoppingDictionary.COMMON_GOODS || s in ShoppingDictionary.substitutes ||
+                    ((s.length >= 2 || s in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.exactMatches(s).isNotEmpty())
+                )
+        }
+    }
+
+    private fun notices(plan: Plan): List<String> {
+        val out = mutableListOf<String>()
+        if (plan.missing.isNotEmpty()) out += "${KoreanText.topic(plan.missing.joinToString(", "))} 매장 상품에 없어요"
+        plan.substituted.groupBy({ it.second }, { it.first }).forEach { (label, words) ->
+            out += "${KoreanText.topic(words.joinToString(", "))} 매장 상품에 없어서 ${KoreanText.ro(label)} 골랐어요"
+        }
+        return out
+    }
+
+    /** 실제로 고른 상품이 속한 슬롯 라벨(우선순위 순, 최대 3개). */
+    private fun basisOf(pools: List<SlotPool>, picked: List<Candidate>): List<String> {
+        val ids = picked.map { it.productId }.toSet()
+        return pools.filter { p -> p.items.any { it.id in ids } }.map { it.slot.label }.distinct().take(3)
+    }
 
     private fun reason(plan: Plan, slot: Slot): String =
         if (slot.origin == SlotOrigin.USER || plan.title == null) slot.label else "${plan.title} · ${slot.label}"

@@ -97,7 +97,7 @@ class ShoppingAgentTest {
 
     @Test fun `직접 물은 없는 품목은 안내하고 나머지는 추천한다`() = runTest {
         val out = agent().rec("바베큐 할 건데 삼겹살이랑 숯")
-        assertEquals(listOf("삼겹살, 숯은 매장 상품에 없어요"), out.notices)
+        assertEquals(listOf("숯은 매장 상품에 없어요", "삼겹살은 매장 상품에 없어서 돼지고기로 골랐어요"), out.notices)
         assertTrue(out.candidates.isNotEmpty())
     }
 
