@@ -8,6 +8,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.shopper.data.fake.FakeShopperRepository
 import com.bigcart.shopper.device.sampleSize
+import com.bigcart.shopper.ui.common.formatDayTime
 import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 import com.bigcart.shopper.ui.order.ShopperOrderViewModel
 import com.bigcart.shopper.ui.receipt.ReceiptStep
@@ -35,6 +36,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.LocalDate
 
 /**
  * 쇼퍼 버튼 동작(ViewModel) 테스트. 가짜 서버(FakeShopperRepository)를 상대로
@@ -179,6 +181,22 @@ class ShopperActionsTest {
         val data = (home.state.value as UiState.Success).data
         assertTrue(data.available.none { it.id == 1026L })
         assertEquals(OrderStatus.ASSIGNED, data.myOrders.first { it.id == 1026L }.status)
+    }
+
+    @Test fun `탭 화면은 진행 중인 주문과 최근 배달의 상세를 함께 받는다`() = runTest(dispatcher) {
+        val home = ShopperHomeViewModel(repo)
+        home.load(); advanceUntilIdle()
+        val data = (home.state.value as UiState.Success).data
+        // 매장 이동(1027)은 탭 카드에 상세가 필요 없어 받지 않는다.
+        assertEquals(setOf(1024L, 1021L, 1019L, 1018L, 1012L), data.details.keys)
+        assertEquals(1012L, data.recentDelivery?.id)
+    }
+
+    @Test fun `최근 배달 시각은 오늘이면 오늘, 아니면 날짜로 보인다`() {
+        val iso = "2026-12-12T18:00:00"
+        assertEquals("오늘 오후 6:00", formatDayTime(iso, LocalDate.of(2026, 12, 12)))
+        assertEquals("12월 12일 오후 6:00", formatDayTime(iso, LocalDate.of(2026, 12, 13)))
+        assertEquals("", formatDayTime(null))
     }
 
     // ---------------- 영수증 ----------------

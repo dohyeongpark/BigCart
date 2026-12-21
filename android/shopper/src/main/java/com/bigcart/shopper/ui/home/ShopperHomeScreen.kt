@@ -49,6 +49,8 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MembershipStatusDto
+import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
@@ -57,6 +59,7 @@ import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.shopperLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -65,7 +68,19 @@ import javax.inject.Inject
 data class ShopperHomeData(
     val myOrders: List<ShopperOrderSummaryDto>,
     val available: List<ShopperOrderSummaryDto>,
-)
+    /**
+     * 피킹·배달 탭 카드와 마이 탭 최근 배달에 쓰는 주문 상세(주문 id → 상세). 목록 API 에는 품목 진행·전체 주소가 없어서 따로 받는다.
+     * 못 받은 주문은 빠져 있고, 화면은 목록 값만으로 그린다.
+     */
+    val details: Map<Long, ShopperOrderDetailDto> = emptyMap(),
+) {
+    /** 마이 탭 "최근 배달": 배달 완료한 주문 중 가장 나중에 들어온 주문. */
+    val recentDelivery: ShopperOrderSummaryDto?
+        get() = myOrders.filter { it.status == OrderStatus.COMPLETED }.maxByOrNull { it.createdAt }
+}
+
+/** 탭 화면이 상세까지 보여 주는 상태(피킹 = SHOPPING, 배달 = PAID·DELIVERING). */
+private val detailStatuses = setOf(OrderStatus.SHOPPING, OrderStatus.PAID, OrderStatus.DELIVERING)
 
 @HiltViewModel
 class ShopperHomeViewModel @Inject constructor(private val repo: ShopperRepository) : ViewModel() {
@@ -76,8 +91,13 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
     private val _profile = MutableStateFlow<MemberDto?>(null)
     val profile = _profile.asStateFlow()
 
+    /** 마이 탭 회원권 인증 상태(GET /api/shoppers/membership). 실패하면 null 이고 상태 배지를 그리지 않는다. */
+    private val _membership = MutableStateFlow<MembershipStatusDto?>(null)
+    val membership = _membership.asStateFlow()
+
     fun loadProfile() = viewModelScope.launch {
-        repo.getProfile().onSuccess { _profile.value = it }
+        launch { repo.getProfile().onSuccess { _profile.value = it } }
+        launch { repo.getMembershipStatus().onSuccess { _membership.value = it } }
     }
 
     /** 당겨서 새로고침 중. 목록은 그대로 두고 위에 표시만 한다. */
@@ -100,11 +120,17 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
         val available = async { repo.getAvailableOrders() }
         val m = mine.await()
         val a = available.await()
-        _state.value = if (m.isSuccess && a.isSuccess) {
-            UiState.Success(ShopperHomeData(m.getOrThrow(), a.getOrThrow()))
-        } else {
-            UiState.Error((m.exceptionOrNull() ?: a.exceptionOrNull())?.message ?: "주문을 불러오지 못했어요.")
+        if (m.isFailure || a.isFailure) {
+            _state.value = UiState.Error((m.exceptionOrNull() ?: a.exceptionOrNull())?.message ?: "주문을 불러오지 못했어요.")
+            return@launch
         }
+        // 목록을 먼저 보여 주고(상세는 직전 값 유지), 상세가 오면 채운다.
+        val before = (_state.value as? UiState.Success)?.data?.details.orEmpty()
+        val data = ShopperHomeData(m.getOrThrow(), a.getOrThrow(), before)
+        _state.value = UiState.Success(data)
+        val targets = data.myOrders.filter { it.status in detailStatuses } + listOfNotNull(data.recentDelivery)
+        val details = targets.map { o -> async { repo.getOrder(o.id).getOrNull() } }.awaitAll().filterNotNull().associateBy { it.id }
+        _state.value = UiState.Success(data.copy(details = details))
     }
 }
 

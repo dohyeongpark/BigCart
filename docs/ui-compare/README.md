@@ -69,7 +69,7 @@
 
 ### 쇼퍼 하단 탭(2026-12-13 결정: 탭 구조로 변경)
 
-피그마 `BottomNavigation` Role=Shopper(오늘 주문 · 피킹 · 배달 · 마이)를 `ShopperMainScreen` 에 붙였다. 탭 화면 자체는 피그마에 없어 디자인 시스템 컴포넌트로 구성했다. 주문 상세·영수증은 탭 위에 쌓이는 화면이라 피그마처럼 탭 바가 보이지 않는다.
+피그마 `BottomNavigation` Role=Shopper(오늘 주문 · 피킹 · 배달 · 마이)를 `ShopperMainScreen` 에 붙였다. 피킹·배달·마이 탭은 2026-12-20 시안(`docs/figma/shopper/` 의 `pickingTabScreen` · `deliveryTabScreen` · `myTabScreen`)대로 `ShopperTabs.kt` 에 만들었다. 시안의 픽업존·보관함·NFC 는 빠진 기능이라 문 앞 배송·사진 인증으로 바꿨고, 수령 예정 시각은 서버 값이 없어 뺐다. 주문 상세·영수증은 탭 위에 쌓이는 화면이라 피그마처럼 탭 바가 보이지 않는다.
 
 | 피그마 탭 바 | 오늘 주문 | 피킹 | 배달 | 마이 |
 |---|---|---|---|---|

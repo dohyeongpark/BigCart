@@ -18,6 +18,7 @@ import com.bigcart.shopper.ui.receipt.ReceiptContent
 import com.bigcart.shopper.ui.receipt.ReceiptStep
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import org.junit.Rule
 import org.junit.Test
@@ -38,6 +39,7 @@ class ShopperScreenshotTest {
     private val homeData = ShopperHomeData(
         myOrders = FakeShopperData.myOrders.map(FakeShopperData::summary),
         available = FakeShopperData.available.map(FakeShopperData::summary),
+        details = FakeShopperData.details,
     )
 
     @Test fun home() = shot("home") { ShopperMainContent(ShopperTab.Today, UiState.Success(homeData), {}, {}, {}) }
@@ -49,7 +51,24 @@ class ShopperScreenshotTest {
     @Test fun tab_picking_empty() = shot("tab_picking_empty") { ShopperMainContent(ShopperTab.Picking, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
     @Test fun tab_delivery() = shot("tab_delivery") { ShopperMainContent(ShopperTab.Delivery, UiState.Success(homeData), {}, {}, {}) }
     @Test fun tab_delivery_empty() = shot("tab_delivery_empty") { ShopperMainContent(ShopperTab.Delivery, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
-    @Test fun tab_my() = shot("tab_my") { ShopperMainContent(ShopperTab.My, UiState.Success(homeData), {}, {}, {}) }
+    @Test fun tab_my() = shot("tab_my") { my(homeData) }
+    @Test fun tab_my_empty() = shot("tab_my_empty") { my(ShopperHomeData(emptyList(), emptyList()), membership = null) }
+
+    /** 시안처럼 주문이 한 건일 때. */
+    private fun only(vararg ids: Long) = UiState.Success(homeData.copy(myOrders = homeData.myOrders.filter { it.id in ids }))
+    @Test fun tab_picking_one() = shot("tab_picking_one") { ShopperMainContent(ShopperTab.Picking, only(1024), {}, {}, {}) }
+    @Test fun tab_delivery_one() = shot("tab_delivery_one") { ShopperMainContent(ShopperTab.Delivery, only(1019), {}, {}, {}) }
+
+    /** 상세를 못 받아도 목록 값으로 카드를 그린다. */
+    @Test fun tab_picking_noDetail() = shot("tab_picking_noDetail") {
+        ShopperMainContent(ShopperTab.Picking, UiState.Success(homeData.copy(details = emptyMap())), {}, {}, {})
+    }
+
+    @Composable
+    private fun my(data: ShopperHomeData, membership: MembershipStatusDto? = MembershipStatusDto("APPROVED"), settlement: Boolean = false) =
+        ShopperMainContent(
+            ShopperTab.My, UiState.Success(data), {}, {}, {}, profile = FakeShopperData.profile, membership = membership, initialSettlementOpen = settlement,
+        )
 
     @Test fun order_placed() = shot("order_placed") { ShopperOrderContent(order(1025), onBack = {}) }
     @Test fun order_assigned() = shot("order_assigned") { ShopperOrderContent(order(1027), onBack = {}) }
@@ -74,7 +93,7 @@ class ShopperScreenshotTest {
     @Test fun picking_soldOutConfirm() = shot("picking_soldOutConfirm") { ShopperOrderContent(order(1024), onBack = {}, initialSoldOutConfirm = 3) }
 
     @Test fun tab_my_settlement() = shot("tab_my_settlement") {
-        ShopperMainContent(ShopperTab.My, UiState.Success(homeData), {}, {}, {}, initialSettlementOpen = true)
+        my(homeData, settlement = true)
     }
     @Test fun order_busy() = shot("order_busy") { ShopperOrderContent(order(1027), onBack = {}, busy = true) }
 

@@ -123,6 +123,11 @@ object FakeShopperData {
         ),
     )
 
+    /** 탭 화면용 상세 묶음(미리보기·스냅샷). */
+    val details get() = myOrders.associateBy { it.id }
+
+    val profile = MemberDto(id = 2, email = "shopper@bigcart.test", name = "김쇼퍼", phone = "010-0000-0000", role = Role.SHOPPER)
+
     fun summary(d: ShopperOrderDetailDto) = ShopperOrderSummaryDto(
         id = d.id, storeName = d.storeName, status = d.status,
         customerName = d.customerName, itemCount = d.items.size, createdAt = d.createdAt,
@@ -173,7 +178,7 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
 
     override suspend fun getProfile(): Result<MemberDto> {
         delay(FAKE_DELAY)
-        return Result.success(MemberDto(id = 2, email = "shopper@bigcart.test", name = "김쇼퍼", phone = "010-0000-0000", role = Role.SHOPPER))
+        return Result.success(FakeShopperData.profile)
     }
 
     override suspend fun accept(orderId: Long) =
