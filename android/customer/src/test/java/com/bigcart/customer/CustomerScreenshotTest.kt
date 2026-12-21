@@ -73,7 +73,9 @@ import com.bigcart.customer.ui.mypage.MySheet
 import com.bigcart.customer.ui.mypage.MyPageViewModel
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.notification.NotificationViewModel
+import com.bigcart.customer.ui.order.CheckoutContent
 import com.bigcart.customer.ui.order.CheckoutScreen
+import com.bigcart.customer.ui.order.CheckoutUiState
 import com.bigcart.customer.ui.order.CheckoutViewModel
 import com.bigcart.customer.ui.order.OrderDetailScreen
 import com.bigcart.customer.ui.order.OrderDetailViewModel
@@ -323,11 +325,38 @@ class CustomerScreenshotTest {
     }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null })) }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products())) }
+
+    /** 주문서 시안: 주소를 정해 서버가 배송 가능이라고 답한 상태. */
+    @Test fun checkout_filled() = shot("checkout_filled") {
+        CheckoutContent(
+            CheckoutUiState(
+                address = "대구 수성구 · 101동 1203호", requestNote = "공동현관을 지나 집 문 앞에 놓아 주세요.",
+                items = checkoutItems, quote = QuoteResponse(34_440, 3_444, 3_500, 41_384), storeDistanceM = 4_800.0,
+            ),
+            {}, {}, {}, {},
+        )
+    }
 
     @Test fun checkout_outOfRange() = shot("checkout_outOfRange") {
-        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), StoreSelection(), { null }))
+        CheckoutContent(
+            CheckoutUiState(
+                address = "서울 중구 세종대로 110", items = checkoutItems, storeDistanceM = 236_000.0,
+                quote = QuoteResponse(
+                    34_440, 3_444, 3_500, 41_384,
+                    deliveryAvailable = false, deliveryUnavailableReason = "선택한 매장에서 20km 이내만 배송할 수 있어요.",
+                ),
+            ),
+            {}, {}, {}, {},
+        )
     }
+
+    private val checkoutItems = listOf(
+        CartItemEntity(1, 1, "플레인 베이글 12입", 8_990, 1),
+        CartItemEntity(2, 1, "무항생제 특란 30구", 9_490, 1),
+        CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 1),
+        CartItemEntity(4, 1, "우유 2.3L×2", 7_980, 1),
+    )
 
     private fun detailVm(o: OrderDetailDto) =
         OrderDetailViewModel(SavedStateHandle(mapOf("orderId" to o.id)), Orders(detail = o)).also { it.load() }
