@@ -40,6 +40,12 @@ object BcColor {
     val GreenSurface = Color(0xFFEAF7EE)
     /** 상품평 별점(채운 별). 상품평 쓰기 시안 기준. */
     val Star = Color(0xFFC77700)
+
+    // 쇼퍼 회원가입·멤버십 인증 시안(amber = 승인 대기 안내, camera·guide = 카드 촬영 영역)
+    val AmberText = Color(0xFF825615)
+    val AmberSurface = Color(0xFFFFF4DB)
+    val CameraSurface = Color(0xFF172039)
+    val GuideLine = Color(0xFFCAD5FF)
 }
 
 /** Figma spacing·radius 토큰. */

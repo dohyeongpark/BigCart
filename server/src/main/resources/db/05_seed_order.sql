@@ -14,7 +14,6 @@
 --   취소: refund = approved_amount, final_amount = 0
 --
 -- 배송지는 가상 주소로, 코스트코 대구점에서 1.4km 거리다 (배송 가능 범위 20km 안).
--- 영수증 이미지는 자리만 잡아 둔 것이다: 시연 전에 server/uploads/ 아래 이 경로에 이미지를 넣는다.
 -- =====================================================================
 
 USE bigcart;
@@ -27,25 +26,25 @@ INSERT INTO orders (id, customer_id, shopper_id, store_id, status,
                     address, address_lat, address_lng,
                     fee_rate, discount_rate, surcharge_applied,
                     item_amount, fee, delivery_fee, approved_amount, refund_amount, final_amount,
-                    receipt_image_url, receipt_total, receipt_match_count, cancel_reason,
+                    receipt_total, receipt_match_count, cancel_reason,
                     created_at, updated_at, paid_at, completed_at, canceled_at) VALUES
   (1, 2, 3, 1, 'COMPLETED',
    '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000,
    0.100, 0.000, FALSE,
    86970, 8697, 3500, 99167, 0, 99167,
-   '/uploads/receipt/demo-order-1.jpg', 86970, 3, NULL,
+   86970, 3, NULL,
    '2026-11-28 10:00:00', '2026-11-28 12:20:00', '2026-11-28 11:30:00', '2026-11-28 12:20:00', NULL),
   (2, 2, 3, 1, 'COMPLETED',
    '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000,
    0.100, 0.000, FALSE,
    58970, 5897, 3500, 68367, 16990, 51377,
-   '/uploads/receipt/demo-order-2.jpg', 41980, 2, NULL,
+   41980, 2, NULL,
    '2026-12-05 09:30:00', '2026-12-05 11:50:00', '2026-12-05 11:05:00', '2026-12-05 11:50:00', NULL),
   (3, 2, NULL, 1, 'CANCELED',
    '대구광역시 북구 복현로 100 (가상 주소) 101동 1203호', 35.8945000, 128.6205000,
    0.100, 0.000, FALSE,
    20990, 2099, 3500, 26589, 26589, 0,
-   NULL, NULL, NULL, 'CUSTOMER',
+   NULL, NULL, 'CUSTOMER',
    '2026-12-08 21:00:00', '2026-12-08 21:05:00', NULL, NULL, '2026-12-08 21:05:00');
 
 -- ---------------------------------------------------------------------

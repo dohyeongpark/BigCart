@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -30,10 +33,10 @@ import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
-import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.fcm.FcmEventBus
@@ -41,12 +44,11 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.customer.data.repository.MemberRepository
-import com.bigcart.customer.ui.auth.userMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -54,11 +56,7 @@ import javax.inject.Inject
 class NotificationViewModel @Inject constructor(private val members: MemberRepository) : ViewModel() {
     private val _state = MutableStateFlow<UiState<List<NotificationDto>>>(UiState.Loading)
     val state = _state.asStateFlow()
-
-    private val errors = Channel<String>(Channel.BUFFERED)
-
-    /** 삭제에 실패했을 때 보여 줄 문구. */
-    val deleteErrors = errors.receiveAsFlow()
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     init {
         load()
@@ -69,30 +67,27 @@ class NotificationViewModel @Inject constructor(private val members: MemberRepos
     fun load() = viewModelScope.launch {
         if (_state.value !is UiState.Success) _state.value = UiState.Loading // 보던 목록은 새 목록이 올 때까지 둔다
         members.getNotifications()
-            .onSuccess { _state.value = UiState.Success(it) }
+            .onSuccess {
+                // 목록은 서버가 준 read 값 그대로 먼저 보여 준 뒤 읽음 처리한다. 실패해도 다음에 열 때 다시 보낸다.
+                _state.value = UiState.Success(it)
+                members.markAllNotificationsRead()
+            }
             .onFailure { _state.value = UiState.Error(it.message ?: "알림을 불러오지 못했어요.") }
     }
 
-    /**
-     * 알림 하나를 지운다(SCRUM-20). 목록에서 먼저 빼고 서버에 요청한다.
-     * 이미 지워진 알림(NOT_FOUND)은 지운 것으로 보고, 그 밖의 실패면 제자리에 되돌리고 알린다.
-     */
-    fun delete(id: Long) {
-        val list = (_state.value as? UiState.Success)?.data ?: return
-        val index = list.indexOfFirst { it.id == id }
-        if (index < 0) return
-        val removed = list[index]
-        _state.value = UiState.Success(list - removed)
-        viewModelScope.launch {
-            members.deleteNotification(id).onFailure { e ->
-                if ((e as? ApiException)?.code == ApiErrorCode.NOT_FOUND) return@onFailure
-                val now = (_state.value as? UiState.Success)?.data ?: return@onFailure
-                if (now.none { it.id == id }) {
-                    _state.value = UiState.Success(now.toMutableList().apply { add(index.coerceAtMost(size), removed) })
-                }
-                errors.send("알림을 지우지 못했어요. ${e.userMessage()}")
+    fun delete(id: Long) = viewModelScope.launch {
+        members.deleteNotification(id)
+            .onSuccess { remove(id) }
+            .onFailure {
+                // NOT_FOUND 는 다른 곳에서 이미 지운 알림이라 지운 것과 같다.
+                if ((it as? ApiException)?.code == ApiErrorCode.NOT_FOUND) remove(id)
+                else messages.tryEmit(it.message ?: "알림을 지우지 못했어요.")
             }
-        }
+    }
+
+    // 응답을 기다리는 동안 load() 가 목록을 바꿀 수 있어 그 시점의 목록에서 뺀다.
+    private fun remove(id: Long) = _state.update { s ->
+        if (s is UiState.Success) UiState.Success(s.data.filterNot { it.id == id }) else s
     }
 }
 
@@ -101,7 +96,9 @@ class NotificationViewModel @Inject constructor(private val members: MemberRepos
 fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: NotificationViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(vm) { vm.deleteErrors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(Unit) {
+        vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
         DetailTopAppBar("알림함", onBack)
         when (val d = s) {
@@ -111,7 +108,9 @@ fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: Notifica
                 ContentState(BcIcons.notifications, "새 알림이 없어요", "주문 상태가 바뀌면 알려 드릴게요")
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(d.data, key = { it.id }) { n -> NotificationCard(n, onClick = { n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) }) }
+                    items(d.data, key = { it.id }) { n ->
+                        NotificationCard(n, onClick = { n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) })
+                    }
                 }
             }
         }
@@ -132,8 +131,14 @@ private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: 
                 }
                 Text(n.body, style = BcType.body14Regular, color = BcColor.Sub)
             }
-            if (!n.read) Box(Modifier.size(7.dp).background(BcColor.Accent, CircleShape))
-            IconBox(BcIcons.close, "알림 삭제", onDelete, tint = BcColor.Neutral)
+            // 읽은 알림도 점 자리를 비워 둬 삭제 버튼 위치가 카드마다 같게 한다.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(7.dp).background(if (n.read) Color.Transparent else BcColor.Accent, CircleShape))
+                Icon(
+                    BcIcons.close, "알림 삭제", tint = BcColor.Sub,
+                    modifier = Modifier.clip(CircleShape).clickable(onClick = onDelete).padding(BcSpace.xs.dp).size(20.dp),
+                )
+            }
         }
     }
 }

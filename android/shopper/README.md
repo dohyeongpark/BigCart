@@ -21,9 +21,9 @@
 | 영수증 사진 추가 | 영수증 화면으로 이동 | - |
 | 영수증: 카메라 촬영 | CameraX 로 찍어 긴 변 1600px JPEG 로 줄여 모음 | - |
 | 영수증: 갤러리에서 추가 | Photo Picker(권한 불필요) 여러 장 → 확인 화면에서 빼기/추가 | - |
-| 영수증: 사진 N장 인식하기 | 모은 사진을 한 건으로 전송 → 대조 결과 또는 "일부 누락" | `POST .../receipt` (multipart `images`) |
-| 영수증: 인식 금액 수정 | 숫자 입력 → 서버가 다시 대조 | `POST .../receipt/amount` |
-| 영수증: 결제 완료 처리 | 서버가 대조 결과를 다시 확인 후 PAID | `POST .../pay` |
+| 영수증: 사진 N장 인식하기 | 모은 사진을 기기(ML Kit)에서 한 건으로 읽어 주문과 대조 → 대조 결과 또는 "일부 누락". 사진은 보내지 않음 | - |
+| 영수증: 직접 확인(금액 수정) | 숫자 입력 → 기기에서 다시 계산. 서버로 보내지 않음 | - |
+| 영수증: 결제 완료 처리 | 영수증 요약(일치 품목 수·품목별 금액·합계)을 JSON 으로 저장(실패해도 계속) → 결제 완료. 대기 품목이 남았으면 서버가 ITEMS_PENDING | `POST .../receipt`, `POST .../pay` |
 | 배송 출발 | PAID → DELIVERING | `POST .../depart` |
 | 문 앞 사진 찍고 배달 완료 | 카메라 권한 → 시스템 카메라(FileProvider) → JPEG 전송 | `POST .../door-delivered` (multipart `photo`) |
 | 고객에게 전화 | 전화 앱 다이얼 화면(ACTION_DIAL, 통화 권한 불필요) | - |
@@ -35,6 +35,6 @@
 ## 가짜 서버로 흐름 확인
 
 - `data/fake/FakeShopperRepository.kt` 가 서버 대신 상태를 바꿔 준다. 앱 실행 후 가짜 로그인 `shopper*` 로 들어가면 수락 → 도착 → 담음/품절 → 영수증 → 결제 → 배송 → 완료까지 눌러 볼 수 있다.
-- 가짜 규칙: 영수증 사진이 1장이면 "일부 누락", 2장 이상이면 마지막 품목을 600원 적게 읽음(금액 수정 흐름 확인용).
+- 영수증은 가짜 저장소에서도 기기 ML Kit 로 읽는다. 가짜 저장소는 서버처럼 결제 전(SHOPPING)에만 영수증 요약을 받아 주문에 기록한다.
 - 서버가 열리면 `di/ShopperRepositoryModule.kt` 의 `@Binds` 만 `RemoteShopperRepository` 로 바꾼다.
 - 동작 테스트: `src/test/.../ShopperActionsTest.kt`(`./gradlew :shopper:testDebugUnitTest`).

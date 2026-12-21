@@ -16,6 +16,7 @@ import com.ssafy.bigcart.server.order.domain.RefundCalculator;
 import com.ssafy.bigcart.server.order.domain.RefundItem;
 import com.ssafy.bigcart.server.order.domain.RefundResult;
 import com.ssafy.bigcart.server.shopper.dto.ArriveRequestDto;
+import com.ssafy.bigcart.server.shopper.dto.ReceiptSummaryRequestDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderDetailDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
@@ -30,8 +31,10 @@ import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -176,24 +179,27 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     // ---- 영수증 · 결제 ----
 
     /**
-     * 영수증 업로드(A03): OCR 과 주문 대조는 폰에서만 한다(2026-12-14 확정).
-     * 서버는 잘라낸 사진을 분쟁 대비 증빙으로 저장하고, 폰이 보낸 요약 숫자는 검증 없이 기록만 한다. 다시 올리면 덮어쓴다.
+     * 영수증 요약(A03): OCR 과 주문 대조는 기기에서만 한다. 서버는 기기가 보낸 숫자를 검증 없이 기록만 한다.
+     * 요청 한 번이 요약 전체라, 주문의 모든 품목 금액을 이번 요청 값(없으면 null)으로 덮어쓴다.
      */
     @Override
-    public ShopperOrderDetailDto uploadReceipt(AuthUser user, long orderId, MultipartFile image,
-                                               Integer matchedCount, Integer recognizedTotal) {
+    public ShopperOrderDetailDto saveReceiptSummary(AuthUser user, long orderId, ReceiptSummaryRequestDto request) {
         ShopperOrderRowDto order = loadOwnedOrder(user, orderId, true);
         if (status(order) != OrderStatus.SHOPPING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
-        if (image == null || image.isEmpty()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "영수증 사진이 필요해요.");
+        List<ShopperOrderItemRowDto> items = mapper.selectItems(orderId);
+        Set<Long> pickedIds = items.stream()
+                .filter(i -> OrderItemStatus.valueOf(i.getStatus()) == OrderItemStatus.PICKED)
+                .map(ShopperOrderItemRowDto::getId)
+                .collect(Collectors.toSet());
+        if (!pickedIds.containsAll(request.itemPrices().keySet())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "이 주문에서 담은 품목이 아니에요.");
         }
-        if ((matchedCount != null && matchedCount < 0) || (recognizedTotal != null && recognizedTotal < 0)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "일치 품목 수와 합계는 0 이상이어야 해요.");
+        mapper.updateReceiptSummary(orderId, request.matchedCount(), request.recognizedTotal());
+        for (ShopperOrderItemRowDto item : items) {
+            mapper.updateItemReceiptPrice(orderId, item.getId(), request.itemPrices().get(item.getId()));
         }
-        mapper.updateReceipt(orderId, saveUpload("receipt", orderId, image, order.getReceiptImageUrl()),
-                matchedCount, recognizedTotal);
         return detail(orderId);
     }
 
@@ -242,7 +248,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "배달 완료 사진이 필요해요.");
         }
         transition(() -> OrderStateMachine.complete(status(order)));
-        String photoUrl = saveUpload("door", orderId, photo, null);
+        String photoUrl = saveUpload("door", orderId, photo);
         if (mapper.markCompleted(orderId, photoUrl) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
@@ -335,9 +341,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /**
      * 업로드 폴더의 folder 아래에 {주문id}-{uuid}.확장자 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다.
      * 공개 주소로 내려가므로 사진(image/*)만 받고, 확장자는 형식에 맞춘다(회원권 사진과 같은 규칙).
-     * 트랜잭션이 커밋되면 바꿔 끼운 앞 파일(replacedUrl, 없으면 null)을, 롤백되면 방금 저장한 파일을 지운다.
+     * 트랜잭션이 롤백되면 방금 저장한 파일을 지운다.
      */
-    private String saveUpload(String folder, long orderId, MultipartFile file, String replacedUrl) {
+    private String saveUpload(String folder, long orderId, MultipartFile file) {
         String contentType = file.getContentType();
         if (contentType == null || !contentType.startsWith("image/")) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "사진 파일만 올릴 수 있어요.");
@@ -350,41 +356,30 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 case "image/webp" -> ".webp";
                 default -> ".jpg";
             };
-            file.transferTo(dir.resolve(fileName).toAbsolutePath());
-            String savedUrl = UPLOAD_URL_PREFIX + folder + "/" + fileName;
+            Path saved = dir.resolve(fileName).toAbsolutePath();
+            file.transferTo(saved);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    deleteUpload(folder, status == STATUS_COMMITTED ? replacedUrl : savedUrl);
+                    if (status != STATUS_COMMITTED) {
+                        deleteQuietly(saved);
+                    }
                 }
             });
-            return savedUrl;
+            return UPLOAD_URL_PREFIX + folder + "/" + fileName;
         } catch (IOException e) {
             throw new UncheckedIOException("업로드 파일을 저장하지 못했습니다: " + folder, e);
         }
     }
 
-    /**
-     * 저장 경로(/uploads/folder/파일명)의 파일을 지운다. folder 바로 아래 파일만 지우고(옛 시드 경로처럼 밖을 가리키면 둔다),
-     * 이미 끝난 요청을 실패로 만들지 않도록 예외는 경고 로그로 끝낸다.
-     */
-    private void deleteUpload(String folder, String url) {
-        String prefix = UPLOAD_URL_PREFIX + folder + "/";
-        if (url == null || !url.startsWith(prefix)) {
-            return;
-        }
-        Path dir = uploadDir.resolve(folder);
-        Path target = dir.resolve(url.substring(prefix.length())).normalize();
-        if (!dir.equals(target.getParent())) {
-            return;
-        }
+    /** 이미 끝난 요청을 실패로 만들지 않도록 삭제 예외는 경고 로그로 끝낸다. */
+    private static void deleteQuietly(Path file) {
         try {
-            Files.deleteIfExists(target);
+            Files.deleteIfExists(file);
         } catch (IOException e) {
-            log.warn("업로드 파일을 지우지 못했습니다: {}, 원인={}", url, e.getClass().getSimpleName());
+            log.warn("업로드 파일을 지우지 못했습니다: {}, 원인={}", file.getFileName(), e.getClass().getSimpleName());
         }
     }
-
 
     // ---- 변환 ----
 
@@ -408,7 +403,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         ShopperOrderRowDto o = mapper.selectOrder(orderId, false);
         List<ShopperOrderItemDto> items = mapper.selectItems(orderId).stream()
                 .map(i -> new ShopperOrderItemDto(i.getId(), i.getProductId(), i.getProductName(),
-                        i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus(), i.getImage()))
+                        i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus(), i.getImage(),
+                        i.getReceiptPrice()))
                 .toList();
         boolean assigned = o.getShopperId() != null;
         // 장보기 중에도 final_amount 가 환불 반영으로 바뀌므로, 결제 금액은 결제 시각이 있을 때만 보여 준다.
@@ -419,7 +415,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 assigned ? o.getAddress() : destination(o), null, null,
                 assigned ? o.getRequestNote() : null, o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
                 o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt(),
-                o.getReceiptImageUrl(), o.getReceiptMatchCount(), o.getReceiptTotal(),
+                o.getReceiptMatchCount(), o.getReceiptTotal(),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue());
     }
 

@@ -50,7 +50,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 
 &#91;embedded content: BigCart 시스템 구조 · 앱, 서버, 외부 서비스\]
 
-앱은 REST(JWT 인증)로 서버와 통신하고, 서버는 상태가 바뀔 때마다 FCM으로 고객·쇼퍼 기기에 푸시를 보낸다. AI 장보기 대화와 구매 이력은 앱 밖으로 나가지 않고, 영수증은 품목·가격·합계 영역만 잘라 올린다.
+앱은 REST(JWT 인증)로 서버와 통신하고, 서버는 상태가 바뀔 때마다 FCM으로 고객·쇼퍼 기기에 푸시를 보낸다. AI 장보기 대화와 구매 이력은 앱 밖으로 나가지 않고, 영수증은 사진을 올리지 않고 기기가 읽은 숫자만 보낸다.
 
 ## 3. 요구사항 명세
 
@@ -60,7 +60,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | --- | --- | --- | --- | --- |
 | A01 | AI | 온디바이스 AI 장보기 | Gemma 에이전트가 자연어 요청을 도구 호출·RAG로 처리하고, 출력 검증을 거친 실제 카탈로그 상품만 장바구니 후보로 제안한다 | 필수 ★ 중요 검증 |
 | A02 | AI | AI 후기 3줄 요약 | 후기 5개 이상인 상품을 생성형 AI API로 장점·아쉬운 점·추천 대상 3줄로 요약한다 | 필수 |
-| A03 | AI | 영수증 인식 | 온디바이스 OCR로 품목·수량을 읽어 기기에서 주문과 대조하고, 품목·가격·합계 영역만 잘라 분쟁 대비 증빙으로 서버에 올린다 | 기본 |
+| A03 | AI | 영수증 인식 | 온디바이스 OCR로 품목·수량을 읽어 기기에서 주문과 대조하고, 사진 없이 일치 품목 수·품목별 금액·합계 숫자만 서버에 기록한다 | 기본 |
 | F01 | 상품 | 매장별 상품 목록 | 매장을 고르고 카테고리별 상품과 누적 주문 수 기준 인기 상품을 본다 (두 매장 상품 목록 공통) | 기본 |
 | F02 | 회원 | 회원가입 | 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼) 입력. 쇼퍼는 앱이 기기에서 회원권 카드를 확인한 뒤 사진을 제출한다 | 기본 |
 | F03 | 회원 | 이메일 중복 확인 | 가입 시 이메일 중복 여부를 확인한다 | 기본 |
@@ -164,7 +164,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ① 요구사항번호: A03
 
-② 쇼퍼가 영수증을 찍으면 기기 안에서 OCR로 품목·수량을 읽어 주문과 대조하고, 쇼퍼가 그 결과를 보고 확인한다. 서버는 대조·검증을 하지 않고, 품목·가격·합계 영역만 잘라낸 이미지를 분쟁 대비 증빙으로 저장하며 기기가 계산한 요약(일치 품목 수, 인식 합계)을 기록만 한다(2026-12-14 확정). 원본 사진은 기기 밖으로 보내지 않는다. 매장 가격은 앱 가격과 다를 수 있으므로 대조 기준은 품목명·수량이고 가격은 참고로만 보여 준다. 고객 결제 금액은 주문 금액 기준이며 가격 차이는 고객에게 청구하지 않는다.
+② 쇼퍼가 영수증을 찍으면 기기 안에서 OCR로 품목·수량을 읽어 주문과 대조하고, 쇼퍼가 그 결과를 보고 확인한다. 영수증 사진은 기기 밖으로 보내지 않는다. 서버는 대조·검증을 하지 않고, 기기가 계산한 숫자 3가지(일치 품목 수, 품목별 영수증 금액, 영수증 합계)를 기록만 한다(2026-12-14 확정, 2026-12-21 사진 없이 숫자만 올리도록 변경). 매장 가격은 앱 가격과 다를 수 있으므로 대조 기준은 품목명·수량이고 가격은 참고로만 보여 준다. 고객 결제 금액은 주문 금액 기준이며 가격 차이는 고객에게 청구하지 않는다. 기록한 영수증 숫자는 참고용이라 결제·환불 계산에 쓰지 않는다.
 
 ③ 처리 단계
 
@@ -172,9 +172,12 @@ F21(Beacon 알림)은 사용하지 않는다.
 2. ML Kit Text Recognition(한국어)으로 글자와 글자 위치를 얻는다.
 3. 품목명·수량·금액 줄과 합계 줄을 찾아, 주문 품목과 이름 유사도·수량으로 대조한다(기기).
 4. 결과를 "일치 3/3 · 합계 ○○원"처럼 보여주고, 불일치·인식 실패 품목은 쇼퍼가 직접 확인한다.
-5. 품목·가격·합계 줄의 위치를 기준으로 그 영역만 잘라낸다. 회원번호·카드번호·승인번호 등이 있는 나머지 영역은 올리지 않는다.
-6. 잘라낸 이미지와 요약(일치 품목 수, 인식 합계)을 서버에 올린다. 서버는 검증 없이 저장한다.
-7. \[결제 완료 처리\]로 `PAID` 상태가 된다. 영수증 업로드는 결제의 필수 조건이 아니다(OCR 미완성 상태에서도 흐름을 진행할 수 있게).
+5. 쇼퍼가 \[결제 완료 처리\]를 누르면 앱이 숫자 3가지를 서버에 보낸다. 사진은 보내지 않는다.
+   - 일치 품목 수
+   - 품목별 영수증 금액. 못 읽은 품목은 보내지 않고, 쇼퍼가 직접 고친 금액은 보낸다.
+   - 영수증 합계. 합계 줄을 못 읽었으면 보내지 않는다.
+6. 서버는 대조나 금액 검증 없이 저장한다. 같은 주문에 다시 보내면 앞에 보낸 내용을 모두 덮어쓴다.
+7. 앱이 이어서 결제 완료를 요청하면 서버가 `PAID` 상태로 바꾼다. 영수증 숫자 저장은 결제의 필수 조건이 아니다(OCR 미완성 상태에서도 흐름을 진행할 수 있게). 저장에 실패해도 결제는 진행한다.
 
 ## 5. 기본 기능 상세
 
@@ -231,7 +234,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 쇼퍼 홈은 수락 대기 주문 목록(매장, 품목 수, 금액, 배송 지역)이다. 수락하면 `ASSIGNED`가 되고, 동시 수락은 조건부 업데이트(`WHERE status='PLACED'`)로 한 명만 성공시킨다. 실패한 쇼퍼에게는 "이미 배정된 주문이에요"를 보여준다.
 - 매장 도착: 쇼퍼 앱이 GPS 지오펜스(매장 반경, 제안 200m) 진입을 감지하면 "매장에 도착했어요 · 장보기를 시작할까요?" 알림을 띄운다. 쇼퍼가 \[장보기 시작\]을 누르면 서버가 좌표를 다시 검증한 뒤 `SHOPPING`으로 바꾼다. 이 GPS 기능은 추후 배송 위치 추적에도 쓴다.
 - 품목은 매장 구역(냉장·유제품, 베이커리 등)별로 묶여 표시되고, 품목마다 \[담음\] \[품절\] 버튼이 있다. \[품절\]은 확인 후 처리한다.
-- 모든 품목을 처리하면 \[영수증 찍기\]가 열리고, 기기의 A03 대조 결과를 확인해 \[결제 완료 처리\]하면 `PAID`가 된다. 영수증 업로드는 선택이다.
+- 모든 품목을 처리하면 \[영수증 찍기\]가 열리고, 기기의 A03 대조 결과를 확인해 \[결제 완료 처리\]하면 `PAID`가 된다. 영수증 숫자를 서버에 저장하는 것은 결제 조건이 아니다.
 - &#91;배송 출발\]로 `DELIVERING`, \[배달 완료\](문 앞 사진)로 `COMPLETED` 처리한다.
 
 ## 6. 주문 상태 흐름
@@ -263,7 +266,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ## 8. 데이터 모델 (MySQL)
 
-기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
+기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림·찜 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
 
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
@@ -271,13 +274,14 @@ F21(Beacon 알림)은 사용하지 않는다.
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상. 만료(EXPIRED)는 저장하지 않고 reviewed\_at + 1년으로 계산. 심사가 끝나면 사진 파일은 지우고 주소 값만 남김 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
 | product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
-| orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_image\_url, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_image\_url은 잘라낸 영역(분쟁 증빙), receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함 |
-| order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT) | 주문 시점 단가를 복사해 보관. receipt\_price 컬럼은 남아 있지만 쓰지 않음(대조는 기기) |
+| orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함(참고용) |
+| order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT), receipt\_price | 주문 시점 단가를 복사해 보관. receipt\_price는 기기가 읽은 영수증 줄 금액을 기록만 함(참고용, 못 읽은 품목·품절은 NULL, 대조는 기기) |
 | order\_status\_history | id(PK), order\_id, status, changed\_by, changed\_at | 6단계 진행 바 시각 표시 |
 | review | id(PK), user\_id, product\_id, order\_item\_id, rating, content, is\_seed, created\_at, updated\_at | is\_seed는 가상 후기 표시 |
 | review\_summary | product\_id(PK), pros, cons, recommended\_for, based\_on\_count, model, updated\_at | A02 캐시 |
 | stamp\_history | id(PK), user\_id, order\_id, created\_at | 주문 1건당 1행 |
 | notification | id(PK), user\_id, type, title, body, order\_id, created\_at, read\_at | 알림함 (서버 저장). read\_at 이 NULL 이면 안 읽음 |
+| wishlist | user\_id(PK, FK), product\_id(PK, FK), created\_at | 고객이 찜한 상품. 한 상품을 한 번만 찜할 수 있음(기본키), 찜한 순서는 created\_at |
 | app\_setting | setting\_key(PK), setting\_value | fee\_rate, delivery\_fee, surcharge\_fee, surcharge\_on |
 
 기기 로컬(Room)에는 `catalog_cache`(상품 스냅샷), `cart_item`, `my_order_history`(A01 RAG 검색용)를 둔다.
@@ -300,8 +304,10 @@ F21(Beacon 알림)은 사용하지 않는다.
 | PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED (앱 미연결) | F07 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 (같은 토큰을 가진 다른 계정의 토큰은 해제) | F17 |
 | GET | /api/notifications | 알림함 목록(최신 50개). 알림마다 `read` 는 읽음 여부 | F17 |
-| DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND (앱 미연결) | F17 |
-| POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 (앱 미연결) | F17 |
+| DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND | F17 |
+| POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 | F17 |
+| GET | /api/wishlist | 내 찜 목록(고객). 상품 목록의 상품 한 개와 같은 모양 `{id, name, category, price, imageUrl, unit, orderCount}` 의 배열을 가장 최근에 찜한 순으로 준다. 페이지 없음. 상품 목록·상세 응답에는 찜 여부가 없으므로 앱은 이 목록의 `id` 로 하트를 칠한다 (앱 미연결) | — |
+| PUT / DELETE | /api/wishlist/{productId} | 찜하기·찜 풀기(고객) → 204. 여러 번 불러도 결과가 같다(이미 찜한 상품을 또 찜하거나 찜하지 않은 상품을 풀어도 204). 없는 상품이나 푸드코트 메뉴를 찜하면 NOT\_FOUND (앱 미연결) | — |
 | POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 | F02, M01 |
 | GET | /api/shoppers/membership | 내 회원권 상태 `{status, rejectReason, submittedAt, reviewedAt, validUntil}`. `status` 는 PENDING·APPROVED·REJECTED·EXPIRED, `validUntil` 은 승인이 유효한 마지막 날(yyyy-MM-dd, APPROVED·EXPIRED 일 때만). 미제출이면 값이 모두 null | F02, M01 |
 | GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |
@@ -310,7 +316,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/stores | 매장 목록(위치·전화 포함) | F16, F18 |
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304). 상품마다 사진 주소 `imageUrl`(없으면 null) | A01 |
-| GET | /api/products/{productId} | 상품 상세 + AI 요약 | F09, A02 |
+| GET | /api/products/{productId} | 상품 상세 + AI 요약. 상품 설명 `description`(코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 `\n`, 없으면 null)과 상품정보제공 고시 `notices`(`[{name, value}]`, 코스트코 몰 표시 순서, 없으면 `[]`) (앱 미연결) | F09, A02 |
 | GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
@@ -326,7 +332,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/shopper/orders/{orderId}/arrive | \[장보기 시작\] + 좌표 → 반경 검증 후 `SHOPPING` | S02 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/pick | 품목 담음 | S03 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/sold-out | 품목 품절 (차액 환불, 전 품목 품절 시 자동 취소) | S03, O02, O03 |
-| POST | /api/shopper/orders/{orderId}/receipt | multipart: 잘라낸 영수증 이미지 `image` + 기기가 계산한 `matchedCount`·`recognizedTotal`(선택) → 증빙 저장(검증 없음) | S04, A03 |
+| POST | /api/shopper/orders/{orderId}/receipt | JSON: 기기가 계산한 `matchedCount`(필수)·`recognizedTotal`(선택)·`itemPrices`(선택, `orderItemId`별 영수증 줄 금액, 담은 품목만) → 기록만 함(금액 검증 없음, 다시 보내면 덮어씀, 사진은 받지 않음) | S04, A03 |
 | POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
 | POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING` | O01 |
 | POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립 | O01, F14 |
@@ -365,7 +371,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 - **가용성**: 네트워크가 끊겨도 AI 장보기와 장바구니는 동작한다. 주문은 연결 후 다시 시도하도록 안내한다.
 - **응답성**: 일반 API는 로컬 환경에서 1초 이내. 후기 요약은 캐시를 먼저 돌려주고 생성은 비동기로 한다. Gemma 추론은 메인 스레드를 막지 않고 생성 중 표시를 보여준다.
-- **개인정보**: AI 장보기 대화와 내 주문 이력은 기기 밖으로 보내지 않는다. 영수증은 원본을 올리지 않고 품목·가격·합계 영역만 올린다. 화면에서 고객·쇼퍼 이름은 마스킹한다.
+- **개인정보**: AI 장보기 대화와 내 주문 이력은 기기 밖으로 보내지 않는다. 영수증 사진은 서버로 올리지 않고 기기가 읽은 숫자만 보낸다. 화면에서 고객·쇼퍼 이름은 마스킹한다.
 - **보안**: JWT 유효 기간 7일(앱에 재발급 흐름이 없어 자동 로그인을 위해 길게 둔다, 설정값 `bigcart.jwt.expiration`), 비밀번호 BCrypt, 관리자 API는 ADMIN 역할만 허용한다. GMS API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 관리하고 Git에 올리지 않는다.
 - **정합성·신뢰성**: 상태 전이와 금액 계산은 서버에서만 한다. FCM은 DB 저장이 끝난 뒤 보내고, 실패하면 1회 재시도한다.
 - **사용자 편의성**: 화면 디자인은 평가 대상이 아니므로 기본 Material 3 컴포넌트를 쓴다.

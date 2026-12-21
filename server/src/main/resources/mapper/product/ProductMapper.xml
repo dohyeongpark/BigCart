@@ -44,6 +44,13 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="noticeMap" type="com.ssafy.bigcart.server.product.dto.ProductNoticeDto">
+        <constructor>
+            <arg column="name" javaType="String"/>
+            <arg column="value" javaType="String"/>
+        </constructor>
+    </resultMap>
+
     <select id="selectAllExcludingCategories" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
         SELECT <include refid="productColumns"/>
           FROM product
@@ -86,5 +93,18 @@
          WHERE r.product_id = #{productId}
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT #{limit}
+    </select>
+
+    <select id="selectDescription" resultType="String">
+        SELECT content
+          FROM product_description
+         WHERE product_id = #{productId}
+    </select>
+
+    <select id="selectNotices" resultMap="noticeMap">
+        SELECT name, value
+          FROM product_notice
+         WHERE product_id = #{productId}
+         ORDER BY seq
     </select>
 </mapper>

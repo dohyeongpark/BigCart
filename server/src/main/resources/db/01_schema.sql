@@ -132,9 +132,8 @@ CREATE TABLE orders (
   approved_amount     INT           NOT NULL COMMENT '주문 시 승인된 모의 결제 금액',
   refund_amount       INT           NOT NULL DEFAULT 0,
   final_amount        INT           NULL     COMMENT 'PAID 때 확정 (취소면 0)',
-  receipt_image_url   VARCHAR(500)  NULL     COMMENT '상품명·가격·합계 부분만 잘라낸 영수증 이미지',
-  receipt_total       INT           NULL     COMMENT 'OCR 로 읽은 합계',
-  receipt_match_count INT           NULL     COMMENT '주문과 일치한 품목 수',
+  receipt_total       INT           NULL     COMMENT '기기가 읽은 영수증 합계',
+  receipt_match_count INT           NULL     COMMENT '기기가 주문과 일치로 본 품목 수',
   delivery_photo_url  VARCHAR(500)  NULL     COMMENT '문 앞 배달 완료 사진',
   cancel_reason       VARCHAR(20)   NULL,
   created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -169,7 +168,7 @@ CREATE TABLE order_item (
   quantity      INT          NOT NULL,
   unit_price    INT          NOT NULL,
   status        VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
-  receipt_price INT          NULL COMMENT '영수증에서 읽은 품목 금액',
+  receipt_price INT          NULL COMMENT '영수증에 찍힌 그 품목 줄 금액(단가×수량, 할인 줄 제외). 품절·못 읽음은 NULL',
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_order_item_order (order_id),
@@ -270,4 +269,41 @@ CREATE TABLE notification (
   CONSTRAINT fk_notification_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
   CONSTRAINT ck_notification_type CHECK (type IN
     ('STATUS_CHANGED', 'ITEM_PICKED', 'ITEM_SOLD_OUT', 'AUTO_CANCELED', 'STORE_ARRIVED', 'MEMBERSHIP_RESULT'))
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 13. 찜 목록
+--     created_at 은 목록을 찜한 순서로 정렬하는 데 쓰므로 다른 테이블과 달리 밀리초까지 둔다.
+-- ---------------------------------------------------------------------
+CREATE TABLE wishlist (
+  user_id    BIGINT      NOT NULL,
+  product_id BIGINT      NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (user_id, product_id),
+  KEY idx_wishlist_product (product_id),
+  CONSTRAINT fk_wishlist_user    FOREIGN KEY (user_id)    REFERENCES users (id)   ON DELETE CASCADE,
+  CONSTRAINT fk_wishlist_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 14. 상품 설명 (코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 \n 으로 나눔).
+--     설명이 있는 상품만 행이 있다
+-- ---------------------------------------------------------------------
+CREATE TABLE product_description (
+  product_id BIGINT NOT NULL,
+  content    TEXT   NOT NULL,
+  PRIMARY KEY (product_id),
+  CONSTRAINT fk_description_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 15. 상품정보제공 고시 항목 (원산지, 보관방법 등). seq 는 코스트코 몰 표시 순서
+-- ---------------------------------------------------------------------
+CREATE TABLE product_notice (
+  product_id BIGINT       NOT NULL,
+  seq        SMALLINT     NOT NULL COMMENT '표시 순서, 1부터',
+  name       VARCHAR(100) NOT NULL COMMENT '항목 이름. 예: 원산지',
+  value      TEXT         NOT NULL,
+  PRIMARY KEY (product_id, seq),
+  CONSTRAINT fk_notice_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

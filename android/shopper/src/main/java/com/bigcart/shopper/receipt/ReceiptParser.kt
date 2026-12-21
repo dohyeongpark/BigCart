@@ -17,16 +17,13 @@ import java.time.LocalTime
  * 다른 매장처럼 이름·개수·금액이 한 줄에 찍힌 영수증도 읽는다("112233 우유 2.3L 2 7,980").
  */
 
-/** 영수증 품목 한 줄. [discount] 면 쿠폰·할인 줄이고 [amount] 는 음수. 위치는 잘라낼 영역 계산용. */
+/** 영수증 품목 한 줄. [discount] 면 쿠폰·할인 줄이고 [amount] 는 음수. */
 data class ReceiptItem(
     val name: String,
     val quantity: Int?,
     val unitPrice: Int?,
     val amount: Int,
     val discount: Boolean,
-    val photo: Int,
-    val top: Int,
-    val bottom: Int,
 )
 
 data class ParsedReceipt(
@@ -36,8 +33,6 @@ data class ParsedReceipt(
     val items: List<ReceiptItem>,
     /** 합계 줄 금액. 못 찾으면 null. */
     val total: Int?,
-    /** 합계 줄 위치(사진 번호, 줄). */
-    val totalAt: Pair<Int, OcrRow>?,
     /** "(Sub-총상품수 : 5) 97850" 의 상품 수·소계. 여러 번 나오면 마지막 값. */
     val subtotalCount: Int?,
     val subtotal: Int?,
@@ -71,12 +66,11 @@ object ReceiptParser {
 
         val items = mutableListOf<ReceiptItem>()
         var total: Int? = null
-        var totalAt: Pair<Int, OcrRow>? = null
         var subCount: Int? = null
         var subtotal: Int? = null
         var itemsClosed = false
 
-        rows.forEachIndexed { i, (p, row) ->
+        rows.forEachIndexed { i, (_, row) ->
             val text = row.text
             SUBTOTAL.find(text.replace("-", " "))?.let { m ->
                 subCount = m.groupValues[1].toIntOrNull()
@@ -84,7 +78,7 @@ object ReceiptParser {
                 return@forEachIndexed
             }
             if (isTotalRow(text)) {
-                lastAmount(text)?.let { total = it; totalAt = p to row }
+                lastAmount(text)?.let { total = it }
                 itemsClosed = true
                 return@forEachIndexed
             }
@@ -95,12 +89,10 @@ object ReceiptParser {
                 // 바로 위 줄이 상품명 줄이면 이름으로 쓴다(같은 사진이 아니어도 이어 찍은 순서대로).
                 val prev = rows.getOrNull(i - 1)
                 val nameRow = prev?.takeIf { numberRows[i - 1] == null && isNameRow(it.second.text) }
-                val top = if (nameRow != null && nameRow.first == p) nameRow.second.top else row.top
                 items += ReceiptItem(
                     name = nameRow?.second?.text?.let(::cleanName).orEmpty(),
                     quantity = num.quantity, unitPrice = num.unitPrice,
                     amount = if (num.discount) -num.amount else num.amount, discount = num.discount,
-                    photo = p, top = top, bottom = row.bottom,
                 )
                 return@forEachIndexed
             }
@@ -109,14 +101,12 @@ object ReceiptParser {
             val single = ReceiptMatcher.parse(text)
             if (single.amount != null && single.quantity != null && letters(single.name) >= 2 && !MARKER.matches(text)) {
                 val discount = text.trimEnd().trimEnd('T', ' ').endsWith("-")
-                items += ReceiptItem(
-                    single.name, single.quantity, null, if (discount) -single.amount else single.amount, discount, p, row.top, row.bottom,
-                )
+                items += ReceiptItem(single.name, single.quantity, null, if (discount) -single.amount else single.amount, discount)
             }
         }
 
         val (date, time) = purchaseDateTime(rows.map { it.second.text })
-        return ParsedReceipt(date, time, items, total, totalAt, subCount, subtotal)
+        return ParsedReceipt(date, time, items, total, subCount, subtotal)
     }
 
     /** 숫자 줄 읽기 결과. */

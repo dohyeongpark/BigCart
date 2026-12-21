@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 12개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 15개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -11,7 +11,7 @@ MySQL은 Docker 컨테이너 하나로 띄우고, 서버(Spring Boot)는 호스�
 ```bash
 cd server
 cp .env.example .env          # 비밀번호를 바꾼다 (.env 는 커밋하지 않음)
-docker compose up -d          # 처음 뜰 때 db/01~05 SQL 이 순서대로 실행됨
+docker compose up -d          # 처음 뜰 때 db/01~06 SQL 이 순서대로 실행됨
 docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 ```
 
@@ -52,6 +52,8 @@ erDiagram
 
 %% [매장 · 상품]
     product ||--o| review_summary : "AI 요약 (product_id)"
+    product ||--o| product_description : "상품 설명 (product_id)"
+    product ||--o{ product_notice : "고시 항목 (product_id)"
 
 %% [주문 · 결제]
     users ||--o{ orders : "주문 (customer_id)"
@@ -72,6 +74,10 @@ erDiagram
     orders ||--o| stamp_history : "주문당 1회 (order_id)"
     users ||--o{ notification : "수신 (user_id)"
     orders |o--o{ notification : "관련 주문 (order_id)"
+
+%% [찜]
+    users ||--o{ wishlist : "찜 (user_id)"
+    product ||--o{ wishlist : "찜 대상 (product_id)"
 
 %% ==========================================
 %% 2. 엔티티 정의
@@ -127,6 +133,18 @@ erDiagram
         int review_count "집계 캐시"
     }
 
+    product_description {
+        bigint product_id PK, FK "1:1 식별 관계"
+        text content "줄바꿈으로 나눈 글자, HTML 없음"
+    }
+
+    product_notice {
+        bigint product_id PK, FK "NOT NULL"
+        smallint seq PK "코스트코 몰 표시 순서, 1부터"
+        varchar name "예: 원산지"
+        text value "NOT NULL"
+    }
+
 %% --- [도메인 3: 주문 · 결제] ---
     orders {
         bigint id PK
@@ -145,6 +163,8 @@ erDiagram
         int approved_amount "모의 승인액"
         int refund_amount "환불액 (<= approved_amount)"
         int final_amount "최종 확정액 (PAID 시점)"
+        int receipt_total "NULL, 기기가 읽은 영수증 합계 (참고용)"
+        int receipt_match_count "NULL, 기기가 주문과 일치로 본 품목 수 (참고용)"
         varchar delivery_photo_url "NULL, 문 앞 배달 완료 사진"
         varchar cancel_reason "NULL, CHECK: CUSTOMER|ALL_SOLD_OUT"
     }
@@ -157,7 +177,7 @@ erDiagram
         int quantity "NOT NULL"
         int unit_price "스냅샷: 주문 시점 단가"
         varchar status "CHECK: PENDING|PICKED|SOLD_OUT"
-        int receipt_price "NULL (SOLD_OUT 시 NULL)"
+        int receipt_price "NULL, 영수증 줄 금액 (단가x수량, 할인 줄 제외). 품절·못 읽음은 NULL (참고용)"
     }
 
     order_status_history {
@@ -189,7 +209,7 @@ erDiagram
         varchar model "예: gpt-5.4-nano"
     }
 
-%% --- [도메인 5: 혜택 · 알림 · 설정] ---
+%% --- [도메인 5: 혜택 · 알림 · 찜 · 설정] ---
     stamp_history {
         bigint id PK
         bigint user_id FK "NOT NULL"
@@ -207,6 +227,12 @@ erDiagram
         datetime read_at "NULL = 안 읽음"
     }
 
+    wishlist {
+        bigint user_id PK, FK "NOT NULL"
+        bigint product_id PK, FK "NOT NULL"
+        datetime created_at "NOT NULL, 밀리초까지"
+    }
+
     app_setting {
         varchar setting_key PK "fee_rate, catalog_version 등"
         varchar setting_value "NOT NULL"
@@ -222,6 +248,8 @@ erDiagram
 | `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정. 승인은 `reviewed_at` 날짜 + 1년까지 유효. 심사가 끝나면 사진 파일은 지우고 `card_image_url` 값만 남긴다 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
 | `product` | 상품 (두 매장 공통) | F01, F09, A01 | 405 |
+| `product_description` | 상품 설명. 코스트코 몰 설명에서 배송 안내를 뺀 글자. 설명이 있는 상품만 행이 있다 | F09 | 349 |
+| `product_notice` | 상품정보제공 고시 항목(원산지, 보관방법 등). 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 행 | F09 | 4,111 (상품 349개) |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
@@ -229,6 +257,7 @@ erDiagram
 | `review_summary` | AI 후기 요약 캐시 | A02 | 0 (서버가 생성) |
 | `stamp_history` | Stamp 적립 이력 | F14 | 2 |
 | `notification` | 알림함 | F17 | 4 |
+| `wishlist` | 고객이 찜한 상품. 고객 한 명이 상품 하나를 한 번만 찜한다(기본키). 찜한 순서는 `created_at` | — | 0 |
 
 앱 로컬(Room)의 `catalog_cache`, `cart_item`, `my_order_history` 는 이 DB에 없다.
 
@@ -261,6 +290,7 @@ erDiagram
 | 같은 주문 품목에 후기 두 번 | `review.order_item_id` UNIQUE (시드 후기의 NULL은 여러 개 허용) |
 | 주문 품목 없는 일반 후기 | `ck_review_source` (`is_seed = TRUE` 일 때만 NULL 허용) |
 | 별점 1~5 밖 | `ck_review_rating` |
+| 같은 상품을 두 번 찜 | `wishlist` 기본키 `(user_id, product_id)` |
 
 ### 서버 코드가 맡아야 함
 
@@ -269,6 +299,7 @@ erDiagram
 - **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (주문 `COMPLETED` 때 `PICKED` 수량만), `users.stamp_count` (Stamp 적립 때).
 - **알림 읽음**: `notification.read_at` 이 NULL 이면 안 읽음이다. `POST /api/notifications/read-all` 이 `WHERE user_id = ? AND read_at IS NULL` 로 본인의 안 읽은 알림에만 시각을 채운다.
+- **찜**: `PUT /api/wishlist/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 라서 이미 찜한 상품이면 아무것도 바꾸지 않는다(`created_at` 도 그대로). DB 는 푸드코트를 모르므로 없는 상품과 푸드코트 메뉴는 서버가 404 로 막는다.
 - **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
 
 ### 금액 규칙 (원 단위 정수)
@@ -344,6 +375,29 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | 양념·오일 | 소스·조미료, 오일 | 56 |
 | 생활용품 | 생활용품 | 39 |
 
+### product_description · product_notice
+
+`GET /api/products/{productId}` 의 `description`, `notices` 로 나간다. 코스트코 몰 상품 설명·고시를 2026-12-11~21 에 받아 `scripts/seed/export_details.py` 가 글자만 남겼다. 설명에서는 "배송 불가 지역", "보관 및 배송 방법", "구매 전 확인 사항" 같은 절을 통째로 빼고, 남은 글에서 "배송"·"택배"·"출고"·"아이스팩" 이 든 문장을 뺐다(빅카트는 쇼퍼가 매장에서 사 문 앞까지 가져다준다). 고시는 받은 그대로 둔다.
+
+상품 2 의 `content` 앞부분:
+
+```
+캘리포니아는 전세계 아몬드 생산의 82%를 차지한는 최대 생산지입니다. …
+커클랜드 시그니춰는
+• 코스트코 자사 브랜드(PB)로서 1995년, …
+제품 구성
+• 아몬드 1.36kg
+```
+
+| product_id | seq | name | value |
+| --- | --- | --- | --- |
+| 2 | 1 | 제품명 | 커클랜드 시그니춰 아몬드 1.36kg |
+| 2 | 2 | 식품의 유형(농수축산물의 경우, 품목 또는 명칭) | 농산물 |
+| 2 | 3 | 생산자 및 소재지 | PARAMOUNT FARMS, INC. … |
+
+- source_code 가 있는 상품 391개 중 351개에 상세가 있다(설명과 고시 둘 다 347개, 설명만 2개, 고시만 2개). 없는 40개는 온라인몰에 없는 매장 전용 상품이고, 푸드코트 14개는 source_code 가 없다.
+- 상세는 A01 카탈로그에 넣지 않아 `catalog_version` 과 상관없다.
+
 ### orders · order_item · order_status_history
 
 민지(2)의 과거 주문 3건이다. 담당 쇼퍼는 이쇼퍼(3), 매장은 대구점(1)이다.
@@ -365,6 +419,8 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | 4 | 2 | 37 | 매일 바이오 그릭요거트 무가당 플레인 400G X 6 | 1 | 21990 | PICKED | 21990 |
 | 5 | 2 | 63 | 칠레 블루베리 1kg x 2 | 1 | 19990 | PICKED | 19990 |
 | 6 | 2 | 61 | 한스팜 자연을품은동물복지란20ea x 2 | 1 | 16990 | SOLD_OUT | NULL |
+
+`receipt_price` 는 쇼퍼 앱이 결제 때 보내는 영수증 줄 금액이다. 시드는 수량이 모두 1이라 단가와 같다.
 
 주문 #2의 상태 이력 (6단계 진행 바):
 
@@ -415,15 +471,17 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 12개 (제출용 DDL) | 직접 수정 |
+| `01_schema.sql` | 테이블 15개 (제출용 DDL) | 직접 수정 |
 | `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
 | `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
 | `05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
+| `06_seed_product_detail.sql` | 상품 설명 349개, 고시 4,111항목 | **직접 고치지 않는다.** `scripts/seed/export_details.py` 로 `product_details.json` 을 만들고 생성. 두 테이블을 비우고 다시 넣으므로 운영 DB 에도 그대로 실행한다 |
 
 ```bash
 python3 scripts/seed/build_seed.py --check   # 검증만
-python3 scripts/seed/build_seed.py           # 03, 04 생성
+python3 scripts/seed/export_details.py       # raw/ 의 코스트코 응답 → product_details.json (상세를 새로 받았을 때만)
+python3 scripts/seed/build_seed.py           # 03, 04, 06 생성
 cd server && docker compose down -v && docker compose up -d
 ```
 
@@ -438,4 +496,4 @@ cd server && docker compose down -v && docker compose up -d
 - [x] 카테고리 24개를 앱 탭으로 어떻게 묶을지 (6절 product 의 상위 탭 9개로 확정)
 - [ ] 상품 `tags` 를 상품별로 다듬을지 (지금은 수집 검색어 묶음 단위라 같은 묶음 상품의 태그가 거의 같음. 예: 견과류 12개 중 10개가 `간식,안주,비건`)
 - [ ] "지금 많이 담는 상품" 시연용 주문 데이터 보강 (지금은 주문 2건이라 1회 주문된 상품 5개뿐)
-- [ ] 회원권 사진·영수증 시연 이미지를 `server/uploads/` 에 준비
+- [ ] 회원권 사진 시연 이미지를 `server/uploads/` 에 준비

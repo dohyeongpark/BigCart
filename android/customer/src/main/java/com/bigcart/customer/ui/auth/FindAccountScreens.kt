@@ -415,9 +415,7 @@ fun FindPasswordContent(s: FindPasswordUiState, shopper: Boolean, onBack: () -> 
 // ---------------- 쇼퍼 지원 안내 ----------------
 
 /**
- * 로그인 화면 쇼퍼 회원 탭의 "쇼퍼 지원하기". 지원 자격·준비물을 안내하고, [지원하기]는 쇼퍼 가입(role=SHOPPER)으로 보낸다.
- * 가입 뒤에는 바로 로그인돼 인증 대기 화면에서 회원권 사진을 내고 관리자 승인을 기다린다(SCRUM-99).
- * TODO: 지원 자격·제출 서류 목록은 운영 정책이 정해지면 고친다(지금은 앱 기능에서 필요한 것만 적었다).
+ * 로그인 화면 쇼퍼 회원 탭의 "쇼퍼 지원하기". 지원 자격·준비물을 안내하고 [onApply] 로 쇼퍼 회원가입을 연다.
  */
 @Composable
 fun ShopperApplyScreen(onBack: () -> Unit, onApply: () -> Unit = {}) {
@@ -439,14 +437,14 @@ fun ShopperApplyScreen(onBack: () -> Unit, onApply: () -> Unit = {}) {
                 ApplySection(
                     "준비할 것",
                     listOf(
-                        BcIcons.camera to "코스트코 회원권(앞면·뒷면 촬영)",
-                        BcIcons.receipt to "정산 받을 계좌",
+                        BcIcons.shield to "코스트코 멤버십 카드(이름과 회원번호가 보이는 면)",
+                        BcIcons.person to "카드 이름과 같은 이름으로 가입",
                     ),
                 )
                 NoticeCard("관리자 승인 후 주문을 받을 수 있어요", "승인 전에 로그인하면 \"인증 대기 중\" 화면이 보여요.", NoticeTone.Info, icon = BcIcons.clock)
             }
         }
-        BottomActionBar { BcButton("쇼퍼로 가입하기", onApply, Modifier.fillMaxWidth()) }
+        BottomActionBar { BcButton("지원하기", onApply, Modifier.fillMaxWidth()) }
     }
 }
 

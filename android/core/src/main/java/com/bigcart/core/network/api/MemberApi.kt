@@ -7,6 +7,7 @@ import com.bigcart.core.network.dto.NotificationDto
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 
@@ -24,7 +25,10 @@ interface MemberApi {
     @GET("api/notifications")
     suspend fun getNotifications(): List<NotificationDto>
 
-    /** 내 알림 삭제(204). 없거나 남의 알림, 이미 지운 알림이면 NOT_FOUND. */
-    @DELETE("api/notifications/{id}")
-    suspend fun deleteNotification(@Path("id") id: Long)
+    @POST("api/notifications/read-all")
+    suspend fun markAllNotificationsRead()
+
+    /** 내 알림 한 건 삭제(204). 없거나 남의 알림이면 NOT_FOUND. */
+    @DELETE("api/notifications/{notificationId}")
+    suspend fun deleteNotification(@Path("notificationId") notificationId: Long)
 }

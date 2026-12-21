@@ -2,8 +2,10 @@ package com.ssafy.bigcart.server.membership.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import com.ssafy.bigcart.server.admin.config.AdminSessionInterceptor;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -113,7 +115,7 @@ class MembershipAdminIntegrationTest {
         for (String uri : List.of(imageUrl,
                 "/uploads/./membership/" + fileName,
                 "/uploads//membership/" + fileName,
-                "/uploads/receipt/../membership/" + fileName,
+                "/uploads/door/../membership/" + fileName,
                 "/admin/memberships/" + membershipId + "/photo")) {
             statuses.put(uri, mvc.get().uri(uri).exchange().getResponse().getStatus());
         }
@@ -204,6 +206,65 @@ class MembershipAdminIntegrationTest {
                 .hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void 관리자_목록은_사진_이름_이메일_전화번호를_보여주고_그_밖의_회원_정보는_내보내지_않는다() {
+        long shopper = insertUser("SHOPPER");
+        long tag = System.nanoTime() % 10_000_000_000L;
+        String name = "목록쇼퍼" + tag;
+        String phone = "010-" + tag;
+        String nickname = "nick" + tag;
+        String fcmToken = "fcm-token-" + tag;
+        jdbc.update("UPDATE users SET name = ?, phone = ?, nickname = ?, fcm_token = ? WHERE id = ?",
+                name, phone, nickname, fcmToken, shopper);
+        submit(shopper);
+        long membershipId = latestMembershipId(shopper);
+        Map<String, Object> user = jdbc.queryForMap("SELECT email, password_hash FROM users WHERE id = ?", shopper);
+
+        List<String> shown = List.of(name, (String) user.get("email"), phone,
+                "/admin/memberships/" + membershipId + "/photo");
+        List<String> hidden = List.of(nickname, fcmToken, (String) user.get("password_hash"), imageUrl(membershipId));
+        assertThat(mvc.get().uri("/admin/memberships").session(adminLogin()))
+                .hasStatusOk().bodyText().contains(shown).doesNotContain(hidden);
+    }
+
+    @Test
+    void 쇼퍼로_가입하고_로그인한_토큰으로_사진을_내면_관리자_목록에_뜨고_승인하면_목록에서_사라지고_approved가_true가_된다()
+            throws Exception {
+        long tag = System.nanoTime() % 10_000_000_000L;
+        String name = "가입쇼퍼" + tag;
+        String email = "signup-" + tag + "@bigcart.test";
+        String phone = "010-" + tag;
+        assertThat(mvc.post().uri("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"name\":\"" + name
+                        + "\",\"phone\":\"" + phone + "\",\"role\":\"SHOPPER\"}"))
+                .hasStatus(HttpStatus.CREATED);
+        String token = JsonPath.read(
+                login(email).getResponse().getContentAsString(StandardCharsets.UTF_8), "$.accessToken");
+
+        MockMultipartFile image = new MockMultipartFile("image", "card.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        assertThat(mvc.post().uri("/api/shoppers/membership").multipart().file(image)
+                .header("Authorization", "Bearer " + token))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PENDING");
+        assertThat(login(email)).hasStatusOk().bodyJson().extractingPath("$.approved").isEqualTo(false);
+
+        long membershipId = jdbc.queryForObject(
+                "SELECT m.id FROM shopper_membership m JOIN users u ON u.id = m.user_id WHERE u.email = ?",
+                Long.class, email);
+        String photoUrl = "/admin/memberships/" + membershipId + "/photo";
+        MockHttpSession admin = adminLogin();
+        assertThat(mvc.get().uri("/admin/memberships").session(admin))
+                .hasStatusOk().bodyText().contains(name, email, phone, photoUrl);
+
+        assertThat(mvc.post().uri("/admin/memberships/" + membershipId + "/approve").session(admin)
+                .param("_csrf", csrf(admin)))
+                .hasStatus3xxRedirection();
+        assertThat(mvc.get().uri("/admin/memberships").session(admin))
+                .hasStatusOk().bodyText().doesNotContain(photoUrl, email);
+        assertThat(login(email)).hasStatusOk().bodyJson().extractingPath("$.approved").isEqualTo(true);
+        assertThat(mvc.get().uri("/api/shoppers/membership").header("Authorization", "Bearer " + token))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("APPROVED");
+    }
+
     private MvcTestResult submit(long shopper) {
         MockMultipartFile image = new MockMultipartFile("image", "card.jpg", "image/jpeg", new byte[] {1, 2, 3});
         return mvc.post().uri("/api/shoppers/membership").multipart().file(image)
@@ -251,11 +312,15 @@ class MembershipAdminIntegrationTest {
 
     private boolean loginApproved(long userId) {
         String email = jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, userId);
-        MvcTestResult result = mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}").exchange();
+        MvcTestResult result = login(email);
         assertThat(result).hasStatusOk();
         return result.getResponse().getContentAsByteArray().length > 0
                 && new String(result.getResponse().getContentAsByteArray()).contains("\"approved\":true");
+    }
+
+    private MvcTestResult login(String email) {
+        return mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}").exchange();
     }
 
     private long latestMembershipId(long userId) {

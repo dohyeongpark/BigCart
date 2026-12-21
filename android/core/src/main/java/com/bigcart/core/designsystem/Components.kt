@@ -93,7 +93,8 @@ private val ThumbShape = RoundedCornerShape(BcRadius.thumbnail.dp)
 
 // ---------------- Button (Primary / Secondary / Text) ----------------
 
-enum class BcButtonType { Primary, Secondary, Text }
+/** [Success]·[Error] 는 쇼퍼 멤버십 시안의 "Request Success"(연초록) · "Request Failed"(연빨강) 버튼. */
+enum class BcButtonType { Primary, Secondary, Text, Success, Error }
 
 @Composable
 fun BcButton(
@@ -104,10 +105,12 @@ fun BcButton(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
 ) {
-    val (bg, fg) = when {
-        !enabled -> BcColor.Surface to BcColor.NeutralText
-        type == BcButtonType.Primary -> BcColor.Primary to BcColor.OnPrimary
-        else -> (if (type == BcButtonType.Secondary) BcColor.Background else Color.Transparent) to BcColor.Primary
+    val (bg, fg) = if (!enabled) BcColor.Surface to BcColor.NeutralText else when (type) {
+        BcButtonType.Primary -> BcColor.Primary to BcColor.OnPrimary
+        BcButtonType.Secondary -> BcColor.Background to BcColor.Primary
+        BcButtonType.Text -> Color.Transparent to BcColor.Primary
+        BcButtonType.Success -> BcColor.SuccessSurface to BcColor.SuccessText
+        BcButtonType.Error -> BcColor.ErrorSurface to BcColor.ErrorText
     }
     Row(
         modifier
@@ -247,6 +250,7 @@ fun DetailTopAppBar(
     actions: @Composable () -> Unit = { Spacer(Modifier.size(48.dp)) },
     containerColor: Color = BcColor.Background,
     centerTitle: Boolean = false,
+    titleColor: Color = BcColor.Text,
 ) {
     Row(
         Modifier.fillMaxWidth().background(containerColor).statusBarsPadding().height(56.dp).padding(horizontal = BcSpace.xs.dp),
@@ -254,7 +258,7 @@ fun DetailTopAppBar(
     ) {
         if (onBack != null) IconBox(BcIcons.back, "뒤로", onBack) else Spacer(Modifier.size(if (centerTitle) 48.dp else BcSpace.md.dp))
         Text(
-            title, style = BcType.title18, color = BcColor.Text, modifier = Modifier.weight(1f).padding(start = if (centerTitle) 0.dp else BcSpace.sm.dp),
+            title, style = BcType.title18, color = titleColor, modifier = Modifier.weight(1f).padding(start = if (centerTitle) 0.dp else BcSpace.sm.dp),
             textAlign = if (centerTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
@@ -668,6 +672,26 @@ fun NoticeCard(
     }
 }
 
+/** 쇼퍼 멤버십 시안 StatusNotice 의 네 종류. 제목 색만 다르고 설명은 모두 [BcColor.Text]. */
+enum class StatusNoticeKind(val background: Color, val title: Color) {
+    Info(BcColor.InfoSurface, BcColor.Navy),
+    Success(BcColor.SuccessSurface, BcColor.SuccessText),
+    Warning(BcColor.AmberSurface, BcColor.AmberText),
+    Error(BcColor.ErrorSurface, BcColor.ErrorText),
+}
+
+/** 쇼퍼 멤버십 시안 StatusNotice: 연한 바탕 둥근 상자 + 14 굵은 제목 + 12 설명. 아이콘 없음. */
+@Composable
+fun StatusNotice(kind: StatusNoticeKind, title: String, description: String?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().clip(ButtonShape).background(kind.background).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        Text(title, style = BcType.label14, color = kind.title)
+        if (description != null) Text(description, style = BcType.caption12, color = BcColor.Text)
+    }
+}
+
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String? = null, onTrailing: (() -> Unit)? = null, style: TextStyle = BcType.title18) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -898,6 +922,63 @@ fun BcUnderlineTextField(
             }
         },
     )
+}
+
+/**
+ * 쇼퍼 멤버십 시안 SignupField: 위에 작은 남색 라벨, 아래 회색 바탕 48dp 입력칸(라운드 12).
+ * [trailingText] 는 칸 안 오른쪽 글자("확인됨" 등). [onTrailingClick] 이 있으면 그 글자가 누를 수 있는 동작("중복 확인")이 된다.
+ * [error] 는 칸 아래 빨간 안내.
+ */
+@Composable
+fun BcFilledField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    password: Boolean = false,
+    readOnly: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    trailingText: String? = null,
+    trailingColor: Color = BcColor.SuccessText,
+    onTrailingClick: (() -> Unit)? = null,
+    error: String? = null,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        Text(label, style = BcType.caption12, color = BcColor.Navy)
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            readOnly = readOnly,
+            singleLine = true,
+            textStyle = BcType.body14Regular.copy(color = BcColor.Text),
+            cursorBrush = SolidColor(BcColor.Primary),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).clip(ThumbShape).background(BcColor.Surface).padding(start = BcSpace.md.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { inner() }
+                    if (trailingText != null) {
+                        if (onTrailingClick != null) {
+                            Box(
+                                Modifier.fillMaxHeight().clickable(onClick = onTrailingClick).padding(horizontal = BcSpace.md.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(trailingText, style = BcType.label12, color = BcColor.Primary) }
+                        } else {
+                            Text(trailingText, style = BcType.caption11, color = trailingColor, modifier = Modifier.padding(horizontal = BcSpace.md.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.width(BcSpace.md.dp))
+                    }
+                }
+            },
+        )
+        if (error != null) Text(error, style = BcType.caption12, color = BcColor.ErrorText)
+    }
 }
 
 /** 동그란 체크(로그인 "자동 로그인"). 선택되면 Primary 원 + 흰 체크, 아니면 회색 테두리 원. 글자까지 눌린다. */
