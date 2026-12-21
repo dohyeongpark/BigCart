@@ -326,7 +326,7 @@ private fun CandidateRow(c: Candidate, checked: Boolean, added: Boolean, onToggl
         horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         CheckCircle(checked)
-        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 22, inCircle = false)
+        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 22, inCircle = false, imageUrl = c.imageUrl)
         Column(Modifier.weight(1f)) {
             Text(c.name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // 가격은 카탈로그 값(출력 검증에서 덮어쓴 값)만 표시한다.

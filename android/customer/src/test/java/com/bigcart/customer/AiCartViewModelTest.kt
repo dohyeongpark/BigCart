@@ -60,6 +60,12 @@ class AiCartViewModelTest {
         assertEquals(3, dao.items.value[7]?.quantity)
     }
 
+    @Test fun `후보의 사진 주소도 장바구니에 같이 담아 썸네일이 보이게 한다`() = runTest(dispatcher) {
+        vm().addAll(listOf(candidate(7, 1).copy(imageUrl = "https://img.example/7.jpg"), candidate(8, 1))); advanceUntilIdle()
+        assertEquals("https://img.example/7.jpg", dao.items.value[7]?.imageUrl)
+        assertNull(dao.items.value[8]?.imageUrl)
+    }
+
     @Test fun `빈 목록이면 아무것도 담지 않는다`() = runTest(dispatcher) {
         vm().addAll(emptyList()); advanceUntilIdle()
         assertNull(dao.items.value[7])
