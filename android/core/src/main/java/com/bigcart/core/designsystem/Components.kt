@@ -317,7 +317,8 @@ enum class CustomerTab(val label: String, val icon: ImageVector) {
     Home("홈", BcIcons.home),
     Category("카테고리", BcIcons.category),
     AiShopping("AI 장보기", BcIcons.sparkle),
-    Orders("주문내역", BcIcons.orders),
+    /** 피그마 2026-12-21: "주문내역" 탭 자리를 "소분 구매"가 대신한다. 주문내역은 마이 탭에서 연다. */
+    GroupBuy("소분 구매", BcIcons.box),
     My("마이", BcIcons.person),
 }
 

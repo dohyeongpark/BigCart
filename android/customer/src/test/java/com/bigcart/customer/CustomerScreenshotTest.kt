@@ -294,12 +294,12 @@ class CustomerScreenshotTest {
     }
     @Test fun orderList() {
         val vm = OrderListViewModel(Orders(list = ORDER_LIST), reorder()).also { it.load() }
-        shot("orderList") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
+        shot("orderList") { WithTabs(CustomerTab.My) { OrderListScreen({}, vm) } }
     }
 
     @Test fun orderList_empty() {
         val vm = OrderListViewModel(Orders(list = emptyList()), reorder()).also { it.load() }
-        shot("orderList_empty") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
+        shot("orderList_empty") { WithTabs(CustomerTab.My) { OrderListScreen({}, vm) } }
     }
 
     @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList())).also { it.loadMember() }) } }
