@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import androidx.exifinterface.media.ExifInterface
+import com.bigcart.core.util.openDialer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -42,18 +43,8 @@ import kotlin.coroutines.resume
 /** 서버로 보낼 사진의 긴 변 최대 픽셀. 영수증 글자가 읽히는 선에서 용량을 줄인다. TODO(B-서버): 서버 업로드 한도와 맞춘다. */
 const val UPLOAD_MAX_SIDE = 1600
 
-/** 전화 앱의 다이얼 화면을 연다(통화 권한 불필요, 쇼퍼가 직접 누른다). */
-fun dial(context: Context, phone: String?) {
-    if (phone.isNullOrBlank()) {
-        Toast.makeText(context, "고객 연락처가 없어요.", Toast.LENGTH_SHORT).show()
-        return
-    }
-    try {
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { it.isDigit() || it == '+' }}")))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "전화 앱을 열 수 없어요.", Toast.LENGTH_SHORT).show()
-    }
-}
+/** 전화 앱의 다이얼 화면을 연다(공통 함수는 core 의 openDialer). */
+fun dial(context: Context, phone: String?) = openDialer(context, phone, missingMessage = "고객 연락처가 없어요.")
 
 fun Context.hasPermission(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
