@@ -11,10 +11,10 @@ import com.bigcart.shopper.receipt.OcrRow
  *  앞면: "COSTCO WHOLESALE" 로고 + 카드 종류 한 가지
  *        GOLD STAR MEMBER(골드스타) / BUSINESS MEMBER(비즈니스) / EXECUTIVE MEMBER(이그제큐티브 골드스타·비즈니스)
  *        + "WWW.COSTCO.COM", "NON-TRANSFERABLE". 이름·회원번호는 없다.
- *  뒷면: 맨 위 "본 카드는 대여가 되지 않습니다" 안내, 회원번호 12자리 + 종류 글자(G·B) + 가족 번호,
+ *  뒷면: 맨 위 "본 카드는 대여가 되지 않습니다" 안내, 회원번호 11~12자리 + 종류 글자(G·B) + 가족 번호,
  *        그 아래 회원 이름, 바코드, 사진, "KOREA MEMBER SINCE 2017/12".
  *
- * 뒷면에서는 회원번호와 이름을 뽑는다. 회원번호는 뒷면이 맞는지(12자리 형식) 확인하는 데만 쓰고,
+ * 뒷면에서는 회원번호와 이름을 뽑는다. 회원번호는 뒷면이 맞는지(11~12자리 숫자) 확인하는 데만 쓰고,
  * 가린 표시값만 화면에 남긴다. 이름은 가입한 회원 이름과 같아야 통과한다.
  * 이 검사는 앱의 사전 확인이다. 통과한 사진만 서버에 올리고(2026-12-17 사용자 결정), 승인은 관리자 웹에서 한다.
  */
@@ -88,7 +88,7 @@ object MembershipCardVerifier {
     // ---------------- 뒷면 ----------------
 
     /**
-     * 뒷면 확인: 뒷면 표시(대여 안내 또는 KOREA MEMBER SINCE) + 회원번호 12자리 + 이름이 [memberName] 과 같음.
+     * 뒷면 확인: 뒷면 표시(대여 안내 또는 KOREA MEMBER SINCE) + 회원번호(11~12자리) + 이름이 [memberName] 과 같음.
      * [frontType] 이 있으면 회원번호 옆 종류 글자(G·B)가 앞면 종류와 맞는지도 본다(못 읽었으면 넘어간다).
      */
     fun checkBack(rows: List<OcrRow>, memberName: String, frontType: MembershipCardType?): BackCheck {
@@ -129,7 +129,7 @@ object MembershipCardVerifier {
         return null
     }
 
-    /** 뒷면 특징: 대여 안내 문구, 또는 KOREA MEMBER / MEMBER SINCE, 또는 12자리 회원번호. */
+    /** 뒷면 특징: 대여 안내 문구, 또는 KOREA MEMBER / MEMBER SINCE, 또는 회원번호. */
     fun looksLikeBack(rows: List<OcrRow>): Boolean {
         val joined = rows.joinToString(" ") { it.text }
         val hangul = joined.filter { it in '가'..'힣' }
@@ -140,7 +140,7 @@ object MembershipCardVerifier {
 
     /** 회원번호 뒤 종류 글자. "9xxxxxxxxx00 G 1" → 'G'. */
     private fun typeLetter(text: String): Char? =
-        Regex("""\d[\d \-]{10,16}\d\s*([A-Za-z])\b""").find(text)?.groupValues?.get(1)?.uppercase()?.single()?.takeIf { it == 'G' || it == 'B' }
+        Regex("""${OcrPrivacy.MEMBER_NUMBER_RUN}\s*([A-Za-z])\b""").find(text)?.groupValues?.get(1)?.uppercase()?.single()?.takeIf { it == 'G' || it == 'B' }
 
     /** 영문 비교용: 대문자, 영문·숫자만, OCR 이 자주 헷갈리는 0→O. */
     private fun latin(s: String) = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.replace('0', 'O')
