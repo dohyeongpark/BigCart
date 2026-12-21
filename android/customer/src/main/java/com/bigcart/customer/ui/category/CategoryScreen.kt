@@ -154,6 +154,8 @@ fun CategoryScreen(
     onProduct: (Long) -> Unit,
     vm: CategoryViewModel = hiltViewModel(),
     onCart: () -> Unit = {},
+    /** 홈 상품 검색에서 넘어온 검색어(시안 HomeSearchResult). */
+    initialQuery: String = "",
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
@@ -164,7 +166,7 @@ fun CategoryScreen(
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("상품 둘러보기", onBack = null, actions = { CartIconButton(cartCount, onCart) })
         // 시안 12-21 CategoryAll·CatalogSearchResult: 위쪽 검색 칸. 지금 고른 카테고리의 상품을 이름으로 거른다.
-        var query by rememberSaveable { mutableStateOf("") }
+        var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
         BcSearchBar(
             query, { query = it }, onSearch = {},
             Modifier.padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp), placeholder = "상품 이름을 검색해 보세요",

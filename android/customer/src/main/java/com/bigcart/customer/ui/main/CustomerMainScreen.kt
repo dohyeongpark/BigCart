@@ -18,6 +18,7 @@ import com.bigcart.customer.ui.ai.AiShoppingRoute
 import com.bigcart.customer.ui.category.CategoryScreen
 import com.bigcart.customer.ui.groupbuy.GroupBuyTab
 import com.bigcart.customer.ui.home.HomeScreen
+import com.bigcart.customer.ui.home.ProductSearchScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 
 /**
@@ -56,18 +57,31 @@ fun CustomerMainScreen(
     LaunchedEffect(requestedSplitRoom) { if (requestedSplitRoom != null) tab = CustomerTab.GroupBuy }
     BackHandler(enabled = tab != CustomerTab.Home) { tab = CustomerTab.Home }
     var category by rememberSaveable { mutableStateOf(ProductVisual.categories.first().first) }
+    var homeSearch by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(tab) { if (tab != CustomerTab.Home) homeSearch = false }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             when (tab) {
-                CustomerTab.Home -> HomeScreen(
-                    onProduct = onProduct,
-                    onCategory = { category = it; tab = CustomerTab.Category },
-                    onAiShopping = { tab = CustomerTab.AiShopping },
-                    onNotifications = onNotifications,
-                    onCart = onCart,
-                )
-                CustomerTab.Category -> CategoryScreen(initialCategory = category, onProduct = onProduct, onCart = onCart)
+                CustomerTab.Home -> if (homeSearch) {
+                    // 시안 12-21 "07 홈 검색": 하단 탭은 그대로 두고 홈 탭 안에서 검색 화면을 연다.
+                    ProductSearchScreen(
+                        onBack = { homeSearch = false },
+                        onSearch = { q -> searchQuery = q; category = ""; homeSearch = false; tab = CustomerTab.Category },
+                    )
+                } else {
+                    HomeScreen(
+                        onProduct = onProduct,
+                        onCategory = { category = it; searchQuery = ""; tab = CustomerTab.Category },
+                        onAiShopping = { tab = CustomerTab.AiShopping },
+                        onNotifications = onNotifications,
+                        onCart = onCart,
+                        onOpenSearch = { homeSearch = true },
+                    )
+                }
+                // 검색 결과(HomeSearchResult)는 카테고리 탭에서 그 검색어로 보여 주고, 뒤로 가기는 홈으로.
+                CustomerTab.Category -> CategoryScreen(initialCategory = category, onProduct = onProduct, onCart = onCart, initialQuery = searchQuery)
                 CustomerTab.AiShopping -> AiShoppingRoute(onBack = null, onGoCart = onCart)
                 CustomerTab.GroupBuy -> GroupBuyTab(
                     onSmallCart = onSmallCart,

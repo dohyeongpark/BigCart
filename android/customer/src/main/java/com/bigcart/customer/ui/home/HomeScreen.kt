@@ -148,6 +148,8 @@ fun HomeScreen(
     onNotifications: () -> Unit,
     onCart: () -> Unit,
     vm: HomeViewModel = hiltViewModel(),
+    /** 시안 12-21 HomeSearchHome: 검색 칸을 누르면 상품 검색 화면을 연다. null 이면 이 자리에서 바로 검색(이전 동작). */
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cart by vm.cartSummary.collectAsStateWithLifecycle()
@@ -173,7 +175,15 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(span = { GridItemSpan(2) }) {
-                    BcSearchBar(s.query, vm::onQuery, onSearch = { vm.load() })
+                    if (onOpenSearch != null) {
+                        // 누르기만 받는 자리(입력은 상품 검색 화면에서). 위에 덮은 Box 가 터치를 먼저 받는다.
+                        Box {
+                            BcSearchBar("", {}, onSearch = {})
+                            Box(Modifier.matchParentSize().clickable(onClickLabel = "상품 검색 열기", onClick = onOpenSearch))
+                        }
+                    } else {
+                        BcSearchBar(s.query, vm::onQuery, onSearch = { vm.load() })
+                    }
                 }
                 item(span = { GridItemSpan(2) }) { AiBanner(onAiShopping) }
                 item(span = { GridItemSpan(2) }) { CategoryRow(onCategory) }
