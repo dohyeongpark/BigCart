@@ -7,6 +7,7 @@ import com.bigcart.ai.harness.CatalogItem
 import com.bigcart.ai.harness.LlmEngine
 import com.bigcart.ai.harness.ModelFormatException
 import com.bigcart.ai.harness.ModelOutputParser
+import com.bigcart.ai.harness.PromptBuilder
 import com.bigcart.ai.harness.ShoppingAgent
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
@@ -50,11 +51,11 @@ class OnDeviceEvalTest {
     private class Counting(private val inner: LlmEngine) : LlmEngine {
         var calls = 0; var formatErrors = 0; var errors = mutableListOf<String>()
         override suspend fun isAvailable() = inner.isAvailable()
-        override suspend fun generate(prompt: String): String {
+        override suspend fun generate(system: String, user: String): String {
             calls++
             return try {
-                inner.generate(prompt).also { out ->
-                    try { ModelOutputParser.parse(out) } catch (e: ModelFormatException) {
+                inner.generate(system, user).also { out ->
+                    try { if (system == PromptBuilder.PLAN_SYSTEM) ModelOutputParser.parsePlan(out) else ModelOutputParser.parsePick(out) } catch (e: ModelFormatException) {
                         formatErrors++; errors += "형식: " + out.take(80).replace('\n', ' ')
                     }
                 }

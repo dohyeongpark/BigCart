@@ -24,8 +24,8 @@ android {
 
     defaultConfig {
         minSdk = 26
-        // 온디바이스 모델 파일 이름. 비우면 모델 폴더에서 처음 찾은 .litertlm 을 쓴다.
-        buildConfigField("String", "ONDEVICE_MODEL", "\"${localProp("bigcart.onDeviceModel", "")}\"")
+        // 온디바이스 모델 파일 이름. 기본은 Gemma 4 E2B(2026-12-21 고정). 빈 값을 주면 모델 폴더에서 처음 찾은 .litertlm 을 쓴다.
+        buildConfigField("String", "ONDEVICE_MODEL", "\"${localProp("bigcart.onDeviceModel", "gemma-4-E2B-it.litertlm")}\"")
         // gpu(기본, 실패하면 CPU 로 전환) 또는 cpu.
         buildConfigField("String", "ONDEVICE_BACKEND", "\"${localProp("bigcart.onDeviceBackend", "gpu")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

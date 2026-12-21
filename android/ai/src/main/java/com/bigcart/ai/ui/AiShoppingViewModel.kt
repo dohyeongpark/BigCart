@@ -2,9 +2,7 @@ package com.bigcart.ai.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.bigcart.ai.data.CatalogDao
 import com.bigcart.ai.data.CatalogRepository
-import com.bigcart.ai.data.FakeCatalogSeeder
 import com.bigcart.ai.harness.Candidate
 import com.bigcart.ai.harness.LlmEngine
 import com.bigcart.ai.harness.RecommendationSource
@@ -24,8 +22,13 @@ data class ChatMessage(val fromUser: Boolean, val text: String)
 data class AiShoppingUiState(
     val messages: List<ChatMessage> = emptyList(),
     val candidates: List<Candidate> = emptyList(),
-    /** 사용자 확인 단계: 상품마다 담기 버튼으로 고른 후보만 장바구니에 담는다. */
+    /** 사용자 확인 단계: 체크한 후보. 기본은 아무것도 체크하지 않는다(설계안 2-1c). */
     val selectedIds: Set<Long> = emptySet(),
+    /** 처음 [ShoppingAgent.VISIBLE_COUNT]개 아래를 펼쳤는지(∨/∧ 토글). */
+    val expanded: Boolean = false,
+    /** 이번 화면에서 장바구니에 담은 후보(하단 바·시트 표시용). */
+    val addedIds: Set<Long> = emptySet(),
+    val addedCandidates: List<Candidate> = emptyList(),
     val source: RecommendationSource? = null,
     val isGenerating: Boolean = false,
     val isReady: Boolean = false,
@@ -37,22 +40,31 @@ data class AiShoppingUiState(
     val people: Int? = null,
     /** 카탈로그 동기화가 안 돼서(비행기 모드 등) 기기에 저장된 상품으로 추천 중. 피그마 aiShoppingCatalogFallbackScreen. */
     val offlineCatalog: Boolean = false,
+    /** 기기에 저장된 카탈로그도 없음(첫 실행 + 오프라인). 추천을 못 하므로 다시 시도 카드를 띄운다. */
+    val catalogMissing: Boolean = false,
     /** 추천 도중 예외가 나면 오류 카드(피그마 aiShoppingErrorScreen)를 보여 준다. */
     val error: String? = null,
     /** 상단 안내 카드 문구. */
     val privacyNotice: String = ShoppingAgent.PRIVACY_NOTICE,
 ) {
-    /** 담은 후보의 카탈로그 가격 합(표시용 추정치, 출력 검증에서 덮어쓴 값). 주문 금액은 서버 quote 가 정한다. */
+    /** 체크한 후보의 카탈로그 가격 합(표시용 추정치, 출력 검증에서 덮어쓴 값). 주문 금액은 서버 quote 가 정한다. */
     val selectedTotal: Int get() = candidates.filter { it.productId in selectedIds }.sumOf { it.unitPrice * it.quantity }
+
+    /** 장바구니에 담은 후보 합(하단 바). */
+    val addedTotal: Int get() = addedCandidates.sumOf { it.unitPrice * it.quantity }
 
     /** 예산 대비 남은 금액(카탈로그 가격 기준 추정치). 예산이 없으면 null. */
     val budgetLeft: Int? get() = budget?.let { it - estimatedTotal }
+
+    /** 접어 둔 후보 수(“N개 더 보기”). */
+    val hiddenCount: Int get() = (candidates.size - ShoppingAgent.VISIBLE_COUNT).coerceAtLeast(0)
+
+    val visibleCandidates: List<Candidate> get() = if (expanded) candidates else candidates.take(ShoppingAgent.VISIBLE_COUNT)
 }
 
 @HiltViewModel
 class AiShoppingViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
-    private val catalogDao: CatalogDao,
     private val engine: LlmEngine,
 ) : ViewModel() {
 
@@ -63,11 +75,22 @@ class AiShoppingViewModel @Inject constructor(
     private var lastRequest: String? = null
 
     init {
+        loadCatalog()
+    }
+
+    /** 서버 카탈로그 동기화 → 기기 캐시로 하네스 준비. 오프라인이면 기존 캐시, 캐시도 없으면 다시 시도 카드. */
+    fun loadCatalog() {
+        _state.update { it.copy(isReady = false, catalogMissing = false) }
         viewModelScope.launch {
-            val sync = catalogRepository.sync() // 오프라인이면 기존 캐시 사용
-            FakeCatalogSeeder.seedIfEmpty(catalogDao) // TODO: 서버 준비 후 제거
-            agent = ShoppingAgent(engine, catalogRepository.items())
-            _state.update { it.copy(isReady = true, offlineCatalog = sync == CatalogRepository.SyncResult.OFFLINE) }
+            val sync = catalogRepository.sync()
+            val items = catalogRepository.items()
+            if (items.isEmpty()) {
+                agent = null
+                _state.update { it.copy(isReady = false, catalogMissing = true) }
+                return@launch
+            }
+            agent = ShoppingAgent(engine, items)
+            _state.update { it.copy(isReady = true, catalogMissing = false, offlineCatalog = sync == CatalogRepository.SyncResult.OFFLINE) }
         }
     }
 
@@ -101,26 +124,33 @@ class AiShoppingViewModel @Inject constructor(
                         messages = s.messages + ChatMessage(false, outcome.message),
                         isGenerating = false,
                     )
-                    is ShoppingAgent.Outcome.Recommended -> s.copy(
-                        messages = s.messages + ChatMessage(
+                    is ShoppingAgent.Outcome.Recommended -> {
+                        val replies = outcome.notices.map { ChatMessage(false, it) } + ChatMessage(
                             false,
-                            if (outcome.candidates.isEmpty()) "조건에 맞는 상품을 찾지 못했어요. 조건을 바꿔 다시 말해 주세요."
-                            else recommendMessage(outcome),
-                        ),
-                        estimatedTotal = outcome.estimatedTotal,
-                        budget = outcome.constraints.budget,
-                        budgetUsagePercent = outcome.budgetUsagePercent,
-                        days = outcome.constraints.days,
-                        people = outcome.constraints.people,
-                        candidates = outcome.candidates,
-                        // 처음에는 아무것도 담지 않는다. 상품마다 담기 버튼으로 고른다(피그마 aiCartState01~15).
-                        selectedIds = emptySet(),
-                        source = outcome.source,
-                        isGenerating = false,
-                    )
+                            if (outcome.candidates.isEmpty()) emptyReply(outcome) else recommendMessage(outcome),
+                        )
+                        s.copy(
+                            messages = s.messages + replies,
+                            estimatedTotal = outcome.estimatedTotal,
+                            budget = outcome.constraints.budget,
+                            budgetUsagePercent = outcome.budgetUsagePercent,
+                            days = outcome.constraints.days,
+                            people = outcome.constraints.people,
+                            candidates = outcome.candidates,
+                            selectedIds = emptySet(),
+                            expanded = false,
+                            source = outcome.source,
+                            isGenerating = false,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    private fun emptyReply(o: ShoppingAgent.Outcome.Recommended): String {
+        val head = o.emptyMessage ?: ShoppingAgent.MSG_NOT_FOUND
+        return if (head == ShoppingAgent.MSG_NO_MORE) "$head. 다른 요청을 말해 주세요." else "$head. 조건을 바꿔 다시 말해 주세요."
     }
 
     /**
@@ -145,11 +175,34 @@ class AiShoppingViewModel @Inject constructor(
         }
     }
 
-    fun selectedCandidates(): List<Candidate> = _state.value.let { s -> s.candidates.filter { it.productId in s.selectedIds } }
+    fun toggleExpanded() = _state.update { it.copy(expanded = !it.expanded) }
+
+    /** [모두 담기]: 접어 둔 것까지 이번 추천 전부. 담을 목록을 돌려주고, 담은 표시를 남긴다. */
+    fun takeAll(): List<Candidate> = markAdded(_state.value.candidates)
+
+    /** [선택한 것만 담기]: 체크한 후보만. 체크가 없으면 빈 목록. */
+    fun takeSelected(): List<Candidate> = _state.value.let { s -> markAdded(s.candidates.filter { it.productId in s.selectedIds }) }
+
+    private fun markAdded(list: List<Candidate>): List<Candidate> {
+        if (list.isEmpty()) return list
+        _state.update { s ->
+            s.copy(
+                addedIds = s.addedIds + list.map { it.productId },
+                addedCandidates = s.addedCandidates + list,
+                selectedIds = emptySet(),
+            )
+        }
+        return list
+    }
 
     fun reset() {
         agent?.resetSession()
         lastRequest = null
-        _state.update { AiShoppingUiState(isReady = it.isReady, offlineCatalog = it.offlineCatalog, privacyNotice = it.privacyNotice) }
+        _state.update {
+            AiShoppingUiState(
+                isReady = it.isReady, offlineCatalog = it.offlineCatalog, catalogMissing = it.catalogMissing,
+                privacyNotice = it.privacyNotice, addedIds = it.addedIds, addedCandidates = it.addedCandidates,
+            )
+        }
     }
 }

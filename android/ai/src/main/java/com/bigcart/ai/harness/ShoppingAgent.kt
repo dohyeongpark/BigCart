@@ -1,10 +1,16 @@
 package com.bigcart.ai.harness
 
+import com.bigcart.ai.harness.RuleBasedRecommender.SlotPool
+import com.bigcart.ai.harness.ShoppingPlanner.Kind
+import com.bigcart.ai.harness.ShoppingPlanner.Plan
+
 /**
- * A01 하네스. 처리 순서:
- * (카탈로그 동기화는 호출 전에 끝남) → 입력 가드 → RAG 검색 → Gemma 도구 호출 → 출력 검증
- * → (화면에서) 사용자 확인 → 후속 요청 → 실패 처리(규칙 기반 폴백)
+ * A01 하네스(설계안 v0.5 "계획 → 검색 → 1회 선택"). 처리 순서:
+ * (카탈로그 동기화는 호출 전에 끝남) → ① 입력 가드 → ② 장보기 계획(사전, 못 잡으면 LLM 1회)
+ * → ③ 슬롯별 하이브리드 키워드 검색 → ④ 후보표 → LLM 1회 선택(번호·수량만) → ⑤ 출력 검증
+ * → (화면에서) 사용자 확인 → 후속 요청("다른 거", "더 저렴하게", "다시 추천", "과일 추가") → ⑥ 실패 시 규칙 기반.
  *
+ * 추천 개수: 0~5개(관련 상품이 없을 때만 0). 예산이 남으면 최대 15개까지 채우고, 화면은 처음 [VISIBLE_COUNT]개만 보여 준다.
  * 대화 내용은 이 객체 안(기기 메모리)에만 있고 서버로 보내지 않는다.
  */
 class ShoppingAgent(
@@ -13,12 +19,19 @@ class ShoppingAgent(
 ) {
     private val catalogById = catalog.associateBy { it.id }
     private val retriever = ProductRetriever(catalog)
+    private val planner = ShoppingPlanner(retriever)
     private val guard = InputGuard(
         catalog.flatMap { listOf(it.name, it.category) + it.keywords }.toSet(),
     )
 
-    /** 후속 요청을 위해 이전 제약을 기억한다. */
+    // ---- 세션(기기 메모리) ----
     private var sessionConstraints = Constraints()
+    private var lastPlan: Plan? = null
+    /** 이번 세션에서 보여 준 상품(펼치기로 숨긴 것 포함). "다른 거" 요청 때 모두 뺀다. */
+    private val shownIds = LinkedHashSet<Long>()
+    private var lastBatch: Set<Long> = emptySet()
+
+    enum class FollowUp { MORE, RETRY, CHEAPER, ADD }
 
     sealed interface Outcome {
         data class Rejected(val message: String) : Outcome
@@ -27,6 +40,10 @@ class ShoppingAgent(
             val source: RecommendationSource,
             val constraints: Constraints,
             val dropped: List<OutputValidator.Dropped>,
+            /** "하몽은 매장 상품에 없어요" 같은 안내. 사용자가 직접 물은 단어만. */
+            val notices: List<String> = emptyList(),
+            /** 후보가 0개일 때 띄울 문구. */
+            val emptyMessage: String? = null,
         ) : Outcome {
             /** 카탈로그 가격 기준 합계(A01 예산 비교·표시용). 주문 금액은 서버 quote 가 정답. */
             val estimatedTotal: Int get() = candidates.sumOf { it.unitPrice * it.quantity }
@@ -40,80 +57,188 @@ class ShoppingAgent(
 
     fun resetSession() {
         sessionConstraints = Constraints()
+        lastPlan = null
+        shownIds.clear()
+        lastBatch = emptySet()
     }
 
     suspend fun run(request: String): Outcome {
-        // 1) 입력 가드
-        val guarded = when (val g = guard.check(request)) {
+        val followUp = if (lastPlan != null) detectFollowUp(request) else null
+
+        // ① 입력 가드 (후속 요청 "다른 거" 처럼 장보기 단어가 없는 짧은 말도 세션 안에서는 통과)
+        val guarded = when (val g = guard.check(request, allowWithoutSignal = followUp != null)) {
             is InputGuard.Result.Rejected -> return Outcome.Rejected(g.reason.message)
             is InputGuard.Result.Accepted -> g
         }
-        val constraints = sessionConstraints.mergedWith(guarded.constraints)
+        var constraints = sessionConstraints.mergedWith(guarded.constraints)
+
+        // ② 계획
+        val previous = lastPlan
+        var exclude: Set<Long> = emptySet()
+        var cheaper = false
+        val plan: Plan = when (followUp) {
+            FollowUp.MORE -> { exclude = shownIds.toSet(); previous!! }
+            FollowUp.RETRY -> { exclude = lastBatch; shownIds.clear(); previous!! }
+            FollowUp.CHEAPER -> {
+                cheaper = true
+                constraints = constraints.copy(budget = constraints.budget?.let { it * 8 / 10 })
+                shownIds.clear()
+                previous!!
+            }
+            FollowUp.ADD -> {
+                val added = planner.plan(guarded.text)
+                shownIds.clear()
+                previous!!.copy(
+                    slots = (added.slots + previous.slots).distinctBy { it.label },
+                    missing = added.missing,
+                    excludeIds = previous.excludeIds + added.excludeIds,
+                )
+            }
+            null -> {
+                var p = planner.plan(guarded.text)
+                if (p.kind == Kind.EXCLUDE_ONLY && previous != null) {
+                    // "과일 말고 다른 거": 직전 계획에서 X 를 빼고, 보여 준 것도 뺀다.
+                    exclude = shownIds.toSet()
+                    p = previous.copy(excludeIds = previous.excludeIds + p.excludeIds)
+                } else {
+                    shownIds.clear()
+                    if (p.isEmpty) p = planWithModel(guarded.text, p)
+                }
+                p
+            }
+        }
         sessionConstraints = constraints
 
-        // 2) RAG 검색
-        val context = retriever.search(guarded.text, maxPrice = constraints.budget, limit = 15)
-
-        // 3) 모델 도구 호출 (모델이 없으면 바로 폴백)
-        val raw = if (engine.isAvailable()) runToolLoop(guarded.text, constraints, context) else null
-
-        // 4) 출력 검증
-        if (raw != null) {
-            val validated = OutputValidator.validate(raw, catalogById, constraints.budget)
-            if (validated.candidates.isNotEmpty()) {
-                return Outcome.Recommended(validated.candidates, RecommendationSource.MODEL, constraints, validated.dropped)
-            }
+        // ③ 슬롯별 검색
+        val pools = retrieve(plan, constraints, exclude + plan.excludeIds, cheaper)
+        if (pools.isEmpty()) {
+            lastPlan = plan.copy(missing = emptyList())
+            return Outcome.Recommended(
+                candidates = emptyList(), source = RecommendationSource.RULE_BASED, constraints = constraints,
+                dropped = emptyList(), notices = notices(plan),
+                emptyMessage = if (followUp == FollowUp.MORE || plan.kind == Kind.EXCLUDE_ONLY) MSG_NO_MORE else MSG_NOT_FOUND,
+            )
         }
 
-        // 5) 실패 처리: 규칙 기반 추천
-        val fallback = RuleBasedRecommender.recommend(guarded.text, constraints, retriever, catalogById)
-        return Outcome.Recommended(fallback, RecommendationSource.RULE_BASED, constraints, emptyList())
+        // ④ 후보표 → 모델 선택(실패하면 규칙 기반)
+        val rows = buildTable(pools)
+        val reasonOf = { slot: Slot -> reason(plan, slot) }
+        val modelPicks = if (engine.isAvailable()) selectWithModel(guarded.text, constraints, rows, reasonOf) else null
+        val first = modelPicks ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
+        // 예산이 남으면 펼친 부분을 채운다(최대 15개).
+        val extra = if (constraints.budget != null) {
+            RuleBasedRecommender.pick(pools, constraints.budget, OutputValidator.MAX_CANDIDATES, first, catalogById, reasonOf)
+        } else {
+            emptyList()
+        }
+
+        // ⑤ 출력 검증(카탈로그 값으로 덮어쓰기, 예산 초과분 제거)
+        val validated = OutputValidator.validate(first + extra, catalogById, constraints.budget)
+        lastPlan = plan.copy(missing = emptyList())
+        shownIds += validated.candidates.map { it.productId }
+        lastBatch = validated.candidates.map { it.productId }.toSet()
+        return Outcome.Recommended(
+            candidates = validated.candidates,
+            source = if (modelPicks != null) RecommendationSource.MODEL else RecommendationSource.RULE_BASED,
+            constraints = constraints,
+            dropped = validated.dropped,
+            notices = notices(plan),
+            emptyMessage = if (validated.candidates.isEmpty()) MSG_NOT_FOUND else null,
+        )
     }
 
-    /** 형식 오류는 재시도, 연속 [MAX_FORMAT_RETRIES]회 실패하면 null(폴백). 도구 호출은 [MAX_TOOL_CALLS]회까지. */
-    private suspend fun runToolLoop(
+    private fun notices(plan: Plan): List<String> =
+        if (plan.missing.isEmpty()) emptyList() else listOf("${KoreanText.topic(plan.missing.joinToString(", "))} 매장 상품에 없어요")
+
+    private fun reason(plan: Plan, slot: Slot): String =
+        if (slot.origin == SlotOrigin.USER || plan.title == null) slot.label else "${plan.title} · ${slot.label}"
+
+    /** 슬롯마다 검색하고, 앞 슬롯에 나온 상품은 뒤 슬롯에서 뺀다. 결과가 없는 슬롯은 조용히 뺀다. */
+    private fun retrieve(plan: Plan, c: Constraints, exclude: Set<Long>, cheaper: Boolean): List<SlotPool> {
+        // 예산 감안: 슬롯이 여럿이면 한 상품이 예산의 60% 를 넘지 않게(15만원에 9만원짜리 갈비 방지).
+        val maxPrice = c.budget?.let { if (plan.slots.size >= 2) it * 6 / 10 else it }
+        val used = HashSet<Long>()
+        return plan.slots.mapNotNull { slot ->
+            var items = retriever.searchSlot(slot, plan.context, maxPrice, exclude + used, POOL_SIZE)
+            if (cheaper) items = items.sortedBy { it.price }
+            used += items.map { it.id }
+            if (items.isEmpty()) null else SlotPool(slot, items)
+        }
+    }
+
+    private fun buildTable(pools: List<SlotPool>): List<PromptBuilder.Row> {
+        val perSlot = (MAX_TABLE_ROWS / pools.size).coerceIn(2, 6)
+        val rows = mutableListOf<PromptBuilder.Row>()
+        for (p in pools) for (item in p.items.take(perSlot)) {
+            if (rows.size >= MAX_TABLE_ROWS) break
+            rows += PromptBuilder.Row(rows.size + 1, item, p.slot)
+        }
+        return rows
+    }
+
+    /** 형식 오류는 재시도, 연속 [MAX_FORMAT_RETRIES]회 실패하거나 고른 게 없으면 null(규칙 기반). */
+    private suspend fun selectWithModel(
         request: String,
         constraints: Constraints,
-        context: List<CatalogItem>,
+        rows: List<PromptBuilder.Row>,
+        reasonOf: (Slot) -> String,
     ): List<RawCandidate>? {
-        val transcript = mutableListOf<String>()
-        val candidates = mutableListOf<RawCandidate>()
-        var toolCalls = 0
-        var formatFailures = 0
-
-        while (toolCalls < MAX_TOOL_CALLS) {
-            val output = runCatching {
-                engine.generate(PromptBuilder.build(request, constraints, context, transcript))
-            }.getOrElse { return null }
-
-            val call = try {
-                ModelOutputParser.parse(output)
+        val byNumber = rows.associateBy { it.number }
+        val tableCatalog = rows.associate { it.item.id to it.item }
+        val user = PromptBuilder.selectUser(request, constraints, rows)
+        repeat(MAX_FORMAT_RETRIES) {
+            val output = runCatching { engine.generate(PromptBuilder.SELECT_SYSTEM, user) }.getOrElse { return null }
+            val picks = try {
+                ModelOutputParser.parsePick(output)
             } catch (e: ModelFormatException) {
-                formatFailures++
-                if (formatFailures >= MAX_FORMAT_RETRIES) return null
-                continue
+                return@repeat
             }
-            formatFailures = 0
-            toolCalls++
+            // 후보표 밖 번호는 버린다 → 없는 상품이 끼어들 경로가 없다.
+            val raw = picks.mapNotNull { (n, q) -> byNumber[n]?.let { RawCandidate(it.item.id, q, reasonOf(it.slot)) } }
+            val validated = OutputValidator.validate(raw, tableCatalog, constraints.budget).candidates.take(VISIBLE_COUNT)
+            if (validated.isEmpty()) return null
+            return validated.map { RawCandidate(it.productId, it.quantity, it.reason) }
+        }
+        return null
+    }
 
-            when (call) {
-                is ToolCall.SearchProducts -> {
-                    val found = retriever.search(call.query, call.category, call.maxPrice ?: constraints.budget, limit = 8)
-                    transcript += "[searchProducts 결과] " + found.joinToString { "id=${it.id} ${it.name} ${it.price}" }
-                }
-                is ToolCall.AddCandidate -> {
-                    candidates += RawCandidate(call.productId, call.quantity, call.reason)
-                    transcript += "[addCandidate 완료] id=${call.productId}"
-                }
-                ToolCall.Finish -> return candidates
+    /** 사전에 없는 요청: LLM 계획 1회. 모델이 없거나 실패하면 요청 단어로 넓게 검색한다. */
+    private suspend fun planWithModel(text: String, base: Plan): Plan {
+        if (engine.isAvailable()) {
+            val parsed = runCatching {
+                ModelOutputParser.parsePlan(engine.generate(PromptBuilder.PLAN_SYSTEM, PromptBuilder.planUser(text, retriever.categories)))
+            }.getOrNull()
+            if (parsed != null) {
+                val p = planner.fromModelPlan(parsed.first, parsed.second, base)
+                if (!p.isEmpty) return p
             }
         }
-        return candidates
+        val words = KoreanText.tokenize(text).filter { it !in ShoppingDictionary.GENERIC_WORDS }
+        return planner.fromModelPlan(emptyList(), words, base)
     }
 
     companion object {
-        const val MAX_TOOL_CALLS = 8
+        const val VISIBLE_COUNT = 5
         const val MAX_FORMAT_RETRIES = 3
+        const val MAX_TABLE_ROWS = 25
+        const val POOL_SIZE = 15
         const val PRIVACY_NOTICE = "기기 안에서 처리돼요 · 대화 내용은 서버로 보내지 않아요"
+        const val MSG_NOT_FOUND = "관련 상품을 찾지 못했어요"
+        const val MSG_NO_MORE = "더 보여드릴 상품이 없어요"
+
+        private val CHEAPER = Regex("""더\s*(저렴|싸|싼)|저렴하게|저렴한\s*(걸|거|것)|싸게|싼\s*(걸|거|것)""")
+        private val RETRY = Regex("""다시\s*(추천|골라|해|뽑|찾)""")
+        private val MORE = Regex("""다른\s*(거|것|걸|건|상품|제품|것도)|더\s*(보여|줘|추천|골라|있|없|찾)|^\s*(또|더)\s*$|^\s*또\b|더\s*보기""")
+        private val ADD = Regex("""추가|더\s*넣|도\s*(담아|넣어|추가|줘|같이)""")
+
+        /** 세션 안 후속 요청 판단. 순서: 더 저렴하게 → 다시 추천 → 다른 거/더 → 추가. */
+        internal fun detectFollowUp(text: String): FollowUp? = when {
+            CHEAPER.containsMatchIn(text) -> FollowUp.CHEAPER
+            RETRY.containsMatchIn(text) -> FollowUp.RETRY
+            text.contains("말고") -> null // "과일 말고 다른 거"는 계획 단계에서 처리
+            MORE.containsMatchIn(text) -> FollowUp.MORE
+            ADD.containsMatchIn(text) -> FollowUp.ADD
+            else -> null
+        }
     }
 }

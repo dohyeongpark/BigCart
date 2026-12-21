@@ -5,14 +5,11 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
-import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
+import com.bigcart.core.util.openMapSearch
 import com.bigcart.core.R as CoreR
 
 /*
@@ -33,22 +31,8 @@ import com.bigcart.core.R as CoreR
  * 앱이 꺼져 있을 때는 StoreGeofence.kt 의 지오펜스(위치 항상 허용 필요)가 감지한다.
  */
 
-/** 지도 앱으로 장소를 연다. 지도 앱이 없으면 웹 지도로. */
-fun openMap(context: Context, label: String, address: String? = null) {
-    val query = listOfNotNull(label.takeIf { it.isNotBlank() }, address?.takeIf { it.isNotBlank() }).joinToString(" ")
-    if (query.isBlank()) {
-        Toast.makeText(context, "주소 정보가 없어요.", Toast.LENGTH_SHORT).show()
-        return
-    }
-    val geo = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(query)}"))
-    try {
-        context.startActivity(geo)
-    } catch (_: ActivityNotFoundException) {
-        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(query)}"))
-        runCatching { context.startActivity(web) }
-            .onFailure { Toast.makeText(context, "지도 앱을 열 수 없어요.", Toast.LENGTH_SHORT).show() }
-    }
-}
+/** 지도 앱으로 장소를 연다(공통 함수는 core 의 openMapSearch). */
+fun openMap(context: Context, label: String, address: String? = null) = openMapSearch(context, label, address)
 
 fun Context.hasLocationPermission() =
     hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) || hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)

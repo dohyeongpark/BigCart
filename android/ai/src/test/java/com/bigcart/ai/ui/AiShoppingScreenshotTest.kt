@@ -8,6 +8,7 @@ import com.bigcart.ai.data.CatalogMetaEntity
 import com.bigcart.ai.data.CatalogRepository
 import com.bigcart.ai.harness.LlmEngine
 import com.bigcart.ai.harness.NoModelEngine
+import com.bigcart.ai.harness.ServerCatalog
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.network.api.CatalogApi
 import com.bigcart.core.network.dto.CatalogResponse
@@ -29,7 +30,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * AI 장보기 화면 PNG(피그마 비교용). 기능 코드는 건드리지 않고 ViewModel 을 가짜 의존성으로 직접 만든다.
- * - 카탈로그 API 는 비행기 모드처럼 실패 → 시드 데이터로 규칙 기반 추천(모델 파일 없음).
+ * - 기기 캐시에 서버 카탈로그 v7(테스트 리소스)을 넣어 두고, 모델 파일 없이 규칙 기반으로 추천한다.
  * 실행: ./gradlew :ai:recordPaparazziDebug → ai/src/test/snapshots/images
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,8 +58,7 @@ class AiShoppingScreenshotTest {
         override suspend fun getCatalog(version: Long?): Response<CatalogResponse> = awaitCancellation()
     }
 
-    private class MemCatalogDao : CatalogDao {
-        private var items = emptyList<CatalogEntity>()
+    private class MemCatalogDao(private var items: List<CatalogEntity> = emptyList()) : CatalogDao {
         override suspend fun getAll() = items
         override suspend fun currentVersion(): Long? = null
         override suspend fun clear() { items = emptyList() }
@@ -69,12 +69,16 @@ class AiShoppingScreenshotTest {
     /** 생성 중 상태 확인용: 응답이 오지 않는 모델. */
     private object HangingEngine : LlmEngine {
         override suspend fun isAvailable() = true
-        override suspend fun generate(prompt: String): String = awaitCancellation()
+        override suspend fun generate(system: String, user: String): String = awaitCancellation()
     }
 
-    private fun vm(api: CatalogApi = NotModifiedApi(), engine: LlmEngine = NoModelEngine): AiShoppingViewModel {
-        val dao = MemCatalogDao()
-        return AiShoppingViewModel(CatalogRepository(api, dao), dao, engine).also { it.storeName = "코스트코 대구점" }
+    private val cached = ServerCatalog.items.map {
+        CatalogEntity(it.id, it.name, it.category, it.price, it.popularity, it.keywords.joinToString(","), it.unitDesc)
+    }
+
+    private fun vm(api: CatalogApi = NotModifiedApi(), engine: LlmEngine = NoModelEngine, empty: Boolean = false): AiShoppingViewModel {
+        val dao = MemCatalogDao(if (empty) emptyList() else cached)
+        return AiShoppingViewModel(CatalogRepository(api, dao), engine).also { it.storeName = "코스트코 대구점" }
     }
 
     private fun waitUntil(what: String, cond: () -> Boolean) {
@@ -88,7 +92,7 @@ class AiShoppingScreenshotTest {
     private fun ready(v: AiShoppingViewModel) = v.also { waitUntil("카탈로그 준비") { it.state.value.isReady } }
 
     private fun shot(name: String, v: AiShoppingViewModel) = paparazzi.snapshot(name) {
-        BigCartTheme { AiShoppingScreen(onCandidateAdded = {}, onCandidateRemoved = {}, onGoCart = {}, onBack = null, storeName = "코스트코 대구점", viewModel = v) }
+        BigCartTheme { AiShoppingScreen(onAddToCart = {}, onGoCart = {}, onBack = null, storeName = "코스트코 대구점", viewModel = v) }
     }
 
     /** 시각 문구를 고정해 그린다(피그마 "오늘 오전 10:02"). */
@@ -136,19 +140,39 @@ class AiShoppingScreenshotTest {
         shot("ai_result", v)
     }
 
-    /** 피그마 aiCartState: 후보 2개를 담은 상태(담기 버튼 초록 체크 + 장바구니 바 금액). */
+    /** 후보 2개를 체크한 상태(선택한 것만 담기 활성 + 선택 합계). */
     @Test fun ai_cartState() {
         val v = recommended()
         v.state.value.candidates.take(2).forEach { v.toggle(it.productId) }
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 3000))
         shotState("ai_cartState", v.state.value)
     }
 
-    /** 피그마 aiCartOverlay / aiShoppingCartExpandedExample: 장바구니 바를 펼친 상태. */
+    /** 선택한 것만 담은 뒤 장바구니 바를 펼친 상태(피그마 aiCartOverlay). */
     @Test fun ai_cartExpanded() {
         val v = recommended()
         v.state.value.candidates.take(3).forEach { v.toggle(it.productId) }
+        v.takeSelected()
         shotState("ai_cartExpanded", v.state.value, expanded = true)
     }
+
+    /** 예산이 커서 5개를 넘게 추천 → "N개 더 보기 ∨" 를 펼친 상태. */
+    @Test fun ai_expanded() {
+        val v = recommended("4인 가족 일주일 장보기 15만원")
+        check(v.state.value.hiddenCount > 0) { "펼칠 후보가 없음" }
+        v.toggleExpanded()
+        // 펼친 목록 + 담기 카드까지 한 장에 보이게 세로로 길게 그린다.
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 4200))
+        shotState("ai_expanded", v.state.value)
+    }
+
+    /** 직접 물은 품목이 매장에 없을 때 안내 + 나머지 추천. */
+    @Test fun ai_missingItem() = shotState("ai_missingItem", recommended("바베큐 할 건데 삼겹살이랑 숯").state.value)
+
+    /** 첫 실행 + 오프라인이라 기기에 카탈로그가 없음 → 다시 시도. */
+    @Test fun ai_catalogMissing() = shot("ai_catalogMissing", vm(api = OfflineApi(), empty = true).also { v ->
+        waitUntil("카탈로그 없음") { v.state.value.catalogMissing }
+    })
 
     /** 피그마 aiShoppingCatalogFallbackScreen: 카탈로그 동기화 실패(비행기 모드) → 저장된 상품으로 추천. */
     @Test fun ai_catalogFallback() = shotState("ai_catalogFallback", recommended(api = OfflineApi()).state.value)
