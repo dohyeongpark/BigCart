@@ -122,7 +122,17 @@ data class ReceiptLine(
     val orderItemId: Long = 0,
     val found: Boolean = true,
     val confirmed: Boolean = false,
-)
+    /** 영수증 기준 수량(시안 12-21 "수량 N개"). */
+    val quantity: Int = 1,
+    /** 같은 품목이 두 번 읽혔다(시안 ReceiptDuplicate). 삭제하거나 수정해야 결제 완료를 누를 수 있다. */
+    val duplicate: Boolean = false,
+) {
+    /** 쇼퍼가 [＋ 상품 추가] 로 넣은 줄(주문 품목이 아님). 영수증 요약의 품목별 금액에는 넣지 않는다. */
+    val added: Boolean get() = orderItemId <= 0
+}
+
+/** 삭제한 줄과 원래 자리(시안 Receipt…Removed… 의 [삭제 취소]). */
+data class RemovedLine(val index: Int, val line: ReceiptLine)
 
 /** 영수증 대조 결과. [orderTotal] 은 서버 값(상품 금액 − 품절 환불). [totalFound] 가 false 면 합계 줄을 못 읽어 줄 금액을 더한 값. */
 data class ReceiptCheck(
@@ -140,10 +150,23 @@ data class ReceiptCheck(
     val allMatched: Boolean get() = matchedCount == lines.size
 
     /** 일치했거나 쇼퍼가 직접 확인해서 결제 완료를 누를 수 있다. */
-    val allChecked: Boolean get() = lines.all { it.matched || it.confirmed }
+    val allChecked: Boolean get() = lines.all { (it.matched || it.confirmed) && !it.duplicate }
 
     /** 아직 확인이 필요한 품목 수. */
-    val needCheckCount: Int get() = lines.count { !it.matched && !it.confirmed }
+    val needCheckCount: Int get() = lines.count { (!it.matched && !it.confirmed) || it.duplicate }
+
+    /** 중복으로 읽힌 품목 이름(없으면 null). */
+    val duplicateName: String? get() = lines.firstOrNull { it.duplicate }?.name
+
+    /**
+     * 줄을 고치거나 지우거나 더한 뒤의 결과. 일치 수는 다시 세고, 합계 줄을 읽었으면 영수증 합계는 그대로 둔다
+     * (못 읽었으면 남은 줄의 영수증 금액을 더해 보여 준다, 참고용). 결제 금액은 서버 값이라 여기서 바꾸지 않는다.
+     */
+    fun withLines(newLines: List<ReceiptLine>) = copy(
+        lines = newLines,
+        matchedCount = newLines.count { it.matched },
+        recognizedTotal = if (totalFound) recognizedTotal else newLines.sumOf { it.recognizedAmount },
+    )
 }
 
 /** 영수증에서 읽은 한 줄. [amount] 가 음수면 할인 줄. */
@@ -157,7 +180,11 @@ fun ShopperOrderDetailDto.receiptInputs() = items.filter { it.status == ItemStat
 fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
     val soldOut = order.items.filter { it.status == ItemStatus.SOLD_OUT }
     return ReceiptCheck(
-        lines = lines.map { ReceiptLine(it.name, it.recognizedAmount ?: 0, it.orderAmount, it.matched, it.orderItemId, found = it.found) },
+        lines = lines.map { l ->
+            val qty = order.items.firstOrNull { it.orderItemId == l.orderItemId }?.quantity ?: 1
+            ReceiptLine(l.name, l.recognizedAmount ?: 0, l.orderAmount, l.matched, l.orderItemId, found = l.found, quantity = qty)
+        },
+        // TODO: ReceiptMatcher 가 같은 품목을 두 번 읽었을 때 duplicate 줄을 만들어 주면 시안 ReceiptDuplicate 가 실제로 뜬다(지금은 미리보기 데이터만).
         matchedCount = matchedCount,
         recognizedTotal = recognizedTotal ?: lines.sumOf { it.recognizedAmount ?: 0 },
         orderTotal = order.itemsAmount - order.refundAmount,
@@ -181,7 +208,7 @@ fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
 fun ReceiptCheck.toSummaryRequest() = ReceiptSummaryRequest(
     matchedCount = matchedCount,
     recognizedTotal = recognizedTotal.takeIf { totalFound },
-    itemPrices = lines.filter { it.recognizedAmount > 0 }.associate { it.orderItemId to it.recognizedAmount },
+    itemPrices = lines.filter { it.recognizedAmount > 0 && !it.added }.associate { it.orderItemId to it.recognizedAmount },
 )
 
 /** n 번째(1부터) 사진 이름. 위에서 아래 순서로 찍는다는 안내에 맞춘다. */
@@ -200,7 +227,18 @@ sealed interface ReceiptStep {
     /** 피그마 receiptPhotoQueueOne·Two·ThreeScreen. */
     data class Queue(val photos: List<ReceiptPhoto>) : ReceiptStep
     /** 피그마 receiptResultScreen(일치) / receiptMismatchScreen(불일치). [editing] 이면 receiptAmountEditScreen 시트. */
-    data class Result(val check: ReceiptCheck, val editing: ReceiptLine? = null) : ReceiptStep
+    data class Result(
+        val check: ReceiptCheck,
+        val editing: ReceiptLine? = null,
+        /** 시안 12-21 Receipt…Delete…: 삭제 확인 시트. */
+        val deleting: ReceiptLine? = null,
+        /** 시안 Receipt…Removed…: 방금 지운 줄([삭제 취소] 용). */
+        val removed: RemovedLine? = null,
+        /** 시안 ReceiptAddEmpty·AddFilled: 상품 추가 시트. */
+        val adding: Boolean = false,
+        /** 시안 ReceiptPhotoSource: 카메라 / 갤러리 고르기 시트. */
+        val choosingPhoto: Boolean = false,
+    ) : ReceiptStep
     /** 피그마 receiptMissingPartScreen. */
     data object MissingPart : ReceiptStep
     /** 피그마 receiptPaidScreen. 서버가 PAID 로 바꾼 주문을 표시한다. */
@@ -223,6 +261,18 @@ data class ReceiptActions(
     val onSkipTotal: () -> Unit = {},
     val onPaid: () -> Unit = {},
     val onStartDelivery: () -> Unit = {},
+    /** 시안 12-21 품목 줄 [수정] 의 [변경사항 저장] / [상품 추가] 의 [상품 저장]. */
+    val onSaveLine: (name: String, quantity: Int, unitPrice: Int) -> Unit = { _, _, _ -> },
+    val onAskDelete: (ReceiptLine) -> Unit = {},
+    val onConfirmDelete: () -> Unit = {},
+    val onCancelDelete: () -> Unit = {},
+    val onUndoDelete: () -> Unit = {},
+    val onOpenAdd: () -> Unit = {},
+    val onCancelAdd: () -> Unit = {},
+    val onOpenPhotoSource: () -> Unit = {},
+    val onClosePhotoSource: () -> Unit = {},
+    /** 시안 ReceiptPaid [배달 준비 보기]: 주문 화면(배송 출발)으로 돌아간다. */
+    val onDeliveryReady: () -> Unit = {},
 )
 
 @HiltViewModel
@@ -362,6 +412,52 @@ class ReceiptViewModel @Inject constructor(
         _step.value = ReceiptStep.Result(r.check.copy(lines = lines, recognizedTotal = total))
     }
 
+    /**
+     * 시안 12-21 [변경사항 저장] / [상품 저장]. 쇼퍼가 영수증을 보고 적은 이름·수량·개당 가격으로 줄을 고치거나 더한다.
+     * 줄 금액은 영수증 확인용 참고값(수량 × 개당 가격)이고, 고객 결제 금액은 서버가 주문 금액 기준으로 정한다.
+     */
+    fun saveLine(name: String, quantity: Int, unitPrice: Int) {
+        val r = _step.value as? ReceiptStep.Result ?: return
+        val amount = quantity * unitPrice
+        val editing = r.editing
+        val lines = if (editing != null) {
+            r.check.lines.map {
+                if (it == editing) it.copy(name = name, quantity = quantity, recognizedAmount = amount, confirmed = true, duplicate = false) else it
+            }
+        } else {
+            // 추가한 줄은 주문 품목이 아니라 음수 id 를 준다(영수증 요약에서 뺀다).
+            val id = (r.check.lines.minOfOrNull { it.orderItemId }?.coerceAtMost(0) ?: 0) - 1
+            r.check.lines + ReceiptLine(name, amount, 0, matched = false, orderItemId = id, confirmed = true, quantity = quantity)
+        }
+        _step.value = ReceiptStep.Result(r.check.withLines(lines))
+    }
+
+    fun askDelete(line: ReceiptLine) = updateResult { it.copy(deleting = line, removed = null) }
+    fun cancelDelete() = updateResult { it.copy(deleting = null) }
+
+    /** [삭제하기]: 줄을 빼고 "상품을 삭제했어요" 카드에 [삭제 취소] 를 둔다. */
+    fun confirmDelete() = updateResult { r ->
+        val line = r.deleting ?: return@updateResult r
+        val index = r.check.lines.indexOf(line)
+        ReceiptStep.Result(r.check.withLines(r.check.lines - line), removed = RemovedLine(index, line))
+    }
+
+    fun undoDelete() = updateResult { r ->
+        val removed = r.removed ?: return@updateResult r
+        val lines = r.check.lines.toMutableList().apply { add(removed.index.coerceIn(0, size), removed.line) }
+        ReceiptStep.Result(r.check.withLines(lines))
+    }
+
+    fun openAdd() = updateResult { it.copy(adding = true, editing = null, deleting = null) }
+    fun cancelAdd() = updateResult { it.copy(adding = false) }
+    fun openPhotoSource() = updateResult { it.copy(choosingPhoto = true) }
+    fun closePhotoSource() = updateResult { it.copy(choosingPhoto = false) }
+
+    private inline fun updateResult(f: (ReceiptStep.Result) -> ReceiptStep.Result) {
+        val r = _step.value as? ReceiptStep.Result ?: return
+        _step.value = f(r)
+    }
+
     /** "영수증 사진 다시 추가": 모은 사진을 비우고 처음부터 찍는다. */
     fun retake() {
         photos.clear()
@@ -388,7 +484,13 @@ class ReceiptViewModel @Inject constructor(
     fun back(): Boolean {
         when (val s = _step.value) {
             is ReceiptStep.Gallery -> cancelSelection()
-            is ReceiptStep.Result -> if (s.editing != null) cancelEdit() else return false
+            is ReceiptStep.Result -> when {
+                s.editing != null -> cancelEdit()
+                s.deleting != null -> cancelDelete()
+                s.adding -> cancelAdd()
+                s.choosingPhoto -> closePhotoSource()
+                else -> return false
+            }
             is ReceiptStep.Capture -> if (photos.isNotEmpty()) _step.value = ReceiptStep.Queue(photos.toList()) else return false
             ReceiptStep.MissingPart -> _step.value = ReceiptStep.Queue(photos.toList())
             else -> return false
@@ -448,6 +550,17 @@ fun ReceiptScreen(onBack: () -> Unit, onDeparted: () -> Unit = onBack, vm: Recei
         onSkipTotal = vm::skipTotal,
         onPaid = { vm.pay() },
         onStartDelivery = { vm.depart(onDeparted) },
+        onSaveLine = vm::saveLine,
+        onAskDelete = vm::askDelete,
+        onConfirmDelete = vm::confirmDelete,
+        onCancelDelete = vm::cancelDelete,
+        onUndoDelete = vm::undoDelete,
+        onOpenAdd = vm::openAdd,
+        onCancelAdd = vm::cancelAdd,
+        onOpenPhotoSource = vm::openPhotoSource,
+        onClosePhotoSource = vm::closePhotoSource,
+        // 시안 ReceiptPaid → ReceiptDeliveryReady: 주문 화면으로 돌아가 [배송 출발] 을 누른다.
+        onDeliveryReady = onBack,
     )
 
     when (val d = o) {
@@ -485,8 +598,9 @@ fun ReceiptContent(
         is ReceiptStep.Capture -> "영수증 촬영"
         is ReceiptStep.Gallery -> "갤러리에서 추가"
         is ReceiptStep.Queue -> "영수증 사진 확인"
-        is ReceiptStep.Result, ReceiptStep.MissingPart -> "영수증 확인"
-        ReceiptStep.Paid -> "결제 완료"
+        is ReceiptStep.Result -> "영수증 인식 결과"
+        ReceiptStep.MissingPart -> "영수증 확인"
+        ReceiptStep.Paid -> "결제 완료 처리"
     }
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
@@ -499,7 +613,7 @@ fun ReceiptContent(
                     is ReceiptStep.Capture -> CaptureBody(step, cameraPreview)
                     is ReceiptStep.Gallery -> GalleryBody(step, actions)
                     is ReceiptStep.Queue -> QueueBody(step, actions)
-                    is ReceiptStep.Result -> ResultBody(order, step.check, actions)
+                    is ReceiptStep.Result -> ResultBody(order, step.check, actions, step.removed)
                     ReceiptStep.MissingPart -> MissingPartBody(actions)
                     ReceiptStep.Paid -> PaidBody(order)
                 }
@@ -521,11 +635,11 @@ fun ReceiptContent(
                         if (busy) "결제 완료 처리 중…" else "결제 완료 처리", actions.onPaid, wide, enabled = step.check.allChecked && !busy,
                     )
                     ReceiptStep.MissingPart -> BcButton("아랫부분 이어서 촬영", actions.onCamera, wide)
-                    ReceiptStep.Paid -> BcButton("배송 출발", actions.onStartDelivery, wide, enabled = !busy, leadingIcon = BcIcons.truck)
+                    ReceiptStep.Paid -> BcButton("배달 준비 보기", actions.onDeliveryReady, wide, leadingIcon = BcIcons.truck)
                 }
             }
         }
-        if (step is ReceiptStep.Result && step.editing != null) AmountEditSheet(step.editing, actions, busy)
+        if (step is ReceiptStep.Result) ResultSheets(step, actions, busy)
     }
 }
 
@@ -663,44 +777,69 @@ private fun ColumnScope.QueueBody(step: ReceiptStep.Queue, actions: ReceiptActio
 // ---------------- 대조 결과 ----------------
 
 @Composable
-private fun ColumnScope.ResultBody(order: ShopperOrderDetailDto, check: ReceiptCheck, actions: ReceiptActions) {
+private fun ColumnScope.ResultBody(order: ShopperOrderDetailDto, check: ReceiptCheck, actions: ReceiptActions, removed: RemovedLine? = null) {
     val ok = check.allChecked
-    val tone = if (ok) NoticeTone.Info else NoticeTone.Error
+    // 시안 12-21: 다 맞으면 초록 "3 / 3 품목 일치", 중복이면 파랑 "확인이 필요한 품목이 있어요".
+    val tone = when {
+        check.allMatched && ok -> NoticeTone.Success
+        check.duplicateName != null -> NoticeTone.Info
+        ok -> NoticeTone.Info
+        else -> NoticeTone.Error
+    }
+    removed?.let {
+        NoticeCard("상품을 삭제했어요", it.line.name, NoticeTone.Info)
+        BcButton("삭제 취소", actions.onUndoDelete, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+    }
     NoticeCard(
         when {
-            check.allMatched -> "영수증과 주문이 일치해요"
+            check.duplicateName != null -> "확인이 필요한 품목이 있어요"
+            check.allMatched -> "${check.matchedCount} / ${check.lines.size} 품목 일치"
             ok -> "직접 확인을 마쳤어요"
             else -> "${check.needCheckCount}개 품목 확인이 필요해요"
         },
+        when {
+            check.duplicateName != null -> "${check.duplicateName}이(가) 중복으로 인식됐어요. 품목을 확인해 주세요."
+            check.allMatched -> "품목·수량·가격이 주문과 일치해요."
+            else -> null
+        },
         tone = tone,
-        icon = if (ok) BcIcons.check else BcIcons.warning,
         large = true,
+    )
+    // 시안 12-21 합계 카드: 영수증에서 읽은 합계와 서버 주문 금액(대조용)을 나란히 보여 준다.
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("일치 ${check.matchedCount} / ${check.lines.size}", style = BcType.body15Medium, color = tone.title, modifier = Modifier.weight(1f))
-                // 합계도 품목 금액도 못 읽었으면 0원 대신 비워 둔다.
-                val nothingRead = !check.totalFound && check.recognizedTotal == 0
-                Text(if (nothingRead) "—" else check.recognizedTotal.toWon(), style = BcType.title20, color = BcColor.Navy)
-            }
-            Text(
-                when {
-                    !check.totalFound && check.recognizedTotal == 0 ->
-                        "영수증에서 금액을 읽지 못했어요. 품목을 영수증과 직접 비교해 주세요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
-                    !check.totalFound ->"합계 줄을 읽지 못해 품목 금액을 더했어요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
-                    check.allMatched -> "여러 장의 사진을 한 건으로 대조했어요."
-                    else -> "인식 합계예요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
-                },
-                style = BcType.caption12, color = BcColor.NeutralText,
-            )
-        }
+        // 합계도 품목 금액도 못 읽었으면 0원 대신 비워 둔다.
+        val nothingRead = !check.totalFound && check.recognizedTotal == 0
+        SummaryRow("영수증 합계", if (nothingRead) "—" else check.recognizedTotal.toWon())
+        SummaryRow("주문 대조 금액", check.orderTotal.toWon())
     }
+    Text(
+        when {
+            !check.totalFound && check.recognizedTotal == 0 ->
+                "영수증에서 금액을 읽지 못했어요. 품목을 영수증과 직접 비교해 주세요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
+            !check.totalFound ->"합계 줄을 읽지 못해 품목 금액을 더했어요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
+            check.allMatched -> "여러 장의 사진을 한 건으로 대조했어요."
+            else -> "인식 합계예요. 주문 상품 합계는 ${check.orderTotal.toWon()}이에요."
+        },
+        style = BcType.caption12, color = BcColor.NeutralText,
+    )
     ReadReceiptCard(check)
-    SectionHeader("품목 대조", trailing = "주문 #${order.id}")
+    SectionHeader("품목 확인", trailing = "${check.lines.size}개")
     check.lines.forEach { LineCard(it, actions) }
     check.soldOutText?.let { NoticeCard("품절로 제외한 상품 ${order.items.count { i -> i.status == ItemStatus.SOLD_OUT }}개", it, NoticeTone.Neutral) }
     NoticeCard("품목·가격·합계만 전송해요", "대조는 품목명·수량 기준이고 가격은 참고예요. 결제 완료 처리 전 다시 촬영할 수 있어요.", NoticeTone.Neutral)
-    TextAction("영수증 사진 다시 추가", actions.onRetake)
+    TextAction("＋ 상품 추가", actions.onOpenAdd)
+    TextAction("영수증 사진 추가", actions.onOpenPhotoSource)
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
+        Text(value, style = BcType.body15Regular, color = BcColor.NeutralText)
+    }
 }
 
 /** 영수증에서 읽은 날짜·시간, 상품 목록(개수·단가·금액), 합계. 회원번호·카드번호는 지운 뒤 읽는다. */
@@ -731,68 +870,121 @@ private fun ReadReceiptCard(check: ReceiptCheck) {
     }
 }
 
+/** 시안 12-21 품목 카드: 이름·배지, "수량 N개"·금액, [수정] [삭제]. */
 @Composable
 private fun LineCard(line: ReceiptLine, actions: ReceiptActions) {
     val shape = RoundedCornerShape(BcRadius.card.dp)
-    val ok = line.matched || line.confirmed
+    val ok = (line.matched || line.confirmed) && !line.duplicate
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(if (ok) BcColor.Background else BcColor.ErrorSurface)
-            .border(1.dp, if (ok) BcColor.Line else BcColor.ErrorSurface, shape).padding(BcSpace.md.dp),
-        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+        Modifier.fillMaxWidth().clip(shape).background(if (ok) BcColor.Surface else BcColor.ErrorSurface).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(line.name, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.weight(1f))
+            Text(line.name, style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
             Text(
-                if (line.found || line.confirmed) line.recognizedAmount.toWon() else "—",
-                style = BcType.body15Medium, color = if (ok) BcColor.Navy else BcColor.ErrorText,
+                when {
+                    line.duplicate -> "중복"
+                    line.matched -> "일치"
+                    line.added -> "추가한 상품"
+                    line.confirmed -> "직접 확인함"
+                    line.found -> "가격 다름"
+                    else -> "영수증에서 못 찾음"
+                },
+                style = BcType.label12,
+                color = if (ok) BcColor.SuccessText else BcColor.ErrorText,
+                modifier = Modifier.clip(RoundedCornerShape(BcRadius.card.dp))
+                    .background(if (ok) BcColor.SuccessSurface else BcColor.Background)
+                    .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("주문 금액 ${line.orderAmount.toWon()}", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+            Text("수량 ${line.quantity}개", style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
             Text(
-                when {
-                    line.matched -> "일치"
-                    line.confirmed -> "직접 확인함"
-                    line.found -> "수량 다름"
-                    else -> "영수증에서 못 찾음"
-                },
-                style = BcType.label12, color = if (ok) BcColor.SuccessText else BcColor.ErrorText,
+                if (line.found || line.confirmed) line.recognizedAmount.toWon() else "—",
+                style = BcType.body15Regular, color = if (ok) BcColor.NeutralText else BcColor.ErrorText,
             )
         }
-        if (!line.matched) {
-            BcButton(if (line.confirmed) "확인 금액 수정" else "영수증 보고 직접 확인", { actions.onEditAmount(line) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+        if (!line.matched && !line.added) Text("주문 금액 ${line.orderAmount.toWon()}", style = BcType.caption12, color = BcColor.Sub)
+        Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+            BcButton("수정", { actions.onEditAmount(line) }, Modifier.weight(1f), type = BcButtonType.Secondary)
+            BcButton("삭제", { actions.onAskDelete(line) }, Modifier.weight(1f), type = BcButtonType.Secondary)
+        }
+    }
+}
+
+/** 결과 화면 위에 뜨는 시트(수정·추가·삭제 확인·사진 추가 방법). */
+@Composable
+private fun ResultSheets(step: ReceiptStep.Result, actions: ReceiptActions, busy: Boolean) {
+    when {
+        step.editing != null -> LineFormSheet(step.editing, actions, busy)
+        step.adding -> LineFormSheet(null, actions, busy)
+        step.deleting != null -> BcBottomSheet(onDismiss = actions.onCancelDelete) {
+            Text("상품 삭제", style = BcType.title20, color = BcColor.Navy)
+            NoticeCard("이 상품을 삭제할까요?", "${step.deleting.name} · ${step.deleting.recognizedAmount.toWon()}", NoticeTone.Info)
+            BcButton("삭제하기", actions.onConfirmDelete, Modifier.fillMaxWidth())
+            BcButton("취소", actions.onCancelDelete, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+        }
+        step.choosingPhoto -> BcBottomSheet(onDismiss = actions.onClosePhotoSource) {
+            Text("영수증을 어떻게 추가할까요?", style = BcType.title20, color = BcColor.Navy)
+            NoticeCard("카메라 촬영", "긴 영수증은 여러 장으로 나눠 찍을 수 있어요.", NoticeTone.Neutral) {
+                BcButton("카메라 열기", actions.onCamera, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
+            }
+            NoticeCard("갤러리에서 추가", "이미 찍어 둔 사진을 여러 장 고를 수 있어요.", NoticeTone.Neutral) {
+                BcButton("사진 선택", { actions.onClosePhotoSource(); actions.onGallery() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+            }
         }
     }
 }
 
 /**
- * 피그마 receiptAmountEditScreen. 쇼퍼가 영수증에서 품목·수량을 직접 확인하고 금액을 적는다(참고용).
- * 적은 금액은 결제 완료 때 영수증 요약에 담겨 저장되고, 0 은 모름으로 본다([toSummaryRequest]).
- * 고객 결제 금액은 서버가 주문 금액 기준으로 정한다.
+ * 시안 12-21 "상품 정보 수정"(ReceiptCorrectedEdit…·PriceMismatchEdit…) / "상품 추가"(ReceiptAddEmpty·AddFilled).
+ * 쇼퍼가 영수증을 보고 이름·수량·개당 가격을 적는다. 상품 금액(수량 × 개당 가격)은 영수증 확인용 참고값이고
+ * 결제 요약의 품목별 금액에만 쓰인다. 고객 결제 금액은 서버가 주문 금액 기준으로 정한다.
+ * [line] 이 null 이면 상품 추가.
  */
 @Composable
-private fun AmountEditSheet(line: ReceiptLine, actions: ReceiptActions, busy: Boolean = false) {
-    var text by remember(line) { mutableStateOf((if (line.found || line.confirmed) line.recognizedAmount else line.orderAmount).toString()) }
-    val amount = text.toIntOrNull()
-    BcBottomSheet(onDismiss = actions.onCancelEdit) {
-        Text("영수증 직접 확인", style = BcType.title20, color = BcColor.Navy)
-        Text(line.name, style = BcType.body15Medium, color = BcColor.Navy)
-        Text("영수증에서 이 품목과 수량을 찾아 실제 금액을 적어 주세요. 금액은 참고로만 기록해요.", style = BcType.body14Regular, color = BcColor.NeutralText)
-        BcTextField(
-            value = text,
-            onValueChange = { v -> text = v.filter { it.isDigit() }.take(MAX_AMOUNT_DIGITS) },
-            label = "영수증 금액",
-            keyboardType = KeyboardType.Number,
-            suffix = "원",
+private fun LineFormSheet(line: ReceiptLine?, actions: ReceiptActions, busy: Boolean = false) {
+    val startUnit = line?.let { l -> (if (l.found || l.confirmed) l.recognizedAmount else l.orderAmount) / l.quantity.coerceAtLeast(1) }
+    var name by remember(line) { mutableStateOf(line?.name.orEmpty()) }
+    var qty by remember(line) { mutableStateOf(line?.quantity?.toString().orEmpty()) }
+    var unit by remember(line) { mutableStateOf(startUnit?.takeIf { it > 0 }?.toString().orEmpty()) }
+    val q = qty.toIntOrNull()?.takeIf { it > 0 }
+    val u = unit.toIntOrNull()?.takeIf { it > 0 }
+    val changed = line == null || name != line.name || q != line.quantity || u != startUnit || !line.found
+    val cancel = if (line == null) actions.onCancelAdd else actions.onCancelEdit
+    BcBottomSheet(onDismiss = cancel) {
+        Text(if (line == null) "상품 추가" else "상품 정보 수정", style = BcType.title20, color = BcColor.Navy)
+        BcTextField(name, { name = it.take(MAX_NAME_LENGTH) }, label = "상품명")
+        BcTextField(qty, { v -> qty = v.filter { it.isDigit() }.take(MAX_QTY_DIGITS) }, label = "수량", keyboardType = KeyboardType.Number)
+        BcTextField(unit, { v -> unit = v.filter { it.isDigit() }.take(MAX_AMOUNT_DIGITS) }, label = "개당 가격", keyboardType = KeyboardType.Number, suffix = "원")
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("상품 금액", style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
+            Text(if (q != null && u != null) (q * u).toWon() else "—", style = BcType.body15Regular, color = BcColor.NeutralText)
+        }
+        // 가격이 주문과 다르면 주문 금액(서버 값)을 바로 넣을 수 있게 한다(시안 "영수증 예시 금액 적용").
+        if (line != null && !line.matched && !line.added && line.orderAmount > 0) {
+            val orderUnit = line.orderAmount / line.quantity.coerceAtLeast(1)
+            if (u != orderUnit) {
+                BcButton("주문 금액 ${orderUnit.toWon()} 적용", { unit = orderUnit.toString() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+            }
+        }
+        BcButton(
+            if (line == null) "상품 저장" else "변경사항 저장",
+            { if (q != null && u != null) actions.onSaveLine(name.trim(), q, u) },
+            Modifier.fillMaxWidth(),
+            enabled = name.isNotBlank() && q != null && u != null && changed && !busy,
         )
-        Text("주문 금액 ${line.orderAmount.toWon()}", style = BcType.caption12, color = BcColor.Sub)
-        BcButton("확인 완료", { amount?.let(actions.onApplyAmount) }, Modifier.fillMaxWidth(), enabled = amount != null && !busy)
-        BcButton("취소", actions.onCancelEdit, Modifier.fillMaxWidth(), type = BcButtonType.Text)
+        BcButton("취소", cancel, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
     }
 }
 
 /** 금액 입력 최대 자릿수(1억 원 미만). */
 private const val MAX_AMOUNT_DIGITS = 8
+private const val MAX_QTY_DIGITS = 3
+private const val MAX_NAME_LENGTH = 40
 // ---------------- 일부 누락 · 결제 완료 ----------------
 
 @Composable
@@ -803,13 +995,18 @@ private fun ColumnScope.MissingPartBody(actions: ReceiptActions) {
     TextAction("합계 없이 품목 대조 보기", actions.onSkipTotal)
 }
 
+/** 시안 12-21 ReceiptPaid. 금액은 서버가 PAID 로 바꾸며 돌려준 값이다. */
 @Composable
 private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
-    NoticeCard(
-        "결제 완료 처리했어요",
-        (o.paidAmount?.let { "결제 금액 ${it.toWon()}" } ?: "상품 금액 ${o.itemsAmount.toWon()}") + (if (o.refundAmount > 0) " · 품절 환불 ${o.refundAmount.toWon()}" else ""),
-        NoticeTone.Success, icon = BcIcons.check,
-    )
+    NoticeCard("결제 완료로 바꿨어요", "고객에게 장보기가 끝났다고 알려드렸어요.", NoticeTone.Success)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        SummaryRow("결제 금액", (o.paidAmount ?: o.itemsAmount).toWon())
+        if (o.refundAmount > 0) SummaryRow("품절 환불", o.refundAmount.toWon())
+        SummaryRow("영수증 품목", "${o.items.count { it.status == ItemStatus.PICKED }}개")
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
@@ -849,6 +1046,12 @@ object FakeReceiptData {
         lines = matched.lines.dropLast(1) + ReceiptLine("우유 2.3L × 2", 7_380, 7_980, false),
         matchedCount = 2, recognizedTotal = 24_850, soldOutText = null,
     )
+
+    /** 시안 12-21 ReceiptDuplicate: 우유가 두 번 읽힘. */
+    val duplicate = matched.copy(
+        lines = matched.lines + ReceiptLine("우유 2.3L × 2", 7_980, 7_980, true, orderItemId = -1, duplicate = true),
+        recognizedTotal = 33_430, soldOutText = null,
+    )
 }
 
 private val previewOrder get() = FakeShopperData.myOrders.first { it.id == 1024L }
@@ -870,3 +1073,21 @@ private fun ResultPreview() = BigCartTheme { ReceiptContent(previewOrder, Receip
 @Preview(showBackground = true, heightDp = 860, name = "대조 불일치")
 @Composable
 private fun MismatchPreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.mismatch), {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "중복 인식")
+@Composable
+private fun DuplicatePreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.duplicate), {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "삭제 확인")
+@Composable
+private fun DeletePreview() = BigCartTheme {
+    ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.matched, deleting = FakeReceiptData.matched.lines.first()), {})
+}
+
+@Preview(showBackground = true, heightDp = 860, name = "상품 추가")
+@Composable
+private fun AddPreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.matched, adding = true), {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "결제 완료")
+@Composable
+private fun PaidPreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Paid, {}) }
