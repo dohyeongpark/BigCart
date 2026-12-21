@@ -21,6 +21,8 @@ interface ProductApi {
         @Query("keyword") keyword: String? = null,
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20,
+        // TODO(B-서버): 정렬(POPULAR·PRICE_ASC·SALES·PRICE_DESC). 서버가 아직 받지 않아 무시된다. TODO(명세 9장)
+        @Query("sort") sort: String? = null,
     ): PageResponse<ProductDto>
 
     @GET("api/products/{productId}")

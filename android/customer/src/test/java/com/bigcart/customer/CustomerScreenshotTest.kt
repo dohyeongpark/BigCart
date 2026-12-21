@@ -272,6 +272,14 @@ class CustomerScreenshotTest {
         val vm = CategoryViewModel(Products(), cartRepo(emptyList()), StoreSelection()).also { it.select("간식"); it.selectSub("견과류") }
         shot("category_snack_nut") { WithTabs(CustomerTab.Category) { CategoryScreen("간식", {}, vm) } }
     }
+
+    /** 카드(2열) 보기 + 낮은 가격순, 장바구니 배지. */
+    @Test fun category_grid_priceLow() {
+        val vm = CategoryViewModel(Products(), cartRepo(), StoreSelection()).also {
+            it.select(""); it.selectSort(com.bigcart.customer.ui.category.ProductSort.PriceLow); it.toggleLayout()
+        }
+        shot("category_grid_priceLow") { WithTabs(CustomerTab.Category) { CategoryScreen("", {}, vm) } }
+    }
     @Test fun orderList() {
         val vm = OrderListViewModel(Orders(list = ORDER_LIST)).also { it.load() }
         shot("orderList") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
@@ -282,7 +290,7 @@ class CustomerScreenshotTest {
         shot("orderList_empty") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
     }
 
-    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products())) } }
+    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList()))) } }
 
     @Test fun myPage_stores() = shot("myPage_stores") {
         MyPageContent(MyPageUiState(stores = UiState.Success(FakeData.stores)), MySheet.Stores, {}, {}, {}, {})

@@ -6,6 +6,9 @@ import com.bigcart.core.network.api.AuthApi
 import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.OrderApi
 import com.bigcart.core.network.api.ProductApi
+import com.bigcart.core.network.api.ReviewApi
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
@@ -15,12 +18,16 @@ import com.bigcart.core.network.dto.PasswordResetCodeRequest
 import com.bigcart.core.network.dto.PasswordResetRequest
 import com.bigcart.core.network.dto.PasswordResetVerifyRequest
 import com.bigcart.core.network.dto.QuoteRequest
+import com.bigcart.core.network.dto.ReviewCreateRequest
+import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewUpdateRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.data.repository.ReviewRepository
 import com.bigcart.customer.data.repository.RoleMismatchException
 import javax.inject.Inject
 
@@ -68,6 +75,8 @@ class RemoteProductRepository @Inject constructor(private val api: ProductApi) :
     override suspend fun getStores() = apiCall { api.getStores() }
     override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int) =
         apiCall { api.getProducts(storeId, category, keyword, page) }
+    override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int, sort: String?) =
+        apiCall { api.getProducts(storeId, category, keyword, page, sort = sort) }
     override suspend fun getProduct(productId: Long) = apiCall { api.getProduct(productId) }
 }
 
@@ -78,6 +87,23 @@ class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : Ord
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }
     // 취소 뒤 화면은 getOrder 로 다시 읽는다(서버가 준 주문을 표시). 응답 본문은 여기서 쓰지 않는다.
     override suspend fun cancelOrder(orderId: Long): Result<Unit> = apiCall { api.cancelOrder(orderId) }.map { }
+}
+
+class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : ReviewRepository {
+    override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
+        var page = 0
+        while (true) {
+            val res = apiCall { api.getReviews(productId, page = page) }.getOrElse { return Result.failure(it) }
+            res.content.firstOrNull { it.id == reviewId }?.let { return Result.success(it) }
+            if (res.last || res.content.isEmpty()) return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+            page++
+        }
+    }
+    override suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String) =
+        apiCall { api.createReview(productId, ReviewCreateRequest(orderItemId, rating, content)) }
+    override suspend fun updateReview(reviewId: Long, rating: Int, content: String) =
+        apiCall { api.updateReview(reviewId, ReviewUpdateRequest(rating, content)) }
+    override suspend fun deleteReview(reviewId: Long) = apiCall { api.deleteReview(reviewId) }
 }
 
 class RemoteMemberRepository @Inject constructor(private val api: MemberApi) : MemberRepository {

@@ -31,6 +31,7 @@ import com.bigcart.customer.data.repository.RoleMismatchException
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.data.repository.ReviewRepository
 import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -330,6 +331,36 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
         if (o.status != OrderStatus.PLACED) return Result.failure(ApiException(ApiErrorCode.ORDER_NOT_CANCELABLE))
         orders[orderId] = o.copy(status = OrderStatus.CANCELED)
         return Result.success(Unit)
+    }
+}
+
+/** 쓴 상품평은 앱을 끌 때까지만 기억한다. 주문 상세의 reviewId 는 서버 몫이라 여기서 바뀌지 않는다. */
+@Singleton
+class FakeReviewRepository @Inject constructor() : ReviewRepository {
+    private val reviews = mutableMapOf<Long, ReviewDto>()
+
+    override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
+        delay(FAKE_DELAY)
+        return reviews[reviewId]?.let { Result.success(it) } ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+    }
+
+    override suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String): Result<Unit> {
+        delay(FAKE_DELAY)
+        if (orderItemId in reviews) return Result.failure(ApiException(ApiErrorCode.REVIEW_ALREADY_WRITTEN))
+        reviews[orderItemId] = ReviewDto(orderItemId, "나", rating, content)
+        return Result.success(Unit)
+    }
+
+    override suspend fun updateReview(reviewId: Long, rating: Int, content: String): Result<Unit> {
+        delay(FAKE_DELAY)
+        val r = reviews[reviewId] ?: return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+        reviews[reviewId] = r.copy(rating = rating, content = content)
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteReview(reviewId: Long): Result<Unit> {
+        delay(FAKE_DELAY)
+        return if (reviews.remove(reviewId) != null) Result.success(Unit) else Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
     }
 }
 
