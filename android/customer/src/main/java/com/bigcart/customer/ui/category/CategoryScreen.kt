@@ -49,6 +49,8 @@ import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.ContentState
+import com.bigcart.core.designsystem.BcSearchBar
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
@@ -160,7 +162,13 @@ fun CategoryScreen(
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        DetailTopAppBar("카테고리", onBack = null, actions = { CartIconButton(cartCount, onCart) })
+        DetailTopAppBar("상품 둘러보기", onBack = null, actions = { CartIconButton(cartCount, onCart) })
+        // 시안 12-21 CategoryAll·CatalogSearchResult: 위쪽 검색 칸. 지금 고른 카테고리의 상품을 이름으로 거른다.
+        var query by rememberSaveable { mutableStateOf("") }
+        BcSearchBar(
+            query, { query = it }, onSearch = {},
+            Modifier.padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp), placeholder = "상품 이름을 검색해 보세요",
+        )
         // 카테고리가 23개라 칩 줄은 가로 스크롤. 홈에서 고른 카테고리가 화면 밖이면 그 칩까지 스크롤해 둔다.
         val chipState = rememberLazyListState(initialFirstVisibleItemIndex = ProductVisual.categories.indexOfFirst { it.first == initialCategory }.coerceAtLeast(0))
         LaunchedEffect(s.category) {
@@ -189,9 +197,13 @@ fun CategoryScreen(
             is UiState.Error -> ContentState(BcIcons.warning, "상품을 불러오지 못했어요", p.message, "다시 시도", vm::retry)
             is UiState.Success -> if (p.data.isEmpty()) {
                 ContentState(BcIcons.inventory, "이 카테고리에는 아직 상품이 없어요")
+            } else if (query.isNotBlank() && p.data.none { query.trim() in it.name }) {
+                ContentState(BcIcons.search, "'${query.trim()}' 검색 결과가 없어요", "다른 이름으로 검색해 보세요")
             } else {
+                val shown = if (query.isBlank()) p.data else p.data.filter { query.trim() in it.name }
                 ListToolbar(
-                    count = p.data.size, sort = s.sort, layout = s.layout,
+                    count = shown.size, label = if (query.isBlank()) null else "'${query.trim()}' 검색 결과",
+                    sort = s.sort, layout = s.layout,
                     onSort = vm::selectSort, onToggleLayout = vm::toggleLayout,
                 )
                 when (s.layout) {
@@ -199,7 +211,7 @@ fun CategoryScreen(
                         contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
                         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                     ) {
-                        items(p.data, key = { it.id }) { item ->
+                        items(shown, key = { it.id }) { item ->
                             ProductCardList(
                                 name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
                                 art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
@@ -213,7 +225,7 @@ fun CategoryScreen(
                         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                     ) {
-                        gridItems(p.data, key = { it.id }) { item ->
+                        gridItems(shown, key = { it.id }) { item ->
                             ProductCardGrid(
                                 name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
                                 art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
@@ -231,6 +243,8 @@ fun CategoryScreen(
 @Composable
 private fun ListToolbar(
     count: Int,
+    /** 검색 중이면 "'베이글' 검색 결과", 아니면 null("N개 상품"). */
+    label: String? = null,
     sort: ProductSort,
     layout: ProductLayout,
     onSort: (ProductSort) -> Unit,
@@ -241,7 +255,7 @@ private fun ListToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
-        Text("상품 ${count}개", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+        Text(label ?: "${count}개 상품", style = BcType.label14, color = BcColor.Text, modifier = Modifier.weight(1f))
         var open by remember { mutableStateOf(false) }
         Box {
             Row(
