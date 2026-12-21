@@ -1,6 +1,5 @@
 package com.bigcart.customer.ui.order
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
@@ -74,6 +72,9 @@ import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderSummaryDto
 import com.bigcart.core.util.NameMasker
+import com.bigcart.core.util.openDialer
+import com.bigcart.core.util.openMapSearch
+import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.ui.common.badge
 import com.bigcart.customer.ui.common.headline
@@ -88,7 +89,8 @@ import javax.inject.Inject
 // ---------------- 주문내역 (탭) ----------------
 
 @HiltViewModel
-class OrderListViewModel @Inject constructor(private val repo: OrderRepository) : ViewModel() {
+class OrderListViewModel @Inject constructor(private val repo: OrderRepository, private val reorder: Reorder) : ViewModel() {
+    val reorderState = ReorderState()
     private val _state = MutableStateFlow<UiState<List<OrderSummaryDto>>>(UiState.Loading)
     val state = _state.asStateFlow()
 
@@ -101,11 +103,15 @@ class OrderListViewModel @Inject constructor(private val repo: OrderRepository) 
             .onSuccess { _state.value = UiState.Success(it) }
             .onFailure { _state.value = UiState.Error(it.message ?: "주문내역을 불러오지 못했어요.") }
     }
+
+    fun reorder(orderId: Long) = viewModelScope.launch { reorderState.run(orderId, reorder) }
 }
 
 @Composable
-fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewModel()) {
+fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewModel(), onCart: () -> Unit = {}) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val reordering by vm.reorderState.running.collectAsStateWithLifecycle()
+    ReorderEffect(vm.reorderState, onCart)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
         DetailTopAppBar("주문내역", onBack = null)
@@ -129,7 +135,12 @@ fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewMo
                                     }
                                     Text("${o.storeName} · 상품 ${o.itemCount}개", style = BcType.body15Medium, color = BcColor.Text)
                                     Text(o.totalAmount.toWon(), style = BcType.price, color = BcColor.Text)
-                                    // TODO(F22): 재주문 버튼
+                                    if (o.status.isPast) {
+                                        BcButton(
+                                            if (reordering == o.id) "담는 중..." else "재주문", { vm.reorder(o.id) },
+                                            Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -146,7 +157,9 @@ fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewMo
 class OrderDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repo: OrderRepository,
+    private val reorder: Reorder,
 ) : ViewModel() {
+    val reorderState = ReorderState()
     val orderId = savedStateHandle.toRoute<Route.OrderDetail>().orderId
     private val _state = MutableStateFlow<UiState<OrderDetailDto>>(UiState.Loading)
     val state = _state.asStateFlow()
@@ -162,6 +175,8 @@ class OrderDetailViewModel @Inject constructor(
             .onSuccess { _state.value = UiState.Success(it) }
             .onFailure { if (_state.value !is UiState.Success) _state.value = UiState.Error(it.message ?: "주문을 불러오지 못했어요.") }
     }
+
+    fun reorder() = viewModelScope.launch { reorderState.run(orderId, reorder) }
 
     fun cancel() = viewModelScope.launch {
         repo.cancelOrder(orderId)
@@ -180,10 +195,13 @@ fun OrderDetailScreen(
     onNotifications: () -> Unit = {},
     onOrderList: () -> Unit = onBack,
     vm: OrderDetailViewModel = hiltViewModel(),
+    onCart: () -> Unit = {},
     onReview: (Route.ReviewEdit) -> Unit = {},
     /** 배달 완료 화면(받은 상품·상품평 버튼)을 연다. */
     onDeliveryCompleted: (Long) -> Unit = {},
 ) {
+    val reordering by vm.reorderState.running.collectAsStateWithLifecycle()
+    ReorderEffect(vm.reorderState, onCart)
     val s by vm.state.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 재진입 시 재조회
@@ -206,10 +224,24 @@ fun OrderDetailScreen(
                         o.status == OrderStatus.PLACED ->
                             BcButton("주문 취소", { confirmCancel = true }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
                         o.status == OrderStatus.CANCELED ->
-                            BcButton("주문내역 보기", onOrderList, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                                BcButton("주문내역 보기", onOrderList, Modifier.weight(1f), type = BcButtonType.Secondary)
+                                ReorderButton(reordering != null, { vm.reorder() }, Modifier.weight(1f))
+                            }
+                        // F18: 받은 뒤에도 매장 위치와 쇼퍼 연락처를 쓸 수 있게 둔다.
+                        o.status == OrderStatus.COMPLETED -> Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                                BcButton("매장 길 찾기", { openMapSearch(context, o.storeName) }, Modifier.weight(1f), type = BcButtonType.Secondary)
+                                BcButton(
+                                    "쇼퍼에게 전화", { openDialer(context, o.shopperPhone) },
+                                    Modifier.weight(1f), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
+                                )
+                            }
+                            ReorderButton(reordering != null, { vm.reorder() }, Modifier.fillMaxWidth())
+                        }
                         else -> BcButton(
                             "쇼퍼에게 문의",
-                            { o.shopperPhone?.let { context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$it".toUri())) } },
+                            { openDialer(context, o.shopperPhone) },
                             Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
                         )
                     }

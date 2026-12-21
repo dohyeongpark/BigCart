@@ -35,6 +35,7 @@ import com.bigcart.core.network.dto.ReviewSummaryDto
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartDao
 import com.bigcart.customer.data.cart.CartItemEntity
@@ -237,7 +238,8 @@ class CustomerScreenshotTest {
         val ORDER_PLACED = order(OrderStatus.PLACED, items1024.map { it.copy(status = ItemStatus.PENDING) }, refund = 0, total = 34_440, shopper = false)
         val ORDER_SHOPPING = order(OrderStatus.SHOPPING)
         val ORDER_DELIVERING = order(OrderStatus.DELIVERING, items1024.map { if (it.status == ItemStatus.PENDING) it.copy(status = ItemStatus.PICKED) else it })
-        val ORDER_COMPLETED = order(OrderStatus.COMPLETED, items1024.map { if (it.status == ItemStatus.PENDING) it.copy(status = ItemStatus.PICKED) else it })
+        // 품목마다 상품평 버튼: 쓴 것(수정)·안 쓴 것(쓰기)·품절(없음)
+        val ORDER_COMPLETED = order(OrderStatus.COMPLETED, ORDER_DELIVERING.items.mapIndexed { i, it -> it.copy(orderItemId = i + 1L, reviewId = if (i == 0) 7L else null) })
         val ORDER_ALL_SOLD_OUT = order(OrderStatus.CANCELED, items1024.map { it.copy(status = ItemStatus.SOLD_OUT) }, refund = 34_440, total = 0)
 
         val ORDER_LIST = listOf(
@@ -246,6 +248,8 @@ class CustomerScreenshotTest {
             OrderSummaryDto(1011, "코스트코 대구점", OrderStatus.CANCELED, 0, "2026-12-02T09:10:00", 2),
         )
     }
+
+    private fun reorder() = Reorder(Orders(), Products(), cartRepo(emptyList()), StoreSelection())
 
     // ---------- 하단 탭 화면 ----------
 
@@ -287,12 +291,12 @@ class CustomerScreenshotTest {
         shot("category_grid_priceLow") { WithTabs(CustomerTab.Category) { CategoryScreen("", {}, vm) } }
     }
     @Test fun orderList() {
-        val vm = OrderListViewModel(Orders(list = ORDER_LIST)).also { it.load() }
+        val vm = OrderListViewModel(Orders(list = ORDER_LIST), reorder()).also { it.load() }
         shot("orderList") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
     }
 
     @Test fun orderList_empty() {
-        val vm = OrderListViewModel(Orders(list = emptyList())).also { it.load() }
+        val vm = OrderListViewModel(Orders(list = emptyList()), reorder()).also { it.load() }
         shot("orderList_empty") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
     }
 
@@ -360,7 +364,7 @@ class CustomerScreenshotTest {
     )
 
     private fun detailVm(o: OrderDetailDto) =
-        OrderDetailViewModel(SavedStateHandle(mapOf("orderId" to o.id)), Orders(detail = o)).also { it.load() }
+        OrderDetailViewModel(SavedStateHandle(mapOf("orderId" to o.id)), Orders(detail = o), reorder()).also { it.load() }
 
     @Test fun orderDetail_placed() = shot("orderDetail_placed") { OrderDetailScreen({}, vm = detailVm(ORDER_PLACED)) }
     @Test fun orderDetail_shopping() = shot("orderDetail_shopping") { OrderDetailScreen({}, vm = detailVm(ORDER_SHOPPING)) }

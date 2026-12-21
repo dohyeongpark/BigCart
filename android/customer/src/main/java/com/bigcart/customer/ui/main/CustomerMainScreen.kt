@@ -59,7 +59,7 @@ fun CustomerMainScreen(
                 )
                 CustomerTab.Category -> CategoryScreen(initialCategory = category, onProduct = onProduct, onCart = onCart)
                 CustomerTab.AiShopping -> AiShoppingRoute(onBack = null, onGoCart = onCart)
-                CustomerTab.Orders -> OrderListScreen(onOrder = onOrder)
+                CustomerTab.Orders -> OrderListScreen(onOrder = onOrder, onCart = onCart)
                 CustomerTab.My -> MyPageScreen(
                     onLoggedOut = onLoggedOut,
                     onNotifications = onNotifications,

@@ -64,6 +64,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         OrderDetailScreen(
             onBack = back,
             onNotifications = { navController.navigate(Route.Notifications) { launchSingleTop = true } },
+            onCart = toCart,
             onReview = { navController.navigate(it) { launchSingleTop = true } },
             onDeliveryCompleted = { navController.navigate(Route.DeliveryCompleted(it)) { launchSingleTop = true } },
             onOrderList = {
@@ -81,7 +82,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     composable<Route.Notifications> { NotificationScreen(onBack = back, onOrder = toOrder) }
 
     // 탭 밖에서 직접 열 때(예: 푸시 알림 딥링크)용 단독 경로.
-    composable<Route.OrderList> { OrderListScreen(onOrder = toOrder) }
+    composable<Route.OrderList> { OrderListScreen(onOrder = toOrder, onCart = toCart) }
     composable<Route.MyPage> {
         MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart)
     }
