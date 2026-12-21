@@ -71,7 +71,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     // 탭 밖에서 직접 열 때(예: 푸시 알림 딥링크)용 단독 경로.
     composable<Route.OrderList> { OrderListScreen(onOrder = toOrder) }
     composable<Route.MyPage> {
-        MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications) }, onOrders = { navController.navigate(Route.OrderList) })
+        MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications) }, onOrders = { navController.navigate(Route.OrderList) }, onCart = toCart)
     }
     composable<Route.AiShopping> { AiShoppingRoute(onBack = back, onGoCart = toCart) }
 }

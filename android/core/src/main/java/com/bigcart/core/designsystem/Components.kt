@@ -1,6 +1,7 @@
 package com.bigcart.core.designsystem
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -270,6 +272,38 @@ fun IconBox(icon: ImageVector, description: String?, onClick: () -> Unit, tint: 
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(24.dp))
         if (badge) Box(Modifier.padding(start = 14.dp, bottom = 14.dp).size(7.dp).clip(CircleShape).background(BcColor.Accent))
+    }
+}
+
+/**
+ * 탭 화면(카테고리·마이) TopAppBar 오른쪽 장바구니 버튼. 카트 아이콘은 FloatingCartBar 와 같은 [BcIcons.cart],
+ * 배지 색은 알림 배지와 같은 [BcColor.Accent]. [count] 는 담은 수량 합(0 이면 배지 숨김, 100 이상은 99+).
+ */
+@Composable
+fun CartIconButton(count: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, onClickLabel = "장바구니 열기"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(BcIcons.cart, if (count > 0) "장바구니 ${count}개" else "장바구니", tint = BcColor.Text, modifier = Modifier.size(24.dp))
+        if (count > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 4.dp)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .clip(CircleShape)
+                    .background(BcColor.Accent)
+                    .padding(horizontal = BcSpace.xs.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (count > 99) "99+" else count.toString(),
+                    style = BcType.caption11.copy(fontWeight = FontWeight.Bold),
+                    color = BcColor.OnPrimary,
+                )
+            }
+        }
     }
 }
 

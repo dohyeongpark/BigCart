@@ -36,6 +36,7 @@ import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.ContentState
+import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.ProductCardList
@@ -50,7 +51,10 @@ import com.bigcart.customer.ui.common.orderCountText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -71,6 +75,10 @@ class CategoryViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(CategoryUiState())
     val state = _state.asStateFlow()
+
+    /** 오른쪽 위 장바구니 버튼 배지(로컬 Room 수량 합). */
+    val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     fun select(category: String) {
@@ -106,14 +114,20 @@ class CategoryViewModel @Inject constructor(
 }
 
 @Composable
-fun CategoryScreen(initialCategory: String, onProduct: (Long) -> Unit, vm: CategoryViewModel = hiltViewModel()) {
+fun CategoryScreen(
+    initialCategory: String,
+    onProduct: (Long) -> Unit,
+    vm: CategoryViewModel = hiltViewModel(),
+    onCart: () -> Unit = {},
+) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(initialCategory) { vm.select(initialCategory) }
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        DetailTopAppBar("카테고리", onBack = null)
+        DetailTopAppBar("카테고리", onBack = null, actions = { CartIconButton(cartCount, onCart) })
         // 카테고리가 23개라 칩 줄은 가로 스크롤. 홈에서 고른 카테고리가 화면 밖이면 그 칩까지 스크롤해 둔다.
         val chipState = rememberLazyListState(initialFirstVisibleItemIndex = ProductVisual.categories.indexOfFirst { it.first == initialCategory }.coerceAtLeast(0))
         LaunchedEffect(s.category) {
