@@ -109,5 +109,7 @@ class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : R
 class RemoteMemberRepository @Inject constructor(private val api: MemberApi) : MemberRepository {
     override suspend fun getMe() = apiCall { api.getMe() }
     override suspend fun getNotifications() = apiCall { api.getNotifications() }
+    override suspend fun markAllNotificationsRead() = apiCall { api.markAllNotificationsRead() }
+    override suspend fun deleteNotification(notificationId: Long) = apiCall { api.deleteNotification(notificationId) }
     override suspend fun registerFcmToken(token: String) = apiCall { api.updateFcmToken(FcmTokenRequest(token)) }
 }

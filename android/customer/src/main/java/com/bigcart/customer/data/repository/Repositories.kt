@@ -85,5 +85,8 @@ interface ReviewRepository {
 interface MemberRepository {
     suspend fun getMe(): Result<MemberDto>
     suspend fun getNotifications(): Result<List<NotificationDto>>
+    suspend fun markAllNotificationsRead(): Result<Unit>
+    /** 이미 지워졌거나 남의 알림이면 NOT_FOUND. */
+    suspend fun deleteNotification(notificationId: Long): Result<Unit>
     suspend fun registerFcmToken(token: String): Result<Unit>
 }
