@@ -9,6 +9,10 @@ import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.navigation.Route
 import com.bigcart.customer.ui.ai.AiShoppingRoute
 import com.bigcart.customer.ui.cart.CartScreen
+import com.bigcart.customer.ui.groupbuy.CartPurchaseTab
+import com.bigcart.customer.ui.groupbuy.SmallCheckoutScreen
+import com.bigcart.customer.ui.groupbuy.SmallOrderDoneScreen
+import androidx.navigation.toRoute
 import com.bigcart.customer.ui.main.CustomerMainScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 import com.bigcart.customer.ui.mypage.NicknameEditScreen
@@ -60,12 +64,22 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onNickname = toNickname,
         )
     }
+    /** 장바구니 소액 구매 [수량 변경]: 메인으로 돌아가 소분 구매 탭에서 그 방의 수량 선택을 연다. */
+    val toSplitQuantity: (Long) -> Unit = { roomId ->
+        runCatching { navController.getBackStackEntry(Route.CustomerHome).savedStateHandle[REQUESTED_SPLIT_ROOM] = roomId }
+        navController.popBackStack(Route.CustomerHome, inclusive = false)
+    }
+    val toSmallCheckout: () -> Unit = { navController.navigate(GroupBuyRoute.SmallCheckout) { launchSingleTop = true } }
+
     composable<Route.ProductDetail> { ProductDetailScreen(onBack = back) }
     composable<Route.Cart> {
         CartScreen(
             onBack = back,
             onCheckout = { navController.navigate(Route.Checkout) },
             onShop = { navController.popBackStack(Route.CustomerHome, inclusive = false) },
+            onChangeSmallQuantity = toSplitQuantity,
+            onSmallOrder = toSmallCheckout,
+            onBrowseGroupBuy = { toMainTab(CustomerTab.GroupBuy) },
         )
     }
     composable<Route.Checkout> {
@@ -115,11 +129,32 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
 
     // ---- 소분 구매 · 소액 구매 (피그마 2026-12-21 11_소분_구매와_장바구니) ----
     composable<GroupBuyRoute.SmallCart> {
-        // TODO(11번): 장바구니를 "소액 구매" 탭으로 열기
+        // 수량 선택의 [소액 구매에 담기] 뒤: 장바구니를 "소액 구매" 탭으로 연다.
         CartScreen(
             onBack = back,
             onCheckout = { navController.navigate(Route.Checkout) },
             onShop = { navController.popBackStack(Route.CustomerHome, inclusive = false) },
+            initialTab = CartPurchaseTab.Small,
+            onChangeSmallQuantity = toSplitQuantity,
+            onSmallOrder = toSmallCheckout,
+            onBrowseGroupBuy = { toMainTab(CustomerTab.GroupBuy) },
+        )
+    }
+    composable<GroupBuyRoute.SmallCheckout> {
+        SmallCheckoutScreen(
+            onBack = back,
+            // 결제 뒤 주문서·장바구니는 백스택에서 뺀다(뒤로 가기로 다시 결제하지 않게).
+            onPlaced = { id ->
+                navController.navigate(GroupBuyRoute.SmallOrderDone(id)) { popUpTo(Route.CustomerHome) }
+            },
+        )
+    }
+    composable<GroupBuyRoute.SmallOrderDone> { entry ->
+        val done = entry.toRoute<GroupBuyRoute.SmallOrderDone>()
+        SmallOrderDoneScreen(
+            orderId = done.orderId,
+            onBack = back,
+            onBackToGroupBuy = { toMainTab(CustomerTab.GroupBuy) },
         )
     }
 }

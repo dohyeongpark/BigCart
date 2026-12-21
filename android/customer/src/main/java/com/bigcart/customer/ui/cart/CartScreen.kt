@@ -47,6 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.customer.ui.groupbuy.CartPurchaseTab
+import com.bigcart.customer.ui.groupbuy.CartPurchaseTabs
+import com.bigcart.customer.ui.groupbuy.SmallCartTab
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
@@ -129,12 +132,37 @@ class CartViewModel @Inject constructor(
 
 /** 장바구니(로컬 Room). 체크한 상품만 주문서로 넘기고, 금액은 서버 견적 값만 표시한다. */
 @Composable
-fun CartScreen(onBack: () -> Unit, onCheckout: () -> Unit, onShop: () -> Unit, vm: CartViewModel = hiltViewModel()) {
+fun CartScreen(
+    onBack: () -> Unit,
+    onCheckout: () -> Unit,
+    onShop: () -> Unit,
+    vm: CartViewModel = hiltViewModel(),
+    /** 시안 12-21 CartPurchaseTab: 처음 열 탭(소분 구매에서 담고 오면 소액 구매). */
+    initialTab: CartPurchaseTab = CartPurchaseTab.Regular,
+    /** 소액 구매 [수량 변경] → 소분 구매 탭의 수량 선택. */
+    onChangeSmallQuantity: (roomId: Long) -> Unit = {},
+    /** 소액 구매 [N원 주문하기] → 소액 구매 주문서. */
+    onSmallOrder: () -> Unit = {},
+    /** 소액 구매 빈 상태 [소분 구매 둘러보기] → 소분 구매 탭. */
+    onBrowseGroupBuy: () -> Unit = {},
+) {
     val s by vm.state.collectAsStateWithLifecycle()
+    // 일반 구매 ↔ 소액 구매를 오가도 각 탭 내용(일반 장바구니 Room, 소액 구매 저장소)은 그대로 남는다.
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val tabs: @Composable () -> Unit = { CartPurchaseTabs(tab, { tab = it }) }
+    if (tab == CartPurchaseTab.Small) {
+        Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+            DetailTopAppBar("장바구니", onBack)
+            tabs()
+            SmallCartTab(onChangeQuantity = onChangeSmallQuantity, onOrder = onSmallOrder, onBrowse = onBrowseGroupBuy)
+        }
+        return
+    }
     CartContent(
         s, onBack = onBack, onCheckout = onCheckout, onShop = onShop,
         onToggle = vm::toggle, onToggleAll = vm::toggleAll, onRemoveSelected = { vm.removeSelected() },
         onRemove = { vm.remove(it) }, onQuantity = { id, q -> vm.setQuantity(id, q) },
+        tabs = tabs,
     )
 }
 
@@ -150,6 +178,8 @@ fun CartContent(
     onRemove: (Long) -> Unit,
     onQuantity: (Long, Int) -> Unit,
     initiallyExpanded: Boolean = false,
+    /** 상단 바 아래 "일반 구매 | 소액 구매" 탭(없으면 탭 없이). */
+    tabs: (@Composable () -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val hasSelection = s.selectedCount > 0
@@ -158,6 +188,7 @@ fun CartContent(
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("장바구니", onBack)
+        tabs?.invoke()
         HorizontalDivider(color = BcColor.Line)
         if (s.items.isEmpty()) {
             ContentState(BcIcons.cart, "장바구니가 비어 있어요", "AI 장보기나 홈에서 상품을 담아 보세요", "상품 보러 가기", onShop, Modifier.weight(1f))
