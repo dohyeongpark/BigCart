@@ -54,6 +54,8 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BcUnderlineTextField
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.NoticeCard
+import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.LoginResponse
@@ -224,6 +226,10 @@ data class SignupUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val done: Boolean = false,
+    /** 쇼퍼 지원으로 들어온 가입(SCRUM-99). role=SHOPPER 로 가입하고 바로 로그인해 회원권 인증으로 넘어간다. */
+    val shopper: Boolean = false,
+    /** 쇼퍼 가입 뒤 자동 로그인에 성공한 역할. 호출 쪽이 이 역할의 첫 화면(인증 대기)으로 보낸다. */
+    val loggedInRole: Role? = null,
 )
 
 @HiltViewModel
@@ -231,6 +237,7 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
     private val _state = MutableStateFlow(SignupUiState())
     val state = _state.asStateFlow()
 
+    fun setShopper(v: Boolean) = _state.update { it.copy(shopper = v) }
     fun onEmail(v: String) = _state.update { it.copy(email = v, emailAvailable = null, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v) }
     fun onName(v: String) = _state.update { it.copy(name = v) }
@@ -277,8 +284,19 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
         _state.update { it.copy(loading = true) }
         // TODO(B-서버): POST /api/auth/signup 에 주소 칸(우편번호·주소·상세 주소)이 없어 아직 보내지 않는다. 생기면 SignupRequest 에 넣는다.
         viewModelScope.launch {
-            repo.signup(SignupRequest(s.email.trim(), s.password, s.name.trim(), s.phone.trim(), nickname = nickname))
-                .onSuccess { _state.update { it.copy(loading = false, done = true) } }
+            val role = if (s.shopper) Role.SHOPPER else null
+            repo.signup(SignupRequest(s.email.trim(), s.password, s.name.trim(), s.phone.trim(), role = role, nickname = nickname))
+                .onSuccess {
+                    if (!s.shopper) {
+                        _state.update { it.copy(loading = false, done = true) }
+                        return@onSuccess
+                    }
+                    // 쇼퍼는 가입한 계정으로 바로 로그인해 회원권 사진 제출(인증 대기 화면)로 이어 간다.
+                    repo.login(s.email.trim(), s.password, autoLogin = true, expectedRole = Role.SHOPPER)
+                        .onSuccess { r -> _state.update { it.copy(loading = false, loggedInRole = r.role) } }
+                        // 가입은 됐으니 로그인 화면으로 돌아가 직접 로그인하게 한다.
+                        .onFailure { _state.update { it.copy(loading = false, done = true) } }
+                }
                 .onFailure { e ->
                     val code = (e as? ApiException)?.code
                     _state.update {
@@ -328,9 +346,16 @@ private fun AddressSearchField(value: String, label: String, onSearch: () -> Uni
 }
 
 @Composable
-fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
+fun SignupScreen(
+    onDone: () -> Unit,
+    vm: SignupViewModel = hiltViewModel(),
+    shopper: Boolean = false,
+    onLoggedIn: (Role) -> Unit = {},
+) {
+    LaunchedEffect(vm, shopper) { vm.setShopper(shopper) }
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.done) { if (s.done) onDone() }
+    LaunchedEffect(s.loggedInRole) { s.loggedInRole?.let(onLoggedIn) }
     var searchingAddress by rememberSaveable { mutableStateOf(false) }
     if (searchingAddress) {
         PostcodeSearchDialog(
@@ -340,11 +365,18 @@ fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
     }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background).navigationBarsPadding().imePadding()) {
-        DetailTopAppBar("회원가입", onBack = onDone)
+        DetailTopAppBar(if (s.shopper) "쇼퍼 가입" else "회원가입", onBack = onDone)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (s.shopper) {
+                NoticeCard(
+                    "가입한 뒤 회원권 사진을 내 주세요",
+                    "가입하면 바로 로그인돼 회원권 인증 화면으로 넘어가요. 관리자 승인 후 주문을 받을 수 있어요.",
+                    NoticeTone.Info, icon = BcIcons.shield,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BcTextField(s.email, vm::onEmail, "이메일", Modifier.weight(1f), keyboardType = KeyboardType.Email)
                 BcButton("중복 확인", { vm.checkEmail() }, type = BcButtonType.Secondary, enabled = s.email.isNotBlank())
@@ -370,7 +402,7 @@ fun SignupScreen(onDone: () -> Unit, vm: SignupViewModel = hiltViewModel()) {
             s.error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         }
         BottomActionBar {
-            BcButton(if (s.loading) "가입 중..." else "가입하기", vm::signup, Modifier.fillMaxWidth().height(52.dp), enabled = !s.loading)
+            BcButton(if (s.loading) "가입 중..." else if (s.shopper) "가입하고 회원권 인증하기" else "가입하기", vm::signup, Modifier.fillMaxWidth().height(52.dp), enabled = !s.loading)
         }
     }
 }

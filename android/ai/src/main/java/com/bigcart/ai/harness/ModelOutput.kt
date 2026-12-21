@@ -17,22 +17,44 @@ class ModelFormatException(message: String) : Exception(message)
 object ModelOutputParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    /** 선택 결과: 후보표 번호 → 수량. {"pick":[[1,2],[4,1]]} 또는 {"pick":[1,4]}(수량 1). 같은 번호는 수량을 합친다. */
-    fun parsePick(output: String): List<Pair<Int, Int>> {
+    /** 모델이 고른 한 줄: 후보표 번호, 수량, 고른 이유(검사 전 원문, 없을 수 있음). */
+    data class Pick(val number: Int, val quantity: Int, val reason: String? = null)
+
+    /** 선택 결과 전체: 고른 것들 + 사용자에게 할 말(검사 전 원문). */
+    data class Selection(val picks: List<Pick>, val say: String? = null)
+
+    /**
+     * 선택 결과. {"pick":[[1,2,"이유"],[4,1]],"say":"..."} 또는 {"pick":[1,4]}(수량 1).
+     * 이유·say 는 없어도 형식 오류가 아니다(하네스 문구로 대신한다). 숫자 자리에 "2" 같은 문자열 숫자도 받는다.
+     */
+    fun parseSelection(output: String): Selection {
         val obj = extractJsonObject(output) ?: throw ModelFormatException("JSON 객체가 없음")
         val pick = obj["pick"] as? JsonArray ?: throw ModelFormatException("pick 배열 없음")
-        return pick.mapNotNull { e ->
+        val picks = pick.mapNotNull { e ->
             when (e) {
                 is JsonArray -> {
-                    val n = (e.getOrNull(0) as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
-                    val q = (e.getOrNull(1) as? JsonPrimitive)?.intOrNull ?: 1
-                    n to q
+                    val n = e.getOrNull(0).asInt() ?: return@mapNotNull null
+                    val q = e.getOrNull(1).asInt() ?: 1
+                    val reason = (e.getOrNull(2) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                    Pick(n, q, reason)
                 }
-                is JsonPrimitive -> e.intOrNull?.let { it to 1 }
+                is JsonObject -> {
+                    val n = (e["n"] ?: e["no"] ?: e["번호"]).asInt() ?: return@mapNotNull null
+                    Pick(n, (e["q"] ?: e["qty"] ?: e["수량"]).asInt() ?: 1, ((e["why"] ?: e["reason"] ?: e["이유"]) as? JsonPrimitive)?.contentOrNull)
+                }
+                is JsonPrimitive -> e.asInt()?.let { Pick(it, 1) }
                 else -> null
             }
         }
+        val say = (obj["say"] as? JsonPrimitive)?.contentOrNull
+        return Selection(picks, say)
     }
+
+    /** 번호·수량만(이전 형식 호환, 기기 평가 도구용). */
+    fun parsePick(output: String): List<Pair<Int, Int>> = parseSelection(output).picks.map { it.number to it.quantity }
+
+    private fun kotlinx.serialization.json.JsonElement?.asInt(): Int? =
+        (this as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.toIntOrNull() }
 
     /** 계획 결과: 카테고리와 검색어. 둘 다 비면 형식 오류. */
     fun parsePlan(output: String): Pair<List<String>, List<String>> {

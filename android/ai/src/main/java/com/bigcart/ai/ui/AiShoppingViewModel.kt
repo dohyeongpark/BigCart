@@ -149,8 +149,10 @@ class AiShoppingViewModel @Inject constructor(
     }
 
     private fun emptyReply(o: ShoppingAgent.Outcome.Recommended): String {
+        // "김은 매장 상품에 없어요" 안내가 이미 나갔으면 "찾지 못했어요"를 겹쳐 말하지 않는다.
+        if (o.notices.isNotEmpty()) return "다른 상품 이름이나 $EXAMPLE_HINT"
         val head = o.emptyMessage ?: ShoppingAgent.MSG_NOT_FOUND
-        return if (head == ShoppingAgent.MSG_NO_MORE) "$head. 다른 요청을 말해 주세요." else "$head. 조건을 바꿔 다시 말해 주세요."
+        return if (head == ShoppingAgent.MSG_NO_MORE) "$head. 다른 요청을 말해 주세요." else "$head. $EXAMPLE_HINT"
     }
 
     /**
@@ -163,7 +165,15 @@ class AiShoppingViewModel @Inject constructor(
         val period = when (days) { null -> null; 7 -> "일주일"; else -> "${days}일" }
         val head = if (_state.value.offlineCatalog) "기기에 저장된 매장 상품에서 ${o.candidates.size}개를 골랐어요."
         else "${storeName}에서 판매하는 상품으로 ${o.candidates.size}개를 골랐어요."
-        return if (period == null) head else "$head ${people}인 기준 $period 분량이에요."
+        val amount = if (period == null) head else "$head ${people}인 기준 $period 분량이에요."
+        // 모델이 쓴 설명(숫자·가격은 걸러진 문장)이 있으면 그것을, 없으면 고른 기준 한 줄("고기·소시지·채소 위주예요").
+        // 개수·인원·기간은 모델이 아니라 하네스 값이다.
+        o.modelMessage?.let { return "$amount $it" }
+        return if (o.basis.size < 2) amount else "$amount ${o.basis.joinToString("·")} 위주예요."
+    }
+
+    private companion object {
+        const val EXAMPLE_HINT = "'김치찌개 재료', '캠핑 2박3일 10만원'처럼 요리나 상황을 말해 주세요."
     }
 
     /** 매장 이름은 호출하는 쪽(customer)이 알려 준다. */

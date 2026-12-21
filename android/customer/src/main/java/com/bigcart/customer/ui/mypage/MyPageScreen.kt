@@ -32,9 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcBottomSheet
@@ -48,6 +51,7 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
@@ -55,6 +59,8 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.core.util.NameMasker
+import com.bigcart.core.util.openDialer
+import com.bigcart.core.util.openMapSearch
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
@@ -93,7 +99,8 @@ class MyPageViewModel @Inject constructor(
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    init {
+    /** 화면이 열릴 때와 닉네임을 바꾸고 돌아왔을 때 다시 읽는다. */
+    fun loadMember() {
         viewModelScope.launch { members.getMe().onSuccess { m -> _state.update { it.copy(member = m) } } }
     }
 
@@ -117,10 +124,12 @@ fun MyPageScreen(
     onNotifications: () -> Unit,
     onOrders: () -> Unit,
     vm: MyPageViewModel = hiltViewModel(),
+    onNickname: () -> Unit = {},
     onCart: () -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.loadMember() }
     LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
     var sheet by rememberSaveable { mutableStateOf<MySheet?>(null) }
     MyPageContent(
@@ -128,6 +137,7 @@ fun MyPageScreen(
         onSheet = { sheet = it; if (it == MySheet.Stores) vm.loadStores() },
         onNotifications = onNotifications, onOrders = onOrders, onLogout = { vm.logout() },
         onRetryStores = { vm.loadStores() },
+        onNickname = onNickname,
         cartCount = cartCount,
         onCart = onCart,
     )
@@ -143,6 +153,7 @@ fun MyPageContent(
     onOrders: () -> Unit,
     onLogout: () -> Unit,
     onRetryStores: () -> Unit = {},
+    onNickname: () -> Unit = {},
     cartCount: Int = 0,
     onCart: () -> Unit = {},
 ) {
@@ -157,10 +168,13 @@ fun MyPageContent(
                             if (initial != null) Text(initial, style = BcType.title18, color = BcColor.Primary)
                             else Icon(BcIcons.person, null, tint = BcColor.Primary)
                         }
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             // 닉네임이 있으면 닉네임, 없으면 가린 이름(서버 GET /api/members/me 의 nickname).
                             Text(s.member?.let { "${it.nickname ?: NameMasker.mask(it.name)}님" } ?: "불러오는 중", style = BcType.title18, color = BcColor.Text)
                             Text(s.member?.email ?: "", style = BcType.caption12, color = BcColor.Sub)
+                        }
+                        if (s.member != null) {
+                            BcButton(if (s.member.nickname == null) "닉네임 설정" else "닉네임 변경", onNickname, type = BcButtonType.Text)
                         }
                     }
                 }
@@ -191,6 +205,7 @@ fun MyPageContent(
 /** 이용 매장 안내: 서버 매장 목록(이름·주소). 배송은 선택 매장에서 직선 20km 이내만 가능하다는 안내를 함께 둔다. */
 @Composable
 private fun StoresSheet(stores: UiState<List<StoreDto>>, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     BcBottomSheet(onDismiss) {
         Text("이용 매장 안내", style = BcType.title20, color = BcColor.Navy)
         when (stores) {
@@ -203,6 +218,8 @@ private fun StoresSheet(stores: UiState<List<StoreDto>>, onRetry: () -> Unit, on
                         Text(st.name, style = BcType.body15Medium, color = BcColor.Text)
                         Text(st.address, style = BcType.caption12, color = BcColor.Sub)
                     }
+                    IconBox(BcIcons.directions, "${st.name} 길 찾기", { openMapSearch(context, st.name, st.address) }, tint = BcColor.Primary)
+                    if (st.tel != null) IconBox(BcIcons.phone, "${st.name} 전화", { openDialer(context, st.tel) }, tint = BcColor.Primary)
                 }
             }
         }

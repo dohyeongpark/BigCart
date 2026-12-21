@@ -19,10 +19,10 @@ data class StorePoint(val name: String, val latitude: Double, val longitude: Dou
 const val ARRIVAL_RADIUS_M = 200
 
 object StoreLocations {
-    // TODO(B-서버): 쇼퍼 주문 상세에 매장 좌표(storeLatitude·storeLongitude)가 오면 그 값을 쓴다. 지금은 GET /api/stores 의 두 매장 값을 고정. TODO(명세 9장)
+    // TODO(B-서버): 쇼퍼 주문 상세에 매장 좌표(storeLatitude·storeLongitude)가 오면 그 값을 쓴다. 지금은 GET /api/stores 의 두 매장 값(2026-12-20, SCRUM-87)을 고정. TODO(명세 9장)
     val all = listOf(
-        StorePoint("코스트코 대구혁신도시점", 35.8722, 128.7372, "대구 동구 첨단로 7"),
-        StorePoint("코스트코 대구점", 35.9106, 128.6110, "대구 북구 검단로 97"),
+        StorePoint("코스트코 대구혁신도시점", 35.877005, 128.730747, "대구광역시 동구 첨단로 10"),
+        StorePoint("코스트코 대구점", 35.90637, 128.618092, "대구광역시 북구 검단로 97"),
     )
 
     /** 주문의 storeName 으로 매장을 찾는다. "대구점"이 "대구혁신도시점"에 잘못 걸리지 않게 정확히 같은 이름을 먼저 본다. */

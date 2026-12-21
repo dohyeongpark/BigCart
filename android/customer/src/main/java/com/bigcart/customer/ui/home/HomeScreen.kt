@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +63,7 @@ import com.bigcart.customer.data.quoted
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.ui.store.StoreSelectDialog
 import com.bigcart.customer.ui.common.orderCountText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -141,7 +140,6 @@ class HomeViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onProduct: (Long) -> Unit,
@@ -216,23 +214,10 @@ fun HomeScreen(
     }
 
     if (storeSheet) {
-        ModalBottomSheet(onDismissRequest = { storeSheet = false }, containerColor = BcColor.Background) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("매장 선택", style = BcType.title18, color = BcColor.Text, modifier = Modifier.padding(bottom = 8.dp))
-                s.stores.forEach { store ->
-                    val selected = store.id == s.storeId
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) BcColor.InfoSurface else BcColor.Background)
-                            .clickable { vm.selectStore(store.id); storeSheet = false }
-                            .padding(16.dp),
-                    ) {
-                        Text(store.name, style = BcType.body15Medium, color = if (selected) BcColor.Primary else BcColor.Text)
-                        Text(store.address, style = BcType.caption12, color = BcColor.Sub)
-                    }
-                }
-            }
-        }
+        StoreSelectDialog(
+            onSelected = { id -> storeSheet = false; if (id != s.storeId) vm.selectStore(id) },
+            onDismiss = { storeSheet = false },
+        )
     }
 }
 

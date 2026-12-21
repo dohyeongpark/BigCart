@@ -48,7 +48,7 @@ docs/      명세서, prompts/(생성형 AI 프롬프트 원문, 제출물)
 - 색·간격·라운드·글자는 `core/designsystem` 의 `BcColor`·`BcSpace`·`BcRadius`·`BcType` 만 쓴다. 하드코딩한 `Color(0x...)`·`dp` 숫자를 화면에 새로 넣지 않는다. 필요한 토큰이 없으면 designsystem 에 먼저 추가한다.
 - 공통 컴포넌트(`BcButton`, `BcChip`, `StatusBadge`, `OrderStepper`, `ItemRow` 등)가 있으면 재사용한다.
 - 화면마다 `@Preview` 를 두고, 로딩·빈 목록·오류 상태도 보이게 한다.
-- 고객·쇼퍼 이름은 `NameMasker` 로 가려서 표시한다.
+- 다른 사람에게 보이는 이름은 `NameMasker` 로 가려서 표시한다. 쇼퍼 마이 탭의 내 이름은 가리지 않는다(SCRUM-83).
 - 가짜↔실제 교체는 `RepositoryModule.kt` / `ShopperRepositoryModule.kt` 의 `@Binds` 만 바꾼다. Repository 인터페이스는 명세서 9장 API 와 1:1 로 둔다.
 
 ## Kotlin 주의점 (실제로 겪은 것)
@@ -79,7 +79,7 @@ docs/      명세서, prompts/(생성형 AI 프롬프트 원문, 제출물)
 - 고객 취소는 `PLACED` 에서만 → 그 외 상태에선 취소 버튼 숨김.
 - 수령 방식: 문 앞 배송 하나뿐(픽업존 없음). 선택 매장에서 직선 20km 이내만 주문 가능, 범위 밖이면 주문 버튼 비활성화+사유.
 - 장바구니는 로컬 Room(`cart_item`), 주문 시 서버로 전송.
-- 화면 갱신은 FCM만: 주문 상세가 열려 있을 때 FCM 데이터 메시지를 받으면 재조회, 화면 재진입 시에도 재조회.
+- 화면 갱신: 주문 상세가 열려 있을 때 FCM 데이터 메시지를 받으면 재조회, 화면 재진입 시에도 재조회. 고객 주문 상세는 화면이 보이는 동안 10초마다도 재조회하고 수령 완료·취소면 멈춘다(SCRUM-95).
 - 로그인 응답의 `role`(CUSTOMER/SHOPPER)로 홈 분기. 승인 전 쇼퍼는 "인증 대기 중" 화면.
 - 인증 헤더 `Authorization: Bearer {JWT}`. 오류 코드는 명세서 9장 표(EMAIL_DUPLICATED 등)를 그대로 매핑.
 

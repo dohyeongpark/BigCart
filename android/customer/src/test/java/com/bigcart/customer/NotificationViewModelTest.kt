@@ -125,6 +125,7 @@ class NotificationViewModelTest {
             private set
 
         override suspend fun getMe(): Result<MemberDto> = Result.failure(UnsupportedOperationException())
+        override suspend fun updateNickname(nickname: String): Result<Unit> = Result.success(Unit)
         override suspend fun getNotifications(): Result<List<NotificationDto>> =
             if (listFails) Result.failure(IllegalStateException("network")) else Result.success(rows)
         override suspend fun markAllNotificationsRead(): Result<Unit> {

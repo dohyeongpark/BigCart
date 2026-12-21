@@ -22,6 +22,7 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.model.OrderStatus
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -37,6 +38,15 @@ fun formatHm(iso: String?): String = iso?.let { runCatching { LocalDateTime.pars
 /** 서버 ISO 시각 → "오후 6:02". */
 fun formatKoreanTime(iso: String?): String =
     iso?.let { runCatching { LocalDateTime.parse(it).format(koreanTime) }.getOrDefault(it) }.orEmpty()
+
+/** 서버 ISO 시각 → "오늘 오후 6:02", 다른 날이면 "12월 12일 오후 6:02". 형식이 다르면 원문 그대로. */
+fun formatDayTime(iso: String?, today: LocalDate = LocalDate.now()): String = iso?.let {
+    runCatching {
+        val t = LocalDateTime.parse(it)
+        val day = if (t.toLocalDate() == today) "오늘" else "${t.monthValue}월 ${t.dayOfMonth}일"
+        "$day ${t.format(koreanTime)}"
+    }.getOrDefault(it)
+}.orEmpty()
 
 /** 서버 status 를 쇼퍼 입장 문구로 바꾼다(표시만). */
 val OrderStatus.shopperLabel: String

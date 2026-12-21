@@ -25,4 +25,18 @@ class ModelOutputParserTest {
     )
 
     @Test(expected = ModelFormatException::class) fun `빈 계획은 형식 오류`() { ModelOutputParser.parsePlan("""{"slots":[],"q":[]}""") }
+
+    @Test fun `이유와 say 를 함께 읽는다`() {
+        val sel = ModelOutputParser.parseSelection("""{"pick":[[1,2,"굽기 좋아요"],[3,"1"],5],"say":"고기 위주예요"}""")
+        assertEquals(
+            listOf(ModelOutputParser.Pick(1, 2, "굽기 좋아요"), ModelOutputParser.Pick(3, 1), ModelOutputParser.Pick(5, 1)),
+            sel.picks,
+        )
+        assertEquals("고기 위주예요", sel.say)
+    }
+
+    @Test fun `객체 형식 pick 도 읽는다`() {
+        val sel = ModelOutputParser.parseSelection("""{"pick":[{"n":2,"q":1,"why":"아침용"}]}""")
+        assertEquals(listOf(ModelOutputParser.Pick(2, 1, "아침용")), sel.picks)
+    }
 }

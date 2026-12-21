@@ -17,7 +17,7 @@ class EvalRequestsTest {
 
     /** 사용자가 직접 물은 단어 중 카탈로그에 없는 것(정답). 나머지 요청은 "없어요" 안내가 없어야 한다. */
     private val expectedNotices = mapOf(
-        "바베큐 할 건데 삼겹살이랑 숯" to listOf("삼겹살, 숯은 매장 상품에 없어요"),
+        "바베큐 할 건데 삼겹살이랑 숯" to listOf("숯은 매장 상품에 없어요", "삼겹살은 매장 상품에 없어서 돼지고기로 골랐어요"),
     )
 
     @Test fun `고정 요청은 20개`() = assertEquals(20, load().size)

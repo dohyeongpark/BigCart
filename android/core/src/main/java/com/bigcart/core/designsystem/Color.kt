@@ -26,6 +26,9 @@ object BcColor {
     val ErrorSurface = Color(0xFFFFF0F2)
     val InfoSurface = Color(0xFFEEF1FF)
     val PinkSurface = Color(0xFFFFEAF2)
+
+    /** InfoSurface 카드 위 진행 막대의 남은 부분(시안 pickingTabScreen). */
+    val PrimaryTrack = Color(0xFFDCE3FD)
     val Presentation = Color(0xFFF5F7FE)
 
     /** 바텀시트 뒤 딤(피그마 시트 화면의 회청색 덮개). navy 30%. */

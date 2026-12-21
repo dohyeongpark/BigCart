@@ -334,7 +334,8 @@ flowchart LR
 | 파일 | 화면 / 역할 |
 |---|---|
 | `ui/common/ShopperUi.kt` | 표시 변환(`formatHm`, `formatKoreanTime`, `OrderStatus.shopperLabel`, `groupByZone`, `zoneTitle`, `withObjectParticle`(을/를)), `ShopperModeBadge`, `ShopperTopBar` |
-| `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 피킹(SHOPPING) / 배달(PAID·DELIVERING) / 마이(프로필, 정산 내역 시트 = 완료 주문 목록, 시스템 알림 설정 열기, 고객센터(번호 미정이라 안내 토스트), 로그아웃) |
+| `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 피킹(SHOPPING) / 배달(PAID·DELIVERING) / 마이. 정산 내역 시트(완료 주문 목록), 시스템 알림 설정 열기, 도움말(고객센터 번호 미정이라 안내 토스트) |
+| `ui/main/ShopperTabs.kt` | 피킹(도착 안내, 품목 진행, 다음에 찾을 상품) · 배달(배송지, 문 앞 사진 인증 안내) · 마이(프로필, 회원권 상태, 최근 배달, 설정) 탭 내용. 목록 API 에 없는 값은 주문 상세로 채운다 |
 | `ui/home/ShopperHomeScreen.kt` | `ShopperHomeViewModel`(프로필·내 주문·수락 대기 주문 로드), "오늘 주문" 탭 본문: 인사 카드, 진행 중 주문, 새 주문 요청, 완료 주문. 공용 `OrderCard`, `StatusPill`, `EmptyLine` |
 | `ui/order/ShopperOrderScreen.kt` | `ShopperOrderActions`, `ShopperOrderViewModel`(`act {}`로 요청 중 버튼 막기·오류 토스트, 위치 확인 중 표시). 상태 카드, 기획서 ⑤ 품목별 장보기(구역별 묶음·진행 바·담음/품절 버튼), 품절 확인 시트(확인 전 서버 전송 없음), 읽기 전용 품목·금액·배송지 카드(고객 전화), 상태별 하단 버튼 |
 | `ui/receipt/ReceiptScreen.kt` | 피그마 receipt 흐름. `ReceiptStep` = Capture → Gallery(Photo Picker 여러 장, 빼기/추가) → Queue(사진 모음) → Result(대조 결과, 금액 수정 시트) / MissingPart(일부 누락, 다시 찍기) → Paid(결제 완료, 배송 출발). `ReceiptViewModel`이 사진 모음 관리, 기기 OCR 인식과 주문 대조, 금액 수정(기기에서 다시 대조)을 맡는다. 결제할 때 숫자 3가지(일치 품목 수·품목별 금액·합계)를 서버에 저장하고(실패해도 결제는 진행) 결제·출발을 요청한다. 사진은 서버로 보내지 않는다 |

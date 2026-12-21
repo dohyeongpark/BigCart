@@ -10,6 +10,8 @@ package com.bigcart.ai.harness
 class InputGuard(
     /** 카탈로그 상품명·카테고리·키워드. 이 단어(2글자 이상 토큰)가 들어 있으면 장보기 요청으로 본다. */
     catalogVocabulary: Set<String> = emptySet(),
+    /** 장보기 사전의 상황·어울림 표현("김치찌개", "어울리는"). 카탈로그 단어가 없어도 장보기 요청으로 본다. */
+    private val extraSignals: List<Regex> = emptyList(),
 ) {
     private val vocabularyTokens: Set<String> =
         catalogVocabulary.flatMap { KoreanText.tokenize(it) }.toSet()
@@ -23,20 +25,22 @@ class InputGuard(
         EMPTY("장보기 요청을 입력해 주세요."),
         TOO_LONG("요청은 ${MAX_LENGTH}자 이내로 입력해 주세요."),
         INJECTION("이 요청은 처리할 수 없어요. 장보기 요청만 입력해 주세요."),
-        OFF_TOPIC("장보기와 관련된 요청만 도와드릴 수 있어요."),
+        OFF_TOPIC("장보기와 관련된 요청만 도와드릴 수 있어요. '김치찌개 재료', '캠핑 2박3일 10만원'처럼 말해 주세요."),
     }
 
     /**
+     * @param catalogHit 요청에 카탈로그·흔한 상품 단어가 있음("김치", "새우"). 상품 이름만 입력해도 통과시킨다.
      * @param allowWithoutSignal 세션 안 후속 요청("다른 거", "더 저렴하게")은 장보기 단어가 없어도 통과시킨다. 길이·주입 검사는 그대로 한다.
      */
-    fun check(input: String, allowWithoutSignal: Boolean = false): Result {
+    fun check(input: String, allowWithoutSignal: Boolean = false, catalogHit: Boolean = false): Result {
         val text = input.trim()
         if (text.isEmpty()) return Result.Rejected(Reason.EMPTY)
         if (text.length > MAX_LENGTH) return Result.Rejected(Reason.TOO_LONG)
         if (INJECTION_PATTERNS.any { it.containsMatchIn(text) }) return Result.Rejected(Reason.INJECTION)
 
         val constraints = ConstraintExtractor.extract(text)
-        val hasShoppingSignal = SHOPPING_SIGNALS.any { it.containsMatchIn(text) } ||
+        val hasShoppingSignal = catalogHit || SHOPPING_SIGNALS.any { it.containsMatchIn(text) } ||
+            extraSignals.any { it.containsMatchIn(text) } ||
             vocabularyTokens.any { text.contains(it, ignoreCase = true) }
         val isOffTopic = OFF_TOPIC_PATTERNS.any { it.containsMatchIn(text) }
 
@@ -67,6 +71,7 @@ class InputGuard(
             Regex("""(고기|과일|채소|야채|우유|계란|라면|생수|휴지|세제|생필품|기저귀)"""),
             Regex("""(코스트코|창고형|대용량|마트)"""),
             Regex("""\d+\s*인분"""),
+            Regex("""(먹고\s*싶|해\s*먹|만들\s*(거|재료|래|려)|끓여|구워\s*먹|레시피|찌개|볶음밥)"""),
             Regex("""(있어|있나|있나요|있어요|팔아|파나요|팔아요)\s*\??\s*$"""),
         )
 

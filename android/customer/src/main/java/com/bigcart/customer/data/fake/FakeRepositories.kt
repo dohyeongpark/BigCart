@@ -19,6 +19,7 @@ import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
@@ -44,9 +45,19 @@ import javax.inject.Singleton
 private const val FAKE_DELAY = 300L
 
 object FakeData {
+    /** 상품 상세 상품평 예시(가린 이름은 서버가 준다고 가정). */
+    val sampleReviews = listOf(
+        ReviewDto(101, "정○○", 5, "냉동했다가 구워 먹으면 갓 산 것 같아요. 크림치즈랑 같이 담는 걸 추천해요.", "2026-12-04T12:00:00"),
+        ReviewDto(102, "배○○", 4, "맛은 좋은데 양이 많아서 반은 냉동했어요.", "2026-11-29T12:00:00"),
+        ReviewDto(103, "송○○", 5, "크기가 커서 하나로도 든든해요. 아침 대용으로 딱이에요.", "2026-11-23T12:00:00"),
+        ReviewDto(104, "강○○", 3, "혼자 먹기엔 많아요. 소분해서 보관하세요.", "2026-11-18T12:00:00"),
+        ReviewDto(105, "임○○", 5, "가격 대비 양이 정말 많아요.", "2026-11-14T12:00:00"),
+        ReviewDto(106, "윤○○", 4, "쫄깃해요. 다음에도 살 거예요.", "2026-11-09T12:00:00"),
+        ReviewDto(107, "한○○", 5, "가족들이 다 좋아해요.", "2026-11-05T12:00:00"),
+    )
     val stores = listOf(
-        StoreDto(1, "코스트코 대구점", "대구 북구 검단로 97", 35.9106, 128.6110),
-        StoreDto(2, "코스트코 대구혁신도시점", "대구 동구 첨단로 7", 35.8722, 128.7372),
+        StoreDto(1, "코스트코 대구점", "대구 북구 검단로 97", 35.90637, 128.618092, tel = "1899-9900"),
+        StoreDto(2, "코스트코 대구혁신도시점", "대구 동구 첨단로 10", 35.877005, 128.730747, tel = "1899-9900"),
     )
     /** 기획서 화면(가상 데이터)과 같은 상품. 이름·가격·누적 주문 수는 서버가 준다고 가정. */
     val products = listOf(
@@ -149,6 +160,8 @@ class FakeAuthRepository @Inject constructor(
     private val registered = mutableSetOf("test@bigcart.com")
     /** 이미 쓰는 닉네임. 서버 흉내. */
     private val nicknames = mutableSetOf("빅카트")
+    /** 쇼퍼로 가입한 이메일. 로그인하면 승인 전 쇼퍼다. */
+    private val shoppers = mutableSetOf<String>()
 
     override suspend fun signup(request: SignupRequest): Result<Unit> {
         delay(FAKE_DELAY)
@@ -156,6 +169,7 @@ class FakeAuthRepository @Inject constructor(
         if (request.email in registered) return Result.failure(ApiException(ApiErrorCode.EMAIL_DUPLICATED))
         if (nickname != null && nickname in nicknames) return Result.failure(ApiException(ApiErrorCode.NICKNAME_DUPLICATED))
         registered += request.email
+        if (request.role == Role.SHOPPER) shoppers += request.email
         if (nickname != null) nicknames += nickname
         return Result.success(Unit)
     }
@@ -180,7 +194,7 @@ class FakeAuthRepository @Inject constructor(
         if (password.length < 4) return Result.failure(ApiException(ApiErrorCode.INVALID_CREDENTIALS))
         val res = when {
             email.startsWith("shopper") -> LoginResponse("fake-token", Role.SHOPPER, approved = true)
-            email.startsWith("pending") -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
+            email.startsWith("pending") || email in shoppers -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
             else -> LoginResponse("fake-token", Role.CUSTOMER)
         }
         if (expectedRole != null && res.role != expectedRole) return Result.failure(RoleMismatchException(res.role))
@@ -250,16 +264,16 @@ class FakeProductRepository @Inject constructor() : ProductRepository {
         return Result.success(
             ProductDetailDto(
                 id = p.id, name = p.name, category = p.category, price = p.price, imageUrl = p.imageUrl, unit = p.unit,
-                rating = 4.7, reviewCount = 312, orderCount = p.orderCount, storeName = "코스트코 대구점",
+                rating = 4.4, reviewCount = FakeData.sampleReviews.size, orderCount = p.orderCount, storeName = "코스트코 대구점",
                 unitPriceLabel = if (p.id == 1L) "개당 749원" else null,
                 // A02(B 담당) 응답 예시. 서버가 없을 때만 쓰는 고정 문구.
                 reviewSummary = ReviewSummaryDto(
                     pros = "쫄깃하고 크기가 커서 하나로도 든든해요",
                     cons = "혼자 먹기엔 많아서 냉동 보관이 필요해요",
                     recommendedFor = "아침을 간단히 해결하고 싶은 분",
-                    analyzedCount = 312,
+                    analyzedCount = FakeData.sampleReviews.size,
                 ),
-                reviews = listOf(ReviewDto(1, "민트초코", 5, "냉동했다가 구워 먹으면 갓 산 것 같아요. 크림치즈랑 같이 담는 걸 추천해요.")),
+                reviews = FakeData.sampleReviews.take(5),
             ),
         )
     }
@@ -283,12 +297,17 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
         ),
     )
 
-    /** 가짜 "서버" 견적: 서버가 계산했다고 가정한 값(앱 계산 아님). 수수료 정책은 TODO(명세). */
+    /**
+     * 가짜 "서버" 견적: 서버 정책을 흉내 낸 값(앱 화면은 이 값을 표시만 한다).
+     * 수수료 = 상품 금액의 10% 를 100원 단위로 올림(SCRUM-102, 예: 3,444원 → 3,500원), 배송비 3,500원.
+     */
     override suspend fun quote(request: QuoteRequest): Result<QuoteResponse> {
         delay(FAKE_DELAY)
         val items = request.items.sumOf { i -> (FakeData.products.firstOrNull { it.id == i.productId }?.price ?: 0) * i.quantity }
+        val fee = if (items == 0) 0 else (items + 999) / 1000 * 100
+        val delivery = if (items == 0) 0 else 3_500
         return Result.success(
-            QuoteResponse(itemsAmount = items, serviceFee = 0, deliveryFee = 0, totalAmount = items, deliveryAvailable = true),
+            QuoteResponse(itemsAmount = items, serviceFee = fee, deliveryFee = delivery, totalAmount = items + fee + delivery, deliveryAvailable = true),
         )
     }
 
@@ -339,6 +358,21 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
 class FakeReviewRepository @Inject constructor() : ReviewRepository {
     private val reviews = mutableMapOf<Long, ReviewDto>()
 
+    /** 서버 없이 상품 상세의 상품평 목록·정렬·더 보기를 확인하는 고정 예시. 내가 쓴 상품평이 앞에 붙는다. */
+    override suspend fun getReviews(productId: Long, sort: ReviewSort, page: Int): Result<PageResponse<ReviewDto>> {
+        delay(FAKE_DELAY)
+        val all = (reviews.values.toList() + FakeData.sampleReviews).let { list ->
+            when (sort) {
+                ReviewSort.LATEST -> list
+                ReviewSort.HIGHEST -> list.sortedByDescending { it.rating }
+                ReviewSort.LOWEST -> list.sortedBy { it.rating }
+            }
+        }
+        val size = 5
+        val chunk = all.drop(page * size).take(size)
+        return Result.success(PageResponse(chunk, page, size, all.size.toLong(), last = (page + 1) * size >= all.size))
+    }
+
     override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
         delay(FAKE_DELAY)
         return reviews[reviewId]?.let { Result.success(it) } ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
@@ -366,7 +400,20 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
 
 @Singleton
 class FakeMemberRepository @Inject constructor() : MemberRepository {
-    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER))
+    private var nickname: String? = null
+
+    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER, nickname = nickname))
+
+    /** 서버 흉내: FakeAuthRepository 의 닉네임 확인과 같은 규칙. */
+    override suspend fun updateNickname(nickname: String): Result<Unit> {
+        delay(FAKE_DELAY)
+        val n = nickname.trim()
+        if (!NicknameRule.isValidLength(n)) return Result.failure(ApiException(ApiErrorCode.INVALID_INPUT))
+        if ("바보" in n) return Result.failure(ApiException(ApiErrorCode.NICKNAME_NOT_ALLOWED))
+        if (n == "빅카트") return Result.failure(ApiException(ApiErrorCode.NICKNAME_DUPLICATED))
+        this.nickname = n
+        return Result.success(Unit)
+    }
 
     private var notifications = listOf(
         NotificationDto(1, "ITEM_STATUS_CHANGED", "품절 안내", "플레인 베이글 12입이 품절되어 주문에서 제외됐어요. 8,990원은 자동 환불돼요.", 1024, false, "2026-12-12T17:12:00"),

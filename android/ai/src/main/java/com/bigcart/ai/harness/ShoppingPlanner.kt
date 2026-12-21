@@ -22,6 +22,8 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
         val missing: List<String> = emptyList(),
         /** 모든 슬롯에서 뺄 상품("견과류 빼고"). */
         val excludeIds: Set<Long> = emptySet(),
+        /** 사용자가 직접 물었는데 매장에 없어 대신 찾은 것: (물은 단어, 대신 찾은 칸 라벨). 예) ("삼겹살", "돼지고기"). */
+        val substituted: List<Pair<String, String>> = emptyList(),
     ) {
         val isEmpty get() = slots.isEmpty()
     }
@@ -74,6 +76,10 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
             if (base.isNotEmpty()) {
                 val top = base.first()
                 val queries = (KoreanText.rawTokens(top.name).filter { it.length >= 2 && it.none(Char::isDigit) } + top.keywords).distinct()
+                // "딸기 같은 거" 는 딸기 자체도 원하는 말이라 딸기를 먼저 보여 주고 같은 카테고리로 넓힌다.
+                // "비슷한 / 대신" 은 다른 상품을 원하는 말이라 기준 상품을 뺀다.
+                val includeBase = LIKE_CUE.containsMatchIn(text) && !OTHER_CUE.containsMatchIn(text)
+                val baseSlot = Slot(baseTerms.joinToString(" "), SlotOrigin.USER, queries = baseTerms, weight = 10)
                 val slot = Slot(
                     label = "${baseTerms.joinToString(" ")} 비슷한 상품",
                     origin = SlotOrigin.USER,
@@ -82,7 +88,7 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
                     weight = 10,
                     excludeIds = base.map { it.id }.toSet(),
                 )
-                return Plan(Kind.SIMILAR, null, listOf(slot), excludeIds = excludeIds)
+                return Plan(Kind.SIMILAR, null, if (includeBase) listOf(baseSlot, slot) else listOf(slot), excludeIds = excludeIds)
             }
         }
 
@@ -91,11 +97,13 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
         val context = mutableListOf<String>()
         val titles = mutableListOf<String>()
         var kind = Kind.NONE
+        var pairingBases: List<String> = emptyList()
         val compact = KoreanText.compact(text)
         if (ShoppingDictionary.PAIRING_CUE.containsMatchIn(text)) {
             val pairing = ShoppingDictionary.pairings.firstOrNull { p -> p.bases.any { compact.contains(it) } }
             if (pairing != null) {
                 kind = Kind.PAIRING
+                pairingBases = pairing.bases
                 titles += pairing.label + (if (KoreanText.hasFinalConsonant(pairing.label)) "이랑" else "랑") + " 어울리는"
                 val baseIds = pairing.bases.flatMap { retriever.exactMatches(it) }.map { it.id }.toSet()
                 val alsoBase = ALSO_BASE.containsMatchIn(text)
@@ -112,7 +120,7 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
 
         // 5) 상황 사전
         val hits = ShoppingDictionary.occasions.filter { o ->
-            (kind != Kind.PAIRING || o.label != "안주") && o.triggers.containsMatchIn(text)
+            (kind != Kind.PAIRING || (o.label != "안주" && o.label !in pairingBases)) && o.triggers.containsMatchIn(text)
         }
         hits.forEach { consume(it.triggers) }
         val occasions = if (hits.any { !it.generic }) hits.filter { !it.generic } else hits
@@ -129,8 +137,14 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
         // 6) 상품 직접: 남은 단어 중 카탈로그에 있는 것은 USER 슬롯(맨 앞), 없는 상품 단어는 missing
         val userSlots = mutableListOf<Slot>()
         val missing = mutableListOf<String>()
+        val substituted = mutableListOf<Pair<String, String>>()
         tokens.filter { !it.isConsumed() }.forEach { t ->
-            val found = KoreanText.stems(t.text).firstOrNull { s -> !isGeneric(s) && retriever.exactMatches(s).isNotEmpty() }
+            val stems = KoreanText.stems(t.text)
+            // "먹을" 처럼 일반 단어면 조사를 뗀 "먹" 으로 검색하지 않는다(생수 "먹는샘물"이 끼어들던 문제).
+            if (stems.any { isGeneric(it) }) return@forEach
+            val found = stems.firstOrNull { s ->
+                (s.length >= 2 || s in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.exactMatches(s).isNotEmpty()
+            }
             if (found != null) {
                 // 카테고리 이름 그대로("과일", "간편식")면 그 카테고리 상품만. 이름에 "과일"이 든 건과일이 앞서지 않게.
                 val category = retriever.categories.firstOrNull { KoreanText.compact(it) == KoreanText.compact(found) }
@@ -138,7 +152,15 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
                 else Slot(found, SlotOrigin.USER, queries = listOf(found), weight = 10)
                 if (userSlots.none { it.label == found }) userSlots += slot
             } else {
-                productStem(t.text)?.let { if (it !in missing) missing += it }
+                val word = productStem(t.text) ?: return@forEach
+                val sub = ShoppingDictionary.substitutes[word]
+                    ?.takeIf { d -> retriever.searchSlot(d.toSlot(), emptyList(), null, emptySet(), 1).isNotEmpty() }
+                if (sub != null) {
+                    if (substituted.none { it.first == word }) substituted += word to sub.label
+                    if (userSlots.none { it.label == sub.label }) userSlots += Slot(sub.label, SlotOrigin.USER, sub.categories, sub.queries, sub.weight)
+                } else if (word !in missing) {
+                    missing += word
+                }
             }
         }
         if (userSlots.isNotEmpty() && kind == Kind.NONE) kind = Kind.DIRECT
@@ -150,6 +172,7 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
             context = context.distinct(),
             missing = missing,
             excludeIds = excludeIds,
+            substituted = substituted,
         )
     }
 
@@ -173,7 +196,8 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
     internal fun productStem(token: String): String? {
         val stems = KoreanText.stems(token)
         if (stems.any { isGeneric(it) }) return null
-        val s = stems.last()
+        // 원형이 카탈로그에 있으면 원형("바나나" 를 조사 "나" 로 잘라 "바나" 로 만들지 않는다).
+        val s = stems.firstOrNull { retriever.exactMatches(it).isNotEmpty() } ?: stems.last()
         if (NOT_PRODUCT.matches(s) || NOT_PRODUCT.matches(token)) return null
         if (s.length == 1 && s !in ShoppingDictionary.SINGLE_CHAR_GOODS) return null
         if (VERB_ENDING.containsMatchIn(token) && retriever.exactMatches(s).isEmpty()) return null
@@ -192,10 +216,12 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
         private val EXCLUDE_CUE = Regex("""빼고|빼줘|제외|없이|안\s*들어간|들어간\s*(건|거|것)\s*(빼|말고)""")
         private val MALGO = Regex("""말고""")
         private val SIMILAR_CUE = Regex("""비슷한|비슷하게|비슷한\s*거|유사한|같은\s*(거|걸|것|종류|제품|상품)|대신""")
+        private val LIKE_CUE = Regex("""같은\s*(거|걸|것|종류|제품|상품)""")
+        private val OTHER_CUE = Regex("""비슷|유사|대신|다른""")
         private val ALSO_BASE = Regex("""도\s*(같이|함께|담아|넣어|추가)""")
         private val NOT_PRODUCT = Regex("""[일이삼사오육칠팔구십백천만\d,.]+(원|만원|천원|명|인|일|박|주|개월|달|개|분|인분|kg|g)?(으로|에|이|은|는|도)?""")
         /** 동사·어미 꼴(“사는데”, “중이라”, “먹었는데”, “추천하는”). 카탈로그에 맞으면 상품으로 본다. */
         private val VERB_ENDING = Regex("""(는데|인데|은데|이라|라서|해서|하고|하는|하게|해요|해줘|할게|었는데|았는데|했는데|니까|으면|면서|려고|겠어|다고|래요|줄래|줘요|어요|아요|이야|에요|예요|거든|잖아|하자|하면|싶어)$""")
-        private val GENERIC_PREFIX = listOf("추천", "골라", "담아", "알려", "보여", "준비", "필요", "먹", "마시", "구매", "구입", "주문")
+        private val GENERIC_PREFIX = listOf("추천", "골라", "담아", "알려", "보여", "준비", "필요", "먹", "마시", "구매", "구입", "주문", "해먹", "만들", "굽고", "구워", "끓여", "끓일", "볶아")
     }
 }

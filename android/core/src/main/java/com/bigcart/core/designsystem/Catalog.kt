@@ -3,6 +3,9 @@ package com.bigcart.core.designsystem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Check
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.outlined.EggAlt
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.SetMeal
 import androidx.compose.material.icons.outlined.Egg
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalDrink
@@ -72,9 +76,6 @@ object BcIcons {
     val check: ImageVector = Icons.Default.Check
     val close: ImageVector = Icons.Default.Close
     val cart: ImageVector = Icons.Outlined.ShoppingCart
-    /** 카테고리 상품 보기 전환: 카드(2열) / 리스트. */
-    val gridView: ImageVector = Icons.Outlined.GridView
-    val listView: ImageVector = Icons.AutoMirrored.Outlined.ViewList
     val addCart: ImageVector = Icons.Outlined.AddShoppingCart
     val orders: ImageVector = Icons.AutoMirrored.Outlined.ReceiptLong
     val sparkle: ImageVector = Icons.Outlined.StarOutline
@@ -97,6 +98,14 @@ object BcIcons {
     val gallery: ImageVector = Icons.Outlined.PhotoLibrary
     val phone: ImageVector = Icons.Outlined.Phone
     val directions: ImageVector = Icons.Outlined.Directions
+    val box: ImageVector = Icons.Outlined.Inventory2
+    val history: ImageVector = Icons.Outlined.History
+    val help: ImageVector = Icons.AutoMirrored.Outlined.HelpOutline
+    val logout: ImageVector = Icons.AutoMirrored.Outlined.Logout
+    val chevron: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
+    /** 카테고리 상품 보기 전환: 카드(2열) / 리스트. */
+    val gridView: ImageVector = Icons.Outlined.GridView
+    val listView: ImageVector = Icons.AutoMirrored.Outlined.ViewList
 
     // 상품·카테고리 그림(피그마 홈·AI 장보기 화면 기준)
     val meat: ImageVector = Icons.Outlined.Restaurant

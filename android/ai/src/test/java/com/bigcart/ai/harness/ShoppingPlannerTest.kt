@@ -33,7 +33,11 @@ class ShoppingPlannerTest {
 
     @Test fun `사용자가 직접 물은 없는 품목은 missing`() {
         assertEquals(listOf("하몽"), planner.plan("하몽 있어?").missing)
-        assertEquals(listOf("삼겹살", "숯"), planner.plan("바베큐 할 건데 삼겹살이랑 숯").missing)
+        planner.plan("바베큐 할 건데 삼겹살이랑 숯").let { p ->
+            // 삼겹살은 매장에 없지만 대신 찾을 돼지고기가 있어 missing 이 아니라 substituted.
+            assertEquals(listOf("숯"), p.missing)
+            assertEquals(listOf("삼겹살" to "돼지고기"), p.substituted)
+        }
         assertEquals(listOf("와인", "하몽"), planner.plan("와인이랑 하몽 추천해줘").missing)
     }
 

@@ -15,6 +15,8 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
         val keywords = item.keywords.map { KoreanText.compact(it) }
         val category = KoreanText.compact(item.category)
         val nameBigrams = KoreanText.bigrams(item.name)
+        /** 이름의 한글·영문 낱말("햇배", "봉지굴", "그릭요거트"). 한 글자 검색어와 "끝말 일치" 판단에 쓴다. */
+        val nameWords = Regex("""[가-힣a-z]+""").findAll(item.name.lowercase()).map { it.value }.toList()
         /** 용량·숫자·영문을 뺀 이름. 같은 상품의 다른 용량을 묶는다. */
         val lineKey = item.name.replace(Regex("""[0-9A-Za-z.,()/&+%~\-]|팩|개입|개|입|구"""), "").let(KoreanText::compact)
     }
@@ -29,9 +31,18 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
         var best = 0.0
         for (v in variants(term)) {
             var s = 0.0
-            if (ix.name.contains(v)) s = maxOf(s, 3.0)
-            if (ix.keywords.any { it == v || (v.length >= 2 && it.contains(v)) }) s = maxOf(s, 2.0)
-            if (ix.category.contains(v) || (ix.category.length >= 2 && v == ix.category)) s = maxOf(s, 1.5)
+            // 한국어 합성어는 뒤가 중심어라 "햇사과"·"그릭요거트" 는 사과·요거트이고 "사과식초"·"버터크라상" 은 아니다.
+            val head = ix.nameWords.any { it == v || it.endsWith(v) }
+            if (v.length == 1) {
+                // 한 글자(김·굴·배·꿀)는 낱말 끝이 맞을 때만. "김" 으로 "김치", "굴" 로 "굴소스" 를 찾지 않는다.
+                if (head) s = maxOf(s, 3.5)
+                if (ix.keywords.any { it == v }) s = maxOf(s, 2.0)
+                if (ix.category == v) s = maxOf(s, 1.5)
+            } else {
+                if (head) s = maxOf(s, 3.5) else if (ix.name.contains(v)) s = maxOf(s, 3.0)
+                if (ix.keywords.any { it == v || it.contains(v) }) s = maxOf(s, 2.0)
+                if (ix.category.contains(v)) s = maxOf(s, 1.5)
+            }
             if (s == 0.0 && fuzzy && v.length >= 3) {
                 val bg = KoreanText.bigrams(v)
                 if (bg.isNotEmpty() && bg.count { it in ix.nameBigrams } * 3 >= bg.size * 2) s = 1.0
@@ -79,7 +90,11 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
         limit: Int = 5,
     ): List<CatalogItem> {
         val ctx = context.map(KoreanText::compact)
+        // 사용자가 직접 쓴 상품 단어("두부")는 이름·태그가 맞는 상품이 있으면 카테고리만 맞는 상품(김치)은 뺀다.
+        val strict = slot.origin == SlotOrigin.USER && slot.categories.isEmpty() && slot.queries.isNotEmpty() &&
+            index.any { ix -> slot.queries.any { rawScore(ix, it, fuzzy = false) >= 2.0 } }
         return index.asSequence()
+            .filter { ix -> !strict || slot.queries.any { rawScore(ix, it, fuzzy = false) >= 2.0 } }
             .filter { slot.categories.isEmpty() || it.item.category in slot.categories }
             .filter { it.item.id !in exclude && it.item.id !in slot.excludeIds }
             .filter { maxPrice == null || it.item.price <= maxPrice }

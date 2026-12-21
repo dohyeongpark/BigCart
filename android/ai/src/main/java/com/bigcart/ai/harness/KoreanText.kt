@@ -27,7 +27,9 @@ object KoreanText {
     fun stems(token: String): List<String> {
         val out = mutableListOf(token)
         PARTICLES.firstOrNull { token.length > it.length && token.endsWith(it) }?.let { out += token.dropLast(it.length) }
-        return out
+        // "딸기맛" → "딸기" (맛 상품이 따로 없으면 그 재료로 찾는다).
+        out.toList().forEach { w -> if (w.length >= 3 && w.endsWith("맛")) out += w.dropLast(1) }
+        return out.distinct()
     }
 
     /** 공백 기준 원문 토큰(조사 그대로). 숫자로 시작하는 토큰(예산·인원)은 뺀다. */
@@ -52,6 +54,13 @@ object KoreanText {
 
     /** "하몽은" / "와인은" / "치즈는" */
     fun topic(word: String) = word + if (hasFinalConsonant(word)) "은" else "는"
+
+    /** "돼지고기로" / "즉석밥으로" / "해산물로"(ㄹ 받침은 "로"). */
+    fun ro(word: String): String {
+        val c = word.lastOrNull()
+        val rieul = c != null && c in '가'..'힣' && (c - '가') % 28 == 8
+        return word + if (hasFinalConsonant(word) && !rieul) "으로" else "로"
+    }
 
     private val STOP_WORDS = setOf("추천", "해줘", "주세요", "장보기", "필요해", "사야", "그리고", "용", "거")
 }
