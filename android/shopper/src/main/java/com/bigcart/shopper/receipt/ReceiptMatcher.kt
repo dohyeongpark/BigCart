@@ -2,10 +2,9 @@ package com.bigcart.shopper.receipt
 
 /*
  * A03 영수증 대조(기기, 순수 Kotlin). 명세 4장 A03 ③-3·5:
- *  OCR 글자 조각을 줄로 묶고 → 품목·수량·금액 줄과 합계 줄을 찾아 → 주문 품목과 이름 유사도·수량으로 대조하고
- *  → 품목·가격·합계 줄이 있는 세로 구간만 잘라낼 영역으로 돌려준다(회원번호·카드번호가 있는 위·아래는 제외).
+ *  OCR 글자 조각을 줄로 묶고 → 품목·수량·금액 줄과 합계 줄을 찾아 → 주문 품목과 이름 유사도·수량으로 대조한다.
  * 매장 가격은 앱 가격과 다를 수 있어 대조 기준은 이름·수량이고, 금액은 참고로만 보여 준다.
- * 서버는 대조하지 않는다(일치 수·인식 합계를 기록만 한다).
+ * 서버는 대조하지 않는다(일치 수·품목별 금액·인식 합계를 기록만 한다).
  */
 
 /** OCR 글자 조각 하나(ML Kit Text.Line). 좌표는 사진 픽셀. */
@@ -43,14 +42,10 @@ data class MatchedLine(
     val matched: Boolean,
 )
 
-/** 사진 [photo](0부터) 에서 잘라낼 세로 구간(픽셀). */
-data class CropBand(val photo: Int, val top: Int, val bottom: Int)
-
 data class ReceiptMatch(
     val lines: List<MatchedLine>,
     /** 영수증 합계 줄의 금액. 합계 줄을 못 찾았으면 null(사진이 더 필요). */
     val recognizedTotal: Int?,
-    val crops: List<CropBand>,
     /** 영수증에서 읽은 날짜·시간·상품 목록·합계(개인정보 제거 후). 글자를 하나도 못 읽었으면 null. */
     val receipt: ParsedReceipt? = null,
 ) {
@@ -94,9 +89,7 @@ object ReceiptMatcher {
             )
         }
 
-        // 잘라낼 영역: 상품·할인 줄과 합계 줄만(회원번호·카드번호·승인번호가 있는 위·아래는 제외).
-        val bandRows = receipt.items.map { it.photo to OcrRow(it.name, it.top, it.bottom) } + listOfNotNull(receipt.totalAt)
-        return ReceiptMatch(lines, receipt.total, cropBands(bandRows), receipt.takeIf { rowsByPhoto.any { it.isNotEmpty() } })
+        return ReceiptMatch(lines, receipt.total, receipt.takeIf { rowsByPhoto.any { it.isNotEmpty() } })
     }
 
     /** 조각을 세로 중심이 가까운 것끼리 한 줄로 묶고, 줄 안에서는 왼쪽부터 잇는다. */
@@ -156,13 +149,6 @@ object ReceiptMatcher {
         bx.forEach { g -> if (by.remove(g)) common++ }
         return 2.0 * common / (bx.size + y.length - 1)
     }
-
-    /** 사진별로 품목·합계 줄을 덮는 세로 구간. 위아래로 줄 높이 절반만큼 여유를 둔다. */
-    private fun cropBands(rows: List<Pair<Int, OcrRow>>): List<CropBand> =
-        rows.groupBy { it.first }.toSortedMap().map { (p, list) ->
-            val pad = list.map { it.second.bottom - it.second.top }.sorted()[list.size / 2] / 2
-            CropBand(p, (list.minOf { it.second.top } - pad).coerceAtLeast(0), list.maxOf { it.second.bottom } + pad)
-        }
 
     private fun normalize(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     private fun letters(s: String) = s.count { it.isLetter() }

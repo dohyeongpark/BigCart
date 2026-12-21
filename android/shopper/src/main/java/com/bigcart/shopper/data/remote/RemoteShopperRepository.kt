@@ -4,6 +4,7 @@ import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.ShopperApi
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.ArriveRequest
+import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.shopper.data.repository.ShopperRepository
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -29,9 +30,8 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun pick(orderId: Long, orderItemId: Long) = apiCall { api.pick(orderId, orderItemId) }
     override suspend fun soldOut(orderId: Long, orderItemId: Long) = apiCall { api.soldOut(orderId, orderItemId) }
 
-    override suspend fun uploadReceipt(orderId: Long, image: ByteArray, matchedCount: Int?, recognizedTotal: Int?) = apiCall {
-        api.uploadReceipt(orderId, jpegPart("image", "receipt.jpg", image), matchedCount?.let(::textPart), recognizedTotal?.let(::textPart))
-    }
+    override suspend fun saveReceiptSummary(orderId: Long, summary: ReceiptSummaryRequest) =
+        apiCall { api.saveReceiptSummary(orderId, summary) }
     override suspend fun pay(orderId: Long) = apiCall { api.pay(orderId) }
 
     override suspend fun getMembershipStatus() = apiCall { api.getMembershipStatus() }
@@ -45,6 +45,4 @@ class RemoteShopperRepository @Inject constructor(
 
     private fun jpegPart(name: String, fileName: String, bytes: ByteArray) =
         MultipartBody.Part.createFormData(name, fileName, bytes.toRequestBody("image/jpeg".toMediaType()))
-
-    private fun textPart(value: Int) = value.toString().toRequestBody("text/plain".toMediaType())
 }

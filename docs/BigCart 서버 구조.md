@@ -102,7 +102,7 @@ server/
 | 패키지 | 주요 클래스 | 하는 일 |
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role` | JWT 발급·검증, `@LoginUser` 로 로그인 사용자 주입, 역할 검사 |
-| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/receipt`·`/uploads/door`) 제공, BCrypt, Swagger |
+| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`) 제공, BCrypt, Swagger |
 | `global/error` | `ErrorCode`(22개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·이메일당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관). 비밀번호는 UTF-8 72바이트 이하 |
 | `member` | `MemberServiceImpl`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
@@ -221,12 +221,13 @@ stateDiagram-v2
 | 매장 도착 | `arrive` (위도·경도) | 매장 반경(`store.arrive_radius_m`, 200m) 안 | `SHOPPING` | 알림함 + FCM |
 | 담음 | `items/{orderItemId}/pick` | 장보기 중이고 품목이 `PENDING` | 품목 `PICKED` | FCM 만 (화면 갱신용) |
 | 품절 | `items/{orderItemId}/sold-out` | 같음 | 품목 `SOLD_OUT`, 환불액 다시 계산. 전부 품절이면 `CANCELED` | 알림함 + FCM |
-| 영수증 | `receipt` (사진 `image`, `matchedCount`, `recognizedTotal`) | 장보기 중, 숫자는 0 이상 | 사진과 앱(A03)이 낸 대조 결과 저장 | 없음 |
+| 영수증 | `receipt` (JSON `matchedCount`, `recognizedTotal`, `itemPrices`) | 장보기 중, 숫자는 0 이상, `itemPrices` 의 키는 이 주문에서 `PICKED` 인 품목 | 앱(A03)이 낸 숫자 3가지 저장. 다시 보내면 통째로 덮어쓰고, 빠진 품목의 금액은 NULL 로 돌아감 | 없음 |
 | 결제 | `pay` | 모든 품목 처리, 전부 품절은 아님 | `PAID`, 최종 금액 확정 | 알림함 + FCM |
 | 배송 출발 | `depart` | `PAID` | `DELIVERING` | 알림함 + FCM |
 | 문 앞 완료 | `door-delivered` (사진 `photo`) | 사진 필수 | `COMPLETED`, 고객 Stamp +1, 담은 수량만큼 상품 누적 주문 수 증가 | 알림함 + FCM |
 
 - 영수증은 결제 조건이 아니다(결제 정책 B, 2026-12-14). 영수증 없이도 결제된다.
+- 영수증 숫자는 기록만 하고 대조·금액 검증은 하지 않는다. 사진은 받지 않는다(2026-12-21). 기록한 금액은 참고용이라 결제·환불 계산에 쓰지 않는다. 쇼퍼 상세 응답에는 `receiptMatchCount`·`receiptTotal`, 품목별 `receiptPrice` 로 다시 내려준다.
 - 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 수락 전(`PLACED`) 상세는 승인된 쇼퍼도 볼 수 있고, 이때 고객 전화번호·요청 사항은 빼고 주소는 동네만 준다. 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
 - `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다.
 
@@ -339,13 +340,12 @@ sequenceDiagram
 | 폴더 | 무엇 | 파일 이름 | 열 수 있는 사람 | 지우는 때 |
 |---|---|---|---|---|
 | `membership/` | 쇼퍼 회원권 사진 (`image/*` 만 받음) | `{userId}-{uuid}.{확장자}` | 관리자 세션 (`/admin/memberships/{id}/photo`) | 승인·반려 커밋 뒤 |
-| `receipt/` | 영수증 사진 (`image/*` 만 받음) | `{orderId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 다시 올려 바뀐 앞 파일은 커밋 뒤, 롤백되면 새 파일 |
 | `door/` | 문 앞 배달 사진 (`image/*` 만 받음) | `{orderId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 롤백되면 새 파일 |
 
 - 위치는 `bigcart.upload-dir`(운영은 Docker 볼륨 `uploads` 를 `/app/uploads` 에 연결).
-- `WebMvcConfig` 는 허용 목록 폴더(`receipt`, `door`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
-- DB 에는 `/uploads/폴더/파일명` 경로만 저장한다(`orders.receipt_image_url`, `orders.delivery_photo_url`, `shopper_membership.card_image_url`).
-- 운영 DB 의 시드 주문 2건은 영수증 경로가 옛 시드 값 `/uploads/receipts/…` 다. 시연용 영수증 이미지를 넣을 때는 `uploads/receipt/` 에 두고 경로를 고친다(SQL 은 `portfolio/server/2026-12-19-membership-photo-admin-only.md`).
+- `WebMvcConfig` 는 허용 목록 폴더(`door`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
+- DB 에는 `/uploads/폴더/파일명` 경로만 저장한다(`orders.delivery_photo_url`, `shopper_membership.card_image_url`).
+- 영수증 사진은 받지 않는다(2026-12-21). 이전에 올라온 파일은 운영 볼륨의 `receipt/` 폴더에 남아 있다. 더는 공개하지 않으니 필요 없으면 직접 지운다.
 
 ---
 
@@ -362,8 +362,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
 | `product_description` | 상품 설명(코스트코 몰 설명에서 배송 안내를 뺀 글자). 설명이 있는 상품만 1줄 |
 | `product_notice` | 상품정보제공 고시 항목. 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 줄 |
-| `orders` | 주문: 상태, 배송지와 좌표, 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증·문 앞 사진 |
-| `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태 |
+| `orders` | 주문: 상태, 배송지와 좌표, 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증 숫자(일치 품목 수·합계), 문 앞 사진 |
+| `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태, 영수증 줄 금액(`receipt_price`) |
 | `order_status_history` | 상태 변경 기록(누가, 언제) |
 | `review` | 후기. 주문 품목당 1개(`uk_review_order_item`), 시드 후기는 `is_seed` |
 | `review_summary` | A02 요약 캐시. 상품당 1줄, 만들 때의 후기 수(`based_on_count`) |
@@ -372,7 +372,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `wishlist` | 고객이 찜한 상품. `(user_id, product_id)` 가 기본키 |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 8개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 9개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 8). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
 
 ---
@@ -416,7 +416,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` (찜하기·풀기는 여러 번 불러도 결과가 같다) | 고객 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
-| 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
+| 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
 | 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 |
 
 ---

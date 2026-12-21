@@ -205,13 +205,13 @@ flowchart TD
 | `api/OrderApi.kt` | 견적(quote)·주문 생성·내 주문·주문 상세·취소 |
 | `api/MemberApi.kt` | 내 정보·FCM 토큰 등록·알림함 |
 | `api/CatalogApi.kt` | A01 카탈로그(304 구분 위해 `Response`로 감쌈) |
-| `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세와 동작 API(수락·도착·담음·품절·영수증·금액 수정·결제·출발·문 앞 배달). 경로는 추정 |
+| `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세와 동작 API(수락·도착·담음·품절·영수증 숫자 저장·결제·출발·문 앞 배달). 경로는 추정 |
 | `dto/AuthDto.kt` | `SignupRequest`, `EmailCheckResponse`, `LoginRequest`, `LoginResponse(accessToken, role, approved)`, `Role { CUSTOMER, SHOPPER }`, `FcmTokenRequest` |
 | `dto/ProductDto.kt` | `StoreDto`, `ProductDto`, `ProductDetailDto`(A02 `reviewSummary` 포함), `ReviewSummaryDto`, `ReviewDto`, `PageResponse` |
 | `dto/OrderDto.kt` | `OrderItemRequest`, `QuoteRequest/Response`, `CreateOrderRequest/Response`, `OrderSummaryDto`, `OrderDetailDto`, `OrderItemDto` |
 | `dto/MemberDto.kt` | `MemberDto`, `NotificationDto`, `ErrorResponse` |
 | `dto/CatalogDto.kt` | `CatalogResponse(version, items)`, `CatalogItemDto` |
-| `dto/ShopperDto.kt` | `ShopperOrderSummaryDto`, `ShopperOrderDetailDto`, `ShopperOrderItemDto`, `ArriveRequest`, `ReceiptAmountRequest`, `ReceiptCheckDto`, `ReceiptLineDto` |
+| `dto/ShopperDto.kt` | `ShopperOrderSummaryDto`, `ShopperOrderDetailDto`, `ShopperOrderItemDto`(`receiptPrice` 포함), `ArriveRequest`, `ReceiptSummaryRequest(matchedCount, recognizedTotal, itemPrices)` |
 
 ### 6.4 그 밖
 
@@ -315,9 +315,9 @@ flowchart LR
 
 | 파일 | 역할 |
 |---|---|
-| `data/repository/ShopperRepository.kt` | 조회(`getAvailableOrders`, `getMyOrders`, `getOrder`, `getProfile`)와 동작(`accept`, `arrive`, `pick`, `soldOut`, `recognizeReceipt`, `correctReceiptAmount`, `pay`, `depart`, `doorDelivered`). 동작은 서버가 바꾼 주문을 돌려줌 |
-| `data/fake/FakeShopperRepository.kt` | `FakeShopperData`(주문 #1024 코스트코 대구점 등 가상 데이터)와 가짜 "서버": 상태 전이·환불액·대조를 흉내 냄. 영수증 1장이면 "일부 누락", 2장 이상이면 마지막 품목을 600원 적게 읽음 |
-| `data/remote/RemoteShopperRepository.kt` | Retrofit 구현. 사진은 multipart JPEG(`images`, `photo`) |
+| `data/repository/ShopperRepository.kt` | 조회(`getAvailableOrders`, `getMyOrders`, `getOrder`, `getProfile`)와 동작(`accept`, `arrive`, `pick`, `soldOut`, `saveReceiptSummary`, `pay`, `depart`, `doorDelivered`). 동작은 서버가 바꾼 주문을 돌려줌 |
+| `data/fake/FakeShopperRepository.kt` | `FakeShopperData`(주문 #1024 코스트코 대구점 등 가상 데이터)와 가짜 "서버": 상태 전이·환불액을 흉내 내고, 영수증 숫자(일치 품목 수·합계·품목별 금액)는 `SHOPPING` 일 때만 받아 저장함 |
+| `data/remote/RemoteShopperRepository.kt` | Retrofit 구현. 회원권·문 앞 사진은 multipart JPEG, 영수증은 사진 없이 숫자만 JSON |
 | `di/ShopperRepositoryModule.kt` | Fake ↔ Remote 교체 지점 (현재 Fake) |
 | `navigation/ShopperNavigation.kt` | `shopperGraph()` — ShopperPending, ShopperHome(하단 탭), ShopperOrder, ShopperReceipt(배송 출발 후 주문 화면으로) |
 
@@ -337,7 +337,7 @@ flowchart LR
 | `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 피킹(SHOPPING) / 배달(PAID·DELIVERING) / 마이(프로필, 정산 내역 시트 = 완료 주문 목록, 시스템 알림 설정 열기, 고객센터(번호 미정이라 안내 토스트), 로그아웃) |
 | `ui/home/ShopperHomeScreen.kt` | `ShopperHomeViewModel`(프로필·내 주문·수락 대기 주문 로드), "오늘 주문" 탭 본문: 인사 카드, 진행 중 주문, 새 주문 요청, 완료 주문. 공용 `OrderCard`, `StatusPill`, `EmptyLine` |
 | `ui/order/ShopperOrderScreen.kt` | `ShopperOrderActions`, `ShopperOrderViewModel`(`act {}`로 요청 중 버튼 막기·오류 토스트, 위치 확인 중 표시). 상태 카드, 기획서 ⑤ 품목별 장보기(구역별 묶음·진행 바·담음/품절 버튼), 품절 확인 시트(확인 전 서버 전송 없음), 읽기 전용 품목·금액·배송지 카드(고객 전화), 상태별 하단 버튼 |
-| `ui/receipt/ReceiptScreen.kt` | 피그마 receipt 흐름. `ReceiptStep` = Capture → Gallery(Photo Picker 여러 장, 빼기/추가) → Queue(사진 모음) → Result(대조 결과, 금액 수정 시트) / MissingPart(일부 누락, 다시 찍기) → Paid(결제 완료, 배송 출발). `ReceiptViewModel`이 사진 모음 관리·인식·금액 수정·결제·출발 요청. 대조 결과는 서버 값 표시만 |
+| `ui/receipt/ReceiptScreen.kt` | 피그마 receipt 흐름. `ReceiptStep` = Capture → Gallery(Photo Picker 여러 장, 빼기/추가) → Queue(사진 모음) → Result(대조 결과, 금액 수정 시트) / MissingPart(일부 누락, 다시 찍기) → Paid(결제 완료, 배송 출발). `ReceiptViewModel`이 사진 모음 관리, 기기 OCR 인식과 주문 대조, 금액 수정(기기에서 다시 대조)을 맡는다. 결제할 때 숫자 3가지(일치 품목 수·품목별 금액·합계)를 서버에 저장하고(실패해도 결제는 진행) 결제·출발을 요청한다. 사진은 서버로 보내지 않는다 |
 | `ui/pending/ShopperPendingScreen.kt` | 쇼퍼 가입 후 관리자 승인 전 화면, 로그아웃 |
 
 ---
@@ -354,7 +354,7 @@ flowchart LR
 | 회원 | `GET api/members/me`, `PUT api/members/me/fcm-token`, `GET api/notifications` |
 | A01 | `GET api/catalog?version=` (304 지원) |
 | 쇼퍼 조회 | `GET api/shopper/orders/available`, `GET api/shopper/orders`, `GET api/shopper/orders/{orderId}` |
-| 쇼퍼 동작 | `POST api/shopper/orders/{orderId}/` + `accept`, `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(multipart images), `receipt/amount`, `pay`, `depart`, `door-delivered`(multipart photo) |
+| 쇼퍼 동작 | `POST api/shopper/orders/{orderId}/` + `accept`, `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart photo) |
 
 ---
 

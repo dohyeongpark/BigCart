@@ -77,6 +77,7 @@ import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.navigation.Route
+import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
@@ -102,8 +103,8 @@ import javax.inject.Inject
 /*
  * 피그마 receipt 흐름(15장). 촬영(CameraX)·갤러리(Photo Picker)·사진 모음과
  * 영수증 읽기·대조(A03, 명세 4장: ML Kit 한국어 OCR + receipt 패키지 ReceiptMatcher)는 기기에서 한다(2026-12-14 확정).
- * 서버는 대조하지 않고, 잘라낸 품목·가격·합계 영역 이미지와 요약(일치 수·인식 합계)을 증빙으로 기록만 한다.
- * 결제 완료(PAID) 판단·금액은 서버 값이다. 영수증 업로드는 결제 조건이 아니라서 업로드가 실패해도 결제는 진행한다.
+ * 사진은 서버로 보내지 않는다. 서버는 대조하지 않고, 기기가 만든 요약(일치 품목 수·품목별 금액·인식 합계)을 기록만 한다.
+ * 결제 완료(PAID) 판단·금액은 서버 값이다. 영수증 요약은 결제 조건이 아니라서 저장이 실패해도 결제는 진행한다.
  */
 
 /** 영수증 사진 한 장. [label] "1 · 윗부분", [caption] "카메라 촬영". [image] 는 기기 OCR 용 JPEG(미리보기에선 null). */
@@ -172,6 +173,17 @@ fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
     )
 }
 
+/**
+ * 서버에 저장할 영수증 요약. 기기가 읽은 값을 그대로 보내고 앱은 금액을 계산하지 않는다.
+ * 합계 줄을 못 읽었으면(줄 금액을 더한 값이라) 합계는 보내지 않는다.
+ * 화면 모델은 못 읽은 금액을 0 으로 담고 금액 수정 시트도 0 을 받으므로, 0 이하 금액은 모름으로 보고 품목에서 뺀다.
+ */
+fun ReceiptCheck.toSummaryRequest() = ReceiptSummaryRequest(
+    matchedCount = matchedCount,
+    recognizedTotal = recognizedTotal.takeIf { totalFound },
+    itemPrices = lines.filter { it.recognizedAmount > 0 }.associate { it.orderItemId to it.recognizedAmount },
+)
+
 /** n 번째(1부터) 사진 이름. 위에서 아래 순서로 찍는다는 안내에 맞춘다. */
 fun receiptPhotoLabel(n: Int) = "$n · " + when (n) {
     1 -> "윗부분"
@@ -221,8 +233,6 @@ class ReceiptViewModel @Inject constructor(
 ) : ViewModel() {
     val orderId = savedStateHandle.toRoute<Route.ShopperReceipt>().orderId
 
-    /** 마지막 기기 대조 결과(잘라낼 영역 포함). 결제 완료 때 증빙을 만든다. */
-    private var lastMatch: ReceiptMatch? = null
     /** 합계 줄을 못 읽었을 때 보여 줄 대조 결과(일부 누락 화면에서 "합계 없이 계속"). */
     private var pendingCheck: ReceiptCheck? = null
     private val _order = MutableStateFlow<UiState<ShopperOrderDetailDto>>(UiState.Loading)
@@ -318,7 +328,6 @@ class ReceiptViewModel @Inject constructor(
                 messages.tryEmit("영수증을 읽지 못했어요. 품목을 영수증과 직접 비교해 주세요.")
                 ReceiptMatcher.match(emptyList(), order.receiptInputs()).copy(recognizedTotal = null)
             }
-        lastMatch = match
         val check = match.toCheck(order)
         if (match.recognizedTotal == null && match.lines.any { it.found }) {
             pendingCheck = check
@@ -357,26 +366,20 @@ class ReceiptViewModel @Inject constructor(
     fun retake() {
         photos.clear()
         ocrCache.clear()
-        lastMatch = null
         pendingCheck = null
         _step.value = ReceiptStep.Capture(false)
     }
 
-    /** 결제 완료: 잘라낸 영수증 증빙을 먼저 올리고(실패해도 계속) 서버에 결제 완료를 요청한다. */
+    /** 결제 완료: 영수증 요약을 먼저 저장하고(실패해도 계속) 서버에 결제 완료를 요청한다. 요약은 다시 보내도 덮어쓰기라 결과가 같다. */
     fun pay() = request {
-        (_step.value as? ReceiptStep.Result)?.let { uploadEvidence(it.check) }
+        (_step.value as? ReceiptStep.Result)?.let { r ->
+            repo.saveReceiptSummary(orderId, r.check.toSummaryRequest())
+                .onFailure { messages.tryEmit("영수증 확인 결과를 저장하지 못했어요. 결제는 그대로 진행해요.") }
+        }
         repo.pay(orderId).onSuccess {
             _order.value = UiState.Success(it)
             _step.value = ReceiptStep.Paid
         }
-    }
-
-    private suspend fun uploadEvidence(check: ReceiptCheck) {
-        val match = lastMatch ?: return
-        val image = runCatching { reader.crop(photos.mapNotNull { it.image }, match.crops) }.getOrNull() ?: return
-        repo.uploadReceipt(orderId, image, check.matchedCount, check.recognizedTotal.takeIf { check.totalFound })
-            .onSuccess { lastMatch = null } // 같은 증빙을 두 번 올리지 않는다
-            .onFailure { messages.tryEmit("영수증 증빙을 올리지 못했어요. 결제는 그대로 진행해요.") }
     }
 
     fun depart(onDone: () -> Unit) = request { repo.depart(orderId).onSuccess { onDone() } }
@@ -420,7 +423,7 @@ fun ReceiptScreen(onBack: () -> Unit, onDeparted: () -> Unit = onBack, vm: Recei
     LaunchedEffect(isCapture) { if (isCapture && !cameraGranted) cameraPermission.launch(Manifest.permission.CAMERA) }
     val camera = rememberReceiptCameraState()
 
-    // 갤러리: 시스템 Photo Picker(권한 불필요)로 여러 장을 고른 뒤 서버 전송용으로 줄인다.
+    // 갤러리: 시스템 Photo Picker(권한 불필요)로 여러 장을 고른 뒤 기기 OCR 용으로 줄인다.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_GALLERY_PICK)) { uris ->
         if (uris.isNotEmpty()) scope.launch { vm.onPicked(uris.mapNotNull { readJpeg(context, it) }) }
     }
@@ -537,8 +540,8 @@ private fun ColumnScope.CaptureBody(step: ReceiptStep.Capture, cameraPreview: (@
         style = BcType.body14Regular, color = BcColor.NeutralText,
     )
     CameraFrame(cameraPreview)
-    // 명세 4장 A03: 원본 사진은 기기에 두고, 품목·가격·합계 줄 영역만 잘라 증빙으로 올린다.
-    NoticeCard("영수증은 기기에서 읽어요", "품목·가격·합계 영역만 전송해요. 원본 사진은 기기에 남아요.", NoticeTone.Info, icon = BcIcons.shield)
+    // 사진은 기기에 두고, 읽은 숫자(일치 품목 수·품목별 금액·합계)만 서버에 저장한다.
+    NoticeCard("영수증은 기기에서 읽어요", "사진은 보내지 않고 읽은 품목·가격·합계 숫자만 저장해요.", NoticeTone.Info, icon = BcIcons.shield)
     if (!step.continued) {
         NoticeCard("갤러리 사진도 한 번에 추가할 수 있어요", "여러 장을 위에서 아래 순서로 모아 보내 주세요.", NoticeTone.Neutral)
     }
@@ -654,7 +657,7 @@ private fun ColumnScope.QueueBody(step: ReceiptStep.Queue, actions: ReceiptActio
         BcButton("이어서 촬영", actions.onCamera, Modifier.weight(1f), type = BcButtonType.Secondary)
         BcButton("갤러리에서 추가", actions.onGallery, Modifier.weight(1f), type = BcButtonType.Secondary)
     }
-    NoticeCard("여러 장을 한 건으로 읽어요", "겹쳐 찍힌 줄은 한 번만 대조해요. 원본 사진은 기기에 두고 품목·가격·합계 영역만 전송해요.", NoticeTone.Info)
+    NoticeCard("여러 장을 한 건으로 읽어요", "겹쳐 찍힌 줄은 한 번만 대조해요. 사진은 기기에만 두고 읽은 숫자만 저장해요.", NoticeTone.Info)
 }
 
 // ---------------- 대조 결과 ----------------
@@ -763,7 +766,8 @@ private fun LineCard(line: ReceiptLine, actions: ReceiptActions) {
 }
 
 /**
- * 피그마 receiptAmountEditScreen. 쇼퍼가 영수증에서 품목·수량을 직접 확인하고 금액을 적는다(기기에만 반영, 참고용).
+ * 피그마 receiptAmountEditScreen. 쇼퍼가 영수증에서 품목·수량을 직접 확인하고 금액을 적는다(참고용).
+ * 적은 금액은 결제 완료 때 영수증 요약에 담겨 저장되고, 0 은 모름으로 본다([toSummaryRequest]).
  * 고객 결제 금액은 서버가 주문 금액 기준으로 정한다.
  */
 @Composable

@@ -163,6 +163,8 @@ erDiagram
         int approved_amount "모의 승인액"
         int refund_amount "환불액 (<= approved_amount)"
         int final_amount "최종 확정액 (PAID 시점)"
+        int receipt_total "NULL, 기기가 읽은 영수증 합계 (참고용)"
+        int receipt_match_count "NULL, 기기가 주문과 일치로 본 품목 수 (참고용)"
         varchar delivery_photo_url "NULL, 문 앞 배달 완료 사진"
         varchar cancel_reason "NULL, CHECK: CUSTOMER|ALL_SOLD_OUT"
     }
@@ -175,7 +177,7 @@ erDiagram
         int quantity "NOT NULL"
         int unit_price "스냅샷: 주문 시점 단가"
         varchar status "CHECK: PENDING|PICKED|SOLD_OUT"
-        int receipt_price "NULL (SOLD_OUT 시 NULL)"
+        int receipt_price "NULL, 영수증 줄 금액 (단가x수량, 할인 줄 제외). 품절·못 읽음은 NULL (참고용)"
     }
 
     order_status_history {
@@ -418,6 +420,8 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | 5 | 2 | 63 | 칠레 블루베리 1kg x 2 | 1 | 19990 | PICKED | 19990 |
 | 6 | 2 | 61 | 한스팜 자연을품은동물복지란20ea x 2 | 1 | 16990 | SOLD_OUT | NULL |
 
+`receipt_price` 는 쇼퍼 앱이 결제 때 보내는 영수증 줄 금액이다. 시드는 수량이 모두 1이라 단가와 같다.
+
 주문 #2의 상태 이력 (6단계 진행 바):
 
 | status | changed_by | changed_at |
@@ -492,4 +496,4 @@ cd server && docker compose down -v && docker compose up -d
 - [x] 카테고리 24개를 앱 탭으로 어떻게 묶을지 (6절 product 의 상위 탭 9개로 확정)
 - [ ] 상품 `tags` 를 상품별로 다듬을지 (지금은 수집 검색어 묶음 단위라 같은 묶음 상품의 태그가 거의 같음. 예: 견과류 12개 중 10개가 `간식,안주,비건`)
 - [ ] "지금 많이 담는 상품" 시연용 주문 데이터 보강 (지금은 주문 2건이라 1회 주문된 상품 5개뿐)
-- [ ] 회원권 사진·영수증 시연 이미지를 `server/uploads/` 에 준비
+- [ ] 회원권 사진 시연 이미지를 `server/uploads/` 에 준비

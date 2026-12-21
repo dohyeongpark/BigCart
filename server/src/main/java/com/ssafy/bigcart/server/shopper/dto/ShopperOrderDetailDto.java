@@ -14,9 +14,8 @@ import java.util.List;
  * @param arrivedAt   장보기 시작(SHOPPING) 시각. 상태 이력에서 읽는다.
  * @param itemsAmount 주문 당시 상품 금액(orders.item_amount)
  * @param paidAmount  결제 완료 후 최종 결제 금액(orders.final_amount). 결제 전에는 null
- * @param receiptImageUrl   잘라낸 영수증 사진 경로(분쟁 대비 증빙). 안 올렸으면 null
- * @param receiptMatchCount 폰이 대조한 일치 품목 수(서버는 검증하지 않고 기록만). 없으면 null
- * @param receiptTotal      폰이 인식한 영수증 합계(서버는 검증하지 않고 기록만). 없으면 null
+ * @param receiptMatchCount 기기가 주문과 일치로 본 품목 수(서버는 검증하지 않고 기록만). 영수증 요약을 안 보냈으면 null
+ * @param receiptTotal      기기가 읽은 영수증 합계(서버는 검증하지 않고 기록만). 없으면 null
  * @param storeLatitude     매장 위도. 앱이 매장 길 찾기·도착 알림에 쓴다. 도착 판정은 서버가 /arrive 에서 한다.
  * @param storeLongitude    매장 경도
  */
@@ -39,7 +38,6 @@ public record ShopperOrderDetailDto(
         LocalDateTime paidAt,
         LocalDateTime completedAt,
         LocalDateTime createdAt,
-        String receiptImageUrl,
         Integer receiptMatchCount,
         Integer receiptTotal,
         double storeLatitude,

@@ -3,11 +3,13 @@ package com.ssafy.bigcart.server.shopper.controller;
 import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.LoginUser;
 import com.ssafy.bigcart.server.shopper.dto.ArriveRequestDto;
+import com.ssafy.bigcart.server.shopper.dto.ReceiptSummaryRequestDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderDetailDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderSummaryDto;
 import com.ssafy.bigcart.server.shopper.service.ShopperOrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +17,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -82,15 +83,14 @@ public class ShopperOrderController {
         return service.soldOut(user, orderId, orderItemId);
     }
 
-    @Operation(summary = "영수증 사진 업로드 (S04, A03)",
-            description = "multipart: image(잘라낸 영수증 사진, 필수), matchedCount·recognizedTotal(폰이 계산한 일치 품목 수·인식 합계, 선택). "
-                    + "대조는 폰이 하고 서버는 사진을 증빙으로 저장, 숫자는 검증 없이 기록한다. 바뀐 주문 상세를 돌려준다")
-    @PostMapping(value = "/{orderId}/receipt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ShopperOrderDetailDto uploadReceipt(@LoginUser AuthUser user, @PathVariable long orderId,
-                                               @RequestPart("image") MultipartFile image,
-                                               @RequestParam(required = false) Integer matchedCount,
-                                               @RequestParam(required = false) Integer recognizedTotal) {
-        return service.uploadReceipt(user, orderId, image, matchedCount, recognizedTotal);
+    @Operation(summary = "영수증 요약 기록 (S04, A03)",
+            description = "JSON: matchedCount(일치 품목 수, 필수), recognizedTotal(영수증 합계, 선택), "
+                    + "itemPrices(orderItemId → 영수증 품목 줄 금액, 담은 품목만, 선택). 대조는 기기가 하고 서버는 검증 없이 기록한다. "
+                    + "다시 보내면 통째로 덮어쓴다(빠진 품목 금액은 null). SHOPPING 일 때만. 바뀐 주문 상세를 돌려준다")
+    @PostMapping("/{orderId}/receipt")
+    public ShopperOrderDetailDto saveReceiptSummary(@LoginUser AuthUser user, @PathVariable long orderId,
+                                                    @Valid @RequestBody ReceiptSummaryRequestDto request) {
+        return service.saveReceiptSummary(user, orderId, request);
     }
 
     @Operation(summary = "결제 완료 SHOPPING → PAID (S04)",

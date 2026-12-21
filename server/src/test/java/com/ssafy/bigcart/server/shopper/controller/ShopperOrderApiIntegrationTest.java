@@ -2,12 +2,12 @@ package com.ssafy.bigcart.server.shopper.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -127,22 +127,33 @@ class ShopperOrderApiIntegrationTest {
     }
 
     @Test
-    void 영수증_사진과_요약을_올리면_저장되고_영수증_없이도_결제된다() {
-        long withReceipt = insertOrder("SHOPPING", SHOPPER, 21990, 39990);
+    void 영수증_요약_세_가지를_JSON_으로_보내면_기록되고_영수증_없이도_결제된다() {
+        long withReceipt = insertOrder("SHOPPING", SHOPPER, 24990, 39990);
         long withoutReceipt = insertOrder("SHOPPING", SHOPPER, 21990);
         for (long orderId : List.of(withReceipt, withoutReceipt)) {
-            for (long itemId : itemIds(orderId)) {
-                assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + itemId + "/pick")).hasStatusOk();
-            }
+            pickAll(orderId);
         }
+        List<Long> items = itemIds(withReceipt);
 
-        // 폰이 계산한 숫자는 검증 없이 그대로 기록한다(주문 합계와 달라도 된다)
-        assertThat(uploadReceipt(SHOPPER, withReceipt, "1", "61380"))
+        // 앱 계약 테스트와 같은 모양의 본문. 기기가 계산한 숫자는 검증 없이 그대로 기록한다(주문 금액과 달라도 된다)
+        String body = "{\"matchedCount\":2,\"recognizedTotal\":61380,\"itemPrices\":{\""
+                + items.get(0) + "\":24990,\"" + items.get(1) + "\":36390}}";
+        assertThat(receipt(SHOPPER, withReceipt, body))
                 .hasStatusOk().bodyJson().satisfies(json -> {
-                    json.assertThat().extractingPath("$.receiptImageUrl").asString()
-                            .startsWith("/uploads/receipt/" + withReceipt + "-");
-                    json.assertThat().extractingPath("$.receiptMatchCount").isEqualTo(1);
+                    json.assertThat().doesNotHavePath("$.receiptImageUrl");
+                    json.assertThat().extractingPath("$.receiptMatchCount").isEqualTo(2);
                     json.assertThat().extractingPath("$.receiptTotal").isEqualTo(61380);
+                    json.assertThat().extractingPath(itemPath(items.get(0), "receiptPrice"))
+                            .asArray().containsExactly(24990);
+                    json.assertThat().extractingPath(itemPath(items.get(1), "receiptPrice"))
+                            .asArray().containsExactly(36390);
+                });
+        // 기록한 값은 다시 열어도 그대로다
+        assertThat(get(SHOPPER, "/api/shopper/orders/" + withReceipt))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.receiptMatchCount").isEqualTo(2);
+                    json.assertThat().extractingPath(itemPath(items.get(1), "receiptPrice"))
+                            .asArray().containsExactly(36390);
                 });
         assertThat(post(SHOPPER, "/api/shopper/orders/" + withReceipt + "/pay"))
                 .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PAID");
@@ -150,36 +161,103 @@ class ShopperOrderApiIntegrationTest {
         assertThat(post(SHOPPER, "/api/shopper/orders/" + withoutReceipt + "/pay"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.status").isEqualTo("PAID");
-                    json.assertThat().extractingPath("$.receiptImageUrl").isNull();
+                    json.assertThat().extractingPath("$.receiptMatchCount").isNull();
+                    json.assertThat().extractingPath("$.receiptTotal").isNull();
+                    json.assertThat().extractingPath("$.items[0].receiptPrice").isNull();
                 });
     }
 
     @Test
-    void 사진이_아닌_파일은_영수증과_문_앞_사진으로_받지_않고_사진은_형식에_맞는_확장자로_저장한다() {
-        long shopping = insertOrder("SHOPPING", SHOPPER, 21990);
-        long delivering = insertOrder("DELIVERING", SHOPPER, 21990);
-        MockMultipartFile html = new MockMultipartFile("image", "receipt.jpg", "text/html", "<script>".getBytes());
-        MockMultipartFile png = new MockMultipartFile("image", "receipt.png", "image/png", new byte[] {1, 2, 3});
-        MockMultipartFile doorText = new MockMultipartFile("photo", "door.jpg", "text/plain", new byte[] {1, 2, 3});
+    void 영수증_요약을_다시_보내면_통째로_덮어쓰고_같은_요청은_결과가_같다() throws Exception {
+        long orderId = insertOrder("SHOPPING", SHOPPER, 24990, 39990);
+        pickAll(orderId);
+        List<Long> items = itemIds(orderId);
 
-        assertThat(upload(shopping, "/receipt", html))
-                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
-        assertThat(upload(delivering, "/door-delivered", doorText))
-                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
-        assertThat(upload(shopping, "/receipt", png))
-                .hasStatusOk().bodyJson().extractingPath("$.receiptImageUrl").asString().endsWith(".png");
+        assertThat(receipt(SHOPPER, orderId, "{\"matchedCount\":2,\"recognizedTotal\":64980,\"itemPrices\":{\""
+                + items.get(0) + "\":24990,\"" + items.get(1) + "\":39990}}")).hasStatusOk();
+
+        // 합계 줄과 두 번째 품목을 못 읽은 요약: 앞에 보낸 합계와 품목 금액은 남지 않는다
+        String second = "{\"matchedCount\":1,\"itemPrices\":{\"" + items.get(0) + "\":23990}}";
+        MvcTestResult first = receipt(SHOPPER, orderId, second);
+        assertThat(first).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.receiptMatchCount").isEqualTo(1);
+            json.assertThat().extractingPath("$.receiptTotal").isNull();
+            json.assertThat().extractingPath(itemPath(items.get(0), "receiptPrice")).asArray().containsExactly(23990);
+            json.assertThat().extractingPath(itemPath(items.get(1), "receiptPrice")).asArray().containsNull();
+        });
+        MvcTestResult again = receipt(SHOPPER, orderId, second);
+        assertThat(again).hasStatusOk().bodyText().isEqualTo(first.getResponse().getContentAsString());
     }
 
     @Test
-    void 영수증을_다시_올리면_앞_사진_파일을_지운다() throws Exception {
-        long orderId = insertOrder("SHOPPING", SHOPPER, 21990);
-        String first = JsonPath.read(uploadReceipt(SHOPPER, orderId, "1", "21990")
-                .getResponse().getContentAsString(), "$.receiptImageUrl");
-        String second = JsonPath.read(uploadReceipt(SHOPPER, orderId, "1", "21990")
-                .getResponse().getContentAsString(), "$.receiptImageUrl");
+    void 잘못된_영수증_요약은_INVALID_INPUT_으로_거부하고_정상_입력은_통과한다() {
+        long orderId = insertOrder("SHOPPING", SHOPPER, 24990, 16990, 39990);
+        List<Long> items = itemIds(orderId);
+        long picked = items.get(0);
+        long soldOut = items.get(1);
+        long pending = items.get(2);
+        String order = "/api/shopper/orders/" + orderId;
+        assertThat(post(SHOPPER, order + "/items/" + picked + "/pick")).hasStatusOk();
+        assertThat(post(SHOPPER, order + "/items/" + soldOut + "/sold-out")).hasStatusOk();
+        long otherOrder = insertOrder("SHOPPING", SHOPPER, 21990);
+        pickAll(otherOrder);
+        long otherOrdersItem = itemIds(otherOrder).get(0);
 
-        assertThat(Files.exists(uploadDir.resolve(first.substring("/uploads/".length())))).isFalse();
-        assertThat(Files.exists(uploadDir.resolve(second.substring("/uploads/".length())))).isTrue();
+        // 잘못된 본문 → 하나만 고친 정상 본문
+        Map<String, String> badToGood = new LinkedHashMap<>();
+        badToGood.put("{}", "{\"matchedCount\":0}");
+        badToGood.put("{\"recognizedTotal\":24990}", "{\"matchedCount\":1,\"recognizedTotal\":24990}");
+        badToGood.put("{\"matchedCount\":-1}", "{\"matchedCount\":1}");
+        badToGood.put("{\"matchedCount\":1,\"recognizedTotal\":-1}", "{\"matchedCount\":1,\"recognizedTotal\":0}");
+        badToGood.put(prices(picked, "-1"), prices(picked, "0"));
+        badToGood.put(prices(picked, "null"), prices(picked, "24990"));
+        badToGood.put(prices(otherOrdersItem, "21990"), prices(picked, "21990"));
+        badToGood.put(prices(soldOut, "16990"), prices(picked, "16990"));
+        badToGood.put(prices(pending, "39990"), prices(picked, "39990"));
+
+        badToGood.forEach((bad, good) -> {
+            assertThat(receipt(SHOPPER, orderId, bad)).as(bad)
+                    .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+            assertThat(receipt(SHOPPER, orderId, good)).as(good).hasStatusOk();
+        });
+        // 거부된 요청은 아무것도 바꾸지 않는다. 마지막 정상 요청 값이 남는다
+        assertThat(get(SHOPPER, order)).hasStatusOk().bodyJson()
+                .extractingPath(itemPath(picked, "receiptPrice")).asArray().containsExactly(39990);
+        assertThat(get(SHOPPER, "/api/shopper/orders/" + otherOrder)).hasStatusOk().bodyJson()
+                .extractingPath("$.items[0].receiptPrice").isNull();
+    }
+
+    @Test
+    void 장보기_중이_아닌_주문은_INVALID_STATUS_담당이_아닌_쇼퍼는_FORBIDDEN_이다() {
+        long assigned = insertOrder("ASSIGNED", SHOPPER, 24990);
+        long paid = insertOrder("PAID", SHOPPER, 24990);
+        long othersOrder = insertOrder("SHOPPING", insertApprovedShopper(), 24990);
+        String body = "{\"matchedCount\":1}";
+
+        for (long orderId : List.of(assigned, paid)) {
+            assertThat(receipt(SHOPPER, orderId, body))
+                    .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.code").isEqualTo("INVALID_STATUS");
+        }
+        assertThat(receipt(SHOPPER, othersOrder, body))
+                .hasStatus(HttpStatus.FORBIDDEN).bodyJson().extractingPath("$.code").isEqualTo("FORBIDDEN");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE id IN (?, ?, ?) AND receipt_match_count IS NOT NULL",
+                Integer.class, assigned, paid, othersOrder)).isZero();
+    }
+
+    @Test
+    void 사진이_아닌_파일은_문_앞_사진으로_받지_않고_사진은_형식에_맞는_확장자로_저장한다() {
+        long delivering = insertOrder("DELIVERING", SHOPPER, 21990);
+        MockMultipartFile text = new MockMultipartFile("photo", "door.jpg", "text/plain", new byte[] {1, 2, 3});
+        MockMultipartFile png = new MockMultipartFile("photo", "door.png", "image/png", new byte[] {1, 2, 3});
+
+        assertThat(upload(delivering, "/door-delivered", text))
+                .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+        assertThat(upload(delivering, "/door-delivered", png))
+                .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
+
+        String photoUrl = jdbc.queryForObject("SELECT delivery_photo_url FROM orders WHERE id = ?", String.class, delivering);
+        assertThat(photoUrl).startsWith("/uploads/door/" + delivering + "-").endsWith(".png");
+        assertThat(uploadDir.resolve(photoUrl.substring("/uploads/".length()))).exists();
     }
 
     @Test
@@ -298,7 +376,7 @@ class ShopperOrderApiIntegrationTest {
                 "{\"latitude\":" + STORE_LAT + ",\"longitude\":" + STORE_LNG + "}")).hasStatusOk();
         assertThat(post(shopper, order + "/items/" + items.get(0) + "/pick")).hasStatusOk();
         assertThat(post(shopper, order + "/items/" + items.get(1) + "/sold-out")).hasStatusOk();
-        assertThat(uploadReceipt(shopper, orderId, "1", "24990")).hasStatusOk();
+        assertThat(receipt(shopper, orderId, "{\"matchedCount\":1,\"recognizedTotal\":24990}")).hasStatusOk();
         assertThat(post(shopper, order + "/pay")).hasStatusOk();
         assertThat(post(shopper, order + "/depart")).hasStatusOk();
         assertThat(doorDelivered(shopper, orderId))
@@ -315,12 +393,25 @@ class ShopperOrderApiIntegrationTest {
         return jdbc.queryForObject("SELECT stamp_count FROM users WHERE id = ?", Integer.class, userId);
     }
 
-    /** 영수증 업로드: image(잘라낸 사진) + matchedCount·recognizedTotal(폰이 계산한 요약). */
-    private MvcTestResult uploadReceipt(long userId, long orderId, String matchedCount, String recognizedTotal) {
-        MockMultipartFile image = new MockMultipartFile("image", "receipt.jpg", "image/jpeg", new byte[] {1, 2, 3});
-        return mvc.post().uri("/api/shopper/orders/" + orderId + "/receipt").multipart().file(image)
-                .param("matchedCount", matchedCount).param("recognizedTotal", recognizedTotal)
-                .header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
+    /** 영수증 요약: 기기가 계산한 일치 품목 수·영수증 합계·품목별 영수증 금액(JSON). */
+    private MvcTestResult receipt(long userId, long orderId, String body) {
+        return postJson(userId, "/api/shopper/orders/" + orderId + "/receipt", body);
+    }
+
+    /** 품목 하나의 영수증 금액만 담은 요약 본문. */
+    private static String prices(long orderItemId, String price) {
+        return "{\"matchedCount\":1,\"itemPrices\":{\"" + orderItemId + "\":" + price + "}}";
+    }
+
+    /** 주문 상세에서 품목 하나의 필드를 고르는 경로. 결과는 한 칸짜리 배열이다. */
+    private static String itemPath(long orderItemId, String field) {
+        return "$.items[?(@.orderItemId == " + orderItemId + ")]." + field;
+    }
+
+    private void pickAll(long orderId) {
+        for (long itemId : itemIds(orderId)) {
+            assertThat(post(SHOPPER, "/api/shopper/orders/" + orderId + "/items/" + itemId + "/pick")).hasStatusOk();
+        }
     }
 
     private MvcTestResult upload(long orderId, String action, MockMultipartFile file) {

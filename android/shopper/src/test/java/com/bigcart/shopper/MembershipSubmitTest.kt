@@ -4,7 +4,6 @@ import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.shopper.data.fake.FakeShopperRepository
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.membership.MembershipCardVerifier
-import com.bigcart.shopper.receipt.CropBand
 import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.OcrRow
 import com.bigcart.shopper.receipt.ReceiptReader
@@ -167,7 +166,6 @@ class MembershipSubmitTest {
     /** 사진과 상관없이 [lines] 를 글자 조각으로 돌려주는 OCR 대역(줄 높이 30px, 신뢰도 없음). */
     private class CardReader(private val lines: List<String>) : ReceiptReader {
         override suspend fun read(image: ByteArray) = lines.mapIndexed { i, t -> OcrFragment(t, 0, i * 60, 400, i * 60 + 30) }
-        override suspend fun crop(images: List<ByteArray>, bands: List<CropBand>): ByteArray? = null
     }
 
     private companion object {
