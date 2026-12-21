@@ -294,7 +294,10 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
         ),
     )
 
-    /** 가짜 "서버" 견적: 서버가 계산했다고 가정한 값(앱 계산 아님). 수수료 정책은 TODO(명세). */
+    /**
+     * 가짜 "서버" 견적: 서버 정책을 흉내 낸 값(앱 화면은 이 값을 표시만 한다).
+     * 수수료 = 상품 금액의 10% 를 100원 단위로 올림(SCRUM-102, 예: 3,444원 → 3,500원), 배송비 3,500원.
+     */
     override suspend fun quote(request: QuoteRequest): Result<QuoteResponse> {
         delay(FAKE_DELAY)
         val items = request.items.sumOf { i -> (FakeData.products.firstOrNull { it.id == i.productId }?.price ?: 0) * i.quantity }
