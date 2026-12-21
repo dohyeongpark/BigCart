@@ -233,6 +233,7 @@ class PastOrderFeaturesTest {
             return Result.success(Unit)
         }
         override suspend fun getNotifications(): Result<List<NotificationDto>> = Result.success(emptyList())
+        override suspend fun deleteNotification(id: Long) = Result.success(Unit)
         override suspend fun registerFcmToken(token: String): Result<Unit> = Result.success(Unit)
     }
 

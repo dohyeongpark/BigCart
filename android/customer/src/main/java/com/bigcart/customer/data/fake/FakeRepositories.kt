@@ -301,8 +301,10 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
     override suspend fun quote(request: QuoteRequest): Result<QuoteResponse> {
         delay(FAKE_DELAY)
         val items = request.items.sumOf { i -> (FakeData.products.firstOrNull { it.id == i.productId }?.price ?: 0) * i.quantity }
+        val fee = if (items == 0) 0 else (items + 999) / 1000 * 100
+        val delivery = if (items == 0) 0 else 3_500
         return Result.success(
-            QuoteResponse(itemsAmount = items, serviceFee = 0, deliveryFee = 0, totalAmount = items, deliveryAvailable = true),
+            QuoteResponse(itemsAmount = items, serviceFee = fee, deliveryFee = delivery, totalAmount = items + fee + delivery, deliveryAvailable = true),
         )
     }
 
@@ -410,12 +412,18 @@ class FakeMemberRepository @Inject constructor() : MemberRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun getNotifications() = Result.success(
-        listOf(
-            NotificationDto(1, "ITEM_STATUS_CHANGED", "품절 안내", "플레인 베이글 12입이 품절되어 주문에서 제외됐어요. 8,990원은 자동 환불돼요.", 1024, false, "2026-12-12T17:12:00"),
-            NotificationDto(2, "ORDER_STATUS_CHANGED", "장보기를 시작했어요", "쇼퍼가 코스트코 대구점에 도착했어요.", 1024, true, "2026-12-12T17:02:00"),
-        ),
+    private val notifications = mutableListOf(
+        NotificationDto(1, "ITEM_STATUS_CHANGED", "품절 안내", "플레인 베이글 12입이 품절되어 주문에서 제외됐어요. 8,990원은 자동 환불돼요.", 1024, false, "2026-12-12T17:12:00"),
+        NotificationDto(2, "ORDER_STATUS_CHANGED", "장보기를 시작했어요", "쇼퍼가 코스트코 대구점에 도착했어요.", 1024, true, "2026-12-12T17:02:00"),
     )
+
+    override suspend fun getNotifications() = Result.success(notifications.toList())
+
+    /** 서버 흉내: 없는 알림이면 NOT_FOUND. */
+    override suspend fun deleteNotification(id: Long): Result<Unit> {
+        delay(FAKE_DELAY)
+        return if (notifications.removeAll { it.id == id }) Result.success(Unit) else Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+    }
 
     override suspend fun registerFcmToken(token: String) = Result.success(Unit)
 }

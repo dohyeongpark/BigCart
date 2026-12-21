@@ -94,5 +94,7 @@ interface MemberRepository {
     /** PUT /api/members/me/nickname. 겹치면 NICKNAME_DUPLICATED, 비속어면 NICKNAME_NOT_ALLOWED. */
     suspend fun updateNickname(nickname: String): Result<Unit>
     suspend fun getNotifications(): Result<List<NotificationDto>>
+    /** DELETE /api/notifications/{id}. 이미 지운 알림이면 NOT_FOUND 로 실패한다. */
+    suspend fun deleteNotification(id: Long): Result<Unit>
     suspend fun registerFcmToken(token: String): Result<Unit>
 }
