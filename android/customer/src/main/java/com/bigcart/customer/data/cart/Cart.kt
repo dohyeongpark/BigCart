@@ -18,6 +18,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -79,6 +83,34 @@ object CustomerDatabaseModule {
 class CartRepository @Inject constructor(private val dao: CartDao) {
     val items: Flow<List<CartItemEntity>> = dao.observeAll()
 
+    /**
+     * 장바구니 화면에서 체크한 상품 ID. 주문서는 체크한 상품만 주문한다.
+     * 앱이 켜져 있는 동안만 기억한다(Room 에 저장하지 않음). 처음에는 아무것도 체크하지 않는다(시안 "0/4").
+     */
+    private val _selected = MutableStateFlow<Set<Long>>(emptySet())
+    val selected: StateFlow<Set<Long>> = _selected.asStateFlow()
+
+    fun toggleSelected(productId: Long) = _selected.update { if (productId in it) it - productId else it + productId }
+    fun setSelected(ids: Set<Long>) { _selected.value = ids }
+
+    /** 주문할 상품: 체크한 상품. 체크가 하나도 없으면(장바구니 화면을 거치지 않은 경우) 전체. */
+    suspend fun getForOrder(): List<CartItemEntity> {
+        val all = dao.getAll()
+        return all.filter { it.productId in _selected.value }.ifEmpty { all }
+    }
+
+    /** 주문이 끝난 상품만 장바구니에서 지운다. 체크하지 않은 상품은 남는다. */
+    suspend fun removeOrdered() {
+        getForOrder().forEach { dao.delete(it.productId) }
+        _selected.value = emptySet()
+    }
+
+    /** 체크한 상품을 지운다("선택 삭제"). */
+    suspend fun removeSelected() {
+        _selected.value.forEach { dao.delete(it) }
+        _selected.value = emptySet()
+    }
+
     suspend fun add(productId: Long, storeId: Long, name: String, price: Int, quantity: Int = 1, imageUrl: String? = null) {
         val existing = dao.find(productId)
         dao.upsert(CartItemEntity(productId, storeId, name, price, (existing?.quantity ?: 0) + quantity, imageUrl ?: existing?.imageUrl))
@@ -86,7 +118,7 @@ class CartRepository @Inject constructor(private val dao: CartDao) {
 
     suspend fun setQuantity(productId: Long, quantity: Int) {
         val existing = dao.find(productId) ?: return
-        if (quantity <= 0) dao.delete(productId) else dao.upsert(existing.copy(quantity = quantity))
+        if (quantity <= 0) remove(productId) else dao.upsert(existing.copy(quantity = quantity))
     }
 
     /** [quantity] 만큼 줄이고 0 이하면 지운다. */
@@ -95,7 +127,10 @@ class CartRepository @Inject constructor(private val dao: CartDao) {
         setQuantity(productId, existing.quantity - quantity)
     }
 
-    suspend fun remove(productId: Long) = dao.delete(productId)
+    suspend fun remove(productId: Long) {
+        dao.delete(productId)
+        _selected.update { it - productId }
+    }
     suspend fun getAll() = dao.getAll()
     suspend fun clear() = dao.clear()
 }

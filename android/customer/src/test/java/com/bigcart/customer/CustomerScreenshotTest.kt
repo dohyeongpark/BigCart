@@ -57,7 +57,10 @@ import com.bigcart.customer.ui.auth.LoginViewModel
 import com.bigcart.customer.ui.auth.PostcodeResult
 import com.bigcart.customer.ui.auth.SignupScreen
 import com.bigcart.customer.ui.auth.SignupViewModel
+import com.bigcart.customer.data.CartSummary
+import com.bigcart.customer.ui.cart.CartContent
 import com.bigcart.customer.ui.cart.CartScreen
+import com.bigcart.customer.ui.cart.CartUiState
 import com.bigcart.customer.ui.cart.CartViewModel
 import com.bigcart.customer.ui.category.CategoryScreen
 import com.bigcart.customer.ui.category.CategoryViewModel
@@ -305,8 +308,20 @@ class CustomerScreenshotTest {
         shot("productDetail") { ProductDetailScreen({}, vm) }
     }
 
-    @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection())) }
-    @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection())) }
+    @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection(), Products())) }
+    @Test fun cart_partial() = shot("cart_partial") {
+        CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L)) }, Orders(), StoreSelection(), Products()))
+    }
+    @Test fun cart_all() = shot("cart_all") {
+        CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L, 3L, 7L)) }, Orders(), StoreSelection(), Products()))
+    }
+    @Test fun cart_expanded() = shot("cart_expanded") {
+        CartContent(
+            CartUiState("코스트코 대구점", sampleCart, setOf(2L, 3L, 7L), CartSummary(4, 58_350)),
+            {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, initiallyExpanded = true,
+        )
+    }
+    @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
     @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null })) }
 
