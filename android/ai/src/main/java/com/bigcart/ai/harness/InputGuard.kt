@@ -12,7 +12,7 @@ class InputGuard(
     catalogVocabulary: Set<String> = emptySet(),
 ) {
     private val vocabularyTokens: Set<String> =
-        catalogVocabulary.flatMap { ProductRetriever.tokenize(it) }.toSet()
+        catalogVocabulary.flatMap { KoreanText.tokenize(it) }.toSet()
 
     sealed interface Result {
         data class Accepted(val text: String, val constraints: Constraints) : Result
@@ -26,7 +26,10 @@ class InputGuard(
         OFF_TOPIC("장보기와 관련된 요청만 도와드릴 수 있어요."),
     }
 
-    fun check(input: String): Result {
+    /**
+     * @param allowWithoutSignal 세션 안 후속 요청("다른 거", "더 저렴하게")은 장보기 단어가 없어도 통과시킨다. 길이·주입 검사는 그대로 한다.
+     */
+    fun check(input: String, allowWithoutSignal: Boolean = false): Result {
         val text = input.trim()
         if (text.isEmpty()) return Result.Rejected(Reason.EMPTY)
         if (text.length > MAX_LENGTH) return Result.Rejected(Reason.TOO_LONG)
@@ -37,6 +40,7 @@ class InputGuard(
             vocabularyTokens.any { text.contains(it, ignoreCase = true) }
         val isOffTopic = OFF_TOPIC_PATTERNS.any { it.containsMatchIn(text) }
 
+        if (allowWithoutSignal) return Result.Accepted(text, constraints)
         if (isOffTopic && !hasShoppingSignal) return Result.Rejected(Reason.OFF_TOPIC)
         if (!hasShoppingSignal && constraints.budget == null) return Result.Rejected(Reason.OFF_TOPIC)
         return Result.Accepted(text, constraints)
@@ -63,6 +67,7 @@ class InputGuard(
             Regex("""(고기|과일|채소|야채|우유|계란|라면|생수|휴지|세제|생필품|기저귀)"""),
             Regex("""(코스트코|창고형|대용량|마트)"""),
             Regex("""\d+\s*인분"""),
+            Regex("""(있어|있나|있나요|있어요|팔아|파나요|팔아요)\s*\??\s*$"""),
         )
 
         private val OFF_TOPIC_PATTERNS = listOf(

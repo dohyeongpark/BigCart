@@ -5,7 +5,6 @@ import android.os.Debug
 import android.util.Log
 import com.bigcart.ai.BuildConfig
 import com.bigcart.ai.harness.LlmEngine
-import com.bigcart.ai.harness.PromptBuilder
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -30,7 +29,8 @@ import javax.inject.Singleton
  *   1) 앱 외부 파일 폴더 llm   예: adb push model.litertlm /sdcard/Android/data/com.bigcart.app/files/llm/
  *   2) 앱 내부 파일 폴더 llm   (TODO(A01): 첫 실행 다운로드 구조로 바꿀 때 이 폴더에 받는다)
  *   3) /data/local/tmp/llm
- * 파일 이름은 local.properties 의 bigcart.onDeviceModel. 비우면 처음 찾은 .litertlm 을 쓴다.
+ * 파일 이름은 local.properties 의 bigcart.onDeviceModel(기본 gemma-4-E2B-it.litertlm, 2026-12-21 고정).
+ * 이름을 정했으면 그 파일만 쓴다(측정용으로 다른 .litertlm 이 같은 폴더에 있어도 고르지 않는다). 빈 값이면 처음 찾은 .litertlm.
  * 모델이 없으면 isAvailable() 이 false 라서 하네스가 규칙 기반으로 동작한다.
  */
 @Singleton
@@ -56,12 +56,10 @@ class LiteRtLmEngine internal constructor(
 
     override suspend fun isAvailable(): Boolean = withContext(Dispatchers.IO) { !loadFailed && modelFile != null }
 
-    override suspend fun generate(prompt: String): String = withContext(Dispatchers.Default) {
+    override suspend fun generate(system: String, user: String): String = withContext(Dispatchers.Default) {
         val e = ensureEngine()
-        val system = PromptBuilder.SYSTEM
-        val user = if (prompt.startsWith(system)) prompt.removePrefix(system).trimStart() else prompt
         val started = System.currentTimeMillis()
-        // 요청마다 새 대화로 보낸다(하네스가 매번 전체 맥락을 프롬프트에 넣는다). 탐욕적 디코딩으로 형식을 안정시킨다.
+        // 요청마다 새 대화로 보낸다(하네스가 후보표·조건을 매번 넣는다). 탐욕적 디코딩으로 형식을 안정시킨다.
         val text = e.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(system),
@@ -132,7 +130,7 @@ class LiteRtLmEngine internal constructor(
 
         fun findModel(context: Context, preferred: String): File? {
             val dirs = modelDirs(context)
-            if (preferred.isNotBlank()) dirs.map { File(it, preferred) }.firstOrNull { it.canRead() }?.let { return it }
+            if (preferred.isNotBlank()) return dirs.map { File(it, preferred) }.firstOrNull { it.canRead() }
             return dirs.flatMap { it.listFiles { f -> f.name.endsWith(".litertlm") && f.canRead() }?.sortedBy { it.name }.orEmpty() }
                 .firstOrNull()
         }
