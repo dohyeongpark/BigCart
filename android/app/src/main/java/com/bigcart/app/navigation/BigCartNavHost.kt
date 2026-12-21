@@ -4,10 +4,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -31,6 +28,7 @@ import com.bigcart.customer.ui.auth.LoginScreen
 import com.bigcart.customer.ui.auth.ShopperApplyScreen
 import com.bigcart.customer.ui.auth.SignupScreen
 import com.bigcart.shopper.navigation.shopperGraph
+import com.bigcart.shopper.ui.signup.ShopperSignupScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -86,7 +84,7 @@ fun BigCartNavHost(
         val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class).any { here.hasRoute(it) }
         val inAuthFlow = listOf(
             Route.Splash::class, Route.Login::class, Route.Signup::class, Route.FindId::class, Route.FindPassword::class,
-            Route.ShopperApply::class, Route.ShopperPending::class, Route.ShopperMembership::class,
+            Route.ShopperApply::class, Route.ShopperSignup::class, Route.ShopperPending::class, Route.ShopperMembership::class,
         ).any { here.hasRoute(it) }
         if (inAuthFlow) return@LaunchedEffect
         val target: Route = if (inShopper) Route.ShopperOrder(id) else Route.OrderDetail(id)
@@ -102,7 +100,7 @@ fun BigCartNavHost(
             val here = nav.currentDestination
             val inAuthFlow = here != null && listOf(
                 Route.Splash::class, Route.Login::class, Route.Signup::class,
-                Route.FindId::class, Route.FindPassword::class, Route.ShopperApply::class,
+                Route.FindId::class, Route.FindPassword::class, Route.ShopperApply::class, Route.ShopperSignup::class,
             ).any { here.hasRoute(it) }
             if (!inAuthFlow) nav.resetTo(Route.Login)
         }
@@ -137,9 +135,10 @@ fun BigCartNavHost(
                 )
             }
             composable<Route.ShopperApply> {
-                // TODO(B-서버): 쇼퍼 지원서 제출 API 가 생기면 실제로 제출한다. 지금은 접수 준비 중 안내만.
-                var applied by rememberSaveable { mutableStateOf(false) }
-                ShopperApplyScreen(onBack = { nav.popBackStack() }, onApply = { applied = true }, applied = applied)
+                ShopperApplyScreen(onBack = { nav.popBackStack() }, onApply = { nav.navigate(Route.ShopperSignup) })
+            }
+            composable<Route.ShopperSignup> {
+                ShopperSignupScreen(onBack = { nav.popBackStack() }, onFinished = { nav.popBackStack(Route.Login, inclusive = false) })
             }
             composable<Route.FindPassword> {
                 FindPasswordScreen(onBack = { nav.popBackStack() }, onDone = { nav.popBackStack(Route.Login, inclusive = false) })
