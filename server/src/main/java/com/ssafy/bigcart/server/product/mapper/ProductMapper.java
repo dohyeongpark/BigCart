@@ -1,6 +1,7 @@
 package com.ssafy.bigcart.server.product.mapper;
 
 import com.ssafy.bigcart.server.product.dto.ProductDto;
+import com.ssafy.bigcart.server.product.dto.ProductNoticeDto;
 import com.ssafy.bigcart.server.product.dto.ProductReviewRowDto;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -36,4 +37,10 @@ public interface ProductMapper {
 
     /** 최신 후기 limit 개. 작성자 닉네임과 실명을 같이 읽는다 (표시 이름은 ProductReviewRowDto.toDto 가 고른다). */
     List<ProductReviewRowDto> selectRecentReviews(@Param("productId") long productId, @Param("limit") int limit);
+
+    /** 상품 설명. 설명이 없는 상품이면 null. */
+    String selectDescription(@Param("productId") long productId);
+
+    /** 상품정보제공 고시 항목을 코스트코 몰 표시 순서(seq)로. 없으면 빈 목록. */
+    List<ProductNoticeDto> selectNotices(@Param("productId") long productId);
 }

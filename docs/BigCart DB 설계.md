@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 12개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 14개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -11,7 +11,7 @@ MySQL은 Docker 컨테이너 하나로 띄우고, 서버(Spring Boot)는 호스�
 ```bash
 cd server
 cp .env.example .env          # 비밀번호를 바꾼다 (.env 는 커밋하지 않음)
-docker compose up -d          # 처음 뜰 때 db/01~05 SQL 이 순서대로 실행됨
+docker compose up -d          # 처음 뜰 때 db/01~06 SQL 이 순서대로 실행됨
 docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 ```
 
@@ -52,6 +52,8 @@ erDiagram
 
 %% [매장 · 상품]
     product ||--o| review_summary : "AI 요약 (product_id)"
+    product ||--o| product_description : "상품 설명 (product_id)"
+    product ||--o{ product_notice : "고시 항목 (product_id)"
 
 %% [주문 · 결제]
     users ||--o{ orders : "주문 (customer_id)"
@@ -125,6 +127,18 @@ erDiagram
         int total_order_count "집계 캐시 (COMPLETED+PICKED)"
         decimal rating_avg "집계 캐시"
         int review_count "집계 캐시"
+    }
+
+    product_description {
+        bigint product_id PK, FK "1:1 식별 관계"
+        text content "줄바꿈으로 나눈 글자, HTML 없음"
+    }
+
+    product_notice {
+        bigint product_id PK, FK "NOT NULL"
+        smallint seq PK "코스트코 몰 표시 순서, 1부터"
+        varchar name "예: 원산지"
+        text value "NOT NULL"
     }
 
 %% --- [도메인 3: 주문 · 결제] ---
@@ -222,6 +236,8 @@ erDiagram
 | `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정. 승인은 `reviewed_at` 날짜 + 1년까지 유효. 심사가 끝나면 사진 파일은 지우고 `card_image_url` 값만 남긴다 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
 | `product` | 상품 (두 매장 공통) | F01, F09, A01 | 405 |
+| `product_description` | 상품 설명. 코스트코 몰 설명에서 배송 안내를 뺀 글자. 설명이 있는 상품만 행이 있다 | F09 | 349 |
+| `product_notice` | 상품정보제공 고시 항목(원산지, 보관방법 등). 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 행 | F09 | 4,111 (상품 349개) |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
@@ -344,6 +360,29 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | 양념·오일 | 소스·조미료, 오일 | 56 |
 | 생활용품 | 생활용품 | 39 |
 
+### product_description · product_notice
+
+`GET /api/products/{productId}` 의 `description`, `notices` 로 나간다. 코스트코 몰 상품 설명·고시를 2026-12-11~21 에 받아 `scripts/seed/export_details.py` 가 글자만 남겼다. 설명에서는 "배송 불가 지역", "보관 및 배송 방법", "구매 전 확인 사항" 같은 절을 통째로 빼고, 남은 글에서 "배송"·"택배"·"출고"·"아이스팩" 이 든 문장을 뺐다(빅카트는 쇼퍼가 매장에서 사 문 앞까지 가져다준다). 고시는 받은 그대로 둔다.
+
+상품 2 의 `content` 앞부분:
+
+```
+캘리포니아는 전세계 아몬드 생산의 82%를 차지한는 최대 생산지입니다. …
+커클랜드 시그니춰는
+• 코스트코 자사 브랜드(PB)로서 1995년, …
+제품 구성
+• 아몬드 1.36kg
+```
+
+| product_id | seq | name | value |
+| --- | --- | --- | --- |
+| 2 | 1 | 제품명 | 커클랜드 시그니춰 아몬드 1.36kg |
+| 2 | 2 | 식품의 유형(농수축산물의 경우, 품목 또는 명칭) | 농산물 |
+| 2 | 3 | 생산자 및 소재지 | PARAMOUNT FARMS, INC. … |
+
+- source_code 가 있는 상품 391개 중 351개에 상세가 있다(설명과 고시 둘 다 347개, 설명만 2개, 고시만 2개). 없는 40개는 온라인몰에 없는 매장 전용 상품이고, 푸드코트 14개는 source_code 가 없다.
+- 상세는 A01 카탈로그에 넣지 않아 `catalog_version` 과 상관없다.
+
 ### orders · order_item · order_status_history
 
 민지(2)의 과거 주문 3건이다. 담당 쇼퍼는 이쇼퍼(3), 매장은 대구점(1)이다.
@@ -415,15 +454,17 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 12개 (제출용 DDL) | 직접 수정 |
+| `01_schema.sql` | 테이블 14개 (제출용 DDL) | 직접 수정 |
 | `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
 | `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
 | `05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
+| `06_seed_product_detail.sql` | 상품 설명 349개, 고시 4,111항목 | **직접 고치지 않는다.** `scripts/seed/export_details.py` 로 `product_details.json` 을 만들고 생성. 두 테이블을 비우고 다시 넣으므로 운영 DB 에도 그대로 실행한다 |
 
 ```bash
 python3 scripts/seed/build_seed.py --check   # 검증만
-python3 scripts/seed/build_seed.py           # 03, 04 생성
+python3 scripts/seed/export_details.py       # raw/ 의 코스트코 응답 → product_details.json (상세를 새로 받았을 때만)
+python3 scripts/seed/build_seed.py           # 03, 04, 06 생성
 cd server && docker compose down -v && docker compose up -d
 ```
 

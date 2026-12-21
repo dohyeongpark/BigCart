@@ -271,3 +271,26 @@ CREATE TABLE notification (
   CONSTRAINT ck_notification_type CHECK (type IN
     ('STATUS_CHANGED', 'ITEM_PICKED', 'ITEM_SOLD_OUT', 'AUTO_CANCELED', 'STORE_ARRIVED', 'MEMBERSHIP_RESULT'))
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 13. 상품 설명 (코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 \n 으로 나눔).
+--     설명이 있는 상품만 행이 있다
+-- ---------------------------------------------------------------------
+CREATE TABLE product_description (
+  product_id BIGINT NOT NULL,
+  content    TEXT   NOT NULL,
+  PRIMARY KEY (product_id),
+  CONSTRAINT fk_description_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 14. 상품정보제공 고시 항목 (원산지, 보관방법 등). seq 는 코스트코 몰 표시 순서
+-- ---------------------------------------------------------------------
+CREATE TABLE product_notice (
+  product_id BIGINT       NOT NULL,
+  seq        SMALLINT     NOT NULL COMMENT '표시 순서, 1부터',
+  name       VARCHAR(100) NOT NULL COMMENT '항목 이름. 예: 원산지',
+  value      TEXT         NOT NULL,
+  PRIMARY KEY (product_id, seq),
+  CONSTRAINT fk_notice_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
