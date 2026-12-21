@@ -304,8 +304,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 | PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED (앱 미연결) | F07 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 (같은 토큰을 가진 다른 계정의 토큰은 해제) | F17 |
 | GET | /api/notifications | 알림함 목록(최신 50개). 알림마다 `read` 는 읽음 여부 | F17 |
-| DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND (앱 미연결) | F17 |
-| POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 (앱 미연결) | F17 |
+| DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND | F17 |
+| POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 | F17 |
 | GET | /api/wishlist | 내 찜 목록(고객). 상품 목록의 상품 한 개와 같은 모양 `{id, name, category, price, imageUrl, unit, orderCount}` 의 배열을 가장 최근에 찜한 순으로 준다. 페이지 없음. 상품 목록·상세 응답에는 찜 여부가 없으므로 앱은 이 목록의 `id` 로 하트를 칠한다 (앱 미연결) | — |
 | PUT / DELETE | /api/wishlist/{productId} | 찜하기·찜 풀기(고객) → 204. 여러 번 불러도 결과가 같다(이미 찜한 상품을 또 찜하거나 찜하지 않은 상품을 풀어도 204). 없는 상품이나 푸드코트 메뉴를 찜하면 NOT\_FOUND (앱 미연결) | — |
 | POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 | F02, M01 |

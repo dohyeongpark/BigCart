@@ -192,6 +192,8 @@ class CustomerScreenshotTest {
     private class Members(private val notifications: List<NotificationDto> = SAMPLE_NOTIFICATIONS) : MemberRepository {
         override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER))
         override suspend fun getNotifications() = Result.success(notifications)
+        override suspend fun markAllNotificationsRead() = Result.success(Unit)
+        override suspend fun deleteNotification(notificationId: Long) = Result.success(Unit)
         override suspend fun registerFcmToken(token: String) = Result.success(Unit)
     }
 

@@ -368,12 +368,23 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
 class FakeMemberRepository @Inject constructor() : MemberRepository {
     override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER))
 
-    override suspend fun getNotifications() = Result.success(
-        listOf(
-            NotificationDto(1, "ITEM_STATUS_CHANGED", "품절 안내", "플레인 베이글 12입이 품절되어 주문에서 제외됐어요. 8,990원은 자동 환불돼요.", 1024, false, "2026-12-12T17:12:00"),
-            NotificationDto(2, "ORDER_STATUS_CHANGED", "장보기를 시작했어요", "쇼퍼가 코스트코 대구점에 도착했어요.", 1024, true, "2026-12-12T17:02:00"),
-        ),
+    private var notifications = listOf(
+        NotificationDto(1, "ITEM_STATUS_CHANGED", "품절 안내", "플레인 베이글 12입이 품절되어 주문에서 제외됐어요. 8,990원은 자동 환불돼요.", 1024, false, "2026-12-12T17:12:00"),
+        NotificationDto(2, "ORDER_STATUS_CHANGED", "장보기를 시작했어요", "쇼퍼가 코스트코 대구점에 도착했어요.", 1024, true, "2026-12-12T17:02:00"),
     )
+
+    override suspend fun getNotifications() = Result.success(notifications)
+
+    override suspend fun markAllNotificationsRead(): Result<Unit> {
+        notifications = notifications.map { it.copy(read = true) }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteNotification(notificationId: Long): Result<Unit> {
+        if (notifications.none { it.id == notificationId }) return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+        notifications = notifications.filterNot { it.id == notificationId }
+        return Result.success(Unit)
+    }
 
     override suspend fun registerFcmToken(token: String) = Result.success(Unit)
 }

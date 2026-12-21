@@ -203,7 +203,7 @@ flowchart TD
 | `api/AuthApi.kt` | 회원가입·이메일 중복 확인·로그인·로그아웃 |
 | `api/ProductApi.kt` | 매장·상품 목록(페이지)·상품 상세 |
 | `api/OrderApi.kt` | 견적(quote)·주문 생성·내 주문·주문 상세·취소 |
-| `api/MemberApi.kt` | 내 정보·FCM 토큰 등록·알림함 |
+| `api/MemberApi.kt` | 내 정보·FCM 토큰 등록·알림함(목록·모두 읽음·삭제) |
 | `api/CatalogApi.kt` | A01 카탈로그(304 구분 위해 `Response`로 감쌈) |
 | `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세와 동작 API(수락·도착·담음·품절·영수증 숫자 저장·결제·출발·문 앞 배달). 경로는 추정 |
 | `dto/AuthDto.kt` | `SignupRequest`, `EmailCheckResponse`, `LoginRequest`, `LoginResponse(accessToken, role, approved)`, `Role { CUSTOMER, SHOPPER }`, `FcmTokenRequest` |
@@ -256,7 +256,7 @@ flowchart TD
 | `ui/cart/CartScreen.kt` | `CartViewModel`, 수량 +/- · 삭제, 합계는 서버 견적 값, 주문하기 |
 | `ui/order/CheckoutScreen.kt` | `CheckoutViewModel`: 문 앞 배송 주소 입력, 견적 새로 받기, 주문 생성(성공 시 장바구니 비우고 주문 상세로). 20km 밖이면 사유 표시 + 결제 버튼 비활성 |
 | `ui/order/OrderScreens.kt` | `OrderListScreen`(주문내역 탭), `OrderDetailScreen`(기획서 ③ 실시간 주문 현황: 상태 배너 → 주문 번호·수령 방식 → `OrderStepper` → 품목 카드(배지) → 금액·환불액 → 하단 버튼). FCM 이벤트로 재조회, PLACED일 때만 취소 |
-| `ui/notification/NotificationScreen.kt` | 알림함. 주문 알림을 누르면 주문 상세 |
+| `ui/notification/NotificationScreen.kt` | 알림함. 목록을 받은 직후 서버에 모두 읽음을 알린다. 홈으로 돌아오면 빨간 점이 꺼진다. 알림마다 삭제 버튼이 있고, 서버가 NOT_FOUND 를 줘도 이미 지운 것으로 보고 목록에서 뺀다. 주문 알림을 누르면 주문 상세 |
 | `ui/mypage/MyPageScreen.kt` | 마이 탭: 마스킹된 이름, 주문내역·알림함·이용 매장 시트(매장 목록 + 20km 안내)·개인정보 처리 요약 시트·로그아웃 |
 | `ui/ai/AiShoppingRoute.kt` | `AiCartViewModel`: AI 후보 담기 버튼 → 로컬 장바구니에 바로 추가, 다시 누르면 AI가 담은 수량만큼 빼기(직접 더 담은 수량은 유지). 토스트 안내. ai 모듈의 `AiShoppingScreen`을 감쌈 |
 | `ui/common/Display.kt` | `orderCountText()`("누적 1,204개 주문"), `ItemStatus.badge()`, `OrderStatus.headline()`, 6단계 라벨 |

@@ -74,6 +74,8 @@ class HomeUnreadDotTest {
     private class Members(private val result: Result<List<NotificationDto>>) : MemberRepository {
         override suspend fun getMe(): Result<MemberDto> = Result.failure(UnsupportedOperationException())
         override suspend fun getNotifications() = result
+        override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)
+        override suspend fun deleteNotification(notificationId: Long): Result<Unit> = Result.success(Unit)
         override suspend fun registerFcmToken(token: String): Result<Unit> = Result.success(Unit)
     }
 
