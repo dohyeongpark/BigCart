@@ -246,6 +246,28 @@ class ShopperOrderApiIntegrationTest {
     }
 
     @Test
+    void 수락_전_주문은_승인된_쇼퍼만_열고_고객_연락처와_상세_주소는_수락한_뒤에_보인다() {
+        long orderId = insertOrder("PLACED", null, 24990);
+        jdbc.update("UPDATE orders SET request_note = '공동현관 1234' WHERE id = ?", orderId);
+        String order = "/api/shopper/orders/" + orderId;
+
+        assertThat(get(SHOPPER, order)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.status").isEqualTo("PLACED");
+            json.assertThat().extractingPath("$.customerPhone").isNull();
+            json.assertThat().extractingPath("$.requestNote").isNull();
+            json.assertThat().extractingPath("$.address").asString().hasSizeLessThan(12);
+        });
+        assertThat(get(PENDING_SHOPPER, order))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.code").isEqualTo("MEMBERSHIP_NOT_APPROVED");
+
+        assertThat(post(SHOPPER, order + "/accept")).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.customerPhone").isNotNull();
+            json.assertThat().extractingPath("$.requestNote").isEqualTo("공동현관 1234");
+        });
+    }
+
+    @Test
     void 회원권_승인_전_쇼퍼는_MEMBERSHIP_NOT_APPROVED_로_거부한다() {
         assertThat(get(PENDING_SHOPPER, "/api/shopper/orders/available"))
                 .hasStatus(HttpStatus.FORBIDDEN)

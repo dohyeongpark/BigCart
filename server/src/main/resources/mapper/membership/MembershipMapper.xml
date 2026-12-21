@@ -28,6 +28,17 @@
          LIMIT 1
     </select>
 
+    <select id="selectApprovedShopperTokens" resultType="string">
+        SELECT u.fcm_token
+          FROM (<include refid="membershipSelect"/>) latest
+          JOIN users u ON u.id = latest.user_id
+         WHERE latest.id = (SELECT MAX(id) FROM shopper_membership WHERE user_id = latest.user_id)
+           AND latest.status = 'APPROVED'
+           AND u.role = 'SHOPPER'
+           AND u.fcm_token IS NOT NULL
+         ORDER BY u.id
+    </select>
+
     <insert id="insert">
         INSERT INTO shopper_membership (user_id, card_image_url, status)
         VALUES (#{userId}, #{cardImageUrl}, 'PENDING')

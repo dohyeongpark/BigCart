@@ -225,7 +225,7 @@ stateDiagram-v2
 | 문 앞 완료 | `door-delivered` (사진 `photo`) | 사진 필수 | `COMPLETED`, 고객 Stamp +1, 담은 수량만큼 상품 누적 주문 수 증가 | 알림함 + FCM |
 
 - 영수증은 결제 조건이 아니다(결제 정책 B, 2026-12-14). 영수증 없이도 결제된다.
-- 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
+- 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 수락 전(`PLACED`) 상세는 승인된 쇼퍼도 볼 수 있고, 이때 고객 전화번호·요청 사항은 빼고 주소는 동네만 준다. 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
 - `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다.
 
 ---
@@ -248,7 +248,8 @@ sequenceDiagram
     F-->>E: 실패하면 한 번 더 보낸다
 ```
 
-- 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼가 받는 알림은 회원권 심사 결과뿐이고, 새 주문을 쇼퍼에게 알리는 기능은 아직 없다.
+- 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼는 회원권 심사 결과(알림함 + FCM)와 새 주문(FCM 만)을 받는다.
+- 새 주문(`notifyNewOrder`)은 회원권 승인이 유효하고 FCM 토큰이 있는 쇼퍼 모두에게 간다. 수락·고객 취소로 주문이 목록에서 빠지면 같은 쇼퍼들에게 제목 없는 FCM 을 보내 목록만 다시 불러오게 한다(`refreshAvailableOrders`).
 - FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
 - 담음(`pick`)은 알림함에 남기지 않고 FCM 만 보낸다(`refreshOrder`).
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. `read` 는 `notification.read_at` 이 있으면 `true` 다.

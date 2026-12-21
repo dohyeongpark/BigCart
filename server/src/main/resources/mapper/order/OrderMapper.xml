@@ -24,7 +24,7 @@
     </resultMap>
 
     <select id="selectStore" resultType="com.ssafy.bigcart.server.order.dto.OrderStoreRowDto">
-        SELECT id, lat, lng, delivery_radius_km
+        SELECT id, name, lat, lng, delivery_radius_km
           FROM store
          WHERE id = #{storeId}
     </select>

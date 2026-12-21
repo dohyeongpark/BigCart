@@ -55,6 +55,7 @@ import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.StoreTopAppBar
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.designsystem.toWon
+import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.CartSummary
@@ -107,6 +108,8 @@ class HomeViewModel @Inject constructor(
             load()
         }
         refreshUnread()
+        // 새 알림이 오면 종 아이콘 점도 다시 확인한다.
+        viewModelScope.launch { FcmEventBus.events.collect { refreshUnread() } }
     }
 
     /** 알림함에 안 읽은 알림이 있으면 빨간 점. 실패하면 점을 끈다(없는 알림을 있다고 보이지 않게). */

@@ -88,7 +88,14 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     @Override
     @Transactional(readOnly = true)
     public ShopperOrderDetailDto getOrder(AuthUser user, long orderId) {
-        loadOwnedOrder(user, orderId, false);
+        user.requireRole(Role.SHOPPER);
+        ShopperOrderRowDto order = mapper.selectOrder(orderId, false);
+        if (order != null && order.getShopperId() == null && status(order) == OrderStatus.PLACED) {
+            // 수락 전 주문은 승인된 쇼퍼가 수락할지 보려고 연다. 개인정보는 detail 이 뺀다.
+            requireApprovedShopper(user);
+        } else {
+            loadOwnedOrder(user, orderId, false);
+        }
         return detail(orderId);
     }
 
@@ -112,6 +119,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
         mapper.insertStatusHistory(orderId, OrderStatus.ASSIGNED.name(), user.id());
         notificationService.notifyOrderStatus(orderId, OrderStatus.ASSIGNED);
+        notificationService.refreshAvailableOrders(orderId);
         return detail(orderId);
     }
 
@@ -395,18 +403,21 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 .toList();
     }
 
+    /** 담당 쇼퍼가 정해지기 전에는 전화번호·요청 사항(공동현관 비밀번호 등)을 빼고 주소는 동네만 준다. */
     private ShopperOrderDetailDto detail(long orderId) {
         ShopperOrderRowDto o = mapper.selectOrder(orderId, false);
         List<ShopperOrderItemDto> items = mapper.selectItems(orderId).stream()
                 .map(i -> new ShopperOrderItemDto(i.getId(), i.getProductId(), i.getProductName(),
                         i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus(), i.getImage()))
                 .toList();
+        boolean assigned = o.getShopperId() != null;
         // 장보기 중에도 final_amount 가 환불 반영으로 바뀌므로, 결제 금액은 결제 시각이 있을 때만 보여 준다.
         Integer paidAmount = o.getPaidAt() == null ? null : o.getFinalAmount();
         // 보관함이 없어져 lockerName·lockerAddress 는 null 로 준다. TODO: 앱에서 필드를 지우면 함께 제거
         return new ShopperOrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                customerDisplayName(o), o.getCustomerPhone(), o.getAddress(), null, null,
-                o.getRequestNote(), o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
+                customerDisplayName(o), assigned ? o.getCustomerPhone() : null,
+                assigned ? o.getAddress() : destination(o), null, null,
+                assigned ? o.getRequestNote() : null, o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
                 o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt(),
                 o.getReceiptImageUrl(), o.getReceiptMatchCount(), o.getReceiptTotal(),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue());

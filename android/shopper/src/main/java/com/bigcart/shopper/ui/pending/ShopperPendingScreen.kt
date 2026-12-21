@@ -35,6 +35,7 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.shopper.data.repository.ShopperRepository
@@ -80,6 +81,11 @@ sealed interface ShopperApproval {
 class ShopperPendingViewModel @Inject constructor(private val repo: ShopperRepository) : ViewModel() {
     private val _state = MutableStateFlow<ShopperApproval>(ShopperApproval.Loading)
     val state = _state.asStateFlow()
+
+    init {
+        // 심사 결과 푸시가 오면 바로 반영한다(승인이면 쇼퍼 홈으로 넘어간다).
+        viewModelScope.launch { FcmEventBus.events.collect { refresh() } }
+    }
 
     /** 화면에 들어오거나 돌아올 때마다 서버에서 다시 읽는다(관리자 승인은 앱 밖에서 일어난다). */
     fun refresh() = viewModelScope.launch {

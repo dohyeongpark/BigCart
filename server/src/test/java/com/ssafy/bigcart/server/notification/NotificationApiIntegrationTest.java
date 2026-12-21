@@ -113,6 +113,32 @@ class NotificationApiIntegrationTest {
     }
 
     @Test
+    void 고객이_주문하면_승인된_쇼퍼에게만_새_주문_FCM을_보내고_취소하면_목록_갱신_FCM을_보낸다() {
+        jdbc.update("UPDATE users SET fcm_token = 'approved-device' WHERE id = ?", SHOPPER);
+        jdbc.update("UPDATE users SET fcm_token = 'pending-device' WHERE id = 4");
+
+        assertThat(mvc.post().uri("/api/orders").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"storeId":1,"receiveType":"DELIVERY","address":"대구광역시 북구 복현로 100","latitude":35.8945,
+                         "longitude":128.6205,"items":[{"productId":124,"quantity":2}]}"""))
+                .hasStatus2xxSuccessful();
+        long orderId = jdbc.queryForObject("SELECT MAX(id) FROM orders", Long.class);
+
+        verify(fcmSender, timeout(2000)).send(eq("approved-device"), argThat(data ->
+                "새 주문이 들어왔어요".equals(data.get("title"))
+                        && String.valueOf(orderId).equals(data.get("orderId"))
+                        && data.get("body").contains("상품 1개")));
+
+        assertThat(mvc.post().uri("/api/orders/" + orderId + "/cancel")
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")).hasStatusOk();
+        // 제목이 없어 쇼퍼 앱은 알림을 띄우지 않고 목록만 다시 불러온다
+        verify(fcmSender, timeout(2000)).send("approved-device",
+                Map.of("type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId)));
+        verify(fcmSender, after(500).never()).send(eq("pending-device"), any());
+    }
+
+    @Test
     void 트랜잭션이_롤백되면_FCM을_보내지_않는다() {
         jdbc.update("UPDATE users SET fcm_token = 'rollback-device' WHERE id = 2");
 

@@ -26,6 +26,15 @@ public interface NotificationService {
     void notifyOrderStatus(long orderId, OrderStatus status);
 
     /**
+     * 새 주문이 들어왔음을 지금 주문을 맡을 수 있는(회원권 승인이 유효한) 쇼퍼 모두에게 FCM 으로 알린다.
+     * 먼저 수락한 한 명만 맡는 주문이라 쇼퍼마다 알림함에 남기지는 않는다.
+     */
+    void notifyNewOrder(long orderId, String storeName, int itemCount);
+
+    /** 수락·취소로 "새 주문 요청" 목록에서 빠진 주문을 쇼퍼 화면에서도 빼도록 화면 갱신용 FCM 만 보낸다. */
+    void refreshAvailableOrders(long orderId);
+
+    /**
      * 알림함에 남기지 않고 화면 갱신용 FCM 만 보낸다(제목이 없어 앱이 알림을 띄우지 않는다).
      * 품목 하나 담을 때마다 알림함이 쌓이지 않게 할 때 쓴다.
      */

@@ -19,7 +19,7 @@ data class FcmEvent(
 
 /**
  * FCM 수신 → 화면 갱신 통로. 화면 갱신은 FCM 으로만 한다(폴링 없음).
- * 주문 상세 화면은 이 흐름을 구독하다가 자기 orderId 이벤트가 오면 재조회한다.
+ * 주문 상세 화면은 자기 orderId 이벤트가 오면, 목록·알림함·쇼퍼 인증 화면은 어떤 이벤트든 오면 재조회한다.
  */
 object FcmEventBus {
     private val _events = MutableSharedFlow<FcmEvent>(extraBufferCapacity = 16)

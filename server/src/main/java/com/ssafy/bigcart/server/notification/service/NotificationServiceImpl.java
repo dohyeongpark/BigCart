@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.notification.service;
 
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.membership.mapper.MembershipMapper;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.dto.NotificationDto;
 import com.ssafy.bigcart.server.notification.dto.NotificationResponseDto;
@@ -29,13 +30,16 @@ public class NotificationServiceImpl implements NotificationService {
     private static final int INBOX_LIMIT = 50;
 
     private final NotificationMapper mapper;
+    private final MembershipMapper membershipMapper;
     private final FcmSender fcmSender;
     /** FCM 은 응답을 늦추지 않게 별도 스레드에서 보낸다. */
     private final Executor executor;
 
-    public NotificationServiceImpl(NotificationMapper mapper, FcmSender fcmSender,
+    public NotificationServiceImpl(NotificationMapper mapper, MembershipMapper membershipMapper,
+                                   FcmSender fcmSender,
                                    @Qualifier(FcmConfig.EXECUTOR) Executor executor) {
         this.mapper = mapper;
+        this.membershipMapper = membershipMapper;
         this.fcmSender = fcmSender;
         this.executor = executor;
     }
@@ -72,7 +76,7 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, String> data = data(type, orderId);
         data.put("title", title);
         data.put("body", body);
-        sendAfterCommit(userId, data);
+        sendAfterCommit(mapper.findFcmToken(userId), data);
     }
 
     @Override
@@ -92,7 +96,26 @@ public class NotificationServiceImpl implements NotificationService {
     public void refreshOrder(long orderId, NotificationType type) {
         Long customerId = mapper.findCustomerIdByOrderId(orderId);
         if (customerId != null) {
-            sendAfterCommit(customerId, data(type, orderId));
+            sendAfterCommit(mapper.findFcmToken(customerId), data(type, orderId));
+        }
+    }
+
+    @Override
+    public void notifyNewOrder(long orderId, String storeName, int itemCount) {
+        Map<String, String> data = data(NotificationType.STATUS_CHANGED, orderId);
+        data.put("title", "새 주문이 들어왔어요");
+        data.put("body", storeName + " · 상품 " + itemCount + "개 · 먼저 수락한 쇼퍼가 맡아요.");
+        sendToApprovedShoppers(data);
+    }
+
+    @Override
+    public void refreshAvailableOrders(long orderId) {
+        sendToApprovedShoppers(data(NotificationType.STATUS_CHANGED, orderId));
+    }
+
+    private void sendToApprovedShoppers(Map<String, String> data) {
+        for (String token : membershipMapper.selectApprovedShopperTokens()) {
+            sendAfterCommit(token, data);
         }
     }
 
@@ -119,8 +142,7 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     /** 커밋된 뒤에만 보낸다. 트랜잭션 밖에서 부르면 바로 보낸다. */
-    private void sendAfterCommit(long userId, Map<String, String> data) {
-        String token = mapper.findFcmToken(userId);
+    private void sendAfterCommit(String token, Map<String, String> data) {
         if (token == null || token.isBlank()) {
             return;
         }
