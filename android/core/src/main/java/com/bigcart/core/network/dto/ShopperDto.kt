@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 
 /*
  * 쇼퍼 앱 DTO. 상태(status)·금액은 전부 서버 값이며 앱은 표시만 한다.
- * 동작 API(수락·담음·품절·영수증·배송)의 요청·응답도 여기 둔다.
+ * 동작 API(수락·담음·품절·영수증 요약·배송)의 요청·응답도 여기 둔다.
  * 필드는 서버 shopper/dto 의 같은 이름 record 와 맞췄다(2026-12-15). 서버의 receiveType·locker 필드는 픽업 제거로 받지 않는다.
  */
 
@@ -46,8 +46,6 @@ data class ShopperOrderDetailDto(
     val paidAt: String? = null,
     val completedAt: String? = null,
     val createdAt: String,
-    /** 올린 영수증 증빙 이미지 경로. 안 올렸으면 null. */
-    val receiptImageUrl: String? = null,
     /** 기기가 대조해 올린 일치 품목 수(서버는 기록만). */
     val receiptMatchCount: Int? = null,
     /** 기기가 인식해 올린 영수증 합계(서버는 기록만). */
@@ -66,13 +64,28 @@ data class ShopperOrderItemDto(
     val status: ItemStatus,
     /** 상품 사진 주소(서버 product.image). 없으면 null 이고 화면은 아이콘을 그린다. */
     val imageUrl: String? = null,
+    /** 기기가 영수증에서 읽어 올린 이 품목 줄의 금액(참고용, 서버는 기록만). 못 읽었거나 안 올렸으면 null. */
+    val receiptPrice: Int? = null,
 )
 
 /** POST .../arrive. 위치 권한이 없거나 위치를 못 얻으면 null 로 보내고 서버가 판단한다. */
 @Serializable
 data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = null)
 
-// 영수증 대조(A03)는 기기가 한다(서버 SCRUM-36). 대조 결과 모델은 shopper 모듈 receipt 패키지에 있다.
+/**
+ * POST .../receipt. 기기가 대조한 영수증 요약(A03, 서버 SCRUM-36). 사진은 보내지 않는다.
+ * 서버는 대조·금액 검증 없이 기록만 하고, 다시 보내면 통째로 덮어쓴다. 금액은 참고용이라 결제·환불 계산에 쓰지 않는다.
+ * 대조 결과 모델은 shopper 모듈 receipt 패키지에 있다.
+ */
+@Serializable
+data class ReceiptSummaryRequest(
+    /** 기기가 주문과 일치로 본 품목 수. */
+    val matchedCount: Int,
+    /** 영수증 합계 줄의 금액. 합계 줄을 못 읽었으면 null 이고 보내지 않는다. */
+    val recognizedTotal: Int? = null,
+    /** orderItemId → 영수증에 찍힌 그 품목 줄의 금액(단가 × 수량, 할인 줄 제외). 못 읽은 품목은 넣지 않는다. */
+    val itemPrices: Map<Long, Int> = emptyMap(),
+)
 
 /**
  * GET /api/shoppers/membership 응답(서버 MembershipStatusDto). 아직 인증하지 않았으면 값이 모두 null.

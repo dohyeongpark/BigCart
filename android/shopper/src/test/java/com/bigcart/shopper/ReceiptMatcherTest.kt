@@ -129,22 +129,9 @@ class ReceiptMatcherTest {
         assertEquals(2, m.matchedCount)
     }
 
-    @Test fun `잘라낼 영역은 품목과 합계 줄만 덮고 회원번호와 카드번호 줄은 뺀다`() {
-        val m = ReceiptMatcher.match(listOf(page1, page2), listOf(eggs, yogurt, milk))
-        val b1 = m.crops.single { it.photo == 0 }
-        val b2 = m.crops.single { it.photo == 1 }
-        // 1장: 회원번호 줄(70~100) 아래에서 시작
-        assertTrue(b1.top > 100)
-        assertTrue(b1.bottom >= 200)
-        // 2장: 겹친 첫 줄은 빠졌고 합계 줄(110~140)까지, 카드번호 줄(160~) 위에서 끝
-        assertTrue(b2.top >= 40)
-        assertTrue(b2.bottom in 140 until 160)
-    }
-
-    @Test fun `글자를 하나도 못 읽으면 모든 품목이 못 찾음이고 잘라낼 영역도 없다`() {
+    @Test fun `글자를 하나도 못 읽으면 모든 품목이 못 찾음이고 합계도 없다`() {
         val m = ReceiptMatcher.match(emptyList(), listOf(eggs, yogurt))
         assertTrue(m.lines.none { it.found })
-        assertTrue(m.crops.isEmpty())
         assertNull(m.recognizedTotal)
     }
 }

@@ -5,15 +5,20 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.shopper.data.fake.FakeShopperRepository
+import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.sampleSize
 import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 import com.bigcart.shopper.ui.order.ShopperOrderViewModel
+import com.bigcart.shopper.ui.receipt.ReceiptCheck
+import com.bigcart.shopper.ui.receipt.ReceiptLine
 import com.bigcart.shopper.ui.receipt.ReceiptStep
 import com.bigcart.shopper.ui.receipt.ReceiptViewModel
 import com.bigcart.shopper.ui.receipt.receiptPhotoLabel
-import com.bigcart.shopper.receipt.CropBand
+import com.bigcart.shopper.ui.receipt.toSummaryRequest
 import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.ReceiptReader
 import kotlinx.coroutines.Dispatchers
@@ -53,22 +58,26 @@ class ShopperActionsTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun orderVm(id: Long) = ShopperOrderViewModel(SavedStateHandle(mapOf("orderId" to id)), repo)
-    private fun receiptVm(id: Long, reader: ReceiptReader = FakeReader()) =
-        ReceiptViewModel(SavedStateHandle(mapOf("orderId" to id)), repo, reader)
+    private fun receiptVm(id: Long, reader: ReceiptReader = FakeReader(), server: ShopperRepository = repo) =
+        ReceiptViewModel(SavedStateHandle(mapOf("orderId" to id)), server, reader)
+
+    /** 영수증 요약 저장만 실패하는 서버. 나머지는 가짜 서버에 맡긴다. */
+    private class SummaryFails(delegate: FakeShopperRepository) : ShopperRepository by delegate {
+        override suspend fun saveReceiptSummary(orderId: Long, summary: ReceiptSummaryRequest) =
+            Result.failure<ShopperOrderDetailDto>(ApiException(ApiErrorCode.INTERNAL_ERROR))
+    }
+
+    /** 가짜 서버에 저장된 품목별 영수증 금액(orderItemId → 금액). */
+    private suspend fun storedPrices(orderId: Long) = repo.getOrder(orderId).getOrThrow().items.associate { it.orderItemId to it.receiptPrice }
 
     /**
      * 기기 OCR 대역. 사진 바이트의 첫 값으로 페이지를 고른다(1: 윗부분, 2: 아랫부분+합계). 없는 페이지는 글자 없음.
      * [fail] 이면 OCR 오류를 흉내 낸다.
      */
     private class FakeReader(private val fail: Boolean = false) : ReceiptReader {
-        var cropCalls = 0
         override suspend fun read(image: ByteArray): List<OcrFragment> {
             if (fail) error("ocr failed")
             return pages[image.firstOrNull()?.toInt()].orEmpty()
-        }
-        override suspend fun crop(images: List<ByteArray>, bands: List<CropBand>): ByteArray? {
-            cropCalls++
-            return if (bands.isEmpty()) null else ByteArray(16)
         }
 
         companion object {
@@ -195,7 +204,7 @@ class ShopperActionsTest {
         assertTrue(vm.step.value is ReceiptStep.Result)
     }
 
-    @Test fun `영수증을 기기에서 대조하고 불일치 품목을 직접 확인한 뒤 증빙을 올리고 결제 완료까지 간다`() = runTest(dispatcher) {
+    @Test fun `영수증을 기기에서 대조하고 불일치 품목을 직접 확인한 뒤 요약을 저장하고 결제 완료까지 간다`() = runTest(dispatcher) {
         // 1024 는 장보는 중. 남은 품목을 담아 둔다.
         val order = orderVm(1024)
         order.load(); advanceUntilIdle()
@@ -236,7 +245,8 @@ class ShopperActionsTest {
         assertTrue(wrong.found)
         vm.editAmount(wrong)
         assertEquals(wrong, (vm.step.value as ReceiptStep.Result).editing)
-        vm.applyAmount(7_980)
+        // 쇼퍼가 영수증을 보고 읽힌 값(7,980)과 다른 금액을 적는다.
+        vm.applyAmount(7_380)
         val fixed = vm.step.value as ReceiptStep.Result
         assertTrue(fixed.check.allChecked)
         assertTrue(fixed.check.lines.single { it.orderItemId == wrong.orderItemId }.confirmed)
@@ -247,11 +257,11 @@ class ShopperActionsTest {
         assertEquals(ReceiptStep.Paid, vm.step.value)
         val paid = (vm.order.value as UiState.Success).data
         assertEquals(OrderStatus.PAID, paid.status)
-        assertEquals(1, reader.cropCalls)
-        assertEquals(1, repo.receiptUploads)
         val stored = repo.getOrder(1024).getOrThrow()
         assertEquals(2, stored.receiptMatchCount)
         assertEquals(25_450, stored.receiptTotal)
+        // 특란·요거트는 영수증에서 읽은 금액, 우유는 쇼퍼가 적은 금액. 품절된 베이글(4)은 금액이 없다.
+        assertEquals(mapOf(1L to 9_490, 2L to 7_980, 3L to 7_380, 4L to null), storedPrices(1024))
 
         var departed = false
         vm.depart { departed = true }; advanceUntilIdle()
@@ -272,10 +282,36 @@ class ShopperActionsTest {
         val check = (vm.step.value as ReceiptStep.Result).check
         assertFalse(check.totalFound)
         assertEquals("합계가 없으면 읽은 품목 금액을 더한다", 9_490 + 7_980, check.recognizedTotal)
-        vm.confirmAll()
+        // 윗부분에 없는 우유는 영수증에서 금액을 못 찾아 0 으로 확인한다.
+        val milk = check.lines.single { !it.found }
+        vm.editAmount(milk)
+        vm.applyAmount(0)
         vm.pay(); advanceUntilIdle()
         assertEquals(ReceiptStep.Paid, vm.step.value)
-        assertNull("합계를 못 읽었으면 인식 합계는 보내지 않는다", repo.getOrder(1024).getOrThrow().receiptTotal)
+        val stored = repo.getOrder(1024).getOrThrow()
+        assertNull("합계를 못 읽었으면 인식 합계는 보내지 않는다", stored.receiptTotal)
+        assertEquals(2, stored.receiptMatchCount)
+        assertEquals("못 읽은 우유(3)는 금액 없이 저장한다", mapOf(1L to 9_490, 2L to 7_980, 3L to null, 4L to null), storedPrices(1024))
+    }
+
+    @Test fun `영수증 요약 저장이 실패해도 안내만 띄우고 결제 완료까지 간다`() = runTest(dispatcher) {
+        val order = orderVm(1024)
+        order.load(); advanceUntilIdle()
+        order.order().items.filter { it.status == ItemStatus.PENDING }.forEach { order.pick(it.orderItemId); advanceUntilIdle() }
+
+        val vm = receiptVm(1024, server = SummaryFails(repo))
+        val messages = collectMessages(vm.messages)
+        advanceUntilIdle()
+        vm.onCaptured(byteArrayOf(1)); vm.onPicked(listOf(byteArrayOf(2))); vm.addSelected()
+        vm.recognize(); advanceUntilIdle()
+        vm.confirmAll()
+        vm.pay(); advanceUntilIdle()
+
+        assertEquals(ReceiptStep.Paid, vm.step.value)
+        assertEquals(listOf("영수증 확인 결과를 저장하지 못했어요. 결제는 그대로 진행해요."), messages)
+        val stored = repo.getOrder(1024).getOrThrow()
+        assertEquals(OrderStatus.PAID, stored.status)
+        assertNull(stored.receiptMatchCount)
     }
 
     @Test fun `영수증 화면의 뒤로 가기는 단계 안에서 먼저 돌아간다`() = runTest(dispatcher) {
@@ -296,6 +332,37 @@ class ShopperActionsTest {
     }
 
     // ---------------- 순수 함수 ----------------
+
+    private fun receiptCheck(vararg lines: ReceiptLine, matchedCount: Int, total: Int, totalFound: Boolean) =
+        ReceiptCheck(lines.toList(), matchedCount, total, orderTotal = 25_450, soldOutText = null, totalFound = totalFound)
+
+    @Test fun `영수증 요약에는 읽은 금액과 직접 적은 금액만 품목별로 담는다`() {
+        val summary = receiptCheck(
+            ReceiptLine("특란", 9_490, 9_490, matched = true, orderItemId = 1),
+            ReceiptLine("요거트", 0, 7_980, matched = false, orderItemId = 2, found = false),
+            ReceiptLine("우유", 7_380, 7_980, matched = false, orderItemId = 3, found = false, confirmed = true),
+            matchedCount = 1, total = 25_450, totalFound = true,
+        ).toSummaryRequest()
+        assertEquals(ReceiptSummaryRequest(matchedCount = 1, recognizedTotal = 25_450, itemPrices = mapOf(1L to 9_490, 3L to 7_380)), summary)
+    }
+
+    @Test fun `합계 줄을 못 읽었으면 영수증 요약에 합계를 넣지 않는다`() {
+        val summary = receiptCheck(
+            ReceiptLine("특란", 9_490, 9_490, matched = true, orderItemId = 1),
+            matchedCount = 1, total = 9_490, totalFound = false,
+        ).toSummaryRequest()
+        assertNull(summary.recognizedTotal)
+        assertEquals(mapOf(1L to 9_490), summary.itemPrices)
+    }
+
+    @Test fun `영수증을 하나도 못 읽어도 일치 0 개로 요약을 만든다`() {
+        val summary = receiptCheck(
+            ReceiptLine("특란", 0, 9_490, matched = false, orderItemId = 1, found = false),
+            ReceiptLine("요거트", 0, 7_980, matched = false, orderItemId = 2, found = false),
+            matchedCount = 0, total = 0, totalFound = false,
+        ).toSummaryRequest()
+        assertEquals(ReceiptSummaryRequest(matchedCount = 0), summary)
+    }
 
     @Test fun `업로드 사진은 긴 변이 기준의 2배를 넘지 않게 줄여 읽는다`() {
         assertEquals(1, sampleSize(1200, 900, 1600))

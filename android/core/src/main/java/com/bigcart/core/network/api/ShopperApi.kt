@@ -2,10 +2,10 @@ package com.bigcart.core.network.api
 
 import com.bigcart.core.network.dto.ArriveRequest
 import com.bigcart.core.network.dto.MembershipStatusDto
+import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import okhttp3.MultipartBody
-import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Multipart
@@ -45,17 +45,11 @@ interface ShopperApi {
     suspend fun soldOut(@Path("orderId") orderId: Long, @Path("orderItemId") orderItemId: Long): ShopperOrderDetailDto
 
     /**
-     * 영수증 증빙 업로드(A03, 선택). 대조는 기기가 하고, 서버는 잘라낸 이미지를 저장하고 요약 숫자를 검증 없이 기록한다.
-     * 파트 이름은 image. [matchedCount]·[recognizedTotal] 은 null 이면 보내지 않는다. 바뀐 주문 상세를 돌려준다.
+     * 영수증 요약 저장(A03, 선택). 대조는 기기가 하고, 서버는 일치 품목 수·품목별 금액·합계를 검증 없이 기록한다.
+     * SHOPPING(결제 전)에서 담당 쇼퍼만, itemPrices 키는 PICKED 품목만 받는다. 다시 보내면 통째로 덮어쓴다. 바뀐 주문 상세를 돌려준다.
      */
-    @Multipart
     @POST("api/shopper/orders/{orderId}/receipt")
-    suspend fun uploadReceipt(
-        @Path("orderId") orderId: Long,
-        @Part image: MultipartBody.Part,
-        @Part("matchedCount") matchedCount: RequestBody?,
-        @Part("recognizedTotal") recognizedTotal: RequestBody?,
-    ): ShopperOrderDetailDto
+    suspend fun saveReceiptSummary(@Path("orderId") orderId: Long, @Body body: ReceiptSummaryRequest): ShopperOrderDetailDto
 
     /** 결제 완료 처리(SHOPPING → PAID). 대기 품목이 남았으면 ITEMS_PENDING. 영수증은 결제 조건이 아니다. */
     @POST("api/shopper/orders/{orderId}/pay")

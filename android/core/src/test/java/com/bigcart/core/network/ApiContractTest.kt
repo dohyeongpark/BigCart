@@ -7,6 +7,7 @@ import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.SignupRequest
@@ -98,6 +99,17 @@ class ApiContractTest {
             SignupRequest("a@b.c", "password1", "홍길동", "01012345678", nickname = "장보기왕"),
         )
         assertTrue(named.contains("\"nickname\":\"장보기왕\""))
+    }
+
+    // 영수증 요약(SCRUM-36): 사진 없이 JSON. 품목별 금액의 키는 orderItemId 문자열.
+    @Test fun `receipt summary matches server request shape`() {
+        val full = json.encodeToString(
+            ReceiptSummaryRequest.serializer(),
+            ReceiptSummaryRequest(matchedCount = 2, recognizedTotal = 61380, itemPrices = mapOf(101L to 24990, 102L to 36390)),
+        )
+        assertEquals("""{"matchedCount":2,"recognizedTotal":61380,"itemPrices":{"101":24990,"102":36390}}""", full)
+        // 합계 줄을 못 읽었고 읽은 품목 금액도 없으면 일치 수만 보낸다(서버는 빠진 itemPrices 를 빈 맵으로 본다).
+        assertEquals("""{"matchedCount":0}""", json.encodeToString(ReceiptSummaryRequest.serializer(), ReceiptSummaryRequest(matchedCount = 0)))
     }
 
     // ---- 응답 본문 ----
@@ -193,5 +205,22 @@ class ApiContractTest {
         assertEquals("장보기왕", r.customerName) // 닉네임(없으면 서버가 가린 이름, SCRUM-77)
         assertNull(r.paidAmount)
         assertEquals("냉장", r.items.single().zone)
+    }
+
+    @Test fun `shopper order detail with receipt summary`() {
+        val r = json.decodeFromString(
+            ShopperOrderDetailDto.serializer(),
+            """
+            {"id":7,"storeName":"코스트코 대구점","status":"SHOPPING","customerName":"장보기왕",
+             "customerPhone":"01000000000","address":"대구 동구","requestNote":null,"arrivedAt":"2026-12-14T13:10:00",
+             "items":[{"orderItemId":101,"productId":3,"name":"우유","quantity":2,"price":5990,"zone":"냉장","status":"PICKED","imageUrl":null,"receiptPrice":11980},
+                      {"orderItemId":102,"productId":4,"name":"베이글","quantity":1,"price":8990,"zone":"베이커리","status":"SOLD_OUT","imageUrl":null,"receiptPrice":null}],
+             "itemsAmount":20970,"refundAmount":8990,"paidAmount":null,"paidAt":null,"completedAt":null,
+             "createdAt":"2026-12-14T13:00:00","receiptMatchCount":1,"receiptTotal":11980}
+            """.trimIndent(),
+        )
+        assertEquals(1, r.receiptMatchCount)
+        assertEquals(11980, r.receiptTotal)
+        assertEquals(listOf(11980, null), r.items.map { it.receiptPrice })
     }
 }

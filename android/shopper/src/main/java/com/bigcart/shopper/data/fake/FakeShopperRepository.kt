@@ -6,6 +6,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.MembershipStatusDto
+import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
@@ -195,15 +196,15 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         o.copy(items = items, refundAmount = refund, status = if (canceled) OrderStatus.CANCELED else o.status)
     }
 
-    /** 서버처럼 증빙만 기록한다(대조·검증 없음). */
-    override suspend fun uploadReceipt(orderId: Long, image: ByteArray, matchedCount: Int?, recognizedTotal: Int?) =
-        update(orderId, setOf(OrderStatus.SHOPPING, OrderStatus.PAID)) {
-            it.copy(receiptImageUrl = "fake://receipt/$orderId.jpg", receiptMatchCount = matchedCount, receiptTotal = recognizedTotal)
-        }.onSuccess { receiptUploads++ }
-
-    /** 가짜 서버가 받은 영수증 업로드 횟수(테스트 확인용). */
-    var receiptUploads = 0
-        private set
+    /** 서버처럼 결제 전(SHOPPING)에만 요약을 기록한다(대조·검증 없음). 요청에 없는 품목의 금액은 null 로 덮어쓴다. */
+    override suspend fun saveReceiptSummary(orderId: Long, summary: ReceiptSummaryRequest) =
+        update(orderId, setOf(OrderStatus.SHOPPING)) { o ->
+            o.copy(
+                receiptMatchCount = summary.matchedCount,
+                receiptTotal = summary.recognizedTotal,
+                items = o.items.map { it.copy(receiptPrice = summary.itemPrices[it.orderItemId]) },
+            )
+        }
 
     /** 서버 규칙: 대기 품목이 남았으면 ITEMS_PENDING. 영수증은 결제 조건이 아니다. 결제 금액은 서버 계산을 흉내 낸 값. */
     override suspend fun pay(orderId: Long): Result<ShopperOrderDetailDto> {

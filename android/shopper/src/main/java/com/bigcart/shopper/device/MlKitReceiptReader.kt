@@ -1,10 +1,6 @@
 package com.bigcart.shopper.device
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Rect
-import com.bigcart.shopper.receipt.CropBand
 import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.ReceiptReader
 import com.google.mlkit.vision.common.InputImage
@@ -44,25 +40,5 @@ class MlKitReceiptReader @Inject constructor() : ReceiptReader {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(image, 0, image.size, o)
         return maxOf(o.outWidth, o.outHeight).takeIf { it > 0 }
-    }
-
-    override suspend fun crop(images: List<ByteArray>, bands: List<CropBand>): ByteArray? = withContext(Dispatchers.Default) {
-        val pieces = bands.mapNotNull { band ->
-            val src = images.getOrNull(band.photo)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return@mapNotNull null
-            val top = band.top.coerceIn(0, src.height - 1)
-            val bottom = band.bottom.coerceIn(top + 1, src.height)
-            Bitmap.createBitmap(src, 0, top, src.width, bottom - top)
-        }
-        if (pieces.isEmpty()) return@withContext null
-        val width = pieces.maxOf { it.width }
-        val out = Bitmap.createBitmap(width, pieces.sumOf { it.height }, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(android.graphics.Color.WHITE)
-        var y = 0
-        pieces.forEach { p ->
-            canvas.drawBitmap(p, null, Rect(0, y, p.width, y + p.height), null)
-            y += p.height
-        }
-        out.toUploadJpeg()
     }
 }
