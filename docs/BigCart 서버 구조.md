@@ -446,7 +446,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
 - 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
 - 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
-- FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`. 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다).
+- FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-86). 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다.
 - Stamp 등급 구간 확정 (`StampGrade`, 명세 11장).
 - `PageResponseDto` 를 `global` 로 옮기기.
 - `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80). `TOO_MANY_REQUESTS` 는 아직 앱에 없다(SCRUM-78).

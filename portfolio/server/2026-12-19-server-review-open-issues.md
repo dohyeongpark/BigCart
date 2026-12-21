@@ -65,7 +65,7 @@
 
 ## 정리
 
-- 시연 전에 고칠 것: 없음. SCRUM-71 은 2026-12-20 에 고쳤다. 거기서 뺀 FCM `UNREGISTERED` 토큰 정리(`HttpV1FcmSender` 의 TODO)는 실제 FCM 으로만 확인할 수 있어 남겼다. TODO: Jira 이슈 만들기.
+- 시연 전에 고칠 것: 없음. SCRUM-71 은 2026-12-20 에 고쳤다. 거기서 뺀 FCM `UNREGISTERED` 토큰 정리(`HttpV1FcmSender` 의 TODO)는 실제 FCM 으로만 확인할 수 있어 남겼다. Jira 에는 SCRUM-86 으로 올렸다.
 - 실제 운영 전에 반드시 고칠 것: SCRUM-72, SCRUM-78 에서 TODO 로 남긴 비밀번호 변경 뒤 JWT 무효화. 테스트 서버에서는 공격·부하가 없어 드러나지 않지만, 공개 서비스에서는 계정 탈취와 장애로 이어질 수 있다.
 - 앱과 같이 움직여야 하는 것: SCRUM-80(`RECEIPT_MISMATCH`). 서버를 고친 SCRUM-69(앱이 알림함을 열 때 `read-all` 호출), SCRUM-78(앱 `ApiErrorCode` 에 `TOO_MANY_REQUESTS`)과 SCRUM-77(쇼퍼 화면에서 `NameMasker` 를 빼고 닉네임 표시)은 앱 작업이 남았다.
 - 수치: 이 문서의 항목은 아직 고치지 않아 전후 수치가 없다(측정 안 함).
