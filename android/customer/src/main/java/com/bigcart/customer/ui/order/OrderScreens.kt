@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +37,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.bigcart.core.designsystem.AmountLine
@@ -80,6 +83,7 @@ import com.bigcart.customer.ui.common.badge
 import com.bigcart.customer.ui.common.headline
 import com.bigcart.customer.ui.common.stepperLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
@@ -166,14 +170,29 @@ class OrderDetailViewModel @Inject constructor(
     val error = MutableStateFlow<String?>(null)
 
     init {
-        // 화면 갱신은 FCM 으로만: 이 주문의 이벤트가 오면 재조회한다.
+        // 이 주문의 FCM 이벤트가 오면 바로 재조회한다.
         viewModelScope.launch { FcmEventBus.events.filter { it.orderId == orderId }.collect { load() } }
     }
 
-    fun load() = viewModelScope.launch {
+    fun load() = viewModelScope.launch { fetch() }
+
+    private suspend fun fetch() {
         repo.getOrder(orderId)
             .onSuccess { _state.value = UiState.Success(it) }
             .onFailure { if (_state.value !is UiState.Success) _state.value = UiState.Error(it.message ?: "주문을 불러오지 못했어요.") }
+    }
+
+    /**
+     * SCRUM-95: 화면이 보이는 동안 [intervalMs] 마다 재조회한다. FCM 이 늦거나 오지 않아도
+     * 쇼퍼가 담은 품목·상태가 화면을 나갔다 오지 않고 바뀌게 한다.
+     * 수령 완료·취소가 되면 더 바뀔 것이 없어 끝난다. 화면이 가려지면 호출한 쪽이 취소한다.
+     */
+    suspend fun pollWhileVisible(intervalMs: Long = POLL_INTERVAL_MS) {
+        while (true) {
+            delay(intervalMs)
+            if ((_state.value as? UiState.Success)?.data?.status?.isFinal == true) return
+            fetch()
+        }
     }
 
     fun reorder() = viewModelScope.launch { reorderState.run(orderId, reorder) }
@@ -183,7 +202,14 @@ class OrderDetailViewModel @Inject constructor(
             .onSuccess { load() }
             .onFailure { e -> error.value = (e as? ApiException)?.code?.message ?: "취소하지 못했어요." }
     }
+
+    companion object {
+        const val POLL_INTERVAL_MS = 10_000L
+    }
 }
+
+/** 더 바뀌지 않는 상태. 이때는 주기 재조회를 멈춘다. */
+private val OrderStatus.isFinal get() = this == OrderStatus.COMPLETED || this == OrderStatus.CANCELED
 
 /**
  * 주문 상세 (피그마 orderReceivedScreen · orderDetailScreen · orderAllOutOfStockScreen).
@@ -205,6 +231,11 @@ fun OrderDetailScreen(
     val s by vm.state.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 재진입 시 재조회
+    // 화면이 보이는 동안만 주기 재조회(SCRUM-95). 다른 화면·백그라운드로 가면 멈추고 돌아오면 다시 시작한다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(vm, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.pollWhileVisible() }
+    }
     val context = LocalContext.current
     // 취소는 되돌릴 수 없어 한 번 더 묻는다(실기기 확인 2026-12-18: 버튼 한 번에 바로 취소됐다).
     var confirmCancel by remember { mutableStateOf(false) }
