@@ -164,14 +164,19 @@ class ShopperOrderViewModel @Inject constructor(
                 .onSuccess { _state.value = UiState.Success(it) }
                 .onFailure { e ->
                     messages.tryEmit(e.message ?: "처리하지 못했어요. 다시 시도해 주세요.")
-                    // 상태가 바뀌었을 수 있으니(예: 고객 취소) 다시 불러온다.
-                    if ((e as? ApiException)?.code == ApiErrorCode.INVALID_STATUS) load()
+                    // 상태가 바뀌었을 수 있으니(예: 고객 취소, 다른 쇼퍼가 먼저 수락) 다시 불러온다.
+                    if ((e as? ApiException)?.code in RELOAD_ON) load()
                 }
             _busy.value = false
         }
     }
 
     private var locating = false
+
+    private companion object {
+        /** 실패해도 서버 주문이 바뀌었을 수 있는 오류. 토스트 뒤 다시 조회해 최신 단계를 보여 준다. */
+        val RELOAD_ON = setOf(ApiErrorCode.INVALID_STATUS, ApiErrorCode.ORDER_ALREADY_ASSIGNED, ApiErrorCode.ITEMS_PENDING)
+    }
 
     /** 매장 도착: 위치를 찾는 동안 busy 를 켜 두고, 찾은 뒤 [arrive] 를 부른다. */
     fun beginLocating() {

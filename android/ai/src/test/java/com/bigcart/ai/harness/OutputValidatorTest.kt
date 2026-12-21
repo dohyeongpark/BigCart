@@ -28,6 +28,13 @@ class OutputValidatorTest {
         assertEquals(2, c.quantity)
     }
 
+    @Test fun `사진 주소는 카탈로그 값을 그대로 붙인다`() {
+        val withImage = catalog + (3L to catalog.getValue(3).copy(imageUrl = "https://img.example/3.jpg"))
+        val r = OutputValidator.validate(listOf(RawCandidate(3, 1, ""), RawCandidate(4, 1, "")), withImage, null)
+        assertEquals("https://img.example/3.jpg", r.candidates[0].imageUrl)
+        assertEquals(null, r.candidates[1].imageUrl)
+    }
+
     @Test fun `이유에 섞인 모델 금액은 지운다`() {
         val r = OutputValidator.validate(listOf(RawCandidate(4, 1, "단돈 5,000원 파티용 치킨")), catalog, null)
         val reason = r.candidates.single().reason

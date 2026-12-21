@@ -28,7 +28,7 @@ class CatalogRepository @Inject constructor(
                 val body = response.body()!!
                 dao.replaceAll(
                     body.items.map {
-                        CatalogEntity(it.id, it.name, it.category, it.price, it.popularity, it.keywords.joinToString(","))
+                        CatalogEntity(it.id, it.name, it.category, it.price, it.popularity, it.keywords.joinToString(","), it.unitDesc.orEmpty(), it.imageUrl)
                     },
                     CatalogMetaEntity(version = body.version, syncedAt = System.currentTimeMillis()),
                 )

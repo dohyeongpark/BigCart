@@ -1,6 +1,6 @@
 # A01 AI 장보기 RAG 설계안 (v0.5 · 구조 확정, 추천 개수·담기 화면)
 
-- 작성일: 2026-12-15 · 상태: **설계 단계, 코드 수정 없음**
+- 작성일: 2026-12-15 · 상태: **구현됨(2026-12-21, SCRUM-18·19)** — 구현과 다른 점은 6장
 - 대상: Jira SCRUM-12·18 / 명세서 A01 ③-3 "RAG 검색", ⑤ "임베딩 vs 키워드 비교"
 - 전제: 온디바이스 운영, 기준 기기 Galaxy S23(8GB), 1순위 모델 Gemma 4 E2B (S23 실측 요청당 약 17초, 메모리 2.5GB)
 - ≈ 표시는 추정값. 실측으로 바꿔야 한다.
@@ -244,3 +244,17 @@
 - LiteRT-LM Embedding: https://developers.google.com/edge/litert-lm/embedding_models
 - LiteRT-LM Android(Session.clone, 도구 호출): https://developers.google.com/edge/litert-lm/android
 - EmbeddingGemma 소개: https://developers.googleblog.com/ko/introducing-embeddinggemma/
+
+## 6. 구현 반영 (2026-12-21, SCRUM-18·19)
+
+코드: `android/ai/.../harness/` — `ShoppingPlanner`(계획), `ShoppingDictionary`(상황 13개·어울림 8개·동의어), `ProductRetriever`(하이브리드 검색), `PromptBuilder`·`ModelOutputParser`(선택 1회·계획 1회), `RuleBasedRecommender`(슬롯 라운드 로빈), `ShoppingAgent`(세션·후속 요청).
+
+- 사전은 assets JSON 이 아니라 Kotlin 객체(`ShoppingDictionary`)로 두었다. JVM 단위 테스트에서 바로 쓰기 위해서다.
+- 검색: 공백 제거 + 2-gram(3글자 이상 검색어) + 동의어 + IDF 가중. BM25 의 문서 길이 보정은 넣지 않았다(이름이 짧아 차이가 작음). 같은 상품의 다른 용량은 1개만 남긴다.
+- 단위가격(`unitPrice`)·`zone`·`my_order_history` 는 아직 없다(`unitDesc` 만 Room 에 추가, DB 버전 2). "더 저렴하게"는 예산 ×0.8 + 슬롯 안 가격 오름차순으로 대신한다.
+- 유사 추천의 "단위가격 ±50%" 조건은 넣지 않았다. 같은 카테고리 + 이름·태그 겹침으로만 순위를 매긴다.
+- "다시 추천"은 직전 결과만 빼고(보여 준 목록을 새로 시작), "다른 거/더"는 세션에서 보여 준 것 전부를 뺀다.
+- "~빼고/제외/안 들어간"(예: "견과류 들어간 건 빼고")은 그 앞 상품 단어의 카탈로그 상품을 모든 슬롯에서 뺀다.
+- 화면 이유 문구는 하네스가 "상황 · 슬롯"으로 만든다(예: "캠핑 · 소시지"). 모델의 memo 는 표시하지 않는다.
+- 모델 파일은 `gemma-4-E2B-it.litertlm` 로 고정했다(`bigcart.onDeviceModel` 기본값). 이름을 정하면 그 파일만 쓰고, 없으면 규칙 기반으로 동작한다.
+- 평가: 서버 카탈로그 v7(391개)을 `ai/src/test/resources/server_catalog_v7.json` 에 두고 고정 요청 20개를 모델 없이 돌린다(`EvalRequestsTest`: 통과 요청 모두 1개 이상, 예산 초과 0, 예산 없는데 5개 초과 0, 없는 품목 안내는 "삼겹살, 숯" 한 건만). 모델 포함 측정(형식 오류율·시간·메모리)은 폰 테스트(SCRUM-55).

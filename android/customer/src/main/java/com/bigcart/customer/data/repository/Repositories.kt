@@ -13,6 +13,7 @@ import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
+import com.bigcart.core.network.dto.ReviewDto
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 
@@ -53,6 +54,10 @@ interface AuthRepository {
 interface ProductRepository {
     suspend fun getStores(): Result<List<StoreDto>>
     suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>>
+
+    /** 정렬([sort] = GET /api/products 의 sort 값)을 붙인 목록. 기본은 정렬 없이 부른다(가짜 저장소는 앱에서 정렬). */
+    suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int, sort: String?): Result<PageResponse<ProductDto>> =
+        getProducts(storeId, category, keyword, page)
     suspend fun getProduct(productId: Long): Result<ProductDetailDto>
 }
 
@@ -63,6 +68,18 @@ interface OrderRepository {
     suspend fun getMyOrders(): Result<List<OrderSummaryDto>>
     suspend fun getOrder(orderId: Long): Result<OrderDetailDto>
     suspend fun cancelOrder(orderId: Long): Result<Unit>
+}
+
+/** 상품평(F10~F13). 받은 품목에만 쓸 수 있고, 본인 글만 고치거나 지울 수 있다(판단은 서버). */
+interface ReviewRepository {
+    /**
+     * 내가 쓴 상품평을 수정 화면에 채우기 위해 읽는다. 없으면 NOT_FOUND.
+     * TODO(B-서버): 한 건 조회 API(GET /api/reviews/{reviewId})가 없어 상품의 상품평 목록에서 id 로 찾는다.
+     */
+    suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto>
+    suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String): Result<Unit>
+    suspend fun updateReview(reviewId: Long, rating: Int, content: String): Result<Unit>
+    suspend fun deleteReview(reviewId: Long): Result<Unit>
 }
 
 interface MemberRepository {

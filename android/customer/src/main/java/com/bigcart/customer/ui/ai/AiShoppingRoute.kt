@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * AI 후보 → 로컬 장바구니(Room cart_item). 담기 버튼을 누를 때마다 바로 반영한다.
+ * AI 후보 → 로컬 장바구니(Room cart_item). [모두 담기]/[선택한 것만 담기]를 누르면 바로 반영한다.
+ * 이미 장바구니에 있는 상품은 수량을 더한다(CartRepository.add).
  * 금액은 장바구니·주문서에서 서버 quote 로 확인한다(앱은 계산하지 않음).
  */
 @HiltViewModel
@@ -45,15 +46,13 @@ class AiCartViewModel @Inject constructor(
     /** 실패 안내(토스트). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    fun add(c: Candidate) = viewModelScope.launch {
-        runCatching { cart.add(c.productId, storeSelection.storeId.value, c.name, c.unitPrice, c.quantity) }
-            .onSuccess { messages.tryEmit("${c.name}을(를) 장바구니에 담았어요") }
+    fun addAll(list: List<Candidate>) = viewModelScope.launch {
+        if (list.isEmpty()) return@launch
+        runCatching {
+            list.forEach { c -> cart.add(c.productId, storeSelection.storeId.value, c.name, c.unitPrice, c.quantity, imageUrl = c.imageUrl) }
+        }
+            .onSuccess { messages.tryEmit("${list.size}개를 장바구니에 담았어요") }
             .onFailure { messages.tryEmit("장바구니에 담지 못했어요.") }
-    }
-
-    /** 담기를 취소하면 AI 가 담은 수량만큼 뺀다(직접 더 담은 수량은 남긴다). */
-    fun remove(c: Candidate) = viewModelScope.launch {
-        runCatching { cart.decrease(c.productId, c.quantity) }
     }
 }
 
@@ -64,8 +63,7 @@ fun AiShoppingRoute(onBack: (() -> Unit)?, onGoCart: () -> Unit, vm: AiCartViewM
     val storeName by vm.storeName.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
     AiShoppingScreen(
-        onCandidateAdded = vm::add,
-        onCandidateRemoved = vm::remove,
+        onAddToCart = { vm.addAll(it) },
         onGoCart = onGoCart,
         onBack = onBack,
         storeName = storeName,

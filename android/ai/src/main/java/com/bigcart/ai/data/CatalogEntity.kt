@@ -14,8 +14,12 @@ data class CatalogEntity(
     val popularity: Int,
     /** 쉼표로 이어 붙인 키워드. */
     val keywords: String,
+    /** 포장 용량(예: "30구"). 후보표에 넣어 수량 판단에 쓴다. */
+    val unitDesc: String = "",
+    /** 상품 사진 주소(서버 imageUrl). DB 버전 3 에서 추가. */
+    val imageUrl: String? = null,
 ) {
-    fun toItem() = CatalogItem(id, name, category, price, popularity, keywords.split(',').filter { it.isNotBlank() })
+    fun toItem() = CatalogItem(id, name, category, price, popularity, keywords.split(',').filter { it.isNotBlank() }, unitDesc, imageUrl)
 }
 
 @Entity(tableName = "catalog_meta")

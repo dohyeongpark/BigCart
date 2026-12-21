@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bigcart.ai.harness.Candidate
 import com.bigcart.ai.harness.InputGuard
 import com.bigcart.ai.harness.ShoppingAgent
-import com.bigcart.core.designsystem.AddCartButton
+import com.bigcart.core.designsystem.BcButton
+import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcChip
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
@@ -70,16 +73,16 @@ private val FOLLOW_UPS = listOf("더 저렴하게", "과일 추가", "다시 추
 private val CardShape = RoundedCornerShape(BcRadius.card.dp)
 
 /**
- * AI 장보기 화면 (피그마 aiShoppingScreen 외). 후보의 담기 버튼을 누르면 바로 로컬 장바구니에 넣고([onCandidateAdded]),
- * 다시 누르면 뺀다([onCandidateRemoved]). 하단 "장바구니 확인" 바는 장바구니로 가서 확인만 한다([onGoCart]).
+ * AI 장보기 화면 (피그마 aiShoppingScreen 외, 설계안 2-1c). 추천은 처음 5개만 보이고 "N개 더 보기 ∨" 로 펼친다.
+ * 결과 아래 "장바구니에 담아드릴까요?" + [모두 담기]/[선택한 것만 담기] 로 로컬 장바구니에 넣는다([onAddToCart]).
+ * 하단 "장바구니 확인" 바는 장바구니로 가서 확인만 한다([onGoCart]).
  * 장바구니 저장은 호출하는 쪽(customer)이 한다. 대화 내용은 이 화면·기기 안에서만 쓰고 서버로 보내지 않는다.
  *
  * @param onBack 하단 탭에서 열 때는 null(뒤로 버튼 숨김).
  */
 @Composable
 fun AiShoppingScreen(
-    onCandidateAdded: (Candidate) -> Unit,
-    onCandidateRemoved: (Candidate) -> Unit,
+    onAddToCart: (List<Candidate>) -> Unit,
     onGoCart: () -> Unit,
     onBack: (() -> Unit)?,
     storeName: String = "매장",
@@ -98,16 +101,13 @@ fun AiShoppingScreen(
                 viewModel.send(text.trim()); input = ""
             }
         },
-        onToggle = { id ->
-            val c = state.candidates.firstOrNull { it.productId == id }
-            if (c != null) {
-                val adding = id !in state.selectedIds
-                viewModel.toggle(id)
-                if (adding) onCandidateAdded(c) else onCandidateRemoved(c)
-            }
-        },
+        onToggle = viewModel::toggle,
+        onToggleExpanded = viewModel::toggleExpanded,
+        onAddAll = { viewModel.takeAll().takeIf { it.isNotEmpty() }?.let(onAddToCart) },
+        onAddSelected = { viewModel.takeSelected().takeIf { it.isNotEmpty() }?.let(onAddToCart) },
         onGoCart = onGoCart,
         onRetry = viewModel::retry,
+        onReloadCatalog = viewModel::loadCatalog,
         onReset = viewModel::reset,
         onBack = onBack,
     )
@@ -128,12 +128,16 @@ fun AiShoppingContent(
     onRetry: () -> Unit,
     onReset: () -> Unit,
     onBack: (() -> Unit)?,
+    onToggleExpanded: () -> Unit = {},
+    onAddAll: () -> Unit = {},
+    onAddSelected: () -> Unit = {},
+    onReloadCatalog: () -> Unit = {},
     timeLabel: String = todayLabel(),
     initialCartExpanded: Boolean = false,
 ) {
     var cartExpanded by rememberSaveable { mutableStateOf(initialCartExpanded) }
     val listState = rememberLazyListState()
-    val itemCount = state.messages.size + (if (state.candidates.isNotEmpty()) 2 else 0) + (if (state.isGenerating || state.error != null) 1 else 0)
+    val itemCount = state.messages.size + (if (state.candidates.isNotEmpty()) 3 else 0) + (if (state.isGenerating || state.error != null) 1 else 0)
     LaunchedEffect(itemCount) { if (itemCount > 0) listState.animateScrollToItem(itemCount) }
 
     Column(
@@ -154,7 +158,14 @@ fun AiShoppingContent(
                     verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                 ) {
                     item { TimeLabel(timeLabel) }
-                    if (state.messages.isEmpty()) item { Greeting(onExample = onSend) }
+                    if (state.catalogMissing) item {
+                        ContentStateCard(
+                            BcIcons.warning, "매장 상품 정보를 불러오지 못했어요",
+                            "인터넷에 연결한 뒤 다시 시도해 주세요. 한 번 받아 두면 비행기 모드에서도 추천할 수 있어요.",
+                            "다시 시도", onReloadCatalog,
+                        )
+                    }
+                    if (state.messages.isEmpty() && !state.catalogMissing) item { Greeting(onExample = onSend) }
                     items(state.messages) { m -> if (m.fromUser) UserBubble(m.text) else AiMessage(m.text) }
                     when {
                         state.isGenerating -> item {
@@ -169,9 +180,21 @@ fun AiShoppingContent(
                         state.candidates.isNotEmpty() -> {
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                                    state.candidates.forEach { c -> CandidateRow(c, c.productId in state.selectedIds) { onToggle(c.productId) } }
+                                    state.visibleCandidates.forEach { c ->
+                                        CandidateRow(c, checked = c.productId in state.selectedIds, added = c.productId in state.addedIds) { onToggle(c.productId) }
+                                    }
+                                    if (state.hiddenCount > 0) ExpandToggle(state.expanded, state.hiddenCount, onToggleExpanded)
                                     BudgetCard(state.estimatedTotal, state.budget, state.budgetUsagePercent, state.budgetLeft)
                                 }
+                            }
+                            item {
+                                AddToCartCard(
+                                    selectedCount = state.selectedIds.size,
+                                    selectedTotal = state.selectedTotal,
+                                    onAddAll = onAddAll,
+                                    onAddSelected = onAddSelected,
+                                    enabled = !state.isGenerating,
+                                )
                             }
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
@@ -185,10 +208,10 @@ fun AiShoppingContent(
             }
             if (cartExpanded) CartSheet(state, Modifier.align(Alignment.BottomCenter))
         }
-        val count = state.selectedIds.size
+        val count = state.addedIds.size
         FloatingCartBar(
             count = count,
-            amountText = state.selectedTotal.toWon(),
+            amountText = state.addedTotal.toWon(),
             // 담기 버튼에서 이미 장바구니에 넣었으므로, 여기서는 장바구니 화면으로 가서 확인만 한다.
             onClick = { if (count > 0) onGoCart() else cartExpanded = !cartExpanded },
             title = "장바구니 확인",
@@ -288,16 +311,22 @@ private fun AiNotice(text: String) {
     }
 }
 
-/** 피그마 AiCandidateRow: 테두리 카드 · 파스텔 아이콘 · 이름/가격 · 담기 버튼(담으면 초록 체크). */
+/**
+ * 피그마 AiCandidateRow: 테두리 카드 · 체크 원 · 파스텔 아이콘 · 이름/가격(+이유). 줄 전체를 눌러 체크한다(설계안 2-1c).
+ * 이미 장바구니에 담은 후보는 "담음" 표시.
+ */
 @Composable
-private fun CandidateRow(c: Candidate, added: Boolean, onToggle: () -> Unit) {
+private fun CandidateRow(c: Candidate, checked: Boolean, added: Boolean, onToggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
+        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background)
+            .border(1.dp, if (checked) BcColor.Primary else BcColor.Line, CardShape)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
             .padding(BcSpace.sm.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 22, inCircle = false)
+        CheckCircle(checked)
+        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 22, inCircle = false, imageUrl = c.imageUrl)
         Column(Modifier.weight(1f)) {
             Text(c.name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // 가격은 카탈로그 값(출력 검증에서 덮어쓴 값)만 표시한다.
@@ -305,8 +334,55 @@ private fun CandidateRow(c: Candidate, added: Boolean, onToggle: () -> Unit) {
                 if (c.quantity > 1) "${c.unitPrice.toWon()} × ${c.quantity}" else c.unitPrice.toWon(),
                 style = BcType.caption12, color = BcColor.Sub,
             )
+            if (c.reason.isNotBlank()) Text(c.reason, style = BcType.caption11, color = BcColor.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        AddCartButton(added, onToggle)
+        if (added) Text("담음", style = BcType.label12, color = BcColor.Success)
+    }
+}
+
+/** 동그란 체크(BcCheckRow 와 같은 모양, 글자 없음). */
+@Composable
+private fun CheckCircle(checked: Boolean) {
+    Box(
+        Modifier.size(22.dp).clip(CircleShape)
+            .background(if (checked) BcColor.Primary else BcColor.Background)
+            .border(1.5.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** 예산으로 5개를 넘게 추천했을 때만: "N개 더 보기 ∨" / "접기 ∧". */
+@Composable
+private fun ExpandToggle(expanded: Boolean, hiddenCount: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(CardShape).clickable(onClick = onClick).padding(vertical = BcSpace.sm.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (expanded) "접기" else "${hiddenCount}개 더 보기", style = BcType.label12, color = BcColor.NeutralText)
+        Icon(if (expanded) BcIcons.up else BcIcons.down, null, tint = BcColor.NeutralText, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** 설계안 2-1c: "장바구니에 담아드릴까요?" + [모두 담기] [선택한 것만 담기]. 체크한 상품 합계를 함께 보여 준다. */
+@Composable
+private fun AddToCartCard(selectedCount: Int, selectedTotal: Int, onAddAll: () -> Unit, onAddSelected: () -> Unit, enabled: Boolean) {
+    Column(
+        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.md.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Text("장바구니에 담아드릴까요?", style = BcType.body15Regular, color = BcColor.Text)
+        Text(
+            if (selectedCount == 0) "담고 싶은 상품을 눌러 고르거나, 모두 담을 수 있어요."
+            else "선택한 상품 ${selectedCount}개 · ${selectedTotal.toWon()}",
+            style = BcType.caption12, color = BcColor.Sub,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+            BcButton("모두 담기", onAddAll, Modifier.weight(1f), type = BcButtonType.Secondary, enabled = enabled)
+            BcButton("선택한 것만 담기", onAddSelected, Modifier.weight(1f), enabled = enabled && selectedCount > 0)
+        }
     }
 }
 
@@ -371,7 +447,7 @@ private fun InputBar(value: String, onValueChange: (String) -> Unit, enabled: Bo
 /** 피그마 aiCartOverlay: 장바구니 바를 펼치면 담은 상품 · 수량 · 가격 · 상품 합계. */
 @Composable
 private fun CartSheet(state: AiShoppingUiState, modifier: Modifier) {
-    val picked = state.candidates.filter { it.productId in state.selectedIds }
+    val picked = state.addedCandidates
     Column(
         modifier.fillMaxWidth()
             .shadow(16.dp, RoundedCornerShape(topStart = BcRadius.card.dp, topEnd = BcRadius.card.dp))
@@ -384,10 +460,10 @@ private fun CartSheet(state: AiShoppingUiState, modifier: Modifier) {
             Text("장바구니", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
             Text("상품 합계", style = BcType.caption12, color = BcColor.Sub)
             Spacer(Modifier.size(BcSpace.sm.dp))
-            Text(state.selectedTotal.toWon(), style = BcType.title18, color = BcColor.Navy)
+            Text(state.addedTotal.toWon(), style = BcType.title18, color = BcColor.Navy)
         }
         if (picked.isEmpty()) {
-            Text("담은 상품이 없어요. 추천 상품의 담기 버튼을 눌러 주세요.", style = BcType.body14Regular, color = BcColor.Sub)
+            Text("담은 상품이 없어요. 추천 아래 담기 버튼을 눌러 주세요.", style = BcType.body14Regular, color = BcColor.Sub)
         }
         picked.forEach { c ->
             Row(verticalAlignment = Alignment.CenterVertically) {

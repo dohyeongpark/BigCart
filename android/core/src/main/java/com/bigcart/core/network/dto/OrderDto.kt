@@ -94,6 +94,10 @@ data class OrderItemDto(
     val quantity: Int,
     val price: Int,
     val status: ItemStatus,
+    /** 상품평을 쓸 때 보내는 주문 품목 id(서버 order_item.id). */
+    val orderItemId: Long? = null,
+    /** 이 품목에 쓴 상품평 id. 아직 안 썼으면 null. */
+    val reviewId: Long? = null,
     /** 상품 사진 주소(서버 product.image). 서버가 안 주거나 없으면 null 이고 화면은 아이콘을 그린다. */
     val imageUrl: String? = null,
 )

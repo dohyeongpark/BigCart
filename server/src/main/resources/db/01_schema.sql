@@ -273,7 +273,21 @@ CREATE TABLE notification (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 13. 상품 설명 (코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 \n 으로 나눔).
+-- 13. 찜 목록
+--     created_at 은 목록을 찜한 순서로 정렬하는 데 쓰므로 다른 테이블과 달리 밀리초까지 둔다.
+-- ---------------------------------------------------------------------
+CREATE TABLE wishlist (
+  user_id    BIGINT      NOT NULL,
+  product_id BIGINT      NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (user_id, product_id),
+  KEY idx_wishlist_product (product_id),
+  CONSTRAINT fk_wishlist_user    FOREIGN KEY (user_id)    REFERENCES users (id)   ON DELETE CASCADE,
+  CONSTRAINT fk_wishlist_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 14. 상품 설명 (코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 \n 으로 나눔).
 --     설명이 있는 상품만 행이 있다
 -- ---------------------------------------------------------------------
 CREATE TABLE product_description (
@@ -284,7 +298,7 @@ CREATE TABLE product_description (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 14. 상품정보제공 고시 항목 (원산지, 보관방법 등). seq 는 코스트코 몰 표시 순서
+-- 15. 상품정보제공 고시 항목 (원산지, 보관방법 등). seq 는 코스트코 몰 표시 순서
 -- ---------------------------------------------------------------------
 CREATE TABLE product_notice (
   product_id BIGINT       NOT NULL,

@@ -33,6 +33,11 @@ data class ProductDetailDto(
     val category: String,
     val price: Int,
     val imageUrl: String? = null,
+    /**
+     * 상품 사진 여러 장(상세 화면 넘기기용). 서버가 주는 순서대로 보여 준다.
+     * TODO(B-서버): 서버 product 는 사진 1장(image)만 있어 아직 오지 않는다. 오지 않으면 imageUrl 1장만 쓴다. TODO(명세 9장)
+     */
+    val imageUrls: List<String> = emptyList(),
     val unit: String? = null,
     val description: String? = null,
     val rating: Double? = null,
@@ -61,6 +66,27 @@ data class ReviewDto(
     val rating: Int,
     val content: String,
 )
+
+/** POST /api/products/{productId}/reviews 요청. 받은 주문 품목 하나에 하나만 쓸 수 있다(서버 ReviewCreateRequestDto). */
+@Serializable
+data class ReviewCreateRequest(
+    val orderItemId: Long,
+    val rating: Int,
+    val content: String,
+)
+
+/** PUT /api/reviews/{reviewId} 요청. 별점과 본문을 통째로 바꾼다. */
+@Serializable
+data class ReviewUpdateRequest(
+    val rating: Int,
+    val content: String,
+)
+
+/** 상품평 입력 규칙. 서버 ReviewCreateRequestDto 와 같다(별점 1~5, 본문 1~1000자). */
+object ReviewRule {
+    const val MAX_RATING = 5
+    const val MAX_CONTENT = 1_000
+}
 
 @Serializable
 data class PageResponse<T>(

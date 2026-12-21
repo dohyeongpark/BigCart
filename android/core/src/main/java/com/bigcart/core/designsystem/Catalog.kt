@@ -50,6 +50,8 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -70,6 +72,9 @@ object BcIcons {
     val check: ImageVector = Icons.Default.Check
     val close: ImageVector = Icons.Default.Close
     val cart: ImageVector = Icons.Outlined.ShoppingCart
+    /** 카테고리 상품 보기 전환: 카드(2열) / 리스트. */
+    val gridView: ImageVector = Icons.Outlined.GridView
+    val listView: ImageVector = Icons.AutoMirrored.Outlined.ViewList
     val addCart: ImageVector = Icons.Outlined.AddShoppingCart
     val orders: ImageVector = Icons.AutoMirrored.Outlined.ReceiptLong
     val sparkle: ImageVector = Icons.Outlined.StarOutline
