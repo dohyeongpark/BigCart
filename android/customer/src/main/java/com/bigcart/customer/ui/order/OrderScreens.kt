@@ -2,6 +2,7 @@ package com.bigcart.customer.ui.order
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,33 +126,66 @@ fun OrderListScreen(onOrder: (Long) -> Unit, vm: OrderListViewModel = hiltViewMo
             is UiState.Success -> if (d.data.isEmpty()) {
                 ContentState(BcIcons.orders, "아직 주문한 내역이 없어요", "AI 장보기로 1분 만에 주문해 보세요")
             } else {
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(d.data, key = { it.id }) { o ->
-                        Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOrder(o.id) }) {
-                            BcCard {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("주문번호 ${o.id}", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
-                                        Text(
-                                            o.status.label, style = BcType.label12,
-                                            color = if (o.status == OrderStatus.CANCELED) BcColor.ErrorText else BcColor.Primary,
-                                        )
-                                    }
-                                    Text("${o.storeName} · 상품 ${o.itemCount}개", style = BcType.body15Medium, color = BcColor.Text)
-                                    Text(o.totalAmount.toWon(), style = BcType.price, color = BcColor.Text)
-                                    if (o.status.isPast) {
-                                        BcButton(
-                                            if (reordering == o.id) "담는 중..." else "재주문", { vm.reorder(o.id) },
-                                            Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
-                                        )
-                                    }
-                                }
+                // 시안 12-21 customerOrderHistoryScreen: "진행 중인 주문" / "지난 주문 N건" 으로 나눠 카드로 보여 준다.
+                val (past, active) = d.data.partition { it.status.isPast }
+                LazyColumn(
+                    contentPadding = PaddingValues(BcSpace.lg.dp),
+                    verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+                ) {
+                    if (active.isNotEmpty()) {
+                        item { SectionHeader("진행 중인 주문", trailing = "${active.size}건") }
+                        items(active, key = { it.id }) { o -> OrderHistoryCard(o, { onOrder(o.id) }) }
+                    }
+                    if (past.isNotEmpty()) {
+                        item { SectionHeader("지난 주문", trailing = "${past.size}건") }
+                        items(past, key = { it.id }) { o ->
+                            OrderHistoryCard(o, { onOrder(o.id) }) {
+                                BcButton(
+                                    if (reordering == o.id) "담는 중..." else "다시 담기", { vm.reorder(o.id) },
+                                    Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** 주문내역 카드에 쓰는 상태 이름. 시안은 완료를 "배달 완료" 로 적는다(진행 바 라벨은 그대로 둔다). */
+private fun OrderStatus.historyLabel() = if (this == OrderStatus.COMPLETED) "배달 완료" else label
+
+/** 시안 12-21 주문내역 카드: "주문 #1024" + 상태 배지, 매장, 문 앞 배송·주문일, 상품 금액, 아래 버튼. */
+@Composable
+private fun OrderHistoryCard(o: OrderSummaryDto, onClick: () -> Unit, bottom: (@Composable () -> Unit)? = null) {
+    val shape = RoundedCornerShape(BcRadius.card.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(BcColor.Background).border(1.dp, BcColor.Line, shape)
+            .clickable(onClickLabel = "주문 상세 보기", onClick = onClick).padding(BcSpace.lg.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("주문 #${o.id}", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            val done = o.status == OrderStatus.COMPLETED
+            val canceled = o.status == OrderStatus.CANCELED
+            Text(
+                o.status.historyLabel(), style = BcType.label12,
+                color = if (done) BcColor.SuccessText else if (canceled) BcColor.ErrorText else BcColor.Primary,
+                modifier = Modifier.clip(RoundedCornerShape(BcRadius.button.dp))
+                    .background(if (done) BcColor.SuccessSurface else if (canceled) BcColor.ErrorSurface else BcColor.InfoSurface)
+                    .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
+            )
+        }
+        Text(o.storeName, style = BcType.body15Medium, color = BcColor.Text)
+        // TODO(B-서버): 목록 응답에 배달 시간대·품목 이름이 없어 주문일과 "상품 N개" 로 보여 준다(시안: "토요일 오후 6:00", 품목 3줄).
+        Text("문 앞 배송 · ${o.createdAt.take(10).replace('-', '.')}", style = BcType.caption12, color = BcColor.Sub)
+        Text("상품 ${o.itemCount}개", style = BcType.body14Regular, color = BcColor.Text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("상품 금액", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
+            Text(o.totalAmount.toWon(), style = BcType.price, color = BcColor.Navy)
+        }
+        bottom?.invoke()
     }
 }
 
