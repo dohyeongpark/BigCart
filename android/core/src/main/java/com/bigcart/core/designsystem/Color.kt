@@ -35,6 +35,8 @@ object BcColor {
     val Purple = Color(0xFF7B5CF0)
     val PeachSurface = Color(0xFFFFF1DC)
     val GreenSurface = Color(0xFFEAF7EE)
+    /** 상품평 별점(채운 별). 상품평 쓰기 시안 기준. */
+    val Star = Color(0xFFC77700)
 }
 
 /** Figma spacing·radius 토큰. */

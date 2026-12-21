@@ -14,6 +14,8 @@ data class CatalogItem(
     val keywords: List<String> = emptyList(),
     /** 용량 표시(예: "30구", "2kg"). 수량 판단용으로 후보표에 넣는다. */
     val unitDesc: String = "",
+    /** 상품 사진 주소(서버 imageUrl). 화면·장바구니 썸네일 표시용이고 모델에는 넘기지 않는다. */
+    val imageUrl: String? = null,
 )
 
 /** 입력에서 정규식으로 먼저 뽑은 제약. 모델에게도 그대로 전달한다. */
@@ -45,6 +47,8 @@ data class Candidate(
     val unitPrice: Int,
     val quantity: Int,
     val reason: String,
+    /** 카탈로그 사진 주소. 장바구니에 담을 때 같이 넘겨 썸네일을 보여 준다. */
+    val imageUrl: String? = null,
 )
 
 enum class RecommendationSource { MODEL, RULE_BASED }

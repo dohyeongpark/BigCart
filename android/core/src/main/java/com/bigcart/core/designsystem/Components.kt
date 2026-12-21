@@ -1,6 +1,7 @@
 package com.bigcart.core.designsystem
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -273,6 +275,38 @@ fun IconBox(icon: ImageVector, description: String?, onClick: () -> Unit, tint: 
     }
 }
 
+/**
+ * 탭 화면(카테고리·마이) TopAppBar 오른쪽 장바구니 버튼. 카트 아이콘은 FloatingCartBar 와 같은 [BcIcons.cart],
+ * 배지 색은 알림 배지와 같은 [BcColor.Accent]. [count] 는 담은 수량 합(0 이면 배지 숨김, 100 이상은 99+).
+ */
+@Composable
+fun CartIconButton(count: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick, onClickLabel = "장바구니 열기"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(BcIcons.cart, if (count > 0) "장바구니 ${count}개" else "장바구니", tint = BcColor.Text, modifier = Modifier.size(24.dp))
+        if (count > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 4.dp)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .clip(CircleShape)
+                    .background(BcColor.Accent)
+                    .padding(horizontal = BcSpace.xs.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (count > 99) "99+" else count.toString(),
+                    style = BcType.caption11.copy(fontWeight = FontWeight.Bold),
+                    color = BcColor.OnPrimary,
+                )
+            }
+        }
+    }
+}
+
 // ---------------- BottomNavigation (Role=Customer / Shopper) ----------------
 
 enum class CustomerTab(val label: String, val icon: ImageVector) {
@@ -421,7 +455,10 @@ private fun ProductThumbIcon(art: ProductArt, iconSize: Int, inCircle: Boolean) 
 
 // ---------------- ProductCard (Grid / List) ----------------
 
-/** 피그마 ProductCard Grid: 테두리 카드 + 썸네일 + 이름 · 가격 · 누적 주문. 담기 버튼은 없다(상세에서 담는다). */
+/**
+ * 피그마 ProductCard Grid: 테두리 카드 + 썸네일 + 이름 · 가격 · 누적 주문.
+ * [onAdd] 가 없으면(홈) 담기 버튼 없이, 있으면(카테고리 카드 보기) 가격 오른쪽에 담기 버튼을 둔다.
+ */
 @Composable
 fun ProductCardGrid(
     name: String,
@@ -431,6 +468,8 @@ fun ProductCardGrid(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     imageUrl: String? = null,
+    onAdd: (() -> Unit)? = null,
+    added: Boolean = false,
 ) {
     Column(
         modifier.clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
@@ -440,8 +479,13 @@ fun ProductCardGrid(
         ProductThumb(art, Modifier.fillMaxWidth().aspectRatio(1.4f), iconSize = 36, imageUrl = imageUrl)
         Spacer(Modifier.height(BcSpace.sm.dp))
         Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
-        if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
+                if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
+            }
+            if (onAdd != null) AddCartButton(added, onAdd)
+        }
     }
 }
 

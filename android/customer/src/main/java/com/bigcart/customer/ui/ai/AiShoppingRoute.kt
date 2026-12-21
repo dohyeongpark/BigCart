@@ -49,7 +49,7 @@ class AiCartViewModel @Inject constructor(
     fun addAll(list: List<Candidate>) = viewModelScope.launch {
         if (list.isEmpty()) return@launch
         runCatching {
-            list.forEach { c -> cart.add(c.productId, storeSelection.storeId.value, c.name, c.unitPrice, c.quantity) }
+            list.forEach { c -> cart.add(c.productId, storeSelection.storeId.value, c.name, c.unitPrice, c.quantity, imageUrl = c.imageUrl) }
         }
             .onSuccess { messages.tryEmit("${list.size}개를 장바구니에 담았어요") }
             .onFailure { messages.tryEmit("장바구니에 담지 못했어요.") }

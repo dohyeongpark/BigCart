@@ -57,7 +57,10 @@ import com.bigcart.customer.ui.auth.LoginViewModel
 import com.bigcart.customer.ui.auth.PostcodeResult
 import com.bigcart.customer.ui.auth.SignupScreen
 import com.bigcart.customer.ui.auth.SignupViewModel
+import com.bigcart.customer.data.CartSummary
+import com.bigcart.customer.ui.cart.CartContent
 import com.bigcart.customer.ui.cart.CartScreen
+import com.bigcart.customer.ui.cart.CartUiState
 import com.bigcart.customer.ui.cart.CartViewModel
 import com.bigcart.customer.ui.category.CategoryScreen
 import com.bigcart.customer.ui.category.CategoryViewModel
@@ -70,7 +73,9 @@ import com.bigcart.customer.ui.mypage.MySheet
 import com.bigcart.customer.ui.mypage.MyPageViewModel
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.notification.NotificationViewModel
+import com.bigcart.customer.ui.order.CheckoutContent
 import com.bigcart.customer.ui.order.CheckoutScreen
+import com.bigcart.customer.ui.order.CheckoutUiState
 import com.bigcart.customer.ui.order.CheckoutViewModel
 import com.bigcart.customer.ui.order.OrderDetailScreen
 import com.bigcart.customer.ui.order.OrderDetailViewModel
@@ -272,6 +277,14 @@ class CustomerScreenshotTest {
         val vm = CategoryViewModel(Products(), cartRepo(emptyList()), StoreSelection()).also { it.select("간식"); it.selectSub("견과류") }
         shot("category_snack_nut") { WithTabs(CustomerTab.Category) { CategoryScreen("간식", {}, vm) } }
     }
+
+    /** 카드(2열) 보기 + 낮은 가격순, 장바구니 배지. */
+    @Test fun category_grid_priceLow() {
+        val vm = CategoryViewModel(Products(), cartRepo(), StoreSelection()).also {
+            it.select(""); it.selectSort(com.bigcart.customer.ui.category.ProductSort.PriceLow); it.toggleLayout()
+        }
+        shot("category_grid_priceLow") { WithTabs(CustomerTab.Category) { CategoryScreen("", {}, vm) } }
+    }
     @Test fun orderList() {
         val vm = OrderListViewModel(Orders(list = ORDER_LIST)).also { it.load() }
         shot("orderList") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
@@ -282,7 +295,7 @@ class CustomerScreenshotTest {
         shot("orderList_empty") { WithTabs(CustomerTab.Orders) { OrderListScreen({}, vm) } }
     }
 
-    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products())) } }
+    @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList()))) } }
 
     @Test fun myPage_stores() = shot("myPage_stores") {
         MyPageContent(MyPageUiState(stores = UiState.Success(FakeData.stores)), MySheet.Stores, {}, {}, {}, {})
@@ -297,14 +310,53 @@ class CustomerScreenshotTest {
         shot("productDetail") { ProductDetailScreen({}, vm) }
     }
 
-    @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection())) }
-    @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection())) }
+    @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection(), Products())) }
+    @Test fun cart_partial() = shot("cart_partial") {
+        CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L)) }, Orders(), StoreSelection(), Products()))
+    }
+    @Test fun cart_all() = shot("cart_all") {
+        CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L, 3L, 7L)) }, Orders(), StoreSelection(), Products()))
+    }
+    @Test fun cart_expanded() = shot("cart_expanded") {
+        CartContent(
+            CartUiState("코스트코 대구점", sampleCart, setOf(2L, 3L, 7L), CartSummary(4, 58_350)),
+            {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, initiallyExpanded = true,
+        )
+    }
+    @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null })) }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products())) }
+
+    /** 주문서 시안: 주소를 정해 서버가 배송 가능이라고 답한 상태. */
+    @Test fun checkout_filled() = shot("checkout_filled") {
+        CheckoutContent(
+            CheckoutUiState(
+                address = "대구 수성구 · 101동 1203호", requestNote = "공동현관을 지나 집 문 앞에 놓아 주세요.",
+                items = checkoutItems, quote = QuoteResponse(34_440, 3_444, 3_500, 41_384), storeDistanceM = 4_800.0,
+            ),
+            {}, {}, {}, {},
+        )
+    }
 
     @Test fun checkout_outOfRange() = shot("checkout_outOfRange") {
-        CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(deliveryAvailable = false), StoreSelection(), { null }))
+        CheckoutContent(
+            CheckoutUiState(
+                address = "서울 중구 세종대로 110", items = checkoutItems, storeDistanceM = 236_000.0,
+                quote = QuoteResponse(
+                    34_440, 3_444, 3_500, 41_384,
+                    deliveryAvailable = false, deliveryUnavailableReason = "선택한 매장에서 20km 이내만 배송할 수 있어요.",
+                ),
+            ),
+            {}, {}, {}, {},
+        )
     }
+
+    private val checkoutItems = listOf(
+        CartItemEntity(1, 1, "플레인 베이글 12입", 8_990, 1),
+        CartItemEntity(2, 1, "무항생제 특란 30구", 9_490, 1),
+        CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 1),
+        CartItemEntity(4, 1, "우유 2.3L×2", 7_980, 1),
+    )
 
     private fun detailVm(o: OrderDetailDto) =
         OrderDetailViewModel(SavedStateHandle(mapOf("orderId" to o.id)), Orders(detail = o)).also { it.load() }

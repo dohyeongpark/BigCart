@@ -19,6 +19,8 @@ val Jua = FontFamily(Font(R.font.jua_regular))
 private val tracking = (-0.01).em // -0.15px
 
 object BcType {
+    /** 쇼퍼 하단 탭 화면 제목(시안 pickingTabScreen 등). */
+    val title24 = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = tracking)
     val title20 = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = tracking)
     val title18 = TextStyle(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = tracking)
     val body15Medium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = tracking)

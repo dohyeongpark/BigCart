@@ -46,6 +46,7 @@ object OutputValidator {
                     unitPrice = item.price,    // 카탈로그 값으로 덮어씀
                     quantity = r.quantity,
                     reason = sanitizeReason(r.reason),
+                    imageUrl = item.imageUrl,  // 카탈로그 값
                 )
             } else {
                 existing.copy(quantity = (existing.quantity + r.quantity).coerceAtMost(MAX_QUANTITY))

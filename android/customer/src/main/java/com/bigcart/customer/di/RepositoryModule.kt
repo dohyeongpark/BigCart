@@ -6,10 +6,12 @@ import com.bigcart.customer.data.remote.RemoteAuthRepository
 import com.bigcart.customer.data.remote.RemoteMemberRepository
 import com.bigcart.customer.data.remote.RemoteOrderRepository
 import com.bigcart.customer.data.remote.RemoteProductRepository
+import com.bigcart.customer.data.remote.RemoteReviewRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.data.repository.ReviewRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -27,6 +29,7 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindAuth(impl: RemoteAuthRepository): AuthRepository
     @Binds @Singleton abstract fun bindProduct(impl: RemoteProductRepository): ProductRepository
     @Binds @Singleton abstract fun bindOrder(impl: RemoteOrderRepository): OrderRepository
+    @Binds @Singleton abstract fun bindReview(impl: RemoteReviewRepository): ReviewRepository
     @Binds @Singleton abstract fun bindMember(impl: RemoteMemberRepository): MemberRepository
     /** 배송 주소 → 좌표(기기 Geocoder). 가짜·실제 서버 모두 같은 것을 쓴다. */
     @Binds @Singleton abstract fun bindAddressLocator(impl: GeocoderAddressLocator): AddressLocator

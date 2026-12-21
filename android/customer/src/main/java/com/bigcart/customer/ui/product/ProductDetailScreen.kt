@@ -119,15 +119,11 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
             is UiState.Success -> {
                 val p = d.data
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    // 상품 이미지 영역 (복숭아색 배경 + 페이지 점)
+                    // 상품 이미지 영역 (복숭아색 배경). 서버 사진이 2장 이상일 때만 넘기기·페이지 점을 보여 준다.
                     Box(Modifier.fillMaxWidth().height(300.dp).background(ProductVisual.art(p.name, p.category).background)) {
+                        ProductImagePager(ProductVisual.art(p.name, p.category), productImages(p), Modifier.fillMaxSize())
                         Box(Modifier.statusBarsPadding()) {
                             IconBox(BcIcons.back, "뒤로", onBack)
-                        }
-                        ProductThumb(ProductVisual.art(p.name, p.category), Modifier.align(Alignment.Center).size(160.dp), iconSize = 56, imageUrl = p.imageUrl)
-                        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.width(14.dp).height(4.dp).clip(CircleShape).background(BcColor.Text))
-                            repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(BcColor.Disabled)) }
                         }
                     }
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -160,7 +156,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                                 modifier = Modifier.padding(vertical = 6.dp),
                             )
                         }
-                        // TODO: 상품평 작성·수정(추가 기능)
+                        // 상품평 쓰기·수정은 받은 품목만 되므로 주문 상세에서 연다(ui/review).
                     }
                 }
                 BottomActionBar {

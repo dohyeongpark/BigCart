@@ -46,6 +46,7 @@ import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentStateCard
+import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
@@ -54,12 +55,16 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.core.util.NameMasker
+import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -79,9 +84,14 @@ class MyPageViewModel @Inject constructor(
     private val members: MemberRepository,
     private val auth: AuthRepository,
     private val products: ProductRepository,
+    cart: CartRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MyPageUiState())
     val state = _state.asStateFlow()
+
+    /** 오른쪽 위 장바구니 버튼 배지(로컬 Room 수량 합). */
+    val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
         viewModelScope.launch { members.getMe().onSuccess { m -> _state.update { it.copy(member = m) } } }
@@ -107,8 +117,10 @@ fun MyPageScreen(
     onNotifications: () -> Unit,
     onOrders: () -> Unit,
     vm: MyPageViewModel = hiltViewModel(),
+    onCart: () -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
     var sheet by rememberSaveable { mutableStateOf<MySheet?>(null) }
     MyPageContent(
@@ -116,6 +128,8 @@ fun MyPageScreen(
         onSheet = { sheet = it; if (it == MySheet.Stores) vm.loadStores() },
         onNotifications = onNotifications, onOrders = onOrders, onLogout = { vm.logout() },
         onRetryStores = { vm.loadStores() },
+        cartCount = cartCount,
+        onCart = onCart,
     )
 }
 
@@ -129,10 +143,12 @@ fun MyPageContent(
     onOrders: () -> Unit,
     onLogout: () -> Unit,
     onRetryStores: () -> Unit = {},
+    cartCount: Int = 0,
+    onCart: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
-            DetailTopAppBar("마이", onBack = null)
+            DetailTopAppBar("마이", onBack = null, actions = { CartIconButton(cartCount, onCart) })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 BcCard {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

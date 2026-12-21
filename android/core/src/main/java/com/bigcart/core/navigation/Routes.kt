@@ -28,6 +28,20 @@ sealed interface Route {
     @Serializable data object OrderList : Route
     @Serializable data class OrderDetail(val orderId: Long) : Route
     @Serializable data object MyPage : Route
+    /** 배달 완료 화면(받은 상품마다 상품평 버튼). 주문 상세의 배달 완료 안내에서 연다. */
+    @Serializable data class DeliveryCompleted(val orderId: Long) : Route
+    /**
+     * 상품평 작성·수정(배달 완료 주문의 담은 품목). [reviewId] 가 있으면 수정.
+     * [orderId]·[imageUrl] 은 화면 위 상품 카드("주문 #id · 배달 완료", 사진) 표시용이라 없어도 된다.
+     */
+    @Serializable data class ReviewEdit(
+        val productId: Long,
+        val productName: String,
+        val orderItemId: Long,
+        val reviewId: Long? = null,
+        val orderId: Long? = null,
+        val imageUrl: String? = null,
+    ) : Route
     @Serializable data object Notifications : Route
     @Serializable data object AiShopping : Route
 
