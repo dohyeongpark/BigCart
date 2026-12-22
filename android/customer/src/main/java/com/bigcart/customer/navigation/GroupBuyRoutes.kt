@@ -11,9 +11,10 @@ sealed interface GroupBuyRoute {
     @Serializable data object SmallCart : GroupBuyRoute
     /** 소액 구매 주문서(배송 시간 선택 → 결제). */
     @Serializable data object SmallCheckout : GroupBuyRoute
-    /** 소액 구매 주문 접수 완료. */
-    @Serializable data class SmallOrderDone(val orderId: Long) : GroupBuyRoute
 }
 
 /** CustomerHome 백스택 항목의 savedStateHandle 키: 소분 구매 탭에서 바로 열 방(수량 선택). 장바구니 "수량 변경" 용. */
 internal const val REQUESTED_SPLIT_ROOM = "requestedSplitRoom"
+
+/** CustomerHome 백스택 항목의 savedStateHandle 키: 소액 주문서에서 막 결제한 방(참여 완료 화면). */
+internal const val JOINED_SPLIT_ROOM = "joinedSplitRoom"

@@ -94,7 +94,8 @@ private val ThumbShape = RoundedCornerShape(BcRadius.thumbnail.dp)
 // ---------------- Button (Primary / Secondary / Text) ----------------
 
 /** [Success]·[Error] 는 쇼퍼 멤버십 시안의 "Request Success"(연초록) · "Request Failed"(연빨강) 버튼. */
-enum class BcButtonType { Primary, Secondary, Text, Success, Error }
+/** Tonal = 연파랑(확인 창의 취소), Danger = 진한 빨강(확인 창의 삭제하기). */
+enum class BcButtonType { Primary, Secondary, Text, Success, Error, Tonal, Danger }
 
 @Composable
 fun BcButton(
@@ -111,6 +112,8 @@ fun BcButton(
         BcButtonType.Text -> Color.Transparent to BcColor.Primary
         BcButtonType.Success -> BcColor.SuccessSurface to BcColor.SuccessText
         BcButtonType.Error -> BcColor.ErrorSurface to BcColor.ErrorText
+        BcButtonType.Tonal -> BcColor.InfoSurface to BcColor.Primary
+        BcButtonType.Danger -> BcColor.ErrorText to BcColor.OnPrimary
     }
     Row(
         modifier
@@ -969,6 +972,8 @@ fun BcFilledField(
     trailingColor: Color = BcColor.SuccessText,
     onTrailingClick: (() -> Unit)? = null,
     error: String? = null,
+    /** 비어 있을 때 칸 안에 보이는 안내. */
+    placeholder: String? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
         Text(label, style = BcType.caption12, color = BcColor.Navy)
@@ -987,7 +992,10 @@ fun BcFilledField(
                     Modifier.fillMaxWidth().height(48.dp).clip(ThumbShape).background(BcColor.Surface).padding(start = BcSpace.md.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f)) { inner() }
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty() && placeholder != null) Text(placeholder, style = BcType.body14Regular, color = BcColor.Sub)
+                        inner()
+                    }
                     if (trailingText != null) {
                         if (onTrailingClick != null) {
                             Box(

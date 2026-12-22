@@ -45,12 +45,15 @@ fun CustomerMainScreen(
     onWishlist: () -> Unit = {},
     /** 소분 구매 수량 선택 → 장바구니 "소액 구매" 탭. */
     onSmallCart: () -> Unit = onCart,
-    /** 다른 화면이 요청한 탭(예: 소액 주문 완료의 "소분 구매 돌아가기"). 열고 나면 [onTabConsumed] 로 지운다. */
+    /** 다른 화면이 요청한 탭(예: 장바구니의 "소분 구매 둘러보기"). 열고 나면 [onTabConsumed] 로 지운다. */
     requestedTab: CustomerTab? = null,
     onTabConsumed: () -> Unit = {},
     /** 장바구니 "수량 변경": 소분 구매 탭에서 이 방의 수량 선택을 연다. */
     requestedSplitRoom: Long? = null,
     onSplitRoomConsumed: () -> Unit = {},
+    /** 소액 주문서에서 결제한 방: 소분 구매 탭에서 참여 완료를 연다. */
+    joinedSplitRoom: Long? = null,
+    onJoinedConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(CustomerTab.Home) }
     LaunchedEffect(requestedTab) {
@@ -59,7 +62,7 @@ fun CustomerMainScreen(
             onTabConsumed()
         }
     }
-    LaunchedEffect(requestedSplitRoom) { if (requestedSplitRoom != null) tab = CustomerTab.GroupBuy }
+    LaunchedEffect(requestedSplitRoom, joinedSplitRoom) { if (requestedSplitRoom != null || joinedSplitRoom != null) tab = CustomerTab.GroupBuy }
     BackHandler(enabled = tab != CustomerTab.Home) { tab = CustomerTab.Home }
     var category by rememberSaveable { mutableStateOf(ProductVisual.categories.first().first) }
     var homeSearch by rememberSaveable { mutableStateOf(false) }
@@ -97,6 +100,8 @@ fun CustomerMainScreen(
                     onExit = { tab = CustomerTab.Home },
                     requestedRoomId = requestedSplitRoom,
                     onRoomConsumed = onSplitRoomConsumed,
+                    joinedRoomId = joinedSplitRoom,
+                    onJoinedConsumed = onJoinedConsumed,
                 )
                 CustomerTab.My -> MyPageScreen(
                     onLoggedOut = onLoggedOut,

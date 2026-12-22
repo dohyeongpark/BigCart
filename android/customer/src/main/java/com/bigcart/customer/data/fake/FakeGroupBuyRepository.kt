@@ -38,8 +38,8 @@ object FakeGroupBuyData {
     val yogurt = product(9002, "무가당 그릭요거트", "400g x 6", 21_990, 6)
     val products = listOf(ramen, yogurt)
 
-    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, listOf(ramen), 2, 4, DELIVERY_FEE_PER_MEMBER)
-    val yogurtRoom = SplitRoom(2, "그릭요거트 같이 나눠요", costcoInnovation, listOf(yogurt), 1, 3, DELIVERY_FEE_PER_MEMBER)
+    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, listOf(ramen), 4, DELIVERY_FEE_PER_MEMBER)
+    val yogurtRoom = SplitRoom(2, "그릭요거트 같이 나눠요", costcoInnovation, listOf(yogurt), 3, DELIVERY_FEE_PER_MEMBER)
 
     fun quote(room: SplitRoom, quantity: Int): SplitQuote {
         val items = room.mainProduct.unitPrice * quantity
@@ -92,14 +92,35 @@ class FakeGroupBuyRepository @Inject constructor(private val productRepo: Produc
     override suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom> = runCatching {
         require(products.isNotEmpty()) { "나눌 상품을 골라 주세요." }
         delay(300)
-        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, products, 1, 0, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER)
+        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, products, 0, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER, isHost = true)
         _rooms.update { listOf(room) + it }
         room
     }
 
+    override suspend fun deleteRoom(roomId: Long): Result<Unit> = runCatching {
+        check(find(roomId).isHost) { "내가 만든 방만 삭제할 수 있어요." }
+        delay(300)
+        _rooms.update { rooms -> rooms.filterNot { it.id == roomId } }
+    }
+
+    override suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom> = runCatching {
+        checkQuantity(find(roomId), quantity)
+        delay(300)
+        setMyQuantity(roomId, quantity)
+        find(roomId)
+    }
+
+    private fun checkQuantity(room: SplitRoom, quantity: Int) =
+        require(quantity in room.minMyQuantity..room.maxMyQuantity) { "고를 수 있는 수량은 ${room.maxMyQuantity}개까지예요." }
+
+    /** 내 수량을 바꾸면 바뀐 만큼 모인 수량도 달라진다. */
+    private fun setMyQuantity(roomId: Long, quantity: Int) = _rooms.update { rooms ->
+        rooms.map { if (it.id == roomId) it.copy(collectedCount = it.collectedCount - it.myQuantity + quantity, myQuantity = quantity) else it }
+    }
+
     override suspend fun quote(roomId: Long, quantity: Int): Result<SplitQuote> = runCatching {
         val room = find(roomId)
-        require(quantity in 1..room.remainingCount) { "고를 수 있는 수량은 ${room.remainingCount}개까지예요." }
+        checkQuantity(room, quantity)
         FakeGroupBuyData.quote(room, quantity)
     }
 
@@ -114,8 +135,7 @@ class FakeGroupBuyRepository @Inject constructor(private val productRepo: Produc
         val slot = FakeGroupBuyData.checkoutInfo.slots.first { it.id == slotId }
         check(!slot.closed) { "마감된 시간대예요." }
         delay(300)
-        // 주문하면 방에 모인 수량이 늘어난다.
-        _rooms.update { rooms -> rooms.map { if (it.id == item.room.id) it.copy(collectedCount = it.collectedCount + item.quote.quantity) else it } }
+        setMyQuantity(item.room.id, item.quote.quantity)
         _smallCart.value = null
         nextOrderId++
     }

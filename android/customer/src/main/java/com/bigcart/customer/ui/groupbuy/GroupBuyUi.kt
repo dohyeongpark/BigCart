@@ -24,6 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.bigcart.core.designsystem.BcButton
+import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
@@ -67,6 +70,19 @@ fun SplitPriceCard(product: SplitProduct, modifier: Modifier = Modifier) = Split
     Text("묶음가 ÷ 묶음 수량 · 100원 단위로 올림", style = BcType.caption12, color = BcColor.Sub)
 }
 
+/** 방 관리 화면(내 방 상세·내 수량 수정)의 한 줄: 회색 라벨 · 굵은 값. */
+@Composable
+fun SplitInfoLine(label: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = BcType.body14Regular, color = BcColor.NeutralText, modifier = Modifier.weight(1f))
+        Text(value, style = BcType.label14, color = BcColor.Navy)
+    }
+}
+
+/** 묶음 수량이 다 모인 방에만 보이는 초록 글자. */
+@Composable
+fun SplitFullLabel() = Text("모집 완료", style = BcType.label14, color = BcColor.SuccessText)
+
 /** 모인 수량 진행 바. 피그마: 파란 바 + 회색 트랙. */
 @Composable
 fun SplitProgressBar(collected: Int, total: Int, modifier: Modifier = Modifier) {
@@ -83,10 +99,15 @@ fun SplitProgressBar(collected: Int, total: Int, modifier: Modifier = Modifier) 
 
 /** "집으로 배달 · 참여자 1명당 배달비 3,500원" 안내 카드. */
 @Composable
-fun SplitDeliveryCard(deliveryFeePerMember: Int, modifier: Modifier = Modifier) = SplitCard(modifier, info = true) {
+fun SplitDeliveryCard(deliveryFeePerMember: Int, modifier: Modifier = Modifier) =
+    SplitNotice("집으로 배달", "참여자 1명당 배달비 ${deliveryFeePerMember.toWon()}", modifier)
+
+/** 연파랑 안내 카드: 남색 굵은 제목 + 작은 설명. */
+@Composable
+fun SplitNotice(title: String, body: String, modifier: Modifier = Modifier) = SplitCard(modifier, info = true) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-        Text("집으로 배달", style = BcType.title18, color = BcColor.Navy)
-        Text("참여자 1명당 배달비 ${deliveryFeePerMember.toWon()}", style = BcType.body14Regular, color = BcColor.Sub)
+        Text(title, style = BcType.label14, color = BcColor.Navy)
+        Text(body, style = BcType.caption12, color = BcColor.Sub)
     }
 }
 
@@ -104,21 +125,51 @@ fun SplitQuoteCard(quote: SplitQuote, modifier: Modifier = Modifier) = SplitCard
 fun SplitQuantityStepper(quantity: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("수량", style = BcType.label14, color = BcColor.Navy, modifier = Modifier.weight(1f))
-        StepButton("−", enabled = quantity > 1, primary = false) { onChange(quantity - 1) }
+        StepButton("−", enabled = quantity > 1) { onChange(quantity - 1) }
         Text(quantity.toString(), style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.width(44.dp))
-        StepButton("+", enabled = quantity < max, primary = true) { onChange(quantity + 1) }
+        StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
+    }
+}
+
+/** 내 수량 수정의 넓은 수량 조절: 왼쪽 끝 [−] · 가운데 "2개" · 오른쪽 끝 [+]. */
+@Composable
+fun SplitWideStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        StepButton("−", enabled = quantity > min) { onChange(quantity - 1) }
+        Text("${quantity}개", style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
+    }
+}
+
+/** 확인 창: 제목·설명, [취소] / 확인 버튼. [danger] 면 확인 버튼이 빨강(방 삭제). */
+@Composable
+fun SplitConfirmDialog(title: String, body: String, confirmLabel: String, danger: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) =
+    Dialog(onDismissRequest = onDismiss) { SplitConfirmCard(title, body, confirmLabel, danger, onDismiss, onConfirm) }
+
+@Composable
+internal fun SplitConfirmCard(title: String, body: String, confirmLabel: String, danger: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).padding(BcSpace.lg.dp + BcSpace.xs.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+    ) {
+        Text(title, style = BcType.title18, color = BcColor.Navy)
+        Text(body, style = BcType.body14Regular, color = BcColor.NeutralText)
+        Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+            BcButton("취소", onDismiss, Modifier.weight(1f), type = BcButtonType.Tonal)
+            BcButton(confirmLabel, onConfirm, Modifier.weight(1f), type = if (danger) BcButtonType.Danger else BcButtonType.Primary)
+        }
     }
 }
 
 @Composable
-private fun StepButton(label: String, enabled: Boolean, primary: Boolean, onClick: () -> Unit) {
+private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(RoundedCornerShape(BcRadius.button.dp))
-            .background(if (primary && enabled) BcColor.InfoSurface else BcColor.Surface)
+            .background(if (enabled) BcColor.InfoSurface else BcColor.Surface)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = BcType.title18, color = if (!enabled) BcColor.Disabled else if (primary) BcColor.Primary else BcColor.NeutralText)
+        Text(label, style = BcType.title18, color = if (enabled) BcColor.Primary else BcColor.NeutralText)
     }
 }
 
