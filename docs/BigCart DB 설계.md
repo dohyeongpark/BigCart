@@ -191,7 +191,7 @@ erDiagram
         varchar address "NOT NULL, 문 앞 배송지"
         varchar request_note "NULL, 고객 요청 사항"
         date delivery_date "NULL (앱이 보내기 전의 일반 주문)"
-        varchar delivery_slot "NULL (소분 주문), CHECK: 14-16|16-18|18-20"
+        time delivery_time "NULL (소분 주문), 고객이 고른 희망 배송 시간"
         decimal fee_rate "스냅샷: 주문 시점 수수료율"
         decimal discount_rate "스냅샷: 주문 시점 할인율"
         boolean surcharge_applied "스냅샷: 할증 적용 여부"
@@ -330,7 +330,7 @@ erDiagram
 | `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED`. API 가 주는 `EXPIRED`(승인 뒤 1년이 지남)는 저장하지 않고 조회할 때 계산한다 |
 | `orders.status` | `PLACED` 접수 → `ASSIGNED` 배정 → `SHOPPING` 장보기 → `PAID` 결제 → `DELIVERING` 배송 → `COMPLETED` 수령, 또는 `CANCELED` |
 | `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소. 소분 주문: `ROOM_LEFT` 방에서 나감, `ROOM_DELETED` 방장이 방을 지움, `ROOM_NOT_FILLED` 마감까지 안 참, `NO_SHOPPER` 배송일 낮 12시까지 수락 없음 |
-| `orders.delivery_slot` | `14-16`, `16-18`, `18-20`. 소분 주문은 시간대를 정하지 않아 NULL |
+| `orders.delivery_time` | 고객이 고른 희망 배송 시간. 11:00~20:00 정각인지는 서버(`DeliverySchedule`)가 검사한다. 소분 주문은 시간을 정하지 않아 NULL |
 | `split_room.status` | `OPEN` 모집 중, `FULL` 다 참(배송이 끝나도 그대로), `CANCELED` 닫힘(삭제, 안 참, 쇼퍼 없음, 품절) |
 | `order_item.status` | `PENDING` 대기, `PICKED` 담음, `SOLD_OUT` 품절 |
 | `notification.type` | `STATUS_CHANGED`, `ITEM_PICKED`, `ITEM_SOLD_OUT`, `AUTO_CANCELED`, `STORE_ARRIVED`, `MEMBERSHIP_RESULT` |
@@ -358,7 +358,7 @@ erDiagram
 | 장바구니 수량 1~999 밖 | `ck_cart_item_qty` |
 | 한 고객의 기본 배송지가 두 곳 | `uk_user_address_default` (기본 배송지 행만 `user_id` 를 넣는 함수 인덱스) |
 | 묶음을 1개 이하로 나누기 | `ck_product_share_unit`, `ck_split_room_product_amounts` |
-| 날짜와 시간대 중 하나만 있는 일반 주문, 날짜가 없거나 시간대가 있는 소분 주문 | `ck_orders_delivery` |
+| 날짜와 시간 중 하나만 있는 일반 주문, 날짜가 없거나 시간이 있는 소분 주문 | `ck_orders_delivery` |
 
 ### 서버 코드가 맡아야 함
 
