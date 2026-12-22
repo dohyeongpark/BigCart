@@ -22,6 +22,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
@@ -130,6 +132,8 @@ data class SmallCheckoutUiState(
     val error: String? = null,
     val placing: Boolean = false,
     val placedOrderId: Long? = null,
+    /** 담아 둔 사이 방의 모집이 끝났다. 결제할 수 없어 방 상세로 보낸다. */
+    val roomClosed: Boolean = false,
 ) {
     val canPay: Boolean get() = point != null && quote?.deliveryAvailable == true && !placing
 }
@@ -167,12 +171,21 @@ class SmallCheckoutViewModel @Inject constructor(
             }
             repo.quote(item.room.id, item.quote.quantities, point)
                 .onSuccess { q -> _state.update { it.copy(checking = false, point = point, quote = q) } }
-                .onFailure { e -> _state.update { it.copy(checking = false, error = e.userMessage()) } }
+                .onFailure { e -> if (!leftClosedRoom(item, e)) _state.update { it.copy(checking = false, error = e.userMessage()) } }
         }
+    }
+
+    /** 모집이 끝나서 실패했으면 방을 다시 받아 두고 [SmallCheckoutUiState.roomClosed] 를 켠다. */
+    private suspend fun leftClosedRoom(item: SmallCartItem, e: Throwable): Boolean {
+        if ((e as? ApiException)?.code != ApiErrorCode.SPLIT_ROOM_CLOSED) return false
+        repo.room(item.room.id)
+        _state.update { it.copy(checking = false, roomClosed = true) }
+        return true
     }
 
     fun place() {
         val s = _state.value
+        val item = s.item ?: return
         val address = s.address.selected?.full ?: return
         val point = s.point ?: return
         if (!s.canPay) return
@@ -181,6 +194,7 @@ class SmallCheckoutViewModel @Inject constructor(
             repo.placeSmallOrder(address, point)
                 .onSuccess { id -> _state.update { it.copy(placedOrderId = id) } }
                 .onFailure { e ->
+                    if (leftClosedRoom(item, e)) return@onFailure
                     messages.tryEmit(e.userMessage())
                     // 그사이 남은 수량이 줄었거나 모집이 끝났을 수 있어 다시 확인한다.
                     check()
@@ -196,12 +210,15 @@ fun SmallCheckoutScreen(
     onBack: () -> Unit,
     /** 결제한 방. 소분 구매 탭에서 참여 완료를 연다. */
     onPlaced: (roomId: Long) -> Unit,
+    /** 모집이 끝난 방. 소분 구매 탭에서 방 상세를 연다. */
+    onClosed: (roomId: Long) -> Unit,
     vm: SmallCheckoutViewModel = hiltViewModel(),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
     LaunchedEffect(s.placedOrderId) { if (s.placedOrderId != null) s.item?.let { onPlaced(it.room.id) } }
+    LaunchedEffect(s.roomClosed) { if (s.roomClosed) s.item?.let { onClosed(it.room.id) } }
     val picker = vm.picker
     BackHandler(enabled = s.address.step != CheckoutStep.Form) { picker.back() }
     when (s.address.step) {

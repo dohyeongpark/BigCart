@@ -77,6 +77,8 @@ import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.ui.auth.userMessage
 import com.bigcart.customer.ui.order.checkoutDateLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -118,6 +120,13 @@ sealed interface GroupBuyPage {
     data class EditQuantity(val roomId: Long) : GroupBuyPage
 }
 
+/** 수량을 고르는 화면이면 그 방. */
+private val GroupBuyPage.quantityRoomId: Long? get() = when (this) {
+    is GroupBuyPage.Quantity -> roomId
+    is GroupBuyPage.EditQuantity -> roomId
+    else -> null
+}
+
 /** 방 관리 확인 창: 07_수정확인 / 02_방장_방삭제_확인. 참여 취소는 시안에 없어 같은 모양으로 더했다. */
 enum class GroupBuyConfirm { EditQuantity, DeleteRoom, Leave }
 
@@ -156,8 +165,11 @@ data class GroupBuyUiState(
     val candidates: kotlin.collections.List<SplitProduct> get() {
         return products.filter { p -> form.products.none { it.id == p.id } && p.fullName.contains(searched, ignoreCase = true) }
     }
-    /** 고른 수량의 금액을 서버에서 받았다. 받기 전에는 담거나 바꿀 수 없다. */
-    val quoted: Boolean get() = quantities.isNotEmpty() && quote?.quantities == quantities
+    /**
+     * 담거나 바꿀 수 있다. 수량을 바꾼 뒤 새 금액을 기다리는 동안에도 켜 두어 버튼이 깜빡이지 않게 한다.
+     * 금액과 남은 수량은 담기·수정 요청에서 서버가 다시 확인한다.
+     */
+    val canSubmit: Boolean get() = quantities.isNotEmpty() && quote != null && !busy
 }
 
 @HiltViewModel
@@ -173,13 +185,14 @@ class GroupBuyViewModel @Inject constructor(
     /** 오른쪽 위 장바구니 배지. 홈·카테고리·마이 탭과 같은 장바구니 저장소를 봐서 어느 탭에서나 숫자가 같다. */
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private var quoteJob: Job? = null
 
     init {
         loadStores()
         // 방이 다 차거나 취소되면 주문 알림이 온다. 어느 방인지는 알림에 없어 목록을 다시 받는다.
         viewModelScope.launch { FcmEventBus.events.collect { refreshRooms() } }
-        // 수량을 고르는 사이 다른 사람이 참여해 남은 수량이 줄 수 있다.
-        viewModelScope.launch { repo.rooms.collect { fitQuantities() } }
+        // 수량을 고르는 사이 다른 사람이 참여해 남은 수량이 줄거나 모집이 끝날 수 있다. 내 요청으로 바뀐 것은 그 요청이 끝난 뒤 처리한다.
+        viewModelScope.launch { repo.rooms.collect { if (!_state.value.busy) followRoom() } }
     }
 
     /** 방 목록을 다시 받는다. 이미 보여 준 목록이 있으면 실패해도 그대로 둔다. */
@@ -282,20 +295,33 @@ class GroupBuyViewModel @Inject constructor(
         }
         _state.update { it.copy(page = GroupBuyPage.Quantity(roomId, fromCart), quantities = start, quote = null) }
         reloadRoom(roomId)
-        if (!fitQuantities()) requote(roomId, start)
+        if (!followRoom()) requote(roomId, start)
     }
 
     /** [q] 가 0 이면 그 상품은 사지 않는다. 고를 수 있는 수량보다 크면 최대 수량으로 낮춘다. */
     fun setQuantity(productId: Long, q: Int) {
-        val roomId = when (val page = _state.value.page) {
-            is GroupBuyPage.Quantity -> page.roomId
-            is GroupBuyPage.EditQuantity -> page.roomId
-            else -> return
-        }
+        val roomId = _state.value.page.quantityRoomId ?: return
         val quantities = _state.value.quantities.let { if (q > 0) it + (productId to q) else it - productId }
         // 모두 0 이면 물어볼 금액이 없다.
         _state.update { it.copy(quantities = quantities, quote = it.quote.takeIf { quantities.isNotEmpty() }) }
-        if (!fitQuantities()) requote(roomId, quantities)
+        if (!followRoom()) requote(roomId, quantities)
+    }
+
+    /** 수량을 고르는 화면을 지금 방 상태에 맞춘다. 모집이 끝났으면 방 상세로 가고, 아니면 [fitQuantities]. 바꾼 것이 있으면 true. */
+    private fun followRoom(): Boolean {
+        val roomId = _state.value.page.quantityRoomId ?: return false
+        val room = repo.rooms.value?.firstOrNull { it.id == roomId } ?: return false
+        if (room.isRecruiting()) return fitQuantities()
+        showClosed(roomId)
+        return true
+    }
+
+    /** 수량을 고르던 방의 모집이 끝났다. 더 고를 수 없으니 방 상세를 열고 한 번만 알린다. */
+    private fun showClosed(roomId: Long) {
+        if (_state.value.page.quantityRoomId != roomId) return // 이미 옮겼다.
+        quoteJob?.cancel()
+        _state.update { it.copy(page = GroupBuyPage.Detail(roomId), confirm = null) }
+        messages.tryEmit(ApiErrorCode.SPLIT_ROOM_CLOSED.message)
     }
 
     /**
@@ -325,20 +351,30 @@ class GroupBuyViewModel @Inject constructor(
         return true
     }
 
-    /** [quantities] 로 보낸 요청이 실패했다. 남은 수량을 넘겼으면 방을 다시 받아 [fitQuantities] 의 안내만 보여 준다. */
+    /** [quantities] 로 보낸 요청이 실패했다. 남은 수량을 넘겼거나 모집이 끝났으면 방을 다시 받아 [followRoom] 의 안내만 보여 준다. */
     private suspend fun quantityFailed(roomId: Long, quantities: Map<Long, Int>, e: Throwable) {
-        if ((e as? ApiException)?.code == ApiErrorCode.SPLIT_QUANTITY_EXCEEDED) {
-            if (_state.value.quantities != quantities) return // 그사이 수량이 바뀌어 지난 요청이다.
-            repo.room(roomId)
-            fitQuantities()
-            if (_state.value.quantities != quantities) return
+        when ((e as? ApiException)?.code) {
+            ApiErrorCode.SPLIT_ROOM_CLOSED -> {
+                repo.room(roomId)
+                showClosed(roomId)
+                return
+            }
+            ApiErrorCode.SPLIT_QUANTITY_EXCEEDED -> {
+                if (_state.value.quantities != quantities) return // 그사이 수량이 바뀌어 지난 요청이다.
+                repo.room(roomId)
+                if (followRoom() || _state.value.quantities != quantities || _state.value.page.quantityRoomId != roomId) return
+            }
+            else -> Unit
         }
         messages.tryEmit(e.userMessage())
     }
 
+    /** 고른 수량의 금액을 서버에 묻는다. −, + 를 이어서 누르는 동안은 기다렸다가 마지막 수량만 묻는다. */
     private fun requote(roomId: Long, quantities: Map<Long, Int>) {
+        quoteJob?.cancel()
         if (quantities.isEmpty()) return
-        viewModelScope.launch {
+        quoteJob = viewModelScope.launch {
+            if (_state.value.quote != null) delay(QUOTE_DELAY_MS) // 보여 줄 금액이 없으면 바로 묻는다.
             repo.quote(roomId, quantities)
                 .onSuccess { quote -> _state.update { if (it.quantities == quantities) it.copy(quote = quote) else it } }
                 .onFailure { e -> quantityFailed(roomId, quantities, e) }
@@ -416,7 +452,10 @@ class GroupBuyViewModel @Inject constructor(
         return true
     }
 
-    private companion object { const val MAX_TITLE = 30 }
+    private companion object {
+        const val MAX_TITLE = 30
+        const val QUOTE_DELAY_MS = 300L
+    }
 }
 
 /**
@@ -595,10 +634,10 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>?, a: GroupBuyActi
                 }
                 is GroupBuyPage.Joined -> if (room != null) BottomActionBar(BcSpace.lg) { BcButton("내가 참여한 방 보기", { a.onRoom(room.id) }, wide) }
                 is GroupBuyPage.EditQuantity -> if (room != null) BottomActionBar(BcSpace.lg) {
-                    BcButton("확인", { a.onAsk(GroupBuyConfirm.EditQuantity) }, wide, enabled = s.quoted && !s.busy)
+                    BcButton("확인", { a.onAsk(GroupBuyConfirm.EditQuantity) }, wide, enabled = s.canSubmit)
                 }
                 is GroupBuyPage.Quantity -> if (room != null) BottomActionBar(BcSpace.lg) {
-                    BcButton("소액 구매에 담기", a.onPutSmallCart, wide, enabled = s.quoted && !s.busy)
+                    BcButton("소액 구매에 담기", a.onPutSmallCart, wide, enabled = s.canSubmit)
                 }
                 else -> Unit
             }

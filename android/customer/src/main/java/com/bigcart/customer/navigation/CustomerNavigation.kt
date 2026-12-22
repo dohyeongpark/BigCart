@@ -169,6 +169,8 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     composable<GroupBuyRoute.SmallCheckout> {
         SmallCheckoutScreen(
             onBack = back,
+            // 수량 선택을 열면 모집이 끝난 방이라 바로 방 상세로 바뀐다.
+            onClosed = toSplitQuantity,
             // 결제 뒤 주문서·장바구니는 백스택에서 뺀다(뒤로 가기로 다시 결제하지 않게).
             onPlaced = { roomId ->
                 runCatching { navController.getBackStackEntry(Route.CustomerHome).savedStateHandle[JOINED_SPLIT_ROOM] = roomId }
