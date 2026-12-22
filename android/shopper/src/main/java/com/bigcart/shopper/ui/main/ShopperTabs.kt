@@ -73,6 +73,8 @@ import com.bigcart.shopper.ui.common.formatKoreanTime
 import com.bigcart.shopper.ui.common.shopperLabel
 import com.bigcart.shopper.ui.home.ShopperBell
 import com.bigcart.shopper.ui.home.ShopperHomeData
+import com.bigcart.shopper.ui.common.onePerSplitRoom
+import com.bigcart.shopper.ui.common.splitText
 
 /*
  * 쇼퍼 하단 탭 시안(docs/figma/shopper 의 pickingTabScreen · deliveryTabScreen · myTabScreen, 2026-12-20).
@@ -150,7 +152,7 @@ private fun Pill(text: String, background: Color, color: Color) {
 
 @Composable
 private fun ActiveOrderCard(o: ShopperOrderSummaryDto, button: String, onClick: () -> Unit, content: @Composable () -> Unit) =
-    ActiveCard("주문 #${o.id}", o.status, button, onClick, content = content)
+    ActiveCard(o.splitRoom?.title ?: "주문 #${o.id}", o.status, button, onClick, content = content)
 
 /** 시안의 연파랑 주문 카드: 제목(주문 번호) + 상태 알약 + 내용 + 큰 버튼. */
 @Composable
@@ -180,12 +182,12 @@ private fun PickingCard(o: ShopperOrderSummaryDto, detail: ShopperOrderDetailDto
     }
     ActiveOrderCard(o, button, onClick) {
         Text(
-            listOfNotNull("문 앞 배송", o.destination ?: detail?.address).joinToString(" · "),
+            o.splitRoom?.let { "소분 구매 · 배송지 ${it.orders.size}곳" } ?: listOfNotNull("문 앞 배송", o.destination ?: detail?.address).joinToString(" · "),
             style = BcType.body14Regular, color = BcColor.NeutralText, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         // 매장에 도착하기 전에는 담은 품목이 없어 진행 막대를 그리지 않는다.
         if (detail == null || pending == null || o.status == OrderStatus.ASSIGNED) {
-            Text("상품 ${o.itemCount}개", style = BcType.body14Medium, color = BcColor.Navy)
+            Text(o.splitRoom?.let { "${it.productName} · 1묶음을 ${it.splitText}" } ?: "상품 ${o.itemCount}개", style = BcType.body14Medium, color = BcColor.Navy)
         } else {
             val picked = detail.items.count { it.status == ItemStatus.PICKED }
             val soldOut = detail.items.count { it.status == ItemStatus.SOLD_OUT }
@@ -213,13 +215,13 @@ private fun TrackBar(fraction: Float) {
 
 /** @param orderId 장보는 주문이 여러 건일 때만 어느 주문 품목인지 보여 준다. */
 @Composable
-private fun NextItemCard(item: ShopperOrderItemDto, orderId: Long?, onClick: () -> Unit) {
+private fun NextItemCard(item: ShopperOrderItemDto, orderId: Long?, split: Boolean, onClick: () -> Unit) {
     BcCard(Modifier.fillMaxWidth().clip(CardShape).clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
             ProductThumb(ProductVisual.art(item.name), Modifier.size(48.dp), inCircle = false, imageUrl = item.imageUrl)
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (item.quantity > 1) "${item.name} · ${item.quantity}개" else item.name,
+                    if (split) "${item.name} · 1묶음" else if (item.quantity > 1) "${item.name} · ${item.quantity}개" else item.name,
                     style = BcType.body14Medium, color = BcColor.Text,
                 )
                 Text(
@@ -271,22 +273,24 @@ internal fun ShopperDeliveryTab(
     }
     when (tab) {
         DeliveryPurchaseTab.Regular -> RegularDeliveryList(state, onOrder, onRetry, refreshing, onRefresh, bell, tabs)
-        DeliveryPurchaseTab.Split -> SplitDeliveryList(split, bell, tabs)
+        DeliveryPurchaseTab.Split -> SplitDeliveryList(split, (state as? UiState.Success)?.data, onOrder, bell, tabs)
     }
 }
 
 @Composable
-private fun SplitDeliveryList(split: SplitDeliveryUi, bell: ShopperBell, tabs: @Composable () -> Unit) =
+private fun SplitDeliveryList(split: SplitDeliveryUi, home: ShopperHomeData?, onOrder: (Long) -> Unit, bell: ShopperBell, tabs: @Composable () -> Unit) =
     OrdersTab("배달", bell, split.state, split.onRetry, split.refreshing, split.onRefresh, tabs) { rooms ->
-        item { SectionHeader("진행 중인 소분 배달", trailing = "${rooms.size}건") }
-        if (rooms.isEmpty()) {
-            item { ContentStateCard(BcIcons.truck, "배달할 소분 구매가 없어요", "결제를 마친 소분 구매 방이 여기에 보여요.") }
+        val picking = home?.myOrders.orEmpty().onePerSplitRoom().filter { it.splitRoom != null && it.status in pickingStatuses }
+        if (rooms.isNotEmpty() || picking.isEmpty()) item { SectionHeader("진행 중인 소분 배달", trailing = "${rooms.size}건") }
+        if (rooms.isEmpty() && picking.isEmpty()) {
+            item { ContentStateCard(BcIcons.truck, "진행 중인 소분 구매가 없어요", "새 배송 탭에서 소분 구매를 수락하면 여기에 보여요.") }
         }
         items(rooms, key = { it.roomId }) { SplitDeliveryCard(it, split) }
         if (rooms.isNotEmpty()) {
             item { SectionHeader("배달 전 확인") }
             item { CheckCard("참여자마다 수량을 나눠 담아 주세요.", "이름과 수량, 배송지가 맞는지 확인해요.") }
         }
+        if (picking.isNotEmpty()) pickingSection(picking, home?.details.orEmpty(), onOrder)
     }
 
 /**
@@ -330,7 +334,7 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
                 type = BcButtonType.Secondary, leadingIcon = BcIcons.directions,
             )
         } else {
-            Text("출발하면 매장에서 가까운 순으로 배송해요.", style = BcType.caption12, color = BcColor.NeutralText)
+            Text("매장에서 가까운 순으로 배송해요.", style = BcType.caption12, color = BcColor.NeutralText)
         }
     }
 }
@@ -350,10 +354,9 @@ private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Navy)
             Text(stop.address, style = BcType.body14Regular, color = BcColor.NeutralText)
-            Text(
-                "매장에서 ${formatDistance(stop.distanceFromStoreM.toDouble())}",
-                style = BcType.caption12, color = BcColor.NeutralText,
-            )
+            stop.distanceFromStoreM?.let {
+                Text("매장에서 ${formatDistance(it.toDouble())}", style = BcType.caption12, color = BcColor.NeutralText)
+            }
         }
         when {
             stop.delivered -> Pill("완료", BcColor.SuccessSurface, BcColor.SuccessText)
@@ -372,8 +375,10 @@ private fun RegularDeliveryList(
     bell: ShopperBell,
     tabs: @Composable () -> Unit,
 ) = OrdersTab("배달", bell, state, onRetry, refreshing, onRefresh, tabs) { data ->
-    val orders = data.myOrders.filter { it.status in deliveryStatuses }
-    val picking = data.myOrders.filter { it.status in pickingStatuses }
+    // 소분 주문은 옆의 소분 구매 탭에서 방 단위로 보여 준다.
+    val regular = data.myOrders.filter { it.splitRoom == null }
+    val orders = regular.filter { it.status in deliveryStatuses }
+    val picking = regular.filter { it.status in pickingStatuses }
     if (orders.isEmpty() && picking.isEmpty()) {
         item { SectionHeader("진행 중인 배달", trailing = "0건") }
         item { ContentStateCard(BcIcons.truck, "진행 중인 주문이 없어요", "새 배송 탭에서 주문을 수락하면 여기에 보여요.") }
@@ -405,7 +410,7 @@ private fun LazyListScope.pickingSection(orders: List<ShopperOrderSummaryDto>, a
     if (next.isNotEmpty()) {
         item { SectionHeader("다음에 찾을 상품") }
         items(next, key = { (orderId, _) -> "next-$orderId" }) { (orderId, item) ->
-            NextItemCard(item, orderId.takeIf { next.size > 1 }, onClick = { onOrder(orderId) })
+            NextItemCard(item, orderId.takeIf { next.size > 1 }, split = all[orderId]?.splitRoom != null, onClick = { onOrder(orderId) })
         }
     }
 }

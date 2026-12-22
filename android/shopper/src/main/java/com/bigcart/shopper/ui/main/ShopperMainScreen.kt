@@ -76,6 +76,7 @@ fun ShopperMainScreen(
     val splitState by splitVm.state.collectAsStateWithLifecycle()
     val splitRefreshing by splitVm.refreshing.collectAsStateWithLifecycle()
     val splitBusy by splitVm.busyRoomId.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { splitVm.changed.collect { vm.load() } }
     LaunchedEffect(Unit) { splitVm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
     val photo = rememberPhotoCapture(onDenied = { Toast.makeText(context, "카메라 권한을 허용해야 배달 사진을 찍을 수 있어요.", Toast.LENGTH_SHORT).show() })
     LaunchedEffect(Unit) { vm.loadProfile() }
@@ -107,7 +108,7 @@ fun ShopperMainScreen(
         membership = membership, myActions = my, bell = ShopperBell(hasUnread, onNotifications), onSettlement = onSettlement,
         refreshing = refreshing, onRefresh = { vm.refresh() },
         split = SplitDeliveryUi(
-            splitState, splitRefreshing, onRetry = { splitVm.load() }, onRefresh = { splitVm.refresh() },
+            splitState, splitRefreshing, onRetry = { splitVm.load() }, onRefresh = { splitVm.refresh(); vm.load() },
             busyRoomId = splitBusy,
             onDepart = { splitVm.depart(it) },
             onDoorPhoto = { roomId, orderId -> photo.take { splitVm.doorDelivered(roomId, orderId, it) } },

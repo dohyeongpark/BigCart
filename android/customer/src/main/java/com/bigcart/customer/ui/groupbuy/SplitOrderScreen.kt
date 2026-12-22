@@ -31,11 +31,15 @@ import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.OrderSplitRoomDto
+import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.core.util.openDialer
 import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.navigation.GroupBuyRoute
+import com.bigcart.customer.ui.auth.userMessage
 import com.bigcart.customer.ui.order.OrderDetailBody
 import com.bigcart.customer.ui.order.OrderDetailViewModel
 import com.bigcart.customer.ui.order.isFinal
@@ -56,8 +60,11 @@ class SplitOrderViewModel(private val roomId: Long, private val repo: GroupBuyRe
     private val _state = MutableStateFlow<UiState<OrderDetailDto>>(UiState.Loading)
     val state = _state.asStateFlow()
 
+    /** 서버 알림에는 방 번호가 없어 주문 번호로도 찾는다. */
+    private val orderId get() = (_state.value as? UiState.Success)?.data?.id
+
     init {
-        viewModelScope.launch { FcmEventBus.events.filter { it.roomId == roomId }.collect { fetch() } }
+        viewModelScope.launch { FcmEventBus.events.filter { it.roomId == roomId || it.orderId == orderId }.collect { fetch() } }
     }
 
     fun load() = viewModelScope.launch { fetch() }
@@ -65,7 +72,7 @@ class SplitOrderViewModel(private val roomId: Long, private val repo: GroupBuyRe
     private suspend fun fetch() {
         repo.splitOrder(roomId)
             .onSuccess { _state.value = UiState.Success(it) }
-            .onFailure { if (_state.value !is UiState.Success) _state.value = UiState.Error(it.message ?: "잠시 후 다시 시도해 주세요.") }
+            .onFailure { if (_state.value !is UiState.Success) _state.value = UiState.Error(it.userMessage()) }
     }
 
     /** 화면이 보이는 동안 재조회한다. 배달 완료·취소면 끝난다. */
@@ -80,17 +87,17 @@ class SplitOrderViewModel(private val roomId: Long, private val repo: GroupBuyRe
 
 /** 소분 구매 배달 과정. 일반 주문 상세와 같은 진행 바·품목·금액을 쓴다. */
 @Composable
-fun SplitOrderScreen(onBack: () -> Unit, vm: SplitOrderViewModel = hiltViewModel()) {
+fun SplitOrderScreen(onBack: () -> Unit, onReview: (Route.ReviewEdit) -> Unit = {}, vm: SplitOrderViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(vm, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.refreshWhileVisible() }
     }
-    SplitOrderContent(s, onBack, onRetry = { vm.load() })
+    SplitOrderContent(s, onBack, onRetry = { vm.load() }, onReview = onReview)
 }
 
 @Composable
-fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: () -> Unit) {
+fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: () -> Unit, onReview: (Route.ReviewEdit) -> Unit = {}) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("소분 구매 배달 과정", onBack)
@@ -99,10 +106,10 @@ fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: (
             is UiState.Error -> ContentState(BcIcons.warning, "배달 과정을 불러오지 못했어요", s.message, "다시 시도", onRetry)
             is UiState.Success -> {
                 val o = s.data
-                // TODO(B-서버): 접수 뒤 한 명만 취소할 때의 규칙과 소분 상품의 상품평이 정해지면 버튼을 연다.
+                // 주문 취소 버튼은 없다. 소분 주문은 모집 중일 때 방 상세의 [참여 취소]로만 나간다(서버 규칙).
                 OrderDetailBody(
-                    o, error = null, modifier = Modifier.weight(1f), onReview = {}, onDeliveryCompleted = null,
-                    placedMessage = "수량이 모두 모였어요. 인증된 쇼퍼를 배정하고 있어요.",
+                    o, error = null, modifier = Modifier.weight(1f), onReview = onReview, onDeliveryCompleted = null,
+                    placedMessage = o.splitRoom.placedMessage(),
                 )
                 if (o.status != OrderStatus.PLACED && !o.status.isFinal) BottomActionBar {
                     BcButton(
@@ -115,7 +122,12 @@ fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: (
     }
 }
 
-private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8), 5000, "2026-12-22T14:00:00")
+/** 접수 상태의 안내. 방이 차기 전에도 주문은 접수 상태라 모인 수량을 알려 준다. */
+private fun OrderSplitRoomDto?.placedMessage(): String =
+    if (this != null && status == SplitRoomStatus.OPEN) "${collectedCount}/${totalCount}개 모였어요. 모두 모이면 쇼퍼를 배정해요."
+    else "수량이 모두 모였어요. 인증된 쇼퍼를 배정하고 있어요."
+
+private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8, status = SplitRoomStatus.FULL), 5000, "2026-12-22T14:00:00")
 
 @Preview(showBackground = true, heightDp = 800, name = "소분 구매 접수")
 @Composable

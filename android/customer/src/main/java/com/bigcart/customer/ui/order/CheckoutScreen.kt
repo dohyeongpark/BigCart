@@ -358,9 +358,9 @@ class CheckoutViewModel @Inject constructor(
 
 internal const val ADDRESS_NOT_FOUND = "주소를 찾지 못했어요. 도로명 주소로 다시 입력해 주세요."
 internal const val ZONECODE_INVALID = "우편번호를 검색해서 주소를 골라 주세요."
-private const val NEW_ADDRESS_LABEL = "새 배송지"
+internal const val NEW_ADDRESS_LABEL = "새 배송지"
 /** 서버가 받는 배송지 이름 길이. */
-private const val ADDRESS_LABEL_MAX = 20
+internal const val ADDRESS_LABEL_MAX = 20
 internal const val DELIVERY_TIME_PASSED = "고른 배달 시간을 더는 쓸 수 없어요. 시간을 다시 골라 주세요."
 
 /**

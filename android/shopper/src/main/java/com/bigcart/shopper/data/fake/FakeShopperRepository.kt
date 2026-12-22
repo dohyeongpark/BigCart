@@ -12,6 +12,8 @@ import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
+import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.repository.ShopperRepository
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -133,8 +135,28 @@ object FakeShopperData {
     fun summary(d: ShopperOrderDetailDto) = ShopperOrderSummaryDto(
         id = d.id, storeName = d.storeName, status = d.status,
         customerName = d.customerName, itemCount = d.items.size, createdAt = d.createdAt,
-        destination = d.address,
+        destination = d.address, splitRoom = d.splitRoom,
     )
+
+    /** 소분 구매 주문(미리보기·테스트용). 방은 [FakeSplitDeliveryData] 의 라면 방과 같다. 배달 중이면 첫 집은 마쳤다. */
+    fun splitOrder(status: OrderStatus, orderId: Long = 5001): ShopperOrderDetailDto {
+        val d = FakeSplitDeliveryData.deliveries.first()
+        val room = ShopperSplitRoomDto(
+            d.roomId, d.title, d.productName, status, bundlePrice = 25_000, bundleCount = 12,
+            orders = d.stops.mapIndexed { i, s ->
+                val done = status == OrderStatus.DELIVERING && i == 0
+                ShopperSplitRoomOrderDto(s.orderId, s.customerName, s.quantity, s.address, s.distanceFromStoreM, if (done) OrderStatus.COMPLETED else status)
+            },
+        )
+        val stop = room.orders.first { it.orderId == orderId }
+        val item = if (status.step >= OrderStatus.PAID.step) ItemStatus.PICKED else ItemStatus.PENDING
+        return ShopperOrderDetailDto(
+            id = orderId, storeName = d.storeName, status = stop.status, customerName = stop.customerName, address = stop.address,
+            arrivedAt = "2026-12-26T10:20:00".takeIf { status.step >= OrderStatus.SHOPPING.step },
+            items = listOf(ShopperOrderItemDto(orderId * 10, 9001, d.productName, stop.quantity, 2_100, "가공식품 구역", item)),
+            itemsAmount = 2_100 * stop.quantity, createdAt = "2026-12-22T14:00:00", splitRoom = room,
+        )
+    }
 }
 
 /**

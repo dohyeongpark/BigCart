@@ -22,7 +22,7 @@ object FakeSplitDeliveryData {
     }
 
     /** 서버 흉내: 출발하면 매장에서 가까운 배송지부터 차례를 정한다. */
-    fun departed(d: SplitDelivery) = d.copy(status = OrderStatus.DELIVERING, stops = d.stops.sortedBy { it.distanceFromStoreM })
+    fun departed(d: SplitDelivery) = d.copy(status = OrderStatus.DELIVERING, stops = d.stops.sortedBy { it.distanceFromStoreM ?: Int.MAX_VALUE })
 
     private const val DAEGU = "코스트코 대구점"
     private const val INNOVATION = "코스트코 대구혁신도시점"
@@ -48,7 +48,7 @@ object FakeSplitDeliveryData {
     )
 }
 
-/** TODO(B-서버): 소분 구매 배달 API 가 생기면 RemoteSplitDeliveryRepository 로 교체(ShopperRepositoryModule 의 @Binds 한 줄). */
+/** 서버 없이 화면을 볼 때 쓴다(ShopperRepositoryModule 의 @Binds 를 이것으로 바꾼다). */
 @Singleton
 class FakeSplitDeliveryRepository @Inject constructor() : SplitDeliveryRepository {
     /** 앱을 끄면 처음 상태로 돌아간다. */
@@ -59,7 +59,7 @@ class FakeSplitDeliveryRepository @Inject constructor() : SplitDeliveryRepositor
         return Result.success(rooms.values.filter { it.status != OrderStatus.COMPLETED })
     }
 
-    override suspend fun depart(roomId: Long) = update(roomId, OrderStatus.PAID, FakeSplitDeliveryData::departed)
+    override suspend fun depart(roomId: Long, orderId: Long) = update(roomId, OrderStatus.PAID, FakeSplitDeliveryData::departed)
 
     override suspend fun doorDelivered(roomId: Long, orderId: Long, photo: ByteArray) = update(roomId, OrderStatus.DELIVERING) { d ->
         val stops = d.stops.map { if (it.orderId == orderId) it.copy(delivered = true) else it }

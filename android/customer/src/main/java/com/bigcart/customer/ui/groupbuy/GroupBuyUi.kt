@@ -116,7 +116,7 @@ fun SplitNotice(title: String, body: String, modifier: Modifier = Modifier) = Sp
 fun SplitQuoteCard(quote: SplitQuote, modifier: Modifier = Modifier) = SplitCard(modifier) {
     SplitLine("상품 금액", quote.itemsAmount.toWon())
     SplitLine("대행 수수료 (10%)", quote.serviceFee.toWon())
-    SplitLine("배달비 · 참여자 ${quote.members}명", quote.deliveryFee.toWon())
+    SplitLine("배달비", quote.deliveryFee.toWon())
     SplitLine("예상 합계", quote.total.toWon(), valueColor = BcColor.Primary)
 }
 

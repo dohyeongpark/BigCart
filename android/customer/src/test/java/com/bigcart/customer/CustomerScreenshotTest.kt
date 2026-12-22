@@ -1,5 +1,17 @@
 package com.bigcart.customer
 
+import com.bigcart.core.network.dto.SplitRoomStatus
+import com.bigcart.customer.data.fake.FakeGroupBuyData
+import com.bigcart.customer.data.groupbuy.SmallCartItem
+import com.bigcart.customer.data.groupbuy.SplitRoom
+import com.bigcart.customer.data.location.LatLng
+import com.bigcart.customer.ui.groupbuy.GroupBuyActions
+import com.bigcart.customer.ui.groupbuy.GroupBuyContent
+import com.bigcart.customer.ui.groupbuy.GroupBuyPage
+import com.bigcart.customer.ui.groupbuy.GroupBuyUiState
+import com.bigcart.customer.ui.groupbuy.SmallCheckoutContent
+import com.bigcart.customer.ui.groupbuy.SmallCheckoutUiState
+import com.bigcart.customer.ui.order.AddressPickerState
 import com.bigcart.core.designsystem.ProductVisual
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -250,13 +262,34 @@ class CustomerScreenshotTest {
 
     /** 하단 탭 선택 모양(시안 update "01_소분구매_방목록"). */
     private fun splitOrder(status: com.bigcart.core.model.OrderStatus) = com.bigcart.core.designsystem.UiState.Success(
-        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(ramenRoom.copy(collectedCount = 12, myQuantity = 8), 5000, "2026-12-22T14:00:00"), status) },
+        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(ramenRoom.copy(collectedCount = 12, myQuantity = 8, status = com.bigcart.core.network.dto.SplitRoomStatus.FULL), 5000, "2026-12-22T14:00:00"), status) },
     )
     @Test fun splitOrder_placed() = shot("splitOrder_placed") {
         com.bigcart.customer.ui.groupbuy.SplitOrderContent(splitOrder(com.bigcart.core.model.OrderStatus.PLACED), {}, {})
     }
     @Test fun splitOrder_delivering() = shot("splitOrder_delivering") {
         com.bigcart.customer.ui.groupbuy.SplitOrderContent(splitOrder(com.bigcart.core.model.OrderStatus.DELIVERING), {}, {})
+    }
+    private fun groupBuy(page: GroupBuyPage, room: SplitRoom) = GroupBuyUiState(page = page) to listOf(room)
+    private val ramenRoom = FakeGroupBuyData.ramenRoom
+    private fun shotRoom(name: String, room: SplitRoom, page: GroupBuyPage = GroupBuyPage.Detail(1)) = shot(name) {
+        val (s, rooms) = groupBuy(page, room)
+        WithTabs(CustomerTab.GroupBuy) { GroupBuyContent(s, rooms, GroupBuyActions()) }
+    }
+    @Test fun groupBuy_list() = shotRoom("groupBuy_list", ramenRoom, GroupBuyPage.List)
+    @Test fun groupBuy_detail() = shotRoom("groupBuy_detail", ramenRoom)
+    @Test fun groupBuy_joined() = shotRoom("groupBuy_joined", ramenRoom.copy(isHost = true, myOrderId = 1, myQuantity = 1))
+    @Test fun groupBuy_full() = shotRoom("groupBuy_full", ramenRoom.copy(collectedCount = 12, myOrderId = 1, myQuantity = 8, status = SplitRoomStatus.FULL))
+    @Test fun smallCheckout() = shot("smallCheckout") {
+        val q = FakeGroupBuyData.quote(ramenRoom, 3)
+        SmallCheckoutContent(
+            SmallCheckoutUiState(
+                SmallCartItem(ramenRoom, q),
+                AddressPickerState(selected = SavedAddress(1, "집", "41500", "대구 북구 예시로 24", "302호", isDefault = true)),
+                LatLng(35.9, 128.6), q,
+            ),
+            {}, {},
+        )
     }
     @Test fun bottomNavigation_groupBuy() = shot("bottomNavigation_groupBuy") { WithTabs(CustomerTab.GroupBuy) {} }
 

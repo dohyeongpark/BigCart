@@ -5,34 +5,35 @@ import com.bigcart.core.fcm.FcmType
 import com.bigcart.core.fcm.PushReceiver
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderItemDto
+import com.bigcart.core.network.dto.OrderSplitRoomDto
+import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SmallCartItem
-import com.bigcart.customer.data.groupbuy.SmallCheckoutInfo
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
 import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.groupbuy.SplitStore
-import com.bigcart.customer.data.groupbuy.toSplitProductOrNull
-import com.bigcart.customer.data.repository.ProductRepository
-import com.bigcart.customer.ui.category.getAllProducts
+import com.bigcart.customer.data.location.LatLng
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 소분 구매 가짜 데이터(처음부터 열려 있는 방). 매장과 나눌 상품은 상품 API 에서 온다. */
+/** 소분 구매 가짜 데이터. 미리보기·스냅샷·테스트와 서버 없이 화면을 볼 때만 쓴다. */
 object FakeGroupBuyData {
     const val DELIVERY_FEE_PER_MEMBER = 3_500
 
@@ -40,8 +41,11 @@ object FakeGroupBuyData {
     val costcoInnovation = SplitStore(2, "코스트코 대구혁신도시점")
     val stores = listOf(costco, costcoInnovation)
 
-    /** 묶음가 ÷ 묶음 수량을 100원 단위로 올림. TODO(B-서버): 서버가 계산해 내려 준다(앱은 표시만). */
-    fun unitPriceOf(bundlePrice: Int, bundleCount: Int): Int = ((bundlePrice + bundleCount * 100 - 1) / (bundleCount * 100)) * 100
+    /** 언제 실행해도 모집 중이고 화면이 같도록 먼 미래의 토요일로 둔다. */
+    val deliveryDate: LocalDate = LocalDate.of(2099, 12, 26)
+
+    /** 서버 흉내: 묶음가 ÷ 묶음 수량을 100원 단위로 올림. */
+    private fun unitPriceOf(bundlePrice: Int, bundleCount: Int): Int = ((bundlePrice + bundleCount * 100 - 1) / (bundleCount * 100)) * 100
 
     private fun product(id: Long, name: String, spec: String, price: Int, count: Int) =
         SplitProduct(id, name, spec, price, count, unitPriceOf(price, count))
@@ -50,29 +54,24 @@ object FakeGroupBuyData {
     val yogurt = product(9002, "무가당 그릭요거트", "400g x 6", 21_990, 6)
     val products = listOf(ramen, yogurt)
 
-    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, listOf(ramen), 4, DELIVERY_FEE_PER_MEMBER)
-    val yogurtRoom = SplitRoom(2, "그릭요거트 같이 나눠요", costcoInnovation, listOf(yogurt), 3, DELIVERY_FEE_PER_MEMBER)
+    fun room(id: Long, title: String, store: SplitStore, product: SplitProduct, collected: Int) =
+        SplitRoom(id, title, store, product, collected, DELIVERY_FEE_PER_MEMBER, deliveryDate, deliveryDate.atStartOfDay())
+
+    val ramenRoom = room(1, "라면 한 봉지도 좋아요", costco, ramen, 4)
+    val yogurtRoom = room(2, "그릭요거트 같이 나눠요", costcoInnovation, yogurt, 3)
 
     fun quote(room: SplitRoom, quantity: Int): SplitQuote {
-        val items = room.mainProduct.unitPrice * quantity
+        val items = room.product.unitPrice * quantity
         val fee = fakeServiceFee(items)
-        return SplitQuote(
-            quantity = quantity, itemsAmount = items, serviceFee = fee, deliveryFee = room.deliveryFeePerMember,
-            members = 1, total = items + fee + room.deliveryFeePerMember,
-        )
+        return SplitQuote(quantity, items, fee, room.deliveryFeePerMember, items + fee + room.deliveryFeePerMember)
     }
 
-    val checkoutInfo = SmallCheckoutInfo(
-        dateLabel = "12월 19일 (토)",
-        address = "대구 북구 예시로 24 · 302호",
-    )
-
-    /** 서버 흉내: 접수와 다음 단계마다 기다리는 시간. */
+    /** 서버 흉내: 방이 다 찬 뒤 단계마다 기다리는 시간. */
     const val STEP_MS = 10_000L
 
-    /** 단계별 알림 {상태, 제목, 본문}. 접수 뒤 문구는 서버 NotificationServiceImpl.statusMessage 와 같다. */
+    /** 방이 다 찬 뒤의 알림 {상태, 제목, 본문}. 서버 SplitRoomServiceImpl·NotificationServiceImpl 과 같은 문구. */
     val orderSteps = listOf(
-        Triple(OrderStatus.PLACED, "소분 구매가 접수됐어요", "수량이 모두 모여 주문을 접수했어요. 쇼퍼를 배정하고 있어요."),
+        Triple(OrderStatus.PLACED, "소분 방이 다 찼어요", "방의 수량이 모두 모였어요. 쇼퍼가 주문을 수락하면 알려 드릴게요."),
         Triple(OrderStatus.ASSIGNED, "쇼퍼가 배정됐어요", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요."),
         Triple(OrderStatus.SHOPPING, "장보기를 시작했어요", "쇼퍼가 매장에 도착해 장보기를 시작했어요."),
         Triple(OrderStatus.PAID, "계산을 마쳤어요", "쇼퍼가 계산을 마쳤어요. 최종 결제 금액을 확인해 주세요."),
@@ -87,36 +86,31 @@ object FakeGroupBuyData {
     }
 
     /** 내 몫의 주문. 금액은 [quote] 값 그대로. */
-    fun order(room: SplitRoom, orderId: Long, createdAt: String): OrderDetailDto {
+    fun order(room: SplitRoom, orderId: Long, createdAt: String, address: String = "대구 북구 예시로 24 302호"): OrderDetailDto {
         val q = quote(room, room.myQuantity)
-        val p = room.mainProduct
+        val p = room.product
         return OrderDetailDto(
             id = orderId, storeName = room.store.name, status = OrderStatus.PLACED,
             items = listOf(OrderItemDto(p.id, p.fullName, room.myQuantity, p.unitPrice, ItemStatus.PENDING, imageUrl = p.imageUrl)),
             itemsAmount = q.itemsAmount, serviceFee = q.serviceFee, deliveryFee = q.deliveryFee, totalAmount = q.total,
-            address = checkoutInfo.address, createdAt = createdAt,
+            address = address, createdAt = createdAt,
+            splitRoom = OrderSplitRoomDto(room.id, room.title, room.status, room.collectedCount, room.totalCount),
         )
     }
 }
 
 /**
- * 소분 구매 저장소. 매장·나눌 상품은 상품 API([ProductRepository])에서 읽고,
- * 방·소액 장바구니·주문은 서버 API 가 없어 메모리에만 둔다(앱을 끄면 처음 상태).
- * 방이 다 모이면 서버 흉내로 접수하고 [FakeGroupBuyData.STEP_MS] 마다 다음 단계로 넘기며 FCM 과 같은 길([PushReceiver])로 알린다.
- * 실제 쇼퍼의 동작과는 이어져 있지 않고, 앱이 꺼지면 멈춘다.
- * TODO(B-서버): RemoteGroupBuyRepository 로 교체(RepositoryModule 의 @Binds 한 줄). 알림은 서버가 FCM 으로 보낸다.
+ * 서버 없이 소분 구매 화면을 볼 때 쓰는 저장소(RepositoryModule 의 @Binds 를 이것으로 바꾼다). 메모리에만 두어 앱을 끄면 처음 상태다.
+ * 규칙은 서버와 같고, 방이 다 차면 [FakeGroupBuyData.STEP_MS] 마다 다음 단계로 넘기며 FCM 과 같은 길([PushReceiver])로 알린다.
  */
 @Singleton
-class FakeGroupBuyRepository @Inject constructor(
-    private val productRepo: ProductRepository,
-    private val push: PushReceiver,
-) : GroupBuyRepository {
+class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver) : GroupBuyRepository {
     /** 서버 흉내가 도는 곳. 테스트는 가상 시간으로 바꾼다. */
     internal var serverScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val orders = ConcurrentHashMap<Long, OrderDetailDto>()
 
-    private val _rooms = MutableStateFlow(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom))
-    override val rooms: Flow<List<SplitRoom>> = _rooms.asStateFlow()
+    private val _rooms = MutableStateFlow<List<SplitRoom>?>(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom))
+    override val rooms: StateFlow<List<SplitRoom>?> = _rooms.asStateFlow()
 
     private val _smallCart = MutableStateFlow<SmallCartItem?>(null)
     override val smallCart: StateFlow<SmallCartItem?> = _smallCart.asStateFlow()
@@ -124,93 +118,100 @@ class FakeGroupBuyRepository @Inject constructor(
     private var nextRoomId = 100L
     private var nextOrderId = 5_000L
 
-    private fun find(roomId: Long): SplitRoom =
-        _rooms.value.firstOrNull { it.id == roomId } ?: throw NoSuchElementException("방을 찾을 수 없어요.")
+    private fun find(roomId: Long): SplitRoom = _rooms.value?.firstOrNull { it.id == roomId } ?: fail(ApiErrorCode.NOT_FOUND)
+    private fun fail(code: ApiErrorCode): Nothing = throw ApiException(code)
+    private fun recruiting(roomId: Long) = find(roomId).also { if (!it.isRecruiting()) fail(ApiErrorCode.SPLIT_ROOM_CLOSED) }
+    private fun joined(roomId: Long) = recruiting(roomId).also { if (!it.isJoined) fail(ApiErrorCode.NOT_FOUND) }
 
+    override suspend fun refreshRooms(): Result<Unit> = Result.success(Unit)
     override suspend fun room(roomId: Long): Result<SplitRoom> = runCatching { find(roomId) }
+    override suspend fun stores(): Result<List<SplitStore>> = Result.success(FakeGroupBuyData.stores)
+    override suspend fun products(): Result<List<SplitProduct>> = Result.success(FakeGroupBuyData.products)
 
-    override suspend fun stores(): Result<List<SplitStore>> =
-        productRepo.getStores().map { stores -> stores.map { SplitStore(it.id, it.name) } }
-
-    override suspend fun products(storeId: Long): Result<List<SplitProduct>> =
-        productRepo.getAllProducts(storeId, category = null, sort = null)
-            .map { list -> list.mapNotNull { it.toSplitProductOrNull(FakeGroupBuyData::unitPriceOf) } }
-
-    override suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom> = runCatching {
-        require(products.isNotEmpty()) { "나눌 상품을 골라 주세요." }
+    override suspend fun createRoom(title: String, storeId: Long, productId: Long): Result<SplitRoom> = runCatching {
         delay(300)
-        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, products, 0, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER, isHost = true)
-        _rooms.update { listOf(room) + it }
+        val store = FakeGroupBuyData.stores.first { it.id == storeId }
+        val product = FakeGroupBuyData.products.firstOrNull { it.id == productId } ?: fail(ApiErrorCode.INVALID_INPUT)
+        val room = FakeGroupBuyData.room(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, product, 0).copy(isHost = true)
+        _rooms.update { listOf(room) + it.orEmpty() }
         room
     }
 
     override suspend fun deleteRoom(roomId: Long): Result<Unit> = runCatching {
-        check(find(roomId).isHost) { "내가 만든 방만 삭제할 수 있어요." }
-        checkNotPlaced(find(roomId))
+        val room = recruiting(roomId)
+        if (!room.isHost) fail(ApiErrorCode.FORBIDDEN)
+        if (room.collectedCount > room.myQuantity) fail(ApiErrorCode.SPLIT_ROOM_HAS_MEMBERS)
         delay(300)
-        _rooms.update { rooms -> rooms.filterNot { it.id == roomId } }
+        orders.remove(roomId)
+        _rooms.update { rooms -> rooms?.filterNot { it.id == roomId } }
     }
 
     override suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom> = runCatching {
-        checkQuantity(find(roomId), quantity)
-        checkNotPlaced(find(roomId))
+        checkQuantity(joined(roomId), quantity)
         delay(300)
-        setMyQuantity(roomId, quantity)
+        setMyQuantity(roomId, quantity, joined(roomId).myOrderId)
         find(roomId)
     }
 
-    private fun checkQuantity(room: SplitRoom, quantity: Int) =
-        require(quantity in room.minMyQuantity..room.maxMyQuantity) { "고를 수 있는 수량은 ${room.maxMyQuantity}개까지예요." }
+    override suspend fun leave(roomId: Long): Result<Unit> = runCatching {
+        joined(roomId)
+        delay(300)
+        orders.remove(roomId)
+        setMyQuantity(roomId, 0, null)
+    }
 
-    private fun checkNotPlaced(room: SplitRoom) = check(room.orderStatus == null) { "이미 접수된 소분 구매예요." }
+    private fun checkQuantity(room: SplitRoom, quantity: Int) {
+        if (quantity < 1) fail(ApiErrorCode.INVALID_INPUT)
+        if (quantity > room.maxMyQuantity) fail(ApiErrorCode.SPLIT_QUANTITY_EXCEEDED)
+    }
 
     private fun updateRoom(roomId: Long, change: (SplitRoom) -> SplitRoom) =
-        _rooms.update { rooms -> rooms.map { if (it.id == roomId) change(it) else it } }
+        _rooms.update { rooms -> rooms?.map { if (it.id == roomId) change(it) else it } }
 
-    /** 내 수량을 바꾸면 바뀐 만큼 모인 수량도 달라진다. 다 모이면 잠시 뒤 접수한다. */
-    private fun setMyQuantity(roomId: Long, quantity: Int) {
-        checkNotPlaced(find(roomId)) // 기다리는 사이 접수됐을 수 있다
-        updateRoom(roomId) { it.copy(collectedCount = it.collectedCount - it.myQuantity + quantity, myQuantity = quantity) }
-        if (find(roomId).isFull) serverScope.launch { runOrder(roomId) }
-    }
-
-    /** 서버 흉내: 접수 → 완료까지 한 단계씩 넘기며 알린다. 접수 전에 수량이 줄거나 방이 지워지면 접수하지 않는다. */
-    private suspend fun runOrder(roomId: Long) {
-        FakeGroupBuyData.orderSteps.forEach { (status, title, body) ->
-            delay(FakeGroupBuyData.STEP_MS)
-            if (status == OrderStatus.PLACED) {
-                val room = _rooms.value.firstOrNull { it.id == roomId } ?: return
-                if (!room.isFull || room.myQuantity == 0) return
-                val order = FakeGroupBuyData.order(room, nextOrderId++, LocalDateTime.now().withNano(0).toString())
-                if (orders.putIfAbsent(roomId, order) != null) return // 이미 접수됨
-            }
-            val order = FakeGroupBuyData.advance(orders.getValue(roomId), status)
-            orders[roomId] = order
-            updateRoom(roomId) { it.copy(orderStatus = status) }
-            push.receive(FcmEvent(FcmType.ORDER_STATUS_CHANGED, order.id, title, body, roomId = roomId))
+    /** 내 수량을 바꾸면 바뀐 만큼 모인 수량도 달라진다. 딱 맞게 모이면 모집이 끝난다. */
+    private fun setMyQuantity(roomId: Long, quantity: Int, orderId: Long?) {
+        updateRoom(roomId) {
+            val collected = it.collectedCount - it.myQuantity + quantity
+            it.copy(
+                collectedCount = collected, myQuantity = quantity, myOrderId = orderId,
+                status = if (collected == it.totalCount) SplitRoomStatus.FULL else it.status,
+            )
         }
+        val room = find(roomId)
+        if (orderId != null) {
+            orders[roomId] = FakeGroupBuyData.order(room, orderId, orders[roomId]?.createdAt ?: LocalDateTime.now().withNano(0).toString())
+        }
+        if (room.isFull) serverScope.launch { runOrder(roomId) }
     }
 
-    override suspend fun splitOrder(roomId: Long): Result<OrderDetailDto> =
-        runCatching { orders[roomId] ?: throw NoSuchElementException("아직 접수되지 않은 소분 구매예요.") }
+    /** 서버 흉내: 다 참 → 배달 완료까지 한 단계씩 넘기며 알린다. */
+    private suspend fun runOrder(roomId: Long) = FakeGroupBuyData.orderSteps.forEach { (status, title, body) ->
+        if (status != OrderStatus.PLACED) delay(FakeGroupBuyData.STEP_MS)
+        val order = FakeGroupBuyData.advance(orders.getValue(roomId), status)
+        orders[roomId] = order
+        push.receive(FcmEvent(FcmType.ORDER_STATUS_CHANGED, order.id, title, body, roomId = roomId))
+    }
 
-    override suspend fun quote(roomId: Long, quantity: Int): Result<SplitQuote> = runCatching {
-        val room = find(roomId)
+    override suspend fun splitOrder(roomId: Long): Result<OrderDetailDto> = runCatching { orders[roomId] ?: fail(ApiErrorCode.NOT_FOUND) }
+
+    override suspend fun quote(roomId: Long, quantity: Int, point: LatLng?): Result<SplitQuote> = runCatching {
+        val room = recruiting(roomId)
         checkQuantity(room, quantity)
         FakeGroupBuyData.quote(room, quantity)
     }
 
-    override suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem> = quote(roomId, quantity).map { q ->
-        SmallCartItem(find(roomId), q).also { _smallCart.value = it }
-    }
+    override suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem> =
+        quote(roomId, quantity).map { q -> SmallCartItem(find(roomId), q).also { _smallCart.value = it } }
 
-    override suspend fun smallCheckoutInfo(): Result<SmallCheckoutInfo> = Result.success(FakeGroupBuyData.checkoutInfo)
-
-    override suspend fun placeSmallOrder(): Result<Long> = runCatching {
-        val item = _smallCart.value ?: throw IllegalStateException("담은 소액 구매 상품이 없어요.")
+    override suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long> = runCatching {
+        val item = _smallCart.value ?: fail(ApiErrorCode.NOT_FOUND)
+        val room = recruiting(item.room.id)
+        if (room.isJoined) fail(ApiErrorCode.SPLIT_ALREADY_JOINED)
+        checkQuantity(room, item.quote.quantity)
         delay(300)
-        setMyQuantity(item.room.id, item.quote.quantity)
+        val id = nextOrderId++
+        setMyQuantity(room.id, item.quote.quantity, id)
         _smallCart.value = null
-        nextOrderId++
+        id
     }
 }

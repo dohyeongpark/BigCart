@@ -33,7 +33,7 @@ data class FcmEvent(
 
 /**
  * FCM data → 이벤트. 소분 구매도 일반 주문과 같은 type 을 쓰고 roomId 만 더 온다. 모르는 type 은 UNKNOWN.
- * TODO(B-서버): 서버에 소분 구매가 생기면 참여자에게 roomId 를 함께 보낸다. TODO(명세 9장)
+ * 지금 서버는 roomId 를 보내지 않는다. 그때는 주문 상세가 splitRoom 을 보고 소분 구매 화면을 그린다. TODO(B-서버): roomId 추가.
  */
 fun fcmEventOf(data: Map<String, String>, fallbackTitle: String? = null, fallbackBody: String? = null) = FcmEvent(
     type = FcmType.entries.firstOrNull { it.name == data["type"] } ?: FcmType.UNKNOWN,

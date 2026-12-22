@@ -1,25 +1,28 @@
 package com.bigcart.customer.data.groupbuy
 
-import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.OrderDetailDto
-import kotlinx.coroutines.flow.Flow
+import com.bigcart.core.network.dto.SplitProductDto
+import com.bigcart.core.network.dto.SplitQuoteResponse
+import com.bigcart.core.network.dto.SplitRoomDto
+import com.bigcart.core.network.dto.SplitRoomStatus
+import com.bigcart.customer.data.location.LatLng
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /*
  * 소분 구매(묶음 상품을 여러 사람이 필요한 개수만큼 나눠 사기) 화면들이 함께 쓰는 모델.
- * 피그마 docs/figma/update(2026-12-22) 기준.
+ * 규칙과 API 는 docs/BigCart 소분 구매 서버 작업.md.
  *
- * 앱은 금액을 계산하지 않는다: 소분 단가·상품 금액·대행 수수료·배달비·합계는 모두 저장소(나중엔 서버)가 준 값을 표시만 한다.
- * TODO(B-서버): 소분 구매 API 가 아직 없다. 경로·필드는 TODO(명세 9장) 로 정해지면 Remote 저장소를 만든다.
+ * 앱은 금액을 계산하지 않는다: 소분 단가·상품 금액·대행 수수료·배달비·합계는 모두 서버가 준 값을 표시만 한다.
  */
 
-/** 소분 구매 매장. 매장 API(GET /api/stores)의 코스트코 대구점·대구혁신도시점. [id] 는 서버 매장 id. */
+/** 소분 구매 매장(GET /api/stores). */
 data class SplitStore(val id: Long, val name: String)
 
 /**
- * 나눌 묶음 상품. [bundleCount] 는 규격의 마지막 x 뒤 숫자이고, 모인 수량·모집 완료도 이 개수로 센다.
- * [unitPrice] = 묶음가 ÷ 묶음 수량을 100원 단위로 올린 값(서버가 계산해 준다).
- * 예) 매운라면 250 × 12, 25,000원 → 개당 2,100원.
+ * 나눌 묶음 상품. [bundleCount] 와 [unitPrice](묶음가 ÷ 낱개 수, 100원 단위로 올림)는 서버가 정한다.
  */
 data class SplitProduct(
     val id: Long,
@@ -29,103 +32,111 @@ data class SplitProduct(
     val bundlePrice: Int,
     val bundleCount: Int,
     val unitPrice: Int,
-    /** 상품 추가 목록에 카테고리 탭처럼 보여 줄 값(상품 API). */
-    val category: String = "",
     val imageUrl: String? = null,
-    val orderCount: Int = 0,
 ) {
-    /** 목록·장바구니에 쓰는 전체 이름. 상품 API 의 이름에는 규격이 이미 들어 있어 다시 붙이지 않는다. */
+    /** 목록·장바구니에 쓰는 전체 이름. 서버 상품 이름에는 규격이 이미 들어 있어 다시 붙이지 않는다. */
     val fullName: String get() = if (spec in name) name else "$name $spec"
 }
 
-/** 소분 구매 방. 방 하나에 상품이 여러 개일 수 있지만, 목록·상세·수량 선택은 첫 상품([mainProduct]) 기준. */
+/** 소분 구매 방. 방 하나에 상품은 하나다. */
 data class SplitRoom(
     val id: Long,
     val title: String,
     val store: SplitStore,
-    val products: List<SplitProduct>,
-    /** 지금까지 참여자들이 고른 개수(첫 상품 기준). */
+    val product: SplitProduct,
+    /** 지금까지 참여자들이 고른 개수. */
     val collectedCount: Int,
     /** 참여자 1명당 배달비. */
     val deliveryFeePerMember: Int,
-    /** 내가 만든 방(방장). 방 삭제와 내 수량 설정을 할 수 있다. */
+    /** 배송하는 날. 소분 주문은 시간대를 정하지 않는다. */
+    val deliveryDate: LocalDate,
+    /** 모집 마감(한국 시각). */
+    val closesAt: LocalDateTime,
+    val status: SplitRoomStatus = SplitRoomStatus.OPEN,
+    /** 내가 만든 방(방장). */
     val isHost: Boolean = false,
-    /** 내가 나눠 사기로 한 개수. 방장은 0개일 수 있다. */
+    /** 내 소분 주문 번호. 참여하지 않았으면 null. */
+    val myOrderId: Long? = null,
+    /** 내가 나눠 사기로 한 개수. 참여하지 않았으면 0. */
     val myQuantity: Int = 0,
-    /** 접수된 내 소분 구매 주문의 상태(서버 값). 접수 전이면 null. 접수된 뒤에는 수량 수정·방 삭제를 할 수 없다. */
-    val orderStatus: OrderStatus? = null,
 ) {
-    val mainProduct: SplitProduct get() = products.first()
-    val totalCount: Int get() = mainProduct.bundleCount
+    val totalCount: Int get() = product.bundleCount
     /** 아직 남은 개수. */
     val remainingCount: Int get() = (totalCount - collectedCount).coerceAtLeast(0)
-    val isFull: Boolean get() = remainingCount == 0
-    /** 방장이거나 이미 참여한 방. 방 상세가 "내 수량 수정" 화면으로 바뀐다. */
-    val isMine: Boolean get() = isHost || myQuantity > 0
-    /** 내가 고를 수 있는 수량. 내 몫은 이미 모인 수량에 들어 있어 최대에 더한다. 방장만 0개를 고를 수 있다. */
-    val minMyQuantity: Int get() = if (isHost) 0 else 1
+    /** 모집 완료. 남은 개수가 아니라 서버 상태로 본다. */
+    val isFull: Boolean get() = status == SplitRoomStatus.FULL
+    val isJoined: Boolean get() = myOrderId != null
+    /** 방장이거나 이미 참여한 방. */
+    val isMine: Boolean get() = isHost || isJoined
+    /** 내가 고를 수 있는 가장 큰 수량. 내 몫은 이미 모인 수량에 들어 있어 더한다. */
     val maxMyQuantity: Int get() = remainingCount + myQuantity
+
+    /** 모집 중. 이때만 참여·수량 수정·나가기·삭제를 할 수 있다(최종 판단은 서버). */
+    fun isRecruiting(now: LocalDateTime = LocalDateTime.now(ZoneId.of("Asia/Seoul"))): Boolean =
+        status == SplitRoomStatus.OPEN && now.isBefore(closesAt)
 }
 
-/** 수량 선택·장바구니·주문서에 보여 줄 금액(저장소가 계산한 값). */
+/** 수량 선택·장바구니·주문서에 보여 줄 금액(서버 견적). */
 data class SplitQuote(
     val quantity: Int,
     val itemsAmount: Int,
-    /** 대행 수수료. 일반 주문과 같은 규칙(상품 금액의 10%, 100원 단위로 올림). */
     val serviceFee: Int,
     val deliveryFee: Int,
-    /** 배달비를 내는 참여자 수(나 1명). */
-    val members: Int,
     val total: Int,
+    /** 서버의 20km 판정. 좌표 없이 받은 견적이면 true. */
+    val deliveryAvailable: Boolean = true,
+    val deliveryUnavailableReason: String? = null,
 )
 
-/** 장바구니 "소액 구매" 탭에 담긴 것. 한 번에 한 방의 상품만 담는다(피그마 흐름 기준). */
+/** 장바구니 "소액 구매" 탭에 담긴 것. 한 번에 한 방의 상품만 담는다(피그마 흐름 기준). 서버는 담아 둔 수량을 맡아 두지 않는다. */
 data class SmallCartItem(
     val room: SplitRoom,
     val quote: SplitQuote,
 )
 
-/** 소액 주문서에 보여 줄 배송 정보. */
-data class SmallCheckoutInfo(
-    /** "12월 19일 (토)" */
-    val dateLabel: String,
-    val address: String,
-)
-
-/**
- * 소분 구매 저장소. 지금은 [com.bigcart.customer.data.fake.FakeGroupBuyRepository] 만 있다.
- * TODO(B-서버): 방 목록·개설·삭제·참여(수량 담기)·내 수량 수정·소액 주문 API. TODO(명세 9장)
- */
+/** 소분 구매 저장소. 메서드는 서버 SplitRoomController 와 1:1 이고, 소액 장바구니만 앱 메모리에 둔다. */
 interface GroupBuyRepository {
-    /** 방 목록(새로 만든 방이 맨 위). */
-    val rooms: Flow<List<SplitRoom>>
+    /** 마지막으로 받은 방 목록(서버가 준 순서). 아직 받지 못했으면 null. */
+    val rooms: StateFlow<List<SplitRoom>?>
+    suspend fun refreshRooms(): Result<Unit>
+    /** 방 하나를 다시 받아 [rooms] 에도 반영한다. */
     suspend fun room(roomId: Long): Result<SplitRoom>
 
     /** 방 만들기: 매장 고르기. */
     suspend fun stores(): Result<List<SplitStore>>
-    /** 방 만들기: 그 매장에서 나눌 수 있는 상품 전체(이름이 "숫자 x 숫자" 형식인 것만). */
-    suspend fun products(storeId: Long): Result<List<SplitProduct>>
-    suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom>
+    /** 방 만들기: 나눌 수 있는 상품 전체(서버가 고른 상품만). */
+    suspend fun products(): Result<List<SplitProduct>>
+    suspend fun createRoom(title: String, storeId: Long, productId: Long): Result<SplitRoom>
 
-    /** 방장이 방을 지운다. TODO(B-서버): 다른 참여자가 이미 결제한 방을 지울 때의 환불·알림. */
+    /** 방장이 방을 지운다. 다른 참여자가 있으면 실패하고, 내 주문은 함께 환불된다. */
     suspend fun deleteRoom(roomId: Long): Result<Unit>
-    /** 내 수량 수정(방장·참여자). TODO(B-서버): 결제한 참여자가 수량을 바꿀 때의 추가 결제·환불. */
+    /** 참여한 방의 내 수량을 최종 수량 [quantity](1개부터)로 바꾼다. */
     suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom>
+    /** 참여한 방에서 나간다(전액 환불). */
+    suspend fun leave(roomId: Long): Result<Unit>
 
-    /** 수량 선택·내 수량 수정 화면의 금액. */
-    suspend fun quote(roomId: Long, quantity: Int): Result<SplitQuote>
+    /** 수량별 금액. [point] 를 주면 배송 가능 여부도 판정한다. */
+    suspend fun quote(roomId: Long, quantity: Int, point: LatLng? = null): Result<SplitQuote>
 
-    /** 장바구니 소액 구매 탭. 일반 구매 탭을 오가도 유지된다. */
+    /** 장바구니 소액 구매 탭. 일반 구매 탭을 오가도 유지되고, 계정이 바뀌면 비운다. */
     val smallCart: StateFlow<SmallCartItem?>
     suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem>
 
-    suspend fun smallCheckoutInfo(): Result<SmallCheckoutInfo>
-    /** 소액 주문 결제. 성공하면 소액 장바구니를 비우고 주문 번호를 돌려준다. */
-    suspend fun placeSmallOrder(): Result<Long>
+    /** 소액 장바구니에 담은 것을 결제해 방에 참여한다. 성공하면 장바구니를 비우고 주문 번호를 돌려준다. */
+    suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long>
 
-    /**
-     * 접수된 방에서 내 몫의 주문. 일반 주문 상세와 같은 모양이라 같은 진행 바·품목 카드로 보여 준다.
-     * TODO(B-서버): 참여자마다 orders 한 건을 만들고 방 번호로 내 주문을 돌려준다. TODO(명세 9장)
-     */
+    /** 이 방의 내 주문. 일반 주문 상세와 같은 모양이다. */
     suspend fun splitOrder(roomId: Long): Result<OrderDetailDto>
 }
+
+fun SplitProductDto.toSplitProduct() = SplitProduct(id, name, spec, bundlePrice, bundleCount, unitPrice, imageUrl)
+
+fun SplitRoomDto.toSplitRoom() = SplitRoom(
+    id = id, title = title, store = SplitStore(store.id, store.name), product = product.toSplitProduct(),
+    collectedCount = collectedCount, deliveryFeePerMember = deliveryFee,
+    deliveryDate = LocalDate.parse(deliveryDate), closesAt = LocalDateTime.parse(closesAt),
+    status = status, isHost = isHost, myOrderId = myOrderId, myQuantity = myQuantity ?: 0,
+)
+
+fun SplitQuoteResponse.toSplitQuote() =
+    SplitQuote(quantity, itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason)

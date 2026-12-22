@@ -1,21 +1,22 @@
 package com.bigcart.customer
 
-import com.bigcart.core.network.dto.PageResponse
-import com.bigcart.core.network.dto.ProductDetailDto
-import com.bigcart.core.network.dto.ProductDto
-import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.AddressDto
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.fake.FakeGroupBuyRepository
-import com.bigcart.customer.data.groupbuy.toSplitProductOrNull
-import com.bigcart.customer.data.fake.FakeGroupBuyData
-import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.data.groupbuy.GroupBuyRepository
+import com.bigcart.customer.data.groupbuy.SplitProduct
+import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.ui.groupbuy.GroupBuyConfirm
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
 import com.bigcart.customer.ui.groupbuy.GroupBuyViewModel
 import com.bigcart.customer.ui.groupbuy.SmallCheckoutViewModel
+import com.bigcart.customer.ui.order.ADDRESS_NOT_FOUND
+import com.bigcart.customer.ui.order.CheckoutStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -24,135 +25,140 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** 소분 구매 방 만들기: 매장·상품은 상품 API 값, "숫자 x 숫자" 상품만, 인원 설정 없음. */
+/** 소분 구매 탭과 소액 구매 주문서. 서버 규칙은 가짜 저장소가 흉내 낸다. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupBuyCreateTest {
     private val dispatcher = StandardTestDispatcher()
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private class Products(var fail: Boolean = false) : ProductRepository {
-        private val pages = listOf(
-            listOf(ProductDto(1, "커클랜드 시그니춰 호두 1.36kg", "견과류", 15_490), ProductDto(124, "농심 신라면 120g x 30개", "라면", 24_990)),
-            listOf(ProductDto(37, "매일 바이오 그릭요거트 무가당 플레인 400G X 6", "유제품", 21_990)),
-        )
-        override suspend fun getStores() = Result.success(
-            listOf(StoreDto(1, "코스트코 대구점", "", 0.0, 0.0), StoreDto(2, "코스트코 대구혁신도시점", "", 0.0, 0.0)),
-        )
-        override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int): Result<PageResponse<ProductDto>> =
-            if (fail) Result.failure(RuntimeException("x"))
-            else Result.success(PageResponse(pages[page], page, 2, 3, last = page == pages.lastIndex))
-        override suspend fun getProduct(productId: Long): Result<ProductDetailDto> = error("쓰지 않음")
+    private val point = LatLng(35.9, 128.6)
+    private val home = AddressDto(1, "집", "41500", "대구 북구 예시로 24", "302호", isDefault = true)
+    private val office = AddressDto(2, "직장", "41501", "서울 어딘가 1", "", isDefault = false)
+
+    private fun repo() = FakeGroupBuyRepository({})
+    private fun vm(repo: GroupBuyRepository) = GroupBuyViewModel(repo, StoreSelection(), offlineCart())
+
+    /** 상품 목록이 실패할 수 있고, 견적에 받은 좌표를 적어 두는 저장소. */
+    private class Spy(private val inner: GroupBuyRepository) : GroupBuyRepository by inner {
+        var failProducts = false
+        val points = mutableListOf<LatLng?>()
+        var far: LatLng? = null
+        override suspend fun products(): Result<List<SplitProduct>> =
+            if (failProducts) Result.failure(ApiException(ApiErrorCode.INTERNAL_ERROR)) else inner.products()
+        override suspend fun quote(roomId: Long, quantity: Int, point: LatLng?): Result<SplitQuote> {
+            points += point
+            return inner.quote(roomId, quantity, point).map { if (point != null && point == far) it.copy(deliveryAvailable = false, deliveryUnavailableReason = "멀어요") else it }
+        }
     }
 
-    @Test fun createsRoomFromApiStoreAndBundleProduct() = runTest(dispatcher) {
-        val vm = GroupBuyViewModel(FakeGroupBuyRepository(Products(), {}), StoreSelection(), offlineCart())
+    @Test fun createsRoomWithOneProduct() = runTest(dispatcher) {
+        val vm = vm(repo())
         advanceUntilIdle()
-        assertEquals(listOf("코스트코 대구점", "코스트코 대구혁신도시점"), vm.state.value.stores.map { it.name })
-
         // ＋ 는 매장 선택 없이 바로 방 만들기를 열고, 홈에서 고른 매장이 들어 있다.
         vm.startCreate()
-        assertEquals(GroupBuyPage.Create, vm.state.value.page)
         assertEquals("코스트코 대구점", vm.state.value.form.store?.name)
-        vm.changeStore()
-        vm.selectStore(vm.state.value.stores[1])
+        assertFalse(vm.state.value.form.canCreate)
         vm.openPick()
         assertTrue(vm.state.value.productsLoading)
         advanceUntilIdle()
-        // 두 페이지를 모두 받고, 형식이 맞지 않는 호두는 빠진다.
-        assertEquals(listOf(124L, 37L), vm.state.value.candidates.map { it.id })
+        assertEquals(listOf(9001L, 9002L), vm.state.value.candidates.map { it.id })
         // 글자만 적으면 그대로이고, 돋보기를 눌러야 걸러진다. 칸을 비우면 전체로 돌아간다.
-        vm.setQuery(" 400g ")
+        vm.setQuery(" 400G ")
         assertEquals(2, vm.state.value.candidates.size)
         vm.search()
-        assertEquals(listOf(37L), vm.state.value.candidates.map { it.id })
+        assertEquals(listOf(9002L), vm.state.value.candidates.map { it.id })
         vm.setQuery("")
         assertEquals(2, vm.state.value.candidates.size)
-        vm.setQuery("400g")
-        vm.search()
-        assertEquals(listOf(37L), vm.state.value.candidates.map { it.id })
 
-        vm.addProducts(vm.state.value.candidates)
+        // 다시 고르면 더해지지 않고 바뀐다. 매장을 바꿔도 상품은 남는다.
+        vm.pickProduct(vm.state.value.candidates[0])
+        vm.openPick()
+        vm.pickProduct(vm.state.value.candidates.single())
+        vm.changeStore()
+        vm.selectStore(vm.state.value.stores[1])
         vm.create()
         advanceUntilIdle()
         val room = (vm.state.value.page as GroupBuyPage.Published).room
         assertEquals("코스트코 대구혁신도시점", room.store.name)
+        assertEquals(9002L, room.product.id)
         assertEquals(6, room.totalCount)
-        assertEquals(21_990, room.mainProduct.bundlePrice)
-        assertEquals("매일 바이오 그릭요거트 무가당 플레인 400G X 6", room.mainProduct.fullName)
+        assertTrue(room.isHost)
+        assertFalse(room.isJoined)
     }
 
-    @Test fun showsErrorThenRetries() = runTest(dispatcher) {
-        val api = Products(fail = true)
-        val vm = GroupBuyViewModel(FakeGroupBuyRepository(api, {}), StoreSelection(), offlineCart())
-        advanceUntilIdle()
-        vm.selectStore(vm.state.value.stores[0])
-        vm.openPick()
-        advanceUntilIdle()
+    @Test fun showsProductErrorThenRetries() = runTest(dispatcher) {
+        val repo = Spy(repo()).apply { failProducts = true }
+        val vm = vm(repo)
+        vm.openPick(); advanceUntilIdle()
         assertNotNull(vm.state.value.productsError)
-        api.fail = false
-        vm.openPick()
-        advanceUntilIdle()
-        assertEquals(null, vm.state.value.productsError)
+        repo.failProducts = false
+        vm.openPick(); advanceUntilIdle()
+        assertNull(vm.state.value.productsError)
         assertEquals(2, vm.state.value.candidates.size)
     }
 
-    @Test fun hostSetsQuantityThenDeletesRoom() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products(), {})
-        val vm = GroupBuyViewModel(repo, StoreSelection(), offlineCart())
+    /** 방장도 참여자와 같은 길(장바구니 → 결제)로 참여하고, 그 뒤 수량을 바꾸거나 방을 지운다. */
+    @Test fun hostJoinsChangesQuantityThenDeletesRoom() = runTest(dispatcher) {
+        val repo = repo()
+        val vm = vm(repo)
         advanceUntilIdle()
-        val product = repo.products(1).getOrThrow().first { it.id == 37L }
-        val id = repo.createRoom("요거트", vm.state.value.stores[0], listOf(product)).getOrThrow().id
+        val id = repo.createRoom("요거트", 1, 9002).getOrThrow().id
+        repo.putSmallCart(id, 2).getOrThrow()
+        repo.placeSmallOrder(home.roadAddress, point).getOrThrow()
         suspend fun room() = repo.room(id).getOrThrow()
+        assertEquals(2, room().myQuantity)
 
         vm.openRoom(id)
         vm.openEditQuantity(room())
-        advanceUntilIdle()
-        assertEquals(0, vm.state.value.quote?.itemsAmount)
-        vm.setQuantity(6)
+        vm.setQuantity(4)
         vm.ask(GroupBuyConfirm.EditQuantity)
         advanceUntilIdle()
         // 확인 창만 띄운 상태에서는 바뀌지 않는다.
-        assertEquals(0, room().myQuantity)
-        vm.confirmed()
-        advanceUntilIdle()
-        room().let {
-            assertEquals(6, it.myQuantity)
-            assertEquals(6, it.collectedCount)
-            assertTrue(it.isFull)
-            assertEquals(6, it.maxMyQuantity)
-        }
+        assertEquals(2, room().myQuantity)
+        vm.confirmed(); advanceUntilIdle()
+        assertEquals(4, room().myQuantity)
+        assertEquals(4, room().collectedCount)
+        assertEquals(6, room().maxMyQuantity)
         assertEquals(GroupBuyPage.Detail(id), vm.state.value.page)
 
         vm.ask(GroupBuyConfirm.DeleteRoom)
-        vm.confirmed()
-        advanceUntilIdle()
+        vm.confirmed(); advanceUntilIdle()
         assertEquals(GroupBuyPage.List, vm.state.value.page)
-        assertTrue(repo.rooms.first().none { it.id == id })
+        assertTrue(repo.rooms.value!!.none { it.id == id })
     }
 
-    /** 500ml x 40 x 2팩은 80병이 아니라 2개로 나누고, 2개가 모이면 모집 완료다. */
-    @Test fun roomFillsByTheNumberAfterTheLastX() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products(), {})
-        val water = ProductDto(5, "커클랜드 시그니춰먹는샘물 500ml x 40 x 2팩", "생수", 18_990)
-            .toSplitProductOrNull(FakeGroupBuyData::unitPriceOf)!!
-        assertEquals(9_500, water.unitPrice)
-        val id = repo.createRoom("물", repo.stores().getOrThrow()[0], listOf(water)).getOrThrow().id
-        assertEquals(2, repo.room(id).getOrThrow().totalCount)
-        repo.changeMyQuantity(id, 1).getOrThrow().let { assertEquals(1, it.remainingCount) }
-        repo.changeMyQuantity(id, 2).getOrThrow().let { assertTrue(it.isFull) }
-        assertTrue(repo.changeMyQuantity(id, 3).isFailure)
-        assertEquals(19_000, repo.quote(id, 2).getOrThrow().itemsAmount)
+    @Test fun participantChangesQuantityThenLeaves() = runTest(dispatcher) {
+        val repo = repo()
+        repo.putSmallCart(1, 1).getOrThrow()
+        repo.placeSmallOrder(home.roadAddress, point).getOrThrow()
+        assertEquals(5, repo.room(1).getOrThrow().collectedCount)
+        // 라면 12개 중 다른 사람이 4개 → 나는 1~8개. 0개나 남의 방 삭제는 안 된다.
+        assertTrue(repo.changeMyQuantity(1, 9).isFailure)
+        assertTrue(repo.changeMyQuantity(1, 0).isFailure)
+        assertTrue(repo.deleteRoom(1).isFailure)
+        assertEquals(6, repo.changeMyQuantity(1, 2).getOrThrow().collectedCount)
+
+        val vm = vm(repo)
+        vm.openRoom(1)
+        vm.ask(GroupBuyConfirm.Leave)
+        vm.confirmed(); advanceUntilIdle()
+        val room = repo.room(1).getOrThrow()
+        assertEquals(4, room.collectedCount)
+        assertFalse(room.isMine)
+        assertEquals(GroupBuyPage.Detail(1), vm.state.value.page)
     }
 
-    /** 장바구니 배지는 다른 탭과 같은 장바구니 수량이고, 다른 곳에서 담거나 빼면 함께 바뀐다. */
+    /** 장바구니 배지는 다른 탭과 같은 장바구니 수량이고, 소액 구매에 담은 것은 들어가지 않는다. */
     @Test fun cartBadgeFollowsTheSharedCart() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products(), {})
+        val repo = repo()
         val cart = offlineCart()
         val vm = GroupBuyViewModel(repo, StoreSelection(), cart)
         backgroundScope.launch { vm.cartCount.collect {} }
@@ -162,7 +168,6 @@ class GroupBuyCreateTest {
         cart.setQuantity(124, 3)
         advanceUntilIdle()
         assertEquals(3, vm.cartCount.value)
-        // 소액 구매에 담은 것은 다른 탭처럼 이 숫자에 들어가지 않는다.
         repo.putSmallCart(1, 2).getOrThrow()
         advanceUntilIdle()
         assertEquals(3, vm.cartCount.value)
@@ -171,31 +176,51 @@ class GroupBuyCreateTest {
         assertEquals(0, vm.cartCount.value)
     }
 
-    @Test fun participantChangesQuantityAfterOrder() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products(), {})
-        repo.putSmallCart(1, 1).getOrThrow()
-        repo.placeSmallOrder().getOrThrow()
-        assertEquals(5, repo.room(1).getOrThrow().collectedCount)
-
-        // 라면 12개 중 다른 사람이 4개 → 나는 1~8개. 0개나 남의 방 삭제는 안 된다.
-        assertEquals(12, repo.changeMyQuantity(1, 8).getOrThrow().collectedCount)
-        assertTrue(repo.changeMyQuantity(1, 9).isFailure)
-        assertTrue(repo.changeMyQuantity(1, 0).isFailure)
-        assertTrue(repo.deleteRoom(1).isFailure)
-        assertEquals(6, repo.changeMyQuantity(1, 2).getOrThrow().collectedCount)
-    }
-
-    @Test fun paysSmallOrderWithoutChoosingTime() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products(), {})
+    @Test fun paysWithDefaultAddressAfterDeliveryCheck() = runTest(dispatcher) {
+        val repo = Spy(repo())
         repo.putSmallCart(1, 3).getOrThrow()
-        val vm = SmallCheckoutViewModel(repo)
+        val vm = SmallCheckoutViewModel(repo, Addresses(home, office)) { point }
+        assertFalse(vm.state.value.canPay)
         advanceUntilIdle()
+        assertEquals("집", vm.state.value.address.selected?.label)
+        assertEquals(point, repo.points.last())
+        assertTrue(vm.state.value.canPay)
 
-        vm.place()
-        advanceUntilIdle()
-
+        vm.place(); advanceUntilIdle()
         assertNotNull(vm.state.value.placedOrderId)
         assertEquals(3, repo.room(1).getOrThrow().myQuantity)
-        assertEquals(null, repo.smallCart.value)
+        assertNull(repo.smallCart.value)
+    }
+
+    /** 20km 를 넘거나 좌표를 못 찾는 배송지로는 결제할 수 없고, 배송지를 바꾸면 다시 확인한다. */
+    @Test fun blocksPaymentForFarOrUnknownAddress() = runTest(dispatcher) {
+        val seoul = LatLng(37.5, 127.0)
+        val repo = Spy(repo()).apply { far = seoul }
+        repo.putSmallCart(1, 3).getOrThrow()
+        val vm = SmallCheckoutViewModel(repo, Addresses(home, office)) { if ("서울" in it) seoul else if ("모름" in it) null else point }
+        advanceUntilIdle()
+        assertTrue(vm.state.value.canPay)
+
+        vm.picker.open()
+        assertEquals(CheckoutStep.AddressList, vm.picker.state.value.step)
+        vm.picker.choose(vm.picker.state.value.items!!.first { it.label == "직장" })
+        advanceUntilIdle()
+        assertFalse(vm.state.value.canPay)
+        assertEquals("멀어요", vm.state.value.quote?.deliveryUnavailableReason)
+        vm.place(); advanceUntilIdle()
+        assertNull(vm.state.value.placedOrderId)
+
+        vm.picker.openNew()
+        vm.picker.add("41502", "모름로 1", "", "")
+        advanceUntilIdle()
+        assertEquals("새 배송지", vm.state.value.address.selected?.label)
+        assertEquals(ADDRESS_NOT_FOUND, vm.state.value.error)
+        assertFalse(vm.state.value.canPay)
+
+        // 고른 배송지를 지우면 기본 배송지로 돌아가 다시 확인한다.
+        vm.picker.delete(vm.picker.state.value.selected!!)
+        advanceUntilIdle()
+        assertEquals("집", vm.state.value.address.selected?.label)
+        assertTrue(vm.state.value.canPay)
     }
 }

@@ -165,7 +165,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onBrowseGroupBuy = { toMainTab(CustomerTab.GroupBuy) },
         )
     }
-    composable<GroupBuyRoute.SplitOrder> { SplitOrderScreen(onBack = back) }
+    composable<GroupBuyRoute.SplitOrder> { SplitOrderScreen(onBack = back, onReview = { navController.navigate(it) { launchSingleTop = true } }) }
     composable<GroupBuyRoute.SmallCheckout> {
         SmallCheckoutScreen(
             onBack = back,

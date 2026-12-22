@@ -1,5 +1,6 @@
 package com.bigcart.customer.ui.groupbuy
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,23 +32,37 @@ import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
-import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SmallCartItem
-import com.bigcart.customer.data.groupbuy.SmallCheckoutInfo
+import com.bigcart.customer.data.SavedAddress
+import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.location.AddressLocator
+import com.bigcart.customer.data.location.LatLng
+import com.bigcart.customer.data.repository.AddressRepository
+import com.bigcart.customer.ui.auth.userMessage
+import com.bigcart.customer.ui.order.ADDRESS_NOT_FOUND
+import com.bigcart.customer.ui.order.AddressEditContent
+import com.bigcart.customer.ui.order.AddressListContent
+import com.bigcart.customer.ui.order.AddressPicker
+import com.bigcart.customer.ui.order.AddressPickerState
+import com.bigcart.customer.ui.order.CheckoutStep
+import com.bigcart.customer.ui.order.checkoutDateLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /*
  * 장바구니 "소액 구매" 탭 → 소액 구매 주문서(피그마 docs/figma/update 10·11·17~19). 결제하면 소분 구매 탭의 참여 완료로 간다.
- * 금액은 저장소(나중엔 서버)가 준 값만 표시한다.
+ * 금액은 서버가 준 값만 표시한다.
  */
 
 @HiltViewModel
@@ -89,9 +104,9 @@ fun ColumnScope.SmallCartBody(
         }
         Text("집으로 배달", style = BcType.label14, color = BcColor.Primary)
         SplitCard {
-            Text(item.room.mainProduct.fullName, style = BcType.title20, color = BcColor.Navy)
+            Text(item.room.product.fullName, style = BcType.title20, color = BcColor.Navy)
             Text(item.room.store.name, style = BcType.body14Regular, color = BcColor.Sub)
-            SplitLine("${item.room.mainProduct.unitPrice.toWon()} × ${item.quote.quantity}개", item.quote.itemsAmount.toWon())
+            SplitLine("${item.room.product.unitPrice.toWon()} × ${item.quote.quantity}개", item.quote.itemsAmount.toWon())
             BcButton("수량 변경", { onChangeQuantity(item.room.id) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
         }
         SplitQuoteCard(item.quote)
@@ -105,34 +120,69 @@ fun ColumnScope.SmallCartBody(
 
 data class SmallCheckoutUiState(
     val item: SmallCartItem? = null,
-    val info: SmallCheckoutInfo? = null,
+    val address: AddressPickerState = AddressPickerState(),
+    /** 고른 배송지의 좌표와, 그 좌표로 받은 서버 견적(20km 판정 포함). 받기 전에는 결제할 수 없다. */
+    val point: LatLng? = null,
+    val quote: SplitQuote? = null,
+    val checking: Boolean = false,
+    val error: String? = null,
     val placing: Boolean = false,
     val placedOrderId: Long? = null,
-    val error: String? = null,
-)
+) {
+    val canPay: Boolean get() = point != null && quote?.deliveryAvailable == true && !placing
+}
 
 @HiltViewModel
-class SmallCheckoutViewModel @Inject constructor(private val repo: GroupBuyRepository) : ViewModel() {
+class SmallCheckoutViewModel @Inject constructor(
+    private val repo: GroupBuyRepository,
+    addresses: AddressRepository,
+    private val locator: AddressLocator,
+) : ViewModel() {
+    val picker = AddressPicker(addresses, viewModelScope)
     private val _state = MutableStateFlow(SmallCheckoutUiState(item = repo.smallCart.value))
     val state = _state.asStateFlow()
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private var checkJob: Job? = null
 
-    init { load() }
+    init {
+        picker.load()
+        viewModelScope.launch { picker.state.collect { a -> _state.update { it.copy(address = a) } } }
+        viewModelScope.launch { picker.state.map { it.selected?.full }.distinctUntilChanged().collect { check() } }
+    }
 
-    fun load() = viewModelScope.launch {
-        _state.update { it.copy(error = null) }
-        repo.smallCheckoutInfo()
-            .onSuccess { info -> _state.update { it.copy(info = info) } }
-            .onFailure { e -> _state.update { it.copy(error = e.message ?: "주문서를 불러오지 못했어요.") } }
+    /** 고른 배송지의 좌표를 찾아 서버에 배송 가능 여부와 금액을 묻는다. 실패하면 [다시 시도]가 이것을 부른다. */
+    fun check() {
+        checkJob?.cancel()
+        _state.update { it.copy(point = null, quote = null, error = null, checking = false) }
+        val item = _state.value.item ?: return
+        val address = picker.state.value.selected?.full ?: return
+        _state.update { it.copy(checking = true) }
+        checkJob = viewModelScope.launch {
+            val point = locator.locate(address)
+            if (point == null) {
+                _state.update { it.copy(checking = false, error = ADDRESS_NOT_FOUND) }
+                return@launch
+            }
+            repo.quote(item.room.id, item.quote.quantity, point)
+                .onSuccess { q -> _state.update { it.copy(checking = false, point = point, quote = q) } }
+                .onFailure { e -> _state.update { it.copy(checking = false, error = e.userMessage()) } }
+        }
     }
 
     fun place() {
-        if (_state.value.placing) return
+        val s = _state.value
+        val address = s.address.selected?.full ?: return
+        val point = s.point ?: return
+        if (!s.canPay) return
         _state.update { it.copy(placing = true) }
         viewModelScope.launch {
-            repo.placeSmallOrder()
+            repo.placeSmallOrder(address, point)
                 .onSuccess { id -> _state.update { it.copy(placedOrderId = id) } }
-                .onFailure { e -> messages.tryEmit(e.message ?: "주문하지 못했어요.") }
+                .onFailure { e ->
+                    messages.tryEmit(e.userMessage())
+                    // 그사이 남은 수량이 줄었거나 모집이 끝났을 수 있어 다시 확인한다.
+                    check()
+                }
             _state.update { it.copy(placing = false) }
         }
     }
@@ -150,7 +200,17 @@ fun SmallCheckoutScreen(
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
     LaunchedEffect(s.placedOrderId) { if (s.placedOrderId != null) s.item?.let { onPlaced(it.room.id) } }
-    SmallCheckoutContent(s, onBack, vm::place, vm::load)
+    val picker = vm.picker
+    BackHandler(enabled = s.address.step != CheckoutStep.Form) { picker.back() }
+    when (s.address.step) {
+        CheckoutStep.AddressList -> AddressListContent(
+            s.address.items, onBack = { picker.back() }, onChoose = { picker.choose(it) }, onNew = { picker.openNew() },
+            error = s.address.error, busy = s.address.busy, onRetry = { picker.load() },
+            onSetDefault = { picker.setDefault(it) }, onDelete = { picker.delete(it) },
+        )
+        CheckoutStep.AddressEdit -> AddressEditContent({ picker.back() }, s.address.editError, s.address.busy) { zone, road, detail, label -> picker.add(zone, road, detail, label) }
+        else -> SmallCheckoutContent(s, onBack, vm::place, vm::check, onChangeAddress = { picker.open() })
+    }
 }
 
 @Composable
@@ -159,40 +219,59 @@ fun SmallCheckoutContent(
     onBack: () -> Unit,
     onPay: () -> Unit,
     onRetry: () -> Unit = {},
+    onChangeAddress: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("소액 구매 주문서", onBack)
         val item = s.item
-        val info = s.info
-        when {
-            item == null -> ContentState(BcIcons.cart, "담은 소액 구매 상품이 없어요", "소분 구매에서 수량을 골라 담아 주세요", modifier = Modifier.weight(1f))
-            s.error != null -> ContentState(BcIcons.warning, "주문서를 불러오지 못했어요", s.error, "다시 시도", onRetry, Modifier.weight(1f))
-            info == null -> LoadingBox()
-            else -> {
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
-                    verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
-                ) {
-                    Text("${info.dateLabel} · 집으로 배달", style = BcType.body15Medium, color = BcColor.NeutralText)
-                    SplitCard {
-                        Text("집으로 배달", style = BcType.title20, color = BcColor.Navy)
-                        Text(info.address, style = BcType.body15Regular, color = BcColor.Text)
-                    }
-                    SplitCard {
-                        SplitLine(item.room.mainProduct.name, "${item.quote.quantity}개")
-                        SplitLine("소분 단가", item.room.mainProduct.unitPrice.toWon())
-                    }
-                    SplitQuoteCard(item.quote)
-                }
-                BottomActionBar {
-                    BcButton(
-                        if (s.placing) "결제하는 중…" else "${item.quote.total.toWon()} 결제하기",
-                        onPay, Modifier.fillMaxWidth(), enabled = !s.placing,
-                    )
-                }
+        if (item == null) {
+            ContentState(BcIcons.cart, "담은 소액 구매 상품이 없어요", "소분 구매에서 수량을 골라 담아 주세요", modifier = Modifier.weight(1f))
+            return@Column
+        }
+        val quote = s.quote ?: item.quote
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+        ) {
+            Text("${checkoutDateLabel(item.room.deliveryDate)} · 집으로 배달", style = BcType.body15Medium, color = BcColor.NeutralText)
+            SplitCard {
+                val address = s.address.selected
+                Text("집으로 배달", style = BcType.title20, color = BcColor.Navy)
+                Text(
+                    address?.display ?: if (s.address.items == null && s.address.error == null) "배송지를 불러오는 중이에요" else "배송지를 선택해 주세요",
+                    style = BcType.body15Regular, color = if (address == null) BcColor.Sub else BcColor.Text,
+                )
+                DeliveryCheckLine(s)
+                if (s.error != null) BcButton("다시 확인", onRetry, Modifier.fillMaxWidth(), type = BcButtonType.Text)
+                BcButton("배송지 변경", onChangeAddress, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = !s.placing)
             }
+            SplitCard {
+                SplitLine(item.room.product.name, "${quote.quantity}개")
+                SplitLine("소분 단가", item.room.product.unitPrice.toWon())
+            }
+            SplitQuoteCard(quote)
+        }
+        BottomActionBar {
+            BcButton(
+                if (s.placing) "결제하는 중…" else "${quote.total.toWon()} 결제하기",
+                onPay, Modifier.fillMaxWidth(), enabled = s.canPay,
+            )
         }
     }
+}
+
+/** 배송 가능 여부 한 줄. 판정은 서버 값이다. */
+@Composable
+private fun DeliveryCheckLine(s: SmallCheckoutUiState) {
+    val quote = s.quote
+    val (text, color) = when {
+        s.error != null -> s.error to BcColor.ErrorText
+        s.checking -> "배송할 수 있는지 확인하고 있어요" to BcColor.Sub
+        quote == null -> "매장에서 20km 이내만 배송할 수 있어요" to BcColor.Sub
+        quote.deliveryAvailable -> "배송 가능" to BcColor.SuccessText
+        else -> (quote.deliveryUnavailableReason ?: "매장에서 20km 이내만 배송할 수 있어요.") to BcColor.ErrorText
+    }
+    Text(text, style = BcType.caption12, color = color)
 }
 
 // ---------------- 미리보기 ----------------
@@ -211,8 +290,29 @@ private fun SmallCartEmptyPreview() = BigCartTheme {
     Column(Modifier.fillMaxSize()) { SmallCartBody(null, {}, {}, {}) }
 }
 
+private val previewCheckout get() = SmallCheckoutUiState(
+    previewItem,
+    AddressPickerState(selected = SavedAddress(1, "집", "41500", "대구 북구 예시로 24", "302호", isDefault = true), items = emptyList()),
+    LatLng(35.9, 128.6), previewItem.quote,
+)
+
 @Preview(showBackground = true, heightDp = 900, name = "08 소액 주문서")
 @Composable
-private fun SmallCheckoutPreview() = BigCartTheme {
-    SmallCheckoutContent(SmallCheckoutUiState(previewItem, FakeGroupBuyData.checkoutInfo), {}, {})
+private fun SmallCheckoutPreview() = BigCartTheme { SmallCheckoutContent(previewCheckout, {}, {}) }
+
+@Preview(showBackground = true, heightDp = 900, name = "소액 주문서 · 배송지 불러오는 중")
+@Composable
+private fun SmallCheckoutLoadingPreview() = BigCartTheme { SmallCheckoutContent(SmallCheckoutUiState(previewItem), {}, {}) }
+
+@Preview(showBackground = true, heightDp = 900, name = "소액 주문서 · 배송 불가")
+@Composable
+private fun SmallCheckoutFarPreview() = BigCartTheme {
+    val far = previewItem.quote.copy(deliveryAvailable = false, deliveryUnavailableReason = "선택한 매장에서 20km를 넘어 배송할 수 없어요.")
+    SmallCheckoutContent(previewCheckout.copy(quote = far), {}, {})
+}
+
+@Preview(showBackground = true, heightDp = 900, name = "소액 주문서 · 오류")
+@Composable
+private fun SmallCheckoutErrorPreview() = BigCartTheme {
+    SmallCheckoutContent(previewCheckout.copy(point = null, quote = null, error = ADDRESS_NOT_FOUND), {}, {})
 }

@@ -1,11 +1,11 @@
 package com.bigcart.customer.di
 
-import com.bigcart.customer.data.fake.FakeGroupBuyRepository
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.location.AddressLocator
 import com.bigcart.customer.data.location.GeocoderAddressLocator
 import com.bigcart.customer.data.remote.RemoteAddressRepository
 import com.bigcart.customer.data.remote.RemoteAuthRepository
+import com.bigcart.customer.data.remote.RemoteGroupBuyRepository
 import com.bigcart.customer.data.remote.RemoteMemberRepository
 import com.bigcart.customer.data.remote.RemoteOrderRepository
 import com.bigcart.customer.data.remote.RemoteProductRepository
@@ -39,8 +39,7 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindOrder(impl: RemoteOrderRepository): OrderRepository
     @Binds @Singleton abstract fun bindReview(impl: RemoteReviewRepository): ReviewRepository
     @Binds @Singleton abstract fun bindMember(impl: RemoteMemberRepository): MemberRepository
-    /** 소분 구매: 매장·상품은 상품 API, 방·주문은 서버 API 가 없어 메모리. TODO(B-서버): RemoteGroupBuyRepository 로 교체. */
-    @Binds @Singleton abstract fun bindGroupBuy(impl: FakeGroupBuyRepository): GroupBuyRepository
+    @Binds @Singleton abstract fun bindGroupBuy(impl: RemoteGroupBuyRepository): GroupBuyRepository
     /** 배송 주소 → 좌표(기기 Geocoder). 가짜·실제 서버 모두 같은 것을 쓴다. */
     @Binds @Singleton abstract fun bindAddressLocator(impl: GeocoderAddressLocator): AddressLocator
 }

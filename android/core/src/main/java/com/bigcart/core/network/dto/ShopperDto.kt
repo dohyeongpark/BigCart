@@ -22,6 +22,34 @@ data class ShopperOrderSummaryDto(
     val createdAt: String,
     /** 배송지 동네(예: "대구 수성구"). */
     val destination: String? = null,
+    /** 소분 주문이면 그 방(같은 방의 주문마다 한 줄씩 오고 이 값은 모두 같다), 일반 주문은 null. */
+    val splitRoom: ShopperSplitRoomDto? = null,
+)
+
+/** 소분 주문이 속한 방. 쇼퍼는 묶음 하나를 사서 [orders] 의 수량대로 나누고 그 순서대로 배달한다. */
+@Serializable
+data class ShopperSplitRoomDto(
+    val roomId: Long,
+    val title: String,
+    /** 규격까지 들어간 상품 이름. */
+    val productName: String,
+    /** 방 전체의 주문 상태(모집 상태가 아니다). 모든 배송지를 마쳐야 COMPLETED. */
+    val status: OrderStatus,
+    val bundlePrice: Int,
+    val bundleCount: Int,
+    /** 매장에서 가까운 순. */
+    val orders: List<ShopperSplitRoomOrderDto>,
+)
+
+/** 소분 방의 주문 한 건이자 배송지 한 곳. 수락 전에는 [address] 가 동네까지만 오고 [distanceFromStoreM] 는 null. */
+@Serializable
+data class ShopperSplitRoomOrderDto(
+    val orderId: Long,
+    val customerName: String,
+    val quantity: Int,
+    val address: String,
+    val distanceFromStoreM: Int? = null,
+    val status: OrderStatus,
 )
 
 /** GET /api/shopper/orders/{orderId} 및 쇼퍼 동작 API 들의 응답(바뀐 주문 전체). */
@@ -50,6 +78,8 @@ data class ShopperOrderDetailDto(
     val receiptMatchCount: Int? = null,
     /** 기기가 인식해 올린 영수증 합계(서버는 기록만). */
     val receiptTotal: Int? = null,
+    /** 소분 주문이면 그 방, 일반 주문은 null. */
+    val splitRoom: ShopperSplitRoomDto? = null,
 )
 
 @Serializable

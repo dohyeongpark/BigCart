@@ -3,6 +3,7 @@ package com.bigcart.shopper.ui.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.shopper.data.repository.SplitDelivery
 import com.bigcart.shopper.data.repository.SplitDeliveryRepository
@@ -23,10 +24,14 @@ class SplitDeliveryViewModel @Inject constructor(private val repo: SplitDelivery
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
 
+    init {
+        viewModelScope.launch { FcmEventBus.events.collect { load() } }
+    }
+
     fun load() = viewModelScope.launch {
         repo.getDeliveries()
             .onSuccess { _state.value = UiState.Success(it) }
-            .onFailure { _state.value = UiState.Error(it.message ?: "소분 구매 배달을 불러오지 못했어요.") }
+            .onFailure { if (_state.value !is UiState.Success) _state.value = UiState.Error(it.message ?: "소분 구매 배달을 불러오지 못했어요.") }
     }
 
     fun refresh() = viewModelScope.launch {
@@ -42,7 +47,13 @@ class SplitDeliveryViewModel @Inject constructor(private val repo: SplitDelivery
     /** 결과·실패 안내(토스트). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    fun depart(roomId: Long) = act(roomId) { repo.depart(roomId) }
+    /** 출발·배달 인증이 끝났다. 오늘 주문 등 다른 탭의 목록을 다시 받을 때 쓴다. */
+    val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun depart(roomId: Long) {
+        val orderId = (_state.value as? UiState.Success)?.data?.firstOrNull { it.roomId == roomId }?.stops?.firstOrNull()?.orderId ?: return
+        act(roomId) { repo.depart(roomId, orderId) }
+    }
     fun doorDelivered(roomId: Long, orderId: Long, photo: ByteArray) = act(roomId) { repo.doorDelivered(roomId, orderId, photo) }
 
     /** 서버가 돌려준 방으로 바꿔 끼운다. 다음 배송지와 완료 여부는 서버가 정한다. */
@@ -57,6 +68,7 @@ class SplitDeliveryViewModel @Inject constructor(private val repo: SplitDelivery
                         if (s !is UiState.Success) s
                         else UiState.Success(s.data.mapNotNull { if (it.roomId != roomId) it else new.takeUnless { done } })
                     }
+                    changed.tryEmit(Unit)
                     if (done) messages.tryEmit("${new.title} 배달을 모두 마쳤어요.")
                 }
                 .onFailure {

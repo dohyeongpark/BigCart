@@ -2,7 +2,19 @@ package com.bigcart.shopper
 
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.ShopperOrderDetailDto
+import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.shopper.data.fake.FakeShopperData
+import com.bigcart.shopper.data.fake.FakeShopperRepository
 import com.bigcart.shopper.data.fake.FakeSplitDeliveryRepository
+import com.bigcart.shopper.data.remote.RemoteSplitDeliveryRepository
+import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.receipt.ReceiptMatcher
+import com.bigcart.shopper.ui.common.currentOrder
+import com.bigcart.shopper.ui.common.onePerSplitRoom
+import com.bigcart.shopper.ui.common.splitText
+import com.bigcart.shopper.ui.receipt.receiptInputs
+import com.bigcart.shopper.ui.receipt.toCheck
 import com.bigcart.shopper.data.repository.SplitDelivery
 import com.bigcart.shopper.ui.main.SplitDeliveryViewModel
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +50,7 @@ class SplitDeliveryTest {
         vm.depart(1); advanceUntilIdle()
         assertEquals(OrderStatus.DELIVERING, vm.ramen().status)
         assertEquals(listOf(5002L, 5001L, 5003L), vm.ramen().stops.map { it.orderId })
-        assertEquals(vm.ramen().stops.map { it.distanceFromStoreM }.sorted(), vm.ramen().stops.map { it.distanceFromStoreM })
+        assertEquals(vm.ramen().stops.mapNotNull { it.distanceFromStoreM }.sorted(), vm.ramen().stops.mapNotNull { it.distanceFromStoreM })
         assertEquals(5002L, vm.ramen().currentStop?.orderId)
     }
 
@@ -61,5 +73,54 @@ class SplitDeliveryTest {
         vm.depart(1); vm.depart(1); advanceUntilIdle()
         assertEquals(OrderStatus.DELIVERING, vm.ramen().status)
         assertNull(vm.busyRoomId.value)
+    }
+
+    // ---------------- 서버 주문 응답을 방 단위로 묶기 ----------------
+
+    /** 방 하나에 주문 셋(5001~5003)과 일반 주문들. 부른 요청을 적어 둔다. */
+    private class Server(var status: OrderStatus, private val delegate: FakeShopperRepository = FakeShopperRepository()) : ShopperRepository by delegate {
+        val calls = mutableListOf<String>()
+        override suspend fun getMyOrders(): Result<List<ShopperOrderSummaryDto>> =
+            Result.success(delegate.getMyOrders().getOrThrow() + listOf(5001L, 5002L, 5003L).map { FakeShopperData.summary(FakeShopperData.splitOrder(status, it)) })
+        override suspend fun depart(orderId: Long): Result<ShopperOrderDetailDto> {
+            calls += "depart $orderId"
+            status = OrderStatus.DELIVERING
+            return Result.success(FakeShopperData.splitOrder(status, orderId))
+        }
+    }
+
+    @Test fun `같은 방의 주문은 한 줄로 합치고 상태는 방을 따른다`() = runTest(dispatcher) {
+        val orders = Server(OrderStatus.DELIVERING).getMyOrders().getOrThrow()
+        // 첫 집은 이미 마쳤어도 방은 아직 배달 중이다.
+        assertEquals(OrderStatus.COMPLETED, orders.first { it.id == 5001L }.status)
+        val rows = orders.onePerSplitRoom()
+        assertEquals(orders.size - 2, rows.size)
+        assertEquals(OrderStatus.DELIVERING, rows.single { it.splitRoom != null }.status)
+        assertEquals("5·4·3개로 나누기", rows.single { it.splitRoom != null }.splitRoom!!.splitText)
+        assertEquals(5002L, rows.single { it.splitRoom != null }.splitRoom!!.currentOrder?.orderId)
+    }
+
+    @Test fun `서버 목록에서 결제한 방만 배달 목록에 나온다`() = runTest(dispatcher) {
+        val server = Server(OrderStatus.SHOPPING)
+        val repo = RemoteSplitDeliveryRepository(server)
+        assertEquals(emptyList<SplitDelivery>(), repo.getDeliveries().getOrThrow())
+
+        server.status = OrderStatus.PAID
+        val vm = SplitDeliveryViewModel(repo)
+        vm.load(); advanceUntilIdle()
+        assertEquals(3, vm.ramen().stops.size)
+        vm.depart(1); advanceUntilIdle()
+        // 방 전체가 출발하므로 요청은 한 번이다.
+        assertEquals(listOf("depart 5001"), server.calls)
+        assertEquals(5002L, vm.ramen().currentStop?.orderId)
+    }
+
+    /** 영수증에는 참여자 몫이 아니라 묶음 하나가 찍힌다. */
+    @Test fun `소분 구매 영수증은 묶음 하나의 가격과 대조한다`() {
+        val order = FakeShopperData.splitOrder(OrderStatus.PAID)
+        val input = order.receiptInputs().single()
+        assertEquals(1, input.quantity)
+        assertEquals(25_000, input.orderAmount)
+        assertEquals(25_000, ReceiptMatcher.match(emptyList(), order.receiptInputs()).toCheck(order).orderTotal)
     }
 }

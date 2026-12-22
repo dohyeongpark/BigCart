@@ -71,6 +71,21 @@ class ShopperScreenshotTest {
         splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries.take(1).map(FakeSplitDeliveryData::departed)))
     }
     @Test fun tab_delivery_split_second() = shot("tab_delivery_split_second") { splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries.drop(1))) }
+    /** 소분 구매 주문: 오늘 주문의 한 줄, 배달 탭의 장볼 주문, 주문 화면. */
+    private val splitHome get() = FakeShopperData.splitOrder(OrderStatus.SHOPPING).let {
+        UiState.Success(ShopperHomeData(listOf(FakeShopperData.summary(it)), emptyList(), mapOf(it.id to it)))
+    }
+    @Test fun home_split() = shot("home_split") { ShopperMainContent(ShopperTab.Today, splitHome, {}, {}, {}) }
+    @Test fun tab_delivery_split_shopping() = shot("tab_delivery_split_shopping") {
+        ShopperMainContent(ShopperTab.Delivery, splitHome, {}, {}, {}, initialDeliveryTab = DeliveryPurchaseTab.Split)
+    }
+    @Test fun order_split_shopping() = shot("order_split_shopping") { ShopperOrderContent(FakeShopperData.splitOrder(OrderStatus.SHOPPING), onBack = {}) }
+    @Test fun order_split_soldOut() = shot("order_split_soldOut") {
+        ShopperOrderContent(FakeShopperData.splitOrder(OrderStatus.SHOPPING), onBack = {}, initialSoldOutConfirm = 50_010)
+    }
+    @Test fun order_split_delivering() = shot("order_split_delivering") {
+        ShopperOrderContent(FakeShopperData.splitOrder(OrderStatus.DELIVERING).copy(status = OrderStatus.DELIVERING), onBack = {})
+    }
     @Test fun tab_delivery_split_empty() = shot("tab_delivery_split_empty") { splitDelivery(UiState.Success(emptyList())) }
     @Test fun tab_delivery_split_loading() = shot("tab_delivery_split_loading") { splitDelivery(UiState.Loading) }
     @Test fun tab_delivery_split_error() = shot("tab_delivery_split_error") { splitDelivery(UiState.Error("네트워크 연결을 확인해 주세요.")) }

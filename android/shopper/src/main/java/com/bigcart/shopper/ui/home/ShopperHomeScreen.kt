@@ -58,7 +58,9 @@ import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.ui.common.ShopperTopBar
 import com.bigcart.shopper.ui.common.formatHm
+import com.bigcart.shopper.ui.common.onePerSplitRoom
 import com.bigcart.shopper.ui.common.shopperLabel
+import com.bigcart.shopper.ui.common.splitText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -138,7 +140,7 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
         val before = (_state.value as? UiState.Success)?.data?.details.orEmpty()
         val data = ShopperHomeData(m.getOrThrow(), a.getOrThrow(), before)
         _state.value = UiState.Success(data)
-        val targets = data.myOrders.filter { it.status in detailStatuses } + listOfNotNull(data.recentDelivery)
+        val targets = data.myOrders.onePerSplitRoom().filter { it.status in detailStatuses } + listOfNotNull(data.recentDelivery)
         val details = targets.map { o -> async { repo.getOrder(o.id).getOrNull() } }.awaitAll().filterNotNull().associateBy { it.id }
         _state.value = UiState.Success(data.copy(details = details))
     }
@@ -164,17 +166,19 @@ fun ShopperHomeContent(
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
             is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
-                val inProgress = state.data.myOrders.filter { it.status != OrderStatus.COMPLETED && it.status != OrderStatus.CANCELED }
-                val finished = state.data.myOrders - inProgress.toSet()
+                val mine = state.data.myOrders.onePerSplitRoom()
+                val available = state.data.available.onePerSplitRoom()
+                val inProgress = mine.filter { it.status != OrderStatus.COMPLETED && it.status != OrderStatus.CANCELED }
+                val finished = mine - inProgress.toSet()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                    item { GreetingCard(inProgress.size, state.data.available.size) }
+                    item { GreetingCard(inProgress.size, available.size) }
                     item { SectionHeader("진행 중인 주문", Modifier.padding(top = 8.dp), trailing = "${inProgress.size}건") }
                     if (inProgress.isEmpty()) item { EmptyLine("진행 중인 주문이 없어요") }
                     items(inProgress, key = { "my-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
 
-                    item { SectionHeader("새 주문 요청", Modifier.padding(top = 8.dp), trailing = "${state.data.available.size}건") }
-                    if (state.data.available.isEmpty()) item { EmptyLine("지금은 새 주문이 없어요") }
-                    items(state.data.available, key = { "new-${it.id}" }) {
+                    item { SectionHeader("새 주문 요청", Modifier.padding(top = 8.dp), trailing = "${available.size}건") }
+                    if (available.isEmpty()) item { EmptyLine("지금은 새 주문이 없어요") }
+                    items(available, key = { "new-${it.id}" }) {
                         OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기")
                     }
 
@@ -215,7 +219,7 @@ internal fun NewDeliveryTab(
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
             is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
-                val orders = state.data.available
+                val orders = state.data.available.onePerSplitRoom()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     item { SectionHeader("받을 수 있는 배송", trailing = "${orders.size}건") }
                     if (orders.isEmpty()) {
@@ -250,15 +254,15 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
         BcCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                    Text(o.splitRoom?.let { "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                     StatusPill(o.status)
                 }
-                Text("${o.storeName} · 상품 ${o.itemCount}개 · ${formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
+                Text("${o.storeName} · ${o.splitRoom?.productName ?: "상품 ${o.itemCount}개"} · ${formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
-                    o.destination?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
+                    (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
-                Text("고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
+                Text(o.splitRoom?.let { "1묶음을 ${it.splitText}" } ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
                 if (actionLabel != null) {
                     Spacer(Modifier.height(8.dp))
                     BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)

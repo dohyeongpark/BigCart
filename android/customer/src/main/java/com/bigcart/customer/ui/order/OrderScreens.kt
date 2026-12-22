@@ -81,6 +81,7 @@ import com.bigcart.core.util.openMapSearch
 import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.ui.common.badge
+import com.bigcart.customer.ui.groupbuy.SplitOrderContent
 import com.bigcart.customer.ui.common.headline
 import com.bigcart.customer.ui.common.stepperLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -145,7 +146,9 @@ fun OrderListScreen(
                     if (past.isNotEmpty()) {
                         item { SectionHeader("지난 주문", trailing = "${past.size}건") }
                         items(past, key = { it.id }) { o ->
-                            OrderHistoryCard(o, { onOrder(o.id) }) {
+                            // 소분 주문은 묶음의 일부라 장바구니에 다시 담을 수 없다.
+                            if (o.splitRoom != null) OrderHistoryCard(o, { onOrder(o.id) })
+                            else OrderHistoryCard(o, { onOrder(o.id) }) {
                                 BcButton(
                                     if (reordering == o.id) "담는 중..." else "다시 담기", { onReorder?.invoke(o.id) ?: vm.reorder(o.id) },
                                     Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
@@ -183,7 +186,7 @@ private fun OrderHistoryCard(o: OrderSummaryDto, onClick: () -> Unit, bottom: (@
                     .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
             )
         }
-        Text(o.storeName, style = BcType.body15Medium, color = BcColor.Text)
+        Text(if (o.splitRoom != null) "소분 구매 · ${o.storeName}" else o.storeName, style = BcType.body15Medium, color = BcColor.Text)
         // TODO(B-서버): 목록 응답에 배달 시간대·품목 이름이 없어 주문일과 "상품 N개" 로 보여 준다(시안: "토요일 오후 6:00", 품목 3줄).
         Text("문 앞 배송 · ${o.createdAt.take(10).replace('-', '.')}", style = BcType.caption12, color = BcColor.Sub)
         Text("상품 ${o.itemCount}개", style = BcType.body14Regular, color = BcColor.Text)
@@ -275,6 +278,11 @@ fun OrderDetailScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(vm, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.pollWhileVisible() }
+    }
+    // 소분 주문은 알림(주문 번호만 있음)이나 주문내역에서 이 화면으로 들어온다. 한 명만 취소하거나 다시 담을 수 없어 배달 과정으로 보여 준다.
+    if ((s as? UiState.Success)?.data?.splitRoom != null) {
+        SplitOrderContent(s, onBack, onRetry = { vm.load() }, onReview = onReview)
+        return
     }
     val context = LocalContext.current
     // 취소는 되돌릴 수 없어 한 번 더 묻는다(실기기 확인 2026-12-18: 버튼 한 번에 바로 취소됐다).
