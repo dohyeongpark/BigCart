@@ -79,7 +79,10 @@ data class CheckoutUiState(
     val address: String = "",
     /** 배송 요청 사항(주문 requestNote). 비면 보내지 않는다. */
     val requestNote: String = "",
-    /** 주문할 상품(로컬 장바구니). 이름·수량·표시 단가만 쓰고 금액 합계는 [quote] 값을 쓴다. */
+    /**
+     * 주문할 상품. 주문서를 열 때 장바구니에서 읽어 고정한다(그 뒤 동기화로 장바구니가 바뀌어도 화면에 보이는 것만 주문한다).
+     * 이름·수량·표시 단가만 쓰고 금액 합계는 [quote] 값을 쓴다.
+     */
     val items: List<CartItemEntity> = emptyList(),
     /** 서버 견적. 금액은 이것만 표시한다. */
     val quote: QuoteResponse? = null,
@@ -203,13 +206,13 @@ class CheckoutViewModel @Inject constructor(
         _state.update { it.copy(checkoutSlot = slot, error = null) }
     }
 
-    private suspend fun items() = cart.getForOrder().map { OrderItemRequest(it.productId, it.quantity) }
+    private fun List<CartItemEntity>.toRequest() = map { OrderItemRequest(it.productId, it.quantity) }
 
     /** 주소 없이 받는 첫 견적(상품 금액·수수료 표시용). 20km 판정은 주소를 정하거나 주문할 때 좌표를 넣어 다시 받는다. */
     fun refreshQuote() = viewModelScope.launch {
         val entities = cart.getForOrder()
         _state.update { it.copy(items = entities) }
-        orders.quote(QuoteRequest(storeSelection.storeId.value, entities.map { OrderItemRequest(it.productId, it.quantity) }))
+        orders.quote(QuoteRequest(storeSelection.storeId.value, entities.toRequest()))
             .onSuccess { q -> _state.update { it.copy(quote = q, error = null) } }
             .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
     }
@@ -219,7 +222,7 @@ class CheckoutViewModel @Inject constructor(
         val storeId = storeSelection.storeId.value
         val distance = products.getStores().getOrNull()?.firstOrNull { it.id == storeId }
             ?.let { distanceMeters(LatLng(it.latitude, it.longitude), point) }
-        return orders.quote(QuoteRequest(storeId, items(), address, point.latitude, point.longitude))
+        return orders.quote(QuoteRequest(storeId, _state.value.items.toRequest(), address, point.latitude, point.longitude))
             .onSuccess { q -> _state.update { it.copy(quote = q, storeDistanceM = distance) } }
             .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
             .getOrNull()
@@ -252,12 +255,12 @@ class CheckoutViewModel @Inject constructor(
             // TODO(B-서버): 주문 API 에 배송 날짜·시간대 항목이 없어 s.deliveryDate·s.checkoutSlot 은 아직 보내지 않는다. TODO(명세 9장)
             orders.createOrder(
                 CreateOrderRequest(
-                    storeId = storeSelection.storeId.value, items = items(),
+                    storeId = storeSelection.storeId.value, items = s.items.toRequest(),
                     address = address, latitude = point.latitude, longitude = point.longitude,
                     requestNote = s.requestNote.trim().ifEmpty { null },
                 ),
             ).onSuccess { id ->
-                cart.removeOrdered()
+                cart.removeOrdered(s.items)
                 _state.update { it.copy(loading = false, createdOrderId = id, placedTotal = quote.totalAmount, placedDate = it.deliveryDate) }
             }.onFailure { e ->
                 _state.update { it.copy(loading = false, error = (e as? ApiException)?.code?.message ?: "주문에 실패했어요.") }

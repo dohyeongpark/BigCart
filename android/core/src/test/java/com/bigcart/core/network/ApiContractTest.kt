@@ -2,6 +2,8 @@ package com.bigcart.core.network
 
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.CartItemDto
+import com.bigcart.core.network.dto.CartQuantityRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
@@ -12,6 +14,7 @@ import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,7 +115,25 @@ class ApiContractTest {
         assertEquals("""{"matchedCount":0}""", json.encodeToString(ReceiptSummaryRequest.serializer(), ReceiptSummaryRequest(matchedCount = 0)))
     }
 
+    @Test fun `cart quantity request uses server field name`() {
+        assertEquals("""{"quantity":3}""", json.encodeToString(CartQuantityRequest.serializer(), CartQuantityRequest(3)))
+    }
+
     // ---- 응답 본문 ----
+
+    // 서버 CartItemDto(2026-12-22): 상품 목록의 상품과 같은 필드 + quantity
+    @Test fun `my cart`() {
+        val r = json.decodeFromString(
+            ListSerializer(CartItemDto.serializer()),
+            """
+            [{"id":61,"name":"동물복지란","category":"계란","price":16990,"imageUrl":"https://img.example/61.jpg","unit":"20ea x 2","orderCount":120,"quantity":999},
+             {"id":2,"name":"아몬드","category":"견과류","price":21990,"imageUrl":null,"unit":null,"orderCount":0,"quantity":1}]
+            """.trimIndent(),
+        )
+        assertEquals(CartItemDto(61, "동물복지란", "계란", 16990, "https://img.example/61.jpg", "20ea x 2", 120, 999), r[0])
+        assertEquals(CartItemDto(2, "아몬드", "견과류", 21990, null, null, 0, 1), r[1])
+        assertEquals(emptyList<CartItemDto>(), json.decodeFromString(ListSerializer(CartItemDto.serializer()), "[]"))
+    }
 
     @Test fun `login response`() {
         val r = json.decodeFromString(LoginResponse.serializer(), """{"accessToken":"jwt","role":"SHOPPER","approved":false}""")

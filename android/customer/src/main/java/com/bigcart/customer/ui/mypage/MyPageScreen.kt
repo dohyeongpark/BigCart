@@ -107,7 +107,7 @@ class MyPageViewModel @Inject constructor(
     private val _state = MutableStateFlow(MyPageUiState())
     val state = _state.asStateFlow()
 
-    /** 오른쪽 위 장바구니 버튼 배지(로컬 Room 수량 합). */
+    /** 오른쪽 위 장바구니 버튼 배지(내 장바구니 수량 합). */
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 

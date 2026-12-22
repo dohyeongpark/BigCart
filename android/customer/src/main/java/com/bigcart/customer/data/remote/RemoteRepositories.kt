@@ -2,7 +2,9 @@ package com.bigcart.customer.data.remote
 
 import com.bigcart.core.datastore.Session
 import com.bigcart.core.datastore.TokenStore
+import com.bigcart.core.network.TokenOwner
 import com.bigcart.core.network.api.AuthApi
+import com.bigcart.core.network.api.CartApi
 import com.bigcart.core.network.api.MemberApi
 import com.bigcart.core.network.api.OrderApi
 import com.bigcart.core.network.api.ProductApi
@@ -10,6 +12,7 @@ import com.bigcart.core.network.api.ReviewApi
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.apiCall
+import com.bigcart.core.network.dto.CartQuantityRequest
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.FindEmailRequest
@@ -31,6 +34,7 @@ import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
 import com.bigcart.customer.data.repository.RoleMismatchException
+import com.bigcart.customer.data.repository.ServerCartRepository
 import javax.inject.Inject
 
 /** 실제 서버 구현. 서버(B)가 API 를 열면 RepositoryModule 바인딩을 여기로 바꾼다. */
@@ -80,6 +84,13 @@ class RemoteProductRepository @Inject constructor(private val api: ProductApi) :
     override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int, sort: String?) =
         apiCall { api.getProducts(storeId, category, keyword, page, sort = sort) }
     override suspend fun getProduct(productId: Long) = apiCall { api.getProduct(productId) }
+}
+
+class RemoteServerCartRepository @Inject constructor(private val api: CartApi) : ServerCartRepository {
+    override suspend fun getCart(memberId: Long) = apiCall { api.getCart(TokenOwner(memberId)) }
+    override suspend fun setQuantity(memberId: Long, productId: Long, quantity: Int) =
+        apiCall { api.setQuantity(TokenOwner(memberId), productId, CartQuantityRequest(quantity)) }
+    override suspend fun remove(memberId: Long, productId: Long) = apiCall { api.remove(TokenOwner(memberId), productId) }
 }
 
 class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : OrderRepository {

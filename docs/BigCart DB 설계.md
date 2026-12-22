@@ -271,7 +271,7 @@ erDiagram
 | `wishlist` | 고객이 찜한 상품. 고객 한 명이 상품 하나를 한 번만 찜한다(기본키). 찜한 순서는 `created_at` | — | 0 |
 | `cart_item` | 고객별 장바구니. 고객 한 명에 상품 하나당 한 줄(기본키)이고 수량은 1~999. 담은 순서는 `created_at`. 이름과 가격은 저장하지 않고 `product` 에서 읽는다 | F06 | 0 |
 
-앱 로컬(Room)의 `catalog_cache`, `my_order_history` 는 이 DB에 없다. 앱 로컬에도 이름이 같은 `cart_item` 이 있는데 위 테이블과 다른 것이다. 로컬 쪽에는 회원 구분이 없고, 앱은 아직 로컬 쪽만 쓴다.
+앱 로컬(Room)의 `catalog_cache`, `my_order_history` 는 이 DB에 없다. 앱 로컬에도 이름이 같은 `cart_item` 이 있다. 위 테이블의 회원별 사본이고, 아직 서버로 못 보낸 변경을 표시하는 `dirty` 칸이 더 있다.
 
 ## 4. 코드 값
 

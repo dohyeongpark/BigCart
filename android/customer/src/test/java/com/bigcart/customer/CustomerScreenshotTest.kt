@@ -37,7 +37,6 @@ import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
 import com.bigcart.customer.data.cart.CartItemEntity
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.fake.FakeData
@@ -87,8 +86,6 @@ import com.bigcart.customer.ui.product.ProductDetailViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -124,23 +121,13 @@ class CustomerScreenshotTest {
 
     // ---------- 테스트용 가짜 저장소(지연 없음) ----------
 
-    private class MemCartDao(initial: List<CartItemEntity>) : CartDao {
-        private val items = MutableStateFlow(initial)
-        override fun observeAll(): Flow<List<CartItemEntity>> = items
-        override suspend fun getAll() = items.value
-        override suspend fun find(productId: Long) = items.value.firstOrNull { it.productId == productId }
-        override suspend fun upsert(item: CartItemEntity) { items.value = items.value.filter { it.productId != item.productId } + item }
-        override suspend fun delete(productId: Long) { items.value = items.value.filter { it.productId != productId } }
-        override suspend fun clear() { items.value = emptyList() }
-    }
-
     private val sampleCart = listOf(
         CartItemEntity(2, 1, "무항생제 특란 30구", 9_490, 1),
         CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 2),
         CartItemEntity(7, 1, "미국산 삼겹살 2kg", 32_900, 1),
     )
 
-    private fun cartRepo(items: List<CartItemEntity> = sampleCart) = CartRepository(MemCartDao(items))
+    private fun cartRepo(items: List<CartItemEntity> = sampleCart) = offlineCart(items)
 
     private class Products(private val fail: Boolean = false, private val empty: Boolean = false) : ProductRepository {
         override suspend fun getStores(): Result<List<StoreDto>> = Result.success(FakeData.stores)
@@ -251,7 +238,7 @@ class CustomerScreenshotTest {
         )
     }
 
-    private fun reorder() = Reorder(Orders(), Products(), cartRepo(emptyList()), StoreSelection())
+    private fun reorder() = Reorder(Orders(), Products(), cartRepo(emptyList()))
 
     // ---------- 하단 탭 화면 ----------
 
@@ -316,7 +303,7 @@ class CustomerScreenshotTest {
     // ---------- 상세 화면 ----------
 
     @Test fun productDetail() {
-        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), DetailReviews(), cartRepo(emptyList()), StoreSelection())
+        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), DetailReviews(), cartRepo(emptyList()))
         shot("productDetail") { ProductDetailScreen({}, vm) }
     }
 

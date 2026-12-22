@@ -96,7 +96,7 @@ class CategoryViewModel @Inject constructor(
     private val _state = MutableStateFlow(CategoryUiState())
     val state = _state.asStateFlow()
 
-    /** 오른쪽 위 장바구니 버튼 배지(로컬 Room 수량 합). */
+    /** 오른쪽 위 장바구니 버튼 배지(내 장바구니 수량 합). */
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -143,7 +143,7 @@ class CategoryViewModel @Inject constructor(
     }
 
     fun add(p: ProductDto) = viewModelScope.launch {
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
+        cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("${p.name}을(를) 담았어요")
     }
 }

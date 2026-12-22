@@ -71,7 +71,6 @@ import com.bigcart.core.network.dto.ReviewDto
 import com.bigcart.core.network.dto.ReviewRule
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
-import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
@@ -122,7 +121,6 @@ class ProductDetailViewModel @Inject constructor(
     private val repo: ProductRepository,
     private val reviewRepo: ReviewRepository,
     private val cart: CartRepository,
-    private val storeSelection: StoreSelection,
     private val wishlist: com.bigcart.customer.data.Wishlist = com.bigcart.customer.data.Wishlist(),
 ) : ViewModel() {
     private val productId = savedStateHandle.toRoute<Route.ProductDetail>().productId
@@ -210,7 +208,7 @@ class ProductDetailViewModel @Inject constructor(
 
     fun addToCart() = viewModelScope.launch {
         val p = (state.value as? UiState.Success)?.data ?: return@launch
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
+        cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("장바구니에 담았어요")
     }
 

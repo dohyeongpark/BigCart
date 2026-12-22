@@ -7,6 +7,7 @@ import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.CartItemDto
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
@@ -33,7 +34,9 @@ import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
+import com.bigcart.customer.data.repository.ServerCartRepository
 import kotlinx.coroutines.delay
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -193,13 +196,19 @@ class FakeAuthRepository @Inject constructor(
         delay(FAKE_DELAY)
         if (password.length < 4) return Result.failure(ApiException(ApiErrorCode.INVALID_CREDENTIALS))
         val res = when {
-            email.startsWith("shopper") -> LoginResponse("fake-token", Role.SHOPPER, approved = true)
-            email.startsWith("pending") || email in shoppers -> LoginResponse("fake-token", Role.SHOPPER, approved = false)
-            else -> LoginResponse("fake-token", Role.CUSTOMER)
+            email.startsWith("shopper") -> LoginResponse(fakeToken(email), Role.SHOPPER, approved = true)
+            email.startsWith("pending") || email in shoppers -> LoginResponse(fakeToken(email), Role.SHOPPER, approved = false)
+            else -> LoginResponse(fakeToken(email), Role.CUSTOMER)
         }
         if (expectedRole != null && res.role != expectedRole) return Result.failure(RoleMismatchException(res.role))
         tokenStore.saveSession(Session(res.accessToken, res.role, res.approved), autoLogin)
         return Result.success(res)
+    }
+
+    /** 서버 토큰처럼 회원 id 가 sub 에 든 모양(서명 없음). 이메일마다 id 가 달라 장바구니도 따로다. */
+    private fun fakeToken(email: String): String {
+        val payload = """{"sub":"${email.hashCode()}"}"""
+        return "fake.${Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray())}.fake"
     }
 
     override suspend fun logout(): Result<Unit> {
@@ -277,6 +286,14 @@ class FakeProductRepository @Inject constructor() : ProductRepository {
             ),
         )
     }
+}
+
+/** 서버가 없으니 늘 연결 실패다. 장바구니는 기기 안의 회원별 장바구니만으로 동작한다. */
+class FakeServerCartRepository @Inject constructor() : ServerCartRepository {
+    override suspend fun getCart(memberId: Long): Result<List<CartItemDto>> = offline()
+    override suspend fun setQuantity(memberId: Long, productId: Long, quantity: Int): Result<Unit> = offline()
+    override suspend fun remove(memberId: Long, productId: Long): Result<Unit> = offline()
+    private fun <T> offline(): Result<T> = Result.failure(ApiException(ApiErrorCode.NETWORK))
 }
 
 @Singleton

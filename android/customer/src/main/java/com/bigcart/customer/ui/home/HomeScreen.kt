@@ -135,7 +135,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun add(p: ProductDto) = viewModelScope.launch {
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
+        cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("${p.name}을(를) 담았어요")
     }
 }

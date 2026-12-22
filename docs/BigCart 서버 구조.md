@@ -118,7 +118,7 @@ server/
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
 | `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
 | `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없다 |
-| `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기. 앱은 아직 쓰지 않는다 |
+| `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기 |
 | `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
 
 ---
@@ -341,7 +341,7 @@ sequenceDiagram
 
 고객별 장바구니다. 테이블은 `cart_item` 하나이고 기본키는 `(user_id, product_id)`, 시드 행은 없다. 상품 이름과 가격은 저장하지 않고 조회할 때 `product` 에서 읽으므로 항상 지금 가격이 나온다. 상품은 두 매장 공통이라 매장도 저장하지 않는다. 담은 시각 `created_at` 은 밀리초까지 저장하고, 같은 밀리초면 `product_id` 가 작은 상품이 먼저다.
 
-**앱은 아직 이 API 를 쓰지 않는다.** 앱의 장바구니는 폰 안의 Room 테이블이고 회원 구분이 없어서, 한 폰에서 계정을 바꿔 로그인하면 같은 장바구니가 보인다. 이 문제는 앱이 아래 API 에 연결돼야 없어진다.
+앱은 이 장바구니의 회원별 사본을 폰(Room)에 두고 화면에 보여 준다. 바꾼 상품은 폰에 먼저 저장한 뒤 PUT 이나 DELETE 로 하나씩 보내고, 다 보내면 GET 으로 받은 목록으로 사본을 맞춘다. 못 보낸 변경은 폰에 남겨 두었다가 다음에 다시 보낸다. 앱은 PUT 이 400 이나 404 면 그 변경을 버리고 서버 목록을 따른다.
 
 | API | 하는 일 | 응답 |
 |---|---|---|
@@ -438,7 +438,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | 고객 |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (읽음·지우기는 본인 알림만) | 로그인 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` (찜하기·풀기는 여러 번 불러도 결과가 같다) | 고객 |
-| 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` (앱 미연결) | 고객 |
+| 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |

@@ -27,7 +27,6 @@ class Reorder @Inject constructor(
     private val orders: OrderRepository,
     private val products: ProductRepository,
     private val cart: CartRepository,
-    private val storeSelection: StoreSelection,
 ) {
     suspend operator fun invoke(orderId: Long): Result<ReorderResult> {
         val order = orders.getOrder(orderId).getOrElse { return Result.failure(it) }
@@ -40,7 +39,7 @@ class Reorder @Inject constructor(
             }
             product?.let { it to item.quantity }
         }
-        found.forEach { (p, quantity) -> cart.add(p.id, storeSelection.storeId.value, p.name, p.price, quantity) }
+        found.forEach { (p, quantity) -> cart.add(p.id, p.name, p.price, quantity) }
         return Result.success(ReorderResult(found.size, unavailable))
     }
 }
@@ -99,7 +98,7 @@ class ReorderReview @Inject constructor(
     /** 확인한 상품을 담는다. 이미 담긴 상품은 수량만 늘어난다. */
     suspend fun add(preview: ReorderPreview): ReorderResult {
         preview.availableLines.forEach { l ->
-            cart.add(l.productId, storeSelection.storeId.value, l.name, l.currentPrice ?: return@forEach, l.quantity, imageUrl = l.imageUrl)
+            cart.add(l.productId, l.name, l.currentPrice ?: return@forEach, l.quantity, imageUrl = l.imageUrl)
         }
         return ReorderResult(preview.availableLines.size, preview.soldOutCount)
     }
