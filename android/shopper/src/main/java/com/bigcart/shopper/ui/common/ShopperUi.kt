@@ -96,13 +96,6 @@ fun ShopperModeBadge(modifier: Modifier = Modifier) {
 /** 서버 구역 이름 "냉장 · 유제품 구역" → 피그마 제목 "냉장 · 유제품"(표시만). */
 fun zoneTitle(zone: String): String = zone.removeSuffix(" 구역")
 
-/** "우유" → "우유를", "베이글 12입" → "베이글 12입을". 한글 받침으로 목적격 조사를 고른다(숫자·영문은 "를"). */
-fun withObjectParticle(word: String): String {
-    val last = word.trimEnd().lastOrNull() ?: return word
-    val hasFinal = last in '가'..'힣' && (last - '가') % 28 != 0
-    return word + if (hasFinal) "을" else "를"
-}
-
 /** 기획서 ⑤ 상단: (뒤로) + 왼쪽 정렬 제목 + 쇼퍼 모드 배지 + (선택) 동작. */
 @Composable
 fun ShopperTopBar(title: String, onBack: (() -> Unit)?, showMode: Boolean = true, actions: @Composable () -> Unit = {}) {
