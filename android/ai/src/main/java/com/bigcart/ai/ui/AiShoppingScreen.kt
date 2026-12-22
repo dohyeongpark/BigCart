@@ -6,14 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -117,6 +120,7 @@ fun AiShoppingScreen(
  * 상태 없는 본문(미리보기·스냅샷용). [timeLabel] 은 피그마 "오늘 오전 10:02" 자리.
  * [initialCartExpanded] 는 피그마 aiShoppingCartExpandedExample 처럼 장바구니 시트를 펼친 채로 그릴 때.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiShoppingContent(
     state: AiShoppingUiState,
@@ -218,7 +222,9 @@ fun AiShoppingContent(
             countText = "${count}개",
             trailingIcon = if (cartExpanded) BcIcons.down else BcIcons.up,
             onTrailingClick = { cartExpanded = !cartExpanded },
-            modifier = Modifier.padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+            // 키보드가 올라와 있으면 아래 여백 없이 키보드에 바로 붙인다.
+            modifier = Modifier.padding(horizontal = BcSpace.lg.dp)
+                .padding(top = BcSpace.sm.dp, bottom = if (WindowInsets.isImeVisible) 0.dp else BcSpace.sm.dp),
         )
     }
 }

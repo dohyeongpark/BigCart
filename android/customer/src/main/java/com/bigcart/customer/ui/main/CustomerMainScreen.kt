@@ -3,14 +3,19 @@ package com.bigcart.customer.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import com.bigcart.core.designsystem.CustomerBottomNavigation
 import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.designsystem.ProductVisual
@@ -60,6 +65,7 @@ fun CustomerMainScreen(
     var homeSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(tab) { if (tab != CustomerTab.Home) homeSearch = false }
+    var bottomNavHeight by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -82,7 +88,10 @@ fun CustomerMainScreen(
                 }
                 // 검색 결과(HomeSearchResult)는 카테고리 탭에서 그 검색어로 보여 주고, 뒤로 가기는 홈으로.
                 CustomerTab.Category -> CategoryScreen(initialCategory = category, onProduct = onProduct, onCart = onCart, initialQuery = searchQuery)
-                CustomerTab.AiShopping -> AiShoppingRoute(onBack = null, onGoCart = onCart)
+                // 키보드 높이는 화면 맨 아래부터 잰 값이라, 이미 하단 탭이 차지한 높이만큼 빼야 키보드 위에 빈 공간이 생기지 않는다.
+                CustomerTab.AiShopping -> Box(Modifier.consumeWindowInsets(WindowInsets(bottom = bottomNavHeight))) {
+                    AiShoppingRoute(onBack = null, onGoCart = onCart)
+                }
                 CustomerTab.GroupBuy -> GroupBuyTab(
                     onSmallCart = onSmallCart,
                     onExit = { tab = CustomerTab.Home },
@@ -100,6 +109,8 @@ fun CustomerMainScreen(
                 )
             }
         }
-        CustomerBottomNavigation(selected = tab, onSelect = { tab = it })
+        Box(Modifier.onSizeChanged { bottomNavHeight = it.height }) {
+            CustomerBottomNavigation(selected = tab, onSelect = { tab = it })
+        }
     }
 }
