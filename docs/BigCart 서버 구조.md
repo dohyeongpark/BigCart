@@ -1,6 +1,6 @@
 # BigCart 서버 구조
 
-> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다. 이어서 SCRUM-75·76 과 SCRUM-70·73·77·78·79(`925d49b`)에서 바뀐 동작을 반영했다. 2026-12-21 에 찜 목록(11장)을, 2026-12-22 에 장바구니(12장)를 더했다.
+> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다. 이어서 SCRUM-75·76 과 SCRUM-70·73·77·78·79(`925d49b`)에서 바뀐 동작을 반영했다. 2026-12-21 에 찜 목록(11장)을, 2026-12-22 에 장바구니(12장)와 배송지 목록(19장)을 더했다.
 > 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, API 요청·응답 필드와 오류 코드 원문은 `docs/BigCart 개발 명세서.md` 9장, 앱 구조는 `docs/code-overview.md` 를 본다.
 
 ## 목차
@@ -23,6 +23,7 @@
 16. [API 목록](#16-api-목록)
 17. [테스트](#17-테스트)
 18. [남은 TODO와 알려진 문제](#18-남은-todo와-알려진-문제)
+19. [배송지 목록](#19-배송지-목록)
 
 ---
 
@@ -30,7 +31,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 47개(로그인 필요 34개) + 관리자 웹 8개, 테이블 16개, 매퍼 XML 13개, Java 약 6천 줄, 테스트 25개 클래스 150개.
+- **규모**: 앱 API 52개(로그인 필요 39개) + 관리자 웹 8개, 테이블 17개, 매퍼 XML 14개, Java 약 6천 줄, 테스트 26개 클래스 168개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -119,6 +120,7 @@ server/
 | `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
 | `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없다 |
 | `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기 |
+| `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱은 아직 쓰지 않는다 |
 | `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
 
 ---
@@ -166,7 +168,7 @@ flowchart LR
 | 구분 | 오류 코드 (HTTP) |
 |---|---|
 | 공통 | `INVALID_INPUT`(400), `UNAUTHORIZED`(401), `FORBIDDEN`(403), `NOT_FOUND`(404), `INTERNAL_ERROR`(500) |
-| 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400), `TOO_MANY_REQUESTS`(429) |
+| 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400), `TOO_MANY_REQUESTS`(429), `ADDRESS_LIMIT_EXCEEDED`(409) |
 | 주문 | `ORDER_NOT_CANCELABLE`(409), `OUT_OF_DELIVERY_RANGE`(400), `INVALID_STATUS`(409) |
 | 쇼퍼 | `ORDER_ALREADY_ASSIGNED`(409), `NOT_AT_STORE`(400), `ITEMS_PENDING`(409), `RECEIPT_MISMATCH`(400, 지금은 쓰는 곳 없음) |
 | 후기 | `REVIEW_ALREADY_WRITTEN`(409) |
@@ -394,9 +396,10 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `notification` | 알림함 |
 | `wishlist` | 고객이 찜한 상품. `(user_id, product_id)` 가 기본키 |
 | `cart_item` | 고객별 장바구니와 수량(1~999). `(user_id, product_id)` 가 기본키 |
+| `user_address` | 고객별 배송지. 최대 10개, 기본 배송지는 하나(`uk_user_address_default`) |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 10개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 11개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 8). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
 
 ---
@@ -439,6 +442,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (읽음·지우기는 본인 알림만) | 로그인 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` (찜하기·풀기는 여러 번 불러도 결과가 같다) | 고객 |
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 |
+| 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` (앱 미연결) | 고객 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
@@ -448,14 +452,14 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 장바구니를 더한 뒤 기준 25개 클래스 150개 모두 통과(로컬 Windows, 테스트 실행 시간 합계 약 132초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 배송지 목록을 더한 뒤 기준 26개 클래스 168개 모두 통과(로컬 Windows, 테스트 실행 시간 합계 약 150초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
 | 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
 | 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
-| 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
+| 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
@@ -483,3 +487,22 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 명세서 서버 부분(기술 스택, 내 정보 API)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |
+
+---
+
+## 19. 배송지 목록
+
+고객별 배송지다. 테이블은 `user_address`, 시드 행은 없다. 주문과 연결하지 않고 주문할 때 주소를 `orders.address` 에 복사하므로, 배송지를 고치거나 지워도 지난 주문은 그대로다. 좌표는 저장하지 않는다. 앱이 지금처럼 주소로 좌표를 찾아 견적·주문에 보낸다.
+
+| API | 하는 일 | 응답 |
+|---|---|---|
+| `GET /api/addresses` | 내 배송지. 기본 배송지가 먼저, 나머지는 추가한 순서 | 200, 없으면 `[]` |
+| `POST /api/addresses` | 추가. 첫 배송지는 기본이 된다 | 201 과 배송지. 10개가 차 있으면 409 `ADDRESS_LIMIT_EXCEEDED` |
+| `PUT /api/addresses/{addressId}` | 내용 수정. 기본 여부는 그대로 | 200 과 배송지 |
+| `DELETE /api/addresses/{addressId}` | 삭제. 기본 배송지를 지우면 가장 먼저 추가한 것이 기본이 된다 | 204 |
+| `PUT /api/addresses/{addressId}/default` | 기본 배송지로 지정 | 204 |
+
+- 고객만 부를 수 있다(다른 역할 403, 토큰 없으면 401). 없거나 남의 배송지는 똑같이 404 `NOT_FOUND` 다.
+- 필수: `label`(20자), `zonecode`(숫자 5자리), `roadAddress`(150자). 선택: `detail`(100자), `recipientName`(50자), `recipientPhone`(20자). 어긋나면 400 `INVALID_INPUT`. 도로명과 상세를 공백으로 이어도 주문 주소 255자에 들어간다.
+- 추가·삭제·기본 지정은 회원 행을 잠그고 처리해서, 동시에 추가해도 10개를 넘지 않는다. 기본 배송지가 둘이 되는 것은 DB 도 막는다.
+- 운영 DB 에는 `db-migration/2026-12-22_user_address.sql` 을 먼저 실행한다(14장).

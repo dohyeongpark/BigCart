@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.address.mapper.AddressMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다 -->
+    <resultMap id="addressMap" type="com.ssafy.bigcart.server.address.dto.AddressDto">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="label" javaType="String"/>
+            <arg column="zonecode" javaType="String"/>
+            <arg column="road_address" javaType="String"/>
+            <arg column="detail" javaType="String"/>
+            <arg column="recipient_name" javaType="String"/>
+            <arg column="recipient_phone" javaType="String"/>
+            <arg column="is_default" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="columns">id, label, zonecode, road_address, detail, recipient_name, recipient_phone, is_default</sql>
+
+    <select id="lockUser" resultType="long">
+        SELECT id FROM users WHERE id = #{userId} FOR UPDATE
+    </select>
+
+    <select id="selectAll" resultMap="addressMap">
+        SELECT <include refid="columns"/>
+          FROM user_address
+         WHERE user_id = #{userId}
+         ORDER BY is_default DESC, id
+    </select>
+
+    <select id="selectOne" resultMap="addressMap">
+        SELECT <include refid="columns"/>
+          FROM user_address
+         WHERE id = #{id} AND user_id = #{userId}
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM user_address WHERE user_id = #{userId}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO user_address
+               (user_id, label, zonecode, road_address, detail, recipient_name, recipient_phone, is_default)
+        VALUES (#{userId}, #{address.label}, #{address.zonecode}, #{address.roadAddress}, #{address.detail},
+                #{address.recipientName}, #{address.recipientPhone}, #{isDefault})
+    </insert>
+
+    <select id="selectLastInsertId" resultType="_long" useCache="false" flushCache="true">
+        SELECT LAST_INSERT_ID()
+    </select>
+
+    <update id="update">
+        UPDATE user_address
+           SET label = #{address.label},
+               zonecode = #{address.zonecode},
+               road_address = #{address.roadAddress},
+               detail = #{address.detail},
+               recipient_name = #{address.recipientName},
+               recipient_phone = #{address.recipientPhone}
+         WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM user_address WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+    <update id="clearDefault">
+        UPDATE user_address SET is_default = FALSE WHERE user_id = #{userId} AND is_default
+    </update>
+
+    <update id="setDefault">
+        UPDATE user_address SET is_default = TRUE WHERE id = #{id} AND user_id = #{userId}
+    </update>
+</mapper>

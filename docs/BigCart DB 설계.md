@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 16개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 17개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -82,6 +82,9 @@ erDiagram
 %% [장바구니]
     users ||--o{ cart_item : "담기 (user_id)"
     product ||--o{ cart_item : "담은 상품 (product_id)"
+
+%% [배송지]
+    users ||--o{ user_address : "배송지 (user_id)"
 
 %% ==========================================
 %% 2. 엔티티 정의
@@ -244,6 +247,19 @@ erDiagram
         datetime created_at "NOT NULL, 밀리초까지"
     }
 
+    user_address {
+        bigint id PK
+        bigint user_id FK "NOT NULL"
+        varchar label "예: 집, 직장"
+        char zonecode "우편번호 5자리"
+        varchar road_address "NOT NULL"
+        varchar detail "상세 주소, 없으면 빈 문자열"
+        varchar recipient_name "NULL 허용"
+        varchar recipient_phone "NULL 허용"
+        boolean is_default "회원당 하나만 TRUE"
+        datetime created_at "NOT NULL"
+    }
+
     app_setting {
         varchar setting_key PK "fee_rate, catalog_version 등"
         varchar setting_value "NOT NULL"
@@ -270,6 +286,7 @@ erDiagram
 | `notification` | 알림함 | F17 | 4 |
 | `wishlist` | 고객이 찜한 상품. 고객 한 명이 상품 하나를 한 번만 찜한다(기본키). 찜한 순서는 `created_at` | — | 0 |
 | `cart_item` | 고객별 장바구니. 고객 한 명에 상품 하나당 한 줄(기본키)이고 수량은 1~999. 담은 순서는 `created_at`. 이름과 가격은 저장하지 않고 `product` 에서 읽는다 | F06 | 0 |
+| `user_address` | 고객별 배송지 목록. 고객 한 명에 최대 10개이고 그중 하나가 기본 배송지. 주문은 이 표를 참조하지 않고 주소를 `orders.address` 에 복사한다 | F06 | 0 |
 
 앱 로컬(Room)의 `catalog_cache`, `my_order_history` 는 이 DB에 없다. 앱 로컬에도 이름이 같은 `cart_item` 이 있다. 위 테이블의 회원별 사본이고, 아직 서버로 못 보낸 변경을 표시하는 `dirty` 칸이 더 있다.
 
@@ -305,6 +322,7 @@ erDiagram
 | 같은 상품을 두 번 찜 | `wishlist` 기본키 `(user_id, product_id)` |
 | 한 고객의 장바구니에 같은 상품이 두 줄 | `cart_item` 기본키 `(user_id, product_id)` |
 | 장바구니 수량 1~999 밖 | `ck_cart_item_qty` |
+| 한 고객의 기본 배송지가 두 곳 | `uk_user_address_default` (기본 배송지 행만 `user_id` 를 넣는 함수 인덱스) |
 
 ### 서버 코드가 맡아야 함
 
@@ -315,6 +333,7 @@ erDiagram
 - **알림 읽음**: `notification.read_at` 이 NULL 이면 안 읽음이다. `POST /api/notifications/read-all` 이 `WHERE user_id = ? AND read_at IS NULL` 로 본인의 안 읽은 알림에만 시각을 채운다.
 - **찜**: `PUT /api/wishlist/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 라서 이미 찜한 상품이면 아무것도 바꾸지 않는다(`created_at` 도 그대로). DB 는 푸드코트를 모르므로 없는 상품과 푸드코트 메뉴는 서버가 404 로 막는다.
 - **장바구니**: `PUT /api/cart/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE quantity = ?` 라서 이미 담은 상품이면 수량만 바꾼다(`created_at` 은 그대로). 푸드코트 메뉴는 찜과 같은 기준으로 404 다. 주문을 만들어도 서버는 장바구니를 비우지 않는다.
+- **배송지**: 회원당 10개 제한은 서버가 회원 행을 잠그고(`FOR UPDATE`) 센다. 첫 배송지는 기본이 되고, 기본 배송지를 지우면 남은 것 중 가장 먼저 추가한 것이 기본이 된다.
 - **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
 
 ### 금액 규칙 (원 단위 정수)
@@ -486,7 +505,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 16개 (제출용 DDL) | 직접 수정 |
+| `01_schema.sql` | 테이블 17개 (제출용 DDL) | 직접 수정 |
 | `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
 | `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
