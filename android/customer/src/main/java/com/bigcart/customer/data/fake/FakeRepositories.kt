@@ -7,6 +7,8 @@ import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.AddressDto
+import com.bigcart.core.network.dto.AddressRequest
 import com.bigcart.core.network.dto.CartItemDto
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FindEmailResponse
@@ -28,6 +30,7 @@ import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.customer.data.repository.AddressRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.RoleMismatchException
 import com.bigcart.customer.data.repository.MemberRepository
@@ -294,6 +297,57 @@ class FakeServerCartRepository @Inject constructor() : ServerCartRepository {
     override suspend fun setQuantity(memberId: Long, productId: Long, quantity: Int): Result<Unit> = offline()
     override suspend fun remove(memberId: Long, productId: Long): Result<Unit> = offline()
     private fun <T> offline(): Result<T> = Result.failure(ApiException(ApiErrorCode.NETWORK))
+}
+
+/** 서버의 배송지 규칙(최대 10개, 첫 배송지가 기본, 기본을 지우면 가장 먼저 추가한 것이 기본)을 메모리에서 흉내 낸다. */
+@Singleton
+class FakeAddressRepository @Inject constructor() : AddressRepository {
+    private var nextId = 3L
+    private var items = listOf(
+        AddressDto(1, "집", "41585", "대구 북구 검단로 97", "101동 302호", "민지", "010-0000-4829", isDefault = true),
+        AddressDto(2, "직장", "41068", "대구 동구 첨단로 53", "12층"),
+    )
+
+    override suspend fun getAddresses(): Result<List<AddressDto>> {
+        delay(FAKE_DELAY)
+        return Result.success(items.sortedWith(compareByDescending<AddressDto> { it.isDefault }.thenBy { it.id }))
+    }
+
+    override suspend fun add(request: AddressRequest): Result<AddressDto> {
+        delay(FAKE_DELAY)
+        if (items.size >= 10) return Result.failure(ApiException(ApiErrorCode.ADDRESS_LIMIT_EXCEEDED))
+        val added = request.toDto(nextId++, isDefault = items.isEmpty())
+        items = items + added
+        return Result.success(added)
+    }
+
+    override suspend fun update(addressId: Long, request: AddressRequest): Result<AddressDto> {
+        delay(FAKE_DELAY)
+        val old = items.firstOrNull { it.id == addressId } ?: return notFound()
+        val changed = request.toDto(addressId, old.isDefault)
+        items = items.map { if (it.id == addressId) changed else it }
+        return Result.success(changed)
+    }
+
+    override suspend fun delete(addressId: Long): Result<Unit> {
+        delay(FAKE_DELAY)
+        val old = items.firstOrNull { it.id == addressId } ?: return notFound()
+        items = items - old
+        items.firstOrNull()?.takeIf { old.isDefault }?.let { markDefault(it.id) }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setDefault(addressId: Long): Result<Unit> {
+        delay(FAKE_DELAY)
+        if (items.none { it.id == addressId }) return notFound()
+        markDefault(addressId)
+        return Result.success(Unit)
+    }
+
+    private fun markDefault(addressId: Long) { items = items.map { it.copy(isDefault = it.id == addressId) } }
+    private fun <T> notFound(): Result<T> = Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+    private fun AddressRequest.toDto(id: Long, isDefault: Boolean) =
+        AddressDto(id, label, zonecode, roadAddress, detail.orEmpty(), recipientName, recipientPhone, isDefault)
 }
 
 @Singleton

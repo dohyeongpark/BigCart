@@ -1,5 +1,7 @@
 package com.bigcart.customer.data.repository
 
+import com.bigcart.core.network.dto.AddressDto
+import com.bigcart.core.network.dto.AddressRequest
 import com.bigcart.core.network.dto.CartItemDto
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FindEmailResponse
@@ -74,6 +76,17 @@ interface ServerCartRepository {
     suspend fun setQuantity(memberId: Long, productId: Long, quantity: Int): Result<Unit>
     /** 담지 않은 상품이어도 성공한다. */
     suspend fun remove(memberId: Long, productId: Long): Result<Unit>
+}
+
+/** 서버에 저장된 회원별 배송지(/api/addresses, 최대 10개). 없거나 남의 배송지면 NOT_FOUND. */
+interface AddressRepository {
+    /** 기본 배송지가 먼저, 나머지는 추가한 순서. */
+    suspend fun getAddresses(): Result<List<AddressDto>>
+    /** 저장한 배송지를 돌려준다. 10개가 차 있으면 ADDRESS_LIMIT_EXCEEDED. */
+    suspend fun add(request: AddressRequest): Result<AddressDto>
+    suspend fun update(addressId: Long, request: AddressRequest): Result<AddressDto>
+    suspend fun delete(addressId: Long): Result<Unit>
+    suspend fun setDefault(addressId: Long): Result<Unit>
 }
 
 interface OrderRepository {

@@ -120,7 +120,7 @@ server/
 | `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
 | `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없다 |
 | `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기 |
-| `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱은 아직 쓰지 않는다 |
+| `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱 주문서의 "배송지 변경"이 쓴다(수정 API 는 아직 안 씀) |
 | `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
 
 ---
@@ -442,7 +442,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (읽음·지우기는 본인 알림만) | 로그인 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` (찜하기·풀기는 여러 번 불러도 결과가 같다) | 고객 |
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 |
-| 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` (앱 미연결) | 고객 |
+| 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | 고객 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
@@ -492,7 +492,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 19. 배송지 목록
 
-고객별 배송지다. 테이블은 `user_address`, 시드 행은 없다. 주문과 연결하지 않고 주문할 때 주소를 `orders.address` 에 복사하므로, 배송지를 고치거나 지워도 지난 주문은 그대로다. 좌표는 저장하지 않는다. 앱이 지금처럼 주소로 좌표를 찾아 견적·주문에 보낸다.
+고객별 배송지다. 테이블은 `user_address`, 시드 행은 없다. 주문과 연결하지 않고 주문할 때 주소를 `orders.address` 에 복사하므로, 배송지를 고치거나 지워도 지난 주문은 그대로다. 좌표는 저장하지 않는다. 앱이 주소로 좌표를 찾아 견적·주문에 보낸다.
 
 | API | 하는 일 | 응답 |
 |---|---|---|

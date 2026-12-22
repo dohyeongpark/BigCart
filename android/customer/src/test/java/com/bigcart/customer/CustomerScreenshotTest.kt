@@ -73,6 +73,9 @@ import com.bigcart.customer.ui.mypage.MySheet
 import com.bigcart.customer.ui.mypage.MyPageViewModel
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.notification.NotificationViewModel
+import com.bigcart.customer.data.SavedAddress
+import com.bigcart.customer.ui.order.AddressEditContent
+import com.bigcart.customer.ui.order.AddressListContent
 import com.bigcart.customer.ui.order.CheckoutContent
 import com.bigcart.customer.ui.order.CheckoutScreen
 import com.bigcart.customer.ui.order.CheckoutUiState
@@ -322,7 +325,18 @@ class CustomerScreenshotTest {
     }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, vm = CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products())) }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, vm = CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products(), Addresses())) }
+
+    private val savedAddresses = listOf(
+        SavedAddress(1, "집", "41585", "대구 북구 검단로 97", "101동 302호", isDefault = true),
+        SavedAddress(2, "직장", "41068", "대구 동구 첨단로 53", "12층"),
+    )
+    @Test fun checkout_addressList() = shot("checkout_addressList") { AddressListContent(savedAddresses, {}, {}, {}) }
+    @Test fun checkout_addressEdit() = shot("checkout_addressEdit") { AddressEditContent({}, null) { _, _, _, _ -> } }
+    @Test fun checkout_addressList_empty() = shot("checkout_addressList_empty") { AddressListContent(emptyList(), {}, {}, {}) }
+    @Test fun checkout_addressList_error() = shot("checkout_addressList_error") {
+        AddressListContent(null, {}, {}, {}, error = "네트워크 연결을 확인해 주세요.")
+    }
 
     /** 주문서 시안: 주소를 정해 서버가 배송 가능이라고 답한 상태. */
     @Test fun checkout_filled() = shot("checkout_filled") {

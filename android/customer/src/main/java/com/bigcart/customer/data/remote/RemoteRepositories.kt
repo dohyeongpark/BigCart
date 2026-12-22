@@ -3,6 +3,7 @@ package com.bigcart.customer.data.remote
 import com.bigcart.core.datastore.Session
 import com.bigcart.core.datastore.TokenStore
 import com.bigcart.core.network.TokenOwner
+import com.bigcart.core.network.api.AddressApi
 import com.bigcart.core.network.api.AuthApi
 import com.bigcart.core.network.api.CartApi
 import com.bigcart.core.network.api.MemberApi
@@ -12,6 +13,7 @@ import com.bigcart.core.network.api.ReviewApi
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.apiCall
+import com.bigcart.core.network.dto.AddressRequest
 import com.bigcart.core.network.dto.CartQuantityRequest
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
@@ -28,6 +30,7 @@ import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewUpdateRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
+import com.bigcart.customer.data.repository.AddressRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
@@ -91,6 +94,14 @@ class RemoteServerCartRepository @Inject constructor(private val api: CartApi) :
     override suspend fun setQuantity(memberId: Long, productId: Long, quantity: Int) =
         apiCall { api.setQuantity(TokenOwner(memberId), productId, CartQuantityRequest(quantity)) }
     override suspend fun remove(memberId: Long, productId: Long) = apiCall { api.remove(TokenOwner(memberId), productId) }
+}
+
+class RemoteAddressRepository @Inject constructor(private val api: AddressApi) : AddressRepository {
+    override suspend fun getAddresses() = apiCall { api.getAddresses() }
+    override suspend fun add(request: AddressRequest) = apiCall { api.add(request) }
+    override suspend fun update(addressId: Long, request: AddressRequest) = apiCall { api.update(addressId, request) }
+    override suspend fun delete(addressId: Long) = apiCall { api.delete(addressId) }
+    override suspend fun setDefault(addressId: Long) = apiCall { api.setDefault(addressId) }
 }
 
 class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : OrderRepository {

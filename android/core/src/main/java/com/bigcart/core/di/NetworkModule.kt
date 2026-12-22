@@ -2,6 +2,7 @@ package com.bigcart.core.di
 
 import com.bigcart.core.BuildConfig
 import com.bigcart.core.network.AuthInterceptor
+import com.bigcart.core.network.api.AddressApi
 import com.bigcart.core.network.api.AuthApi
 import com.bigcart.core.network.api.CartApi
 import com.bigcart.core.network.api.CatalogApi
@@ -68,6 +69,9 @@ object NetworkModule {
 
     @Provides @Singleton
     fun provideCartApi(retrofit: Retrofit): CartApi = retrofit.create(CartApi::class.java)
+
+    @Provides @Singleton
+    fun provideAddressApi(retrofit: Retrofit): AddressApi = retrofit.create(AddressApi::class.java)
 
     @Provides @Singleton
     fun provideOrderApi(retrofit: Retrofit): OrderApi = retrofit.create(OrderApi::class.java)

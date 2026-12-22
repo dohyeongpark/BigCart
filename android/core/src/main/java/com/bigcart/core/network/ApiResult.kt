@@ -26,6 +26,8 @@ enum class ApiErrorCode(val message: String) {
     // 아이디·비밀번호 찾기
     INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
+    // 배송지
+    ADDRESS_LIMIT_EXCEEDED("배송지는 10개까지 저장할 수 있어요. 쓰지 않는 배송지를 지워 주세요."),
     // 주문
     ORDER_NOT_CANCELABLE("지금은 주문을 취소할 수 없어요."),
     OUT_OF_DELIVERY_RANGE("배달 가능 거리(20km)를 벗어났어요."),

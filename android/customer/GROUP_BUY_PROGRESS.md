@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | 1 | 01_쇼퍼_회원가입 | 완료(기존 화면, 문구만 수정) | shopper `ui/pending/ShopperPendingScreen.kt` | 가입·카드 촬영·OCR·재인증·승인 대기 화면은 이미 있어 UI 는 넘어감. 문서와 다른 점만 고침: 승인 대기 [확인]→로그인, 미인증 "멤버십 인증하기", 반려 "멤버십 다시 인증하기". 피그마의 "1초 후 자동 전환"은 실제 OCR·서버 응답 시간으로 대신함. 승인 대기 PNG 의 하단 쇼퍼 탭(잠김)은 기존 화면에 없음 → 확인 필요 |
 | 2 | 02_하단_내비게이션 | 완료 | core `designsystem/Components.kt`(CustomerTab.Orders → GroupBuy "소분 구매"), customer `ui/main/CustomerMainScreen.kt`, `navigation/CustomerNavigation.kt`, `navigation/GroupBuyRoutes.kt`(신규), `ui/groupbuy/GroupBuyTab.kt`(신규, 11번에서 채움), test `CustomerScreenshotTest.kt`(Orders → My 참조만) | 고객 탭: 홈/카테고리/AI 장보기/소분 구매/마이. 주문내역은 마이 → `Route.OrderList`. 주문 상세 "주문내역 보기"도 `Route.OrderList`. 쇼퍼 탭(오늘 주문/피킹/배달/마이)은 이미 같아서 그대로. 소분 구매 아이콘은 `BcIcons.box`(Inventory2) 로 대신함 → 확인 필요 |
-| 3 | 03_일반_주문서 | 완료 | `ui/order/CheckoutScreen.kt`(다시 씀), `ui/order/CheckoutSchedule.kt`(신규: 달력·2시간 시간대), `data/SavedAddresses.kt`(신규: 배송지 목록), `navigation/CustomerNavigation.kt` | 기존 주문서가 문서와 달라서 고침: 배송 날짜(달력, 토요일만 파랑) → 배송 시간 14·16·18시(준비 2시간 안은 "마감") → 배송지 카드(기본 배송지·받는 사람·[배송지 변경]) → 결제 예정 금액. 날짜·시간 전엔 하단이 회색 안내. 배송지 변경 → 목록 [이 배송지로 주문] / [새 배송지 입력] → 새 배송지(우편번호 검색) [이 주소로 주문]. 배송지를 바꾸면 날짜·시간을 다시 고름(문서 CheckoutAlternateAddress). 결제 뒤 "주문 접수" 화면 → [주문 상세 보기]. 이전 30분 시간 시트(DeliveryTime.kt)와 VM 함수는 테스트가 써서 지우지 않음. 주문 상품 목록은 시안에 없지만 금액 카드 아래에 남김 |
+| 3 | 03_일반_주문서 | 완료 | `ui/order/CheckoutScreen.kt`(다시 씀), `ui/order/CheckoutSchedule.kt`(신규: 달력·2시간 시간대), `data/SavedAddress.kt`(배송지 목록은 서버 `/api/addresses`), `navigation/CustomerNavigation.kt` | 기존 주문서가 문서와 달라서 고침: 배송 날짜(달력, 토요일만 파랑) → 배송 시간 14·16·18시(준비 2시간 안은 "마감") → 배송지 카드(기본 배송지·받는 사람·[배송지 변경]) → 결제 예정 금액. 날짜·시간 전엔 하단이 회색 안내. 배송지 변경 → 목록 [이 배송지로 주문] / [새 배송지 입력] → 새 배송지(우편번호 검색) [이 주소로 주문]. 배송지를 바꾸면 날짜·시간을 다시 고름(문서 CheckoutAlternateAddress). 결제 뒤 "주문 접수" 화면 → [주문 상세 보기]. 이전 30분 시간 시트(DeliveryTime.kt)와 VM 함수는 테스트가 써서 지우지 않음. 주문 상품 목록은 시안에 없지만 금액 카드 아래에 남김 |
 | 4 | 04_마이페이지 | 완료 | `ui/mypage/MyPageScreen.kt`, `ui/main/CustomerMainScreen.kt` | 마이 화면은 있어서 문서와 다른 부분만 더함: "내 쇼핑" 카드(주문내역 → 주문내역 화면, 찜 내역 → 5번), "최근 주문" 카드(내 주문 중 가장 최근 1건 → 주문 상세). 시안의 "내 스탬프 N개"는 데이터가 없어 넣지 않음 → 확인 필요. 최근 주문의 "OO 외 2종"은 목록 응답에 상품명이 없어 "상품 N개"로 대신함. 컴파일 확인: `:app:compileDebugKotlin` BUILD SUCCESSFUL (12-21) |
 | 5 | 05_찜_내역 | 완료(신규) | `data/Wishlist.kt`(신규), `ui/wishlist/WishlistScreen.kt`(신규), `navigation/MyRoutes.kt`(신규), `ui/product/ProductDetailScreen.kt`(하트 ↔ 찜), `navigation/CustomerNavigation.kt`, `ui/main/CustomerMainScreen.kt` | 마이 → 찜 내역. "N개 상품" 목록(상품 → 상세, 하트 → 해제), 해제 뒤 [실행 취소](직전 1개를 원래 자리로), 비면 "아직 찜한 상품이 없어요" + [상품 둘러보기](→ 카테고리 탭). 상품 상세 하트가 찜 내역과 이어짐(WishlistDetail* 상태). 찜 API 가 없어 앱 메모리에만 둠(앱 재시작 시 비어 있음) → TODO(B-서버). 시안은 하트가 파란색인데 상품 상세의 기존 하트는 분홍(Accent) 그대로 둠 → 확인 필요 |
 | 6 | 06_카테고리 | 완료(기존 화면 + 검색) | `ui/category/CategoryScreen.kt` | 카테고리 화면은 있어서 UI 는 넘어감. 문서와 다른 점만 더함: 제목 "상품 둘러보기", 위 검색 칸("상품 이름을 검색해 보세요")으로 지금 카테고리 상품을 이름으로 거르기, 목록 머리 "N개 상품" / "'베이글' 검색 결과", 결과 없음 상태. 시안의 상위 탭 4개(전체·신선·베이커리·생활)+원형 버블은 서버 카테고리(23개) 구조와 달라 기존 칩·하위 탭을 그대로 둠 → 확인 필요. 상품 → 상세는 기존대로 |
@@ -78,7 +78,7 @@
 - 최근 검색어는 메모리에만 둠(앱 끄면 사라짐, 기본 "베이글").
 - 주문내역 카드에 배송 시간·상품 이름은 서버 값이 없어 빠짐. 주문내역은 하단 탭 없는 화면 그대로.
 - 마이 탭 스탬프 카드는 만들지 않음. 소분 구매 탭 아이콘은 BcIcons.box.
-- 주문서 샘플 배송지가 서울 주소(가짜 데이터). 주문 번호 표시 형식 "#1024".
+- 주문 번호 표시 형식 "#1024".
 - 승인 대기 화면 하단 탭은 시안대로 넣지 않음(1번).
 - 주문 상세 [재주문] 은 확인 화면 없이 바로 담음(주문내역 [다시 담기] 만 확인 화면).
 - 결제 완료 [배달 준비 보기] → 쇼퍼 홈 배달 탭(13번).
@@ -86,7 +86,7 @@
 
 ## 남은 TODO
 - TODO(B-서버): 소분 구매 API(방 목록·개설·참여·소액 주문·소액 주문 상세), 소분 단가 서버 계산 → `RemoteGroupBuyRepository` 로 `@Binds` 교체. TODO(명세 9장).
-- TODO(B-서버): 배송 날짜·시간대·배송지 목록 필드(주문서), 주문내역의 배송 시간·상품 이름, 찜 API.
+- TODO(B-서버): 배송 날짜·시간대 필드(주문서), 주문내역의 배송 시간·상품 이름, 찜 API.
 - 소액 주문 상세 화면 없음(주문 접수 화면은 주문 번호만 표시).
 - 영수증 중복 품목 판단(ReceiptMatcher), 추가한 품목 서버 전송 필드.
 - 테스트·에뮬레이터 확인 전부 남음.

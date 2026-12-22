@@ -48,7 +48,7 @@ class CheckoutViewModelTest {
 
     @Test fun `주문에 주소와 좌표를 함께 보낸다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores())
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
         advanceUntilIdle()
         vm.setAddress("  대구 북구 검단로 97 "); vm.placeOrder(); advanceUntilIdle()
         val req = orders.created!!
@@ -61,7 +61,7 @@ class CheckoutViewModelTest {
 
     @Test fun `주소를 좌표로 못 바꾸면 주문하지 않는다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { null }, Stores())
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { null }, Stores(), Addresses())
         advanceUntilIdle()
         vm.setAddress("어딘지 모를 곳"); vm.placeOrder(); advanceUntilIdle()
         assertNull(orders.created)
@@ -70,7 +70,7 @@ class CheckoutViewModelTest {
 
     @Test fun `서버가 배송 불가라고 하면 주문하지 않고 사유를 보여 준다`() = runTest(dispatcher) {
         val orders = RecordingOrders(availableWithCoords = false)
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores())
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
         advanceUntilIdle()
         vm.setAddress("서울 중구 세종대로 110"); vm.placeOrder(); advanceUntilIdle()
         assertNull(orders.created)
@@ -80,7 +80,7 @@ class CheckoutViewModelTest {
 
     @Test fun `주소가 비면 좌표를 찾지 않는다`() = runTest(dispatcher) {
         var asked = 0
-        val vm = CheckoutViewModel(cart(), RecordingOrders(), StoreSelection(), { asked++; daegu }, Stores())
+        val vm = CheckoutViewModel(cart(), RecordingOrders(), StoreSelection(), { asked++; daegu }, Stores(), Addresses())
         advanceUntilIdle()
         vm.placeOrder(); advanceUntilIdle()
         assertEquals(0, asked)
@@ -91,7 +91,7 @@ class CheckoutViewModelTest {
 
     @Test fun `배달 시간을 고르면 시트가 닫히고 주문할 수 있다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores()).apply { clock = clockAt("13:00") }
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
         advanceUntilIdle()
         vm.openTimeSheet()
         val slot = vm.state.value.timeSheet!!.first().slots.first()
@@ -104,7 +104,7 @@ class CheckoutViewModelTest {
 
     @Test fun `고른 배달 시간이 지나면 주문하지 않는다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores()).apply { clock = clockAt("13:00") }
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
         advanceUntilIdle()
         vm.openTimeSheet()
         vm.setDeliverySlot(vm.state.value.timeSheet!!.first().slots.first())
@@ -116,7 +116,7 @@ class CheckoutViewModelTest {
 
     @Test fun `주소를 정하면 바로 서버 판정과 매장 거리를 받는다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { LatLng(35.93, 128.62) }, Stores())
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { LatLng(35.93, 128.62) }, Stores(), Addresses())
         advanceUntilIdle()
         vm.confirmAddress(" 대구 북구 산격동 ", "문 앞에 놓아 주세요")
         advanceUntilIdle()
@@ -130,7 +130,7 @@ class CheckoutViewModelTest {
 
     @Test fun `요청 사항을 주문에 함께 보낸다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
-        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores())
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
         advanceUntilIdle()
         vm.confirmAddress("대구 북구 검단로 97", " 문 앞에 놓아 주세요 "); advanceUntilIdle()
         vm.placeOrder(); advanceUntilIdle()
@@ -148,7 +148,7 @@ class CheckoutViewModelTest {
         }
         val orders = RecordingOrders(onCreate = { addOnOtherPhone(7) })
         advanceUntilIdle()
-        val vm = CheckoutViewModel(phone.cart, orders, StoreSelection(), { daegu }, Stores())
+        val vm = CheckoutViewModel(phone.cart, orders, StoreSelection(), { daegu }, Stores(), Addresses())
         advanceUntilIdle()
         addOnOtherPhone(6)
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
