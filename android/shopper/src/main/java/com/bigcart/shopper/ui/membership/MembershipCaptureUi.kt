@@ -48,6 +48,7 @@ import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.StatusNotice
 import com.bigcart.core.designsystem.StatusNoticeKind
 import com.bigcart.core.util.NameMasker
+import com.bigcart.shopper.membership.CardGuideSpec
 import com.bigcart.shopper.membership.CardPhoto
 import com.bigcart.shopper.membership.CardStep
 import com.bigcart.shopper.membership.MembershipCardVerifier
@@ -146,7 +147,7 @@ private fun CardCameraContent(memberName: String, actions: CardCaptureActions, c
     ) {
         TitleBlock("카드를 가이드에 맞춰 주세요", "이름과 회원번호가 보이는 면을 촬영해 주세요.")
         Box(
-            Modifier.fillMaxWidth().aspectRatio(FRAME_RATIO).clip(FrameShape).background(BcColor.CameraSurface)
+            Modifier.fillMaxWidth().aspectRatio(CardGuideSpec.FRAME_RATIO).clip(FrameShape).background(BcColor.CameraSurface)
                 .border(1.dp, BcColor.GuideLine, FrameShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -154,11 +155,12 @@ private fun CardCameraContent(memberName: String, actions: CardCaptureActions, c
                 denied -> Text("카메라 권한이 필요해요", style = BcType.label14, color = BcColor.OnPrimary)
                 else -> {
                     cameraPreview?.invoke()
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                        // 미리보기가 있으면 카드 자리 테두리만, 없으면(미리보기·스냅샷) 시안의 가상 카드를 그린다.
-                        if (cameraPreview != null) CardGuide() else FictionalCard(memberName, UNREAD_NUMBER)
-                        Text("가이드 안에서 모서리 4곳을 맞춰 주세요.", style = BcType.caption11, color = BcColor.OnPrimary)
-                    }
+                    // 미리보기가 있으면 카드 자리 테두리만, 없으면(미리보기·스냅샷) 시안의 가상 카드를 그린다.
+                    if (cameraPreview != null) CardGuide() else FictionalCard(memberName, UNREAD_NUMBER)
+                    Text(
+                        "카드를 10cm 정도 떨어뜨려 모서리 4곳을 맞춰 주세요.", style = BcType.caption11, color = BcColor.OnPrimary,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = BcSpace.md.dp),
+                    )
                 }
             }
         }
@@ -242,11 +244,12 @@ fun CardPhotoFrame(photo: CardPhoto, placeholderName: String, placeholderNumber:
         if (!inspection) value = withContext(Dispatchers.Default) { decodeCardPhoto(photo.jpeg) }?.let(DecodedPhoto::Ready) ?: DecodedPhoto.Failed
     }
     Box(
-        modifier.fillMaxWidth().aspectRatio(FRAME_RATIO).clip(FrameShape).background(BcColor.Surface).border(1.dp, BcColor.Line, FrameShape),
+        modifier.fillMaxWidth().aspectRatio(CardGuideSpec.FRAME_RATIO).clip(FrameShape).background(BcColor.Surface).border(1.dp, BcColor.Line, FrameShape),
         contentAlignment = Alignment.Center,
     ) {
         when (val d = decoded) {
-            is DecodedPhoto.Ready -> Image(d.bitmap, "촬영한 멤버십 카드", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            // 세로 사진의 가운데를 칸 폭에 맞춰 보여 준다. 촬영할 때 칸에 보이던 범위와 같다.
+            is DecodedPhoto.Ready -> Image(d.bitmap, "촬영한 멤버십 카드", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             DecodedPhoto.Failed -> FictionalCard(placeholderName, placeholderNumber)
             DecodedPhoto.Loading -> Unit
         }
@@ -274,7 +277,7 @@ private fun decodeCardPhoto(jpeg: ByteArray): ImageBitmap? {
 @Composable
 private fun FictionalCard(name: String, number: String) {
     Column(
-        Modifier.fillMaxWidth(CARD_WIDTH_FRACTION).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(BcRadius.button.dp))
+        Modifier.fillMaxWidth(CardGuideSpec.widthFraction).aspectRatio(CardGuideSpec.CARD_RATIO).clip(RoundedCornerShape(BcRadius.button.dp))
             .background(BcColor.Navy).padding(BcSpace.md.dp),
     ) {
         Text("멤버십 카드", style = BcType.label14, color = BcColor.OnPrimary)
@@ -284,11 +287,11 @@ private fun FictionalCard(name: String, number: String) {
     }
 }
 
-/** 카메라 미리보기 위 카드 자리 테두리. */
+/** 카메라 미리보기 위 카드 자리 테두리. 10cm 떨어진 카드 크기([CardGuideSpec]). */
 @Composable
 private fun CardGuide() {
     Box(
-        Modifier.fillMaxWidth(CARD_WIDTH_FRACTION).aspectRatio(CARD_RATIO).drawBehind {
+        Modifier.fillMaxWidth(CardGuideSpec.widthFraction).aspectRatio(CardGuideSpec.CARD_RATIO).drawBehind {
             drawRoundRect(
                 color = BcColor.GuideLine,
                 style = Stroke(width = 2.dp.toPx()),
@@ -300,10 +303,6 @@ private fun CardGuide() {
 
 private val FrameShape = RoundedCornerShape(BcRadius.card.dp)
 
-// 시안 비율: 사진 칸 328×188, 가상 카드 224×108.
-private const val FRAME_RATIO = 328f / 188f
-private const val CARD_WIDTH_FRACTION = 224f / 328f
-private const val CARD_RATIO = 224f / 108f
 private const val MAX_PREVIEW_PX = 1024
 
 /** 아직 읽지 않은 회원번호 자리(가상 카드에 적는 형식 예시). */
