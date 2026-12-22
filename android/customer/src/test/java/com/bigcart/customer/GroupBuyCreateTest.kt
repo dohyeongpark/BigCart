@@ -96,6 +96,25 @@ class GroupBuyCreateTest {
         assertFalse(room.isJoined)
     }
 
+    /** 하단 탭 "소분 구매"를 누르면 부르는 [GroupBuyViewModel.showList]. 어느 안쪽 화면에서든 방 목록이 된다. */
+    @Test fun showListReturnsToRoomListFromAnyPage() = runTest(dispatcher) {
+        val vm = vm(repo())
+        advanceUntilIdle()
+        val roomId = vm.rooms.value!!.first().id
+        val opens = listOf<() -> Unit>(
+            { vm.startCreate() }, { vm.changeStore() }, { vm.openPick() },
+            { vm.openRoom(roomId) }, { vm.openQuantity(roomId) }, { vm.showJoined(roomId) },
+        )
+        opens.forEach { open ->
+            open()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.page != GroupBuyPage.List)
+            vm.showList()
+            assertEquals(GroupBuyPage.List, vm.state.value.page)
+            assertFalse("목록에서 뒤로 가면 탭을 나간다", vm.back())
+        }
+    }
+
     @Test fun removesPickedProductAndStopsAtTheLimit() = runTest(dispatcher) {
         val vm = vm(repo())
         advanceUntilIdle()

@@ -73,6 +73,8 @@ fun CustomerMainScreen(
     // 카테고리 탭의 검색어(홈 검색에서 넘어온 값 포함). X 로 지우면 여기서 지워져 탭을 옮겼다 와도 비어 있다.
     var searchQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(tab) { if (tab != CustomerTab.Home) homeSearch = false }
+    // 하단 탭의 "소분 구매"를 직접 누르면 보던 안쪽 화면 대신 방 목록부터 연다. 장바구니 [수량 변경] 처럼 코드로 여는 길은 해당하지 않는다.
+    var groupBuyListRequested by remember { mutableStateOf(false) }
     val tabStates = rememberSaveableStateHolder()
     var bottomNavHeight by remember { mutableIntStateOf(0) }
 
@@ -119,6 +121,8 @@ fun CustomerMainScreen(
                         onRoomConsumed = onSplitRoomConsumed,
                         joinedRoomId = joinedSplitRoom,
                         onJoinedConsumed = onJoinedConsumed,
+                        listRequested = groupBuyListRequested,
+                        onListConsumed = { groupBuyListRequested = false },
                     )
                 }
                 CustomerTab.My -> MyPageScreen(
@@ -133,7 +137,10 @@ fun CustomerMainScreen(
             }
         }
         Box(Modifier.onSizeChanged { bottomNavHeight = it.height }) {
-            CustomerBottomNavigation(selected = tab, onSelect = { tab = it })
+            CustomerBottomNavigation(selected = tab, onSelect = {
+                if (it == CustomerTab.GroupBuy) groupBuyListRequested = true
+                tab = it
+            })
         }
     }
 }

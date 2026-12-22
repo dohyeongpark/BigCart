@@ -383,6 +383,7 @@ class GroupBuyViewModel @Inject constructor(
  * @param onSplitOrder 접수된 내 방의 [배달 과정 보기].
  * @param onExit 방 목록에서 뒤로 가기(홈 탭으로).
  * @param joinedRoomId 소액 주문서에서 결제한 방(참여 완료). 열고 나면 [onJoinedConsumed].
+ * @param listRequested 하단 탭을 눌러 들어왔다. 보던 화면 대신 방 목록을 연다. 열고 나면 [onListConsumed].
  * @param requestedRoomId 장바구니 [수량 변경] 처럼 밖에서 바로 열 방(수량 선택). 열고 나면 [onRoomConsumed].
  */
 @Composable
@@ -395,6 +396,8 @@ fun GroupBuyTab(
     joinedRoomId: Long? = null,
     onJoinedConsumed: () -> Unit = {},
     onSplitOrder: (Long) -> Unit = {},
+    listRequested: Boolean = false,
+    onListConsumed: () -> Unit = {},
     vm: GroupBuyViewModel = hiltViewModel(),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
@@ -403,6 +406,12 @@ fun GroupBuyTab(
     val context = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshRooms() } // 탭을 다시 열거나 앱으로 돌아오면 다시 받는다.
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(listRequested) {
+        if (listRequested) {
+            vm.showList()
+            onListConsumed()
+        }
+    }
     LaunchedEffect(requestedRoomId) {
         if (requestedRoomId != null) {
             vm.openQuantity(requestedRoomId, fromCart = true)
@@ -416,6 +425,8 @@ fun GroupBuyTab(
         }
     }
     BackHandler(enabled = s.page != GroupBuyPage.List) { vm.back() }
+    // 목록으로 바뀌기 전의 안쪽 화면이 잠깐 비치지 않게 한다.
+    if (listRequested && s.page != GroupBuyPage.List) return
     GroupBuyContent(
         s, rooms,
         GroupBuyActions(
