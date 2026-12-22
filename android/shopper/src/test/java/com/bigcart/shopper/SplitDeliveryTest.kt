@@ -38,7 +38,7 @@ class SplitDeliveryTest {
         vm.depart(1); advanceUntilIdle()
         assertEquals(OrderStatus.DELIVERING, vm.ramen().status)
         assertEquals(listOf(5002L, 5001L, 5003L), vm.ramen().stops.map { it.orderId })
-        assertEquals(vm.ramen().stops.map { it.distanceFromStoreM }.sorted(), vm.ramen().stops.map { it.distanceFromStoreM })
+        assertEquals(vm.ramen().stops.mapNotNull { it.distanceFromStoreM }.sorted(), vm.ramen().stops.map { it.distanceFromStoreM })
         assertEquals(5002L, vm.ramen().currentStop?.orderId)
     }
 

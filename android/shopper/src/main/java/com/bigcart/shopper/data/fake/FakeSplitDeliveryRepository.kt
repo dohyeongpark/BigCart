@@ -48,7 +48,7 @@ object FakeSplitDeliveryData {
     )
 }
 
-/** TODO(B-서버): 소분 구매 배달 API 가 생기면 RemoteSplitDeliveryRepository 로 교체(ShopperRepositoryModule 의 @Binds 한 줄). */
+/** 서버 없이 화면만 볼 때와 테스트에 쓴다. */
 @Singleton
 class FakeSplitDeliveryRepository @Inject constructor() : SplitDeliveryRepository {
     /** 앱을 끄면 처음 상태로 돌아간다. */

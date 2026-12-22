@@ -27,10 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -202,7 +198,8 @@ private fun PickingCard(o: ShopperOrderSummaryDto, detail: ShopperOrderDetailDto
     val pending = detail?.items?.count { it.status == ItemStatus.PENDING }
     ActiveOrderCard(o, if (pending == 0) "영수증 단계로 가기" else "피킹 계속하기", onClick) {
         Text(
-            listOfNotNull("문 앞 배송", o.destination ?: detail?.address).joinToString(" · "),
+            o.splitRoom?.let { "소분 구매 · 참여자 ${it.orders.size}명" }
+                ?: listOfNotNull("문 앞 배송", o.destination ?: detail?.address).joinToString(" · "),
             style = BcType.body14Regular, color = BcColor.NeutralText, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (detail == null || pending == null) {
@@ -274,7 +271,6 @@ data class SplitDeliveryUi(
     val onDirections: (String) -> Unit = {},
 )
 
-/** 다른 하단 탭에 다녀오면 "일반 구매"부터 보여 준다. */
 @Composable
 internal fun ShopperDeliveryTab(
     state: UiState<ShopperHomeData>,
@@ -283,11 +279,11 @@ internal fun ShopperDeliveryTab(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     split: SplitDeliveryUi = SplitDeliveryUi(),
-    initialTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
+    tab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
+    onTab: (DeliveryPurchaseTab) -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableStateOf(initialTab) }
     val tabs: @Composable () -> Unit = {
-        BcSubTabs(DeliveryPurchaseTab.entries.map { it.label }, tab.ordinal, { tab = DeliveryPurchaseTab.entries[it] })
+        BcSubTabs(DeliveryPurchaseTab.entries.map { it.label }, tab.ordinal, { onTab(DeliveryPurchaseTab.entries[it]) })
     }
     when (tab) {
         DeliveryPurchaseTab.Regular -> RegularDeliveryList(state, onOrder, onRetry, refreshing, onRefresh, tabs)
@@ -370,10 +366,9 @@ private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Navy)
             Text(stop.address, style = BcType.body14Regular, color = BcColor.NeutralText)
-            Text(
-                "매장에서 ${formatDistance(stop.distanceFromStoreM.toDouble())}",
-                style = BcType.caption12, color = BcColor.NeutralText,
-            )
+            stop.distanceFromStoreM?.let {
+                Text("매장에서 ${formatDistance(it.toDouble())}", style = BcType.caption12, color = BcColor.NeutralText)
+            }
         }
         when {
             stop.delivered -> Pill("완료", BcColor.SuccessSurface, BcColor.SuccessText)
@@ -391,7 +386,7 @@ private fun RegularDeliveryList(
     onRefresh: () -> Unit,
     tabs: @Composable () -> Unit,
 ) = OrdersTab("배달", state, onRetry, refreshing, onRefresh, tabs) { data ->
-    val orders = data.myOrders.filter { it.status in deliveryStatuses }
+    val orders = data.myOrders.filter { it.status in deliveryStatuses && it.splitRoom == null }
     item { SectionHeader("진행 중인 배달", trailing = "${orders.size}건") }
     if (orders.isEmpty()) {
         item { ContentStateCard(BcIcons.truck, "배달할 주문이 없어요", "결제를 마친 주문이 여기에 보여요.") }

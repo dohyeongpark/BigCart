@@ -74,6 +74,8 @@ fun ShopperMainScreen(
     splitVm: SplitDeliveryViewModel = hiltViewModel(),
     /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
     requestedTab: ShopperTab? = null,
+    /** [requestedTab] 이 배달 탭일 때 "소분 구매"를 연다. */
+    requestedSplitDelivery: Boolean = false,
     onTabConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -89,9 +91,11 @@ fun ShopperMainScreen(
     val photo = rememberPhotoCapture(onDenied = { Toast.makeText(context, "카메라 권한을 허용해야 배달 사진을 찍을 수 있어요.", Toast.LENGTH_SHORT).show() })
     LaunchedEffect(Unit) { vm.loadProfile() }
     var tab by rememberSaveable { mutableStateOf(ShopperTab.Today) }
+    var deliveryTab by rememberSaveable { mutableStateOf(DeliveryPurchaseTab.Regular) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
             tab = requestedTab
+            deliveryTab = if (requestedSplitDelivery) DeliveryPurchaseTab.Split else DeliveryPurchaseTab.Regular
             onTabConsumed()
         }
     }
@@ -112,7 +116,8 @@ fun ShopperMainScreen(
         },
     )
     ShopperMainContent(
-        tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
+        // 다른 하단 탭에 다녀오면 배달은 "일반 구매"부터 보여 준다.
+        tab, s, onTab = { tab = it; deliveryTab = DeliveryPurchaseTab.Regular }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
         membership = membership, myActions = my,
         refreshing = refreshing, onRefresh = { vm.refresh() },
         split = SplitDeliveryUi(
@@ -122,6 +127,7 @@ fun ShopperMainScreen(
             onDoorPhoto = { roomId, orderId -> photo.take { splitVm.doorDelivered(roomId, orderId, it) } },
             onDirections = { openMap(context, "", it) },
         ),
+        deliveryTab = deliveryTab, onDeliveryTab = { deliveryTab = it },
     )
 }
 
@@ -144,8 +150,9 @@ fun ShopperMainContent(
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
     split: SplitDeliveryUi = SplitDeliveryUi(),
-    /** 배달 탭에서 처음 열 세부 탭(미리보기·스냅샷용). */
-    initialDeliveryTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
+    /** 배달 탭 안의 세부 탭. */
+    deliveryTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
+    onDeliveryTab: (DeliveryPurchaseTab) -> Unit = {},
 ) {
     var settlementOpen by rememberSaveable { mutableStateOf(initialSettlementOpen) }
     Box(Modifier.fillMaxSize()) {
@@ -154,7 +161,7 @@ fun ShopperMainContent(
                 when (tab) {
                     ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh)
                     ShopperTab.Picking -> ShopperPickingTab(state, onOrder, onRetry, refreshing, onRefresh)
-                    ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, split, initialDeliveryTab)
+                    ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, split, deliveryTab, onDeliveryTab)
                     ShopperTab.My -> ShopperMyTab(
                         (state as? UiState.Success)?.data, profile, membership, myActions,
                         onOrder = onOrder, onSettlement = { settlementOpen = true },
@@ -212,7 +219,7 @@ private fun DeliveryPreview() = BigCartTheme { ShopperMainContent(ShopperTab.Del
 @Composable
 private fun SplitDeliveryPreview() = BigCartTheme { ShopperMainContent(
     ShopperTab.Delivery, previewData, {}, {}, {},
-    split = SplitDeliveryUi(UiState.Success(FakeSplitDeliveryData.deliveries)), initialDeliveryTab = DeliveryPurchaseTab.Split,
+    split = SplitDeliveryUi(UiState.Success(FakeSplitDeliveryData.deliveries)), deliveryTab = DeliveryPurchaseTab.Split,
 ) }
 
 @Preview(showBackground = true, heightDp = 860, name = "마이")

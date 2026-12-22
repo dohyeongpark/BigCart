@@ -20,8 +20,21 @@ import com.bigcart.shopper.ui.receipt.ReceiptScreen
 /** 쇼퍼 홈에 열어 달라고 할 탭(ShopperTab 이름). */
 const val REQUESTED_SHOPPER_TAB = "requestedShopperTab"
 
+/** 배달 탭을 열 때 "소분 구매"를 보여 달라는 표시. */
+private const val REQUESTED_SPLIT_DELIVERY = "requestedSplitDelivery"
+
 fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> Unit) {
     val back: () -> Unit = { navController.popBackStack() }
+    /** 쇼퍼 홈의 배달 탭으로 돌아간다. */
+    val openDelivery: (Boolean) -> Unit = { split ->
+        runCatching {
+            navController.getBackStackEntry(Route.ShopperHome).savedStateHandle.let {
+                it[REQUESTED_SPLIT_DELIVERY] = split
+                it[REQUESTED_SHOPPER_TAB] = ShopperTab.Delivery.name
+            }
+        }
+        navController.popBackStack(Route.ShopperHome, inclusive = false)
+    }
 
     composable<Route.ShopperPending> {
         ShopperPendingScreen(
@@ -44,7 +57,11 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
             onOrder = { navController.navigate(Route.ShopperOrder(it)) },
             onLogout = onLogout,
             requestedTab = requested?.let { runCatching { ShopperTab.valueOf(it) }.getOrNull() },
-            onTabConsumed = { entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null },
+            requestedSplitDelivery = entry.savedStateHandle[REQUESTED_SPLIT_DELIVERY] ?: false,
+            onTabConsumed = {
+                entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null
+                entry.savedStateHandle[REQUESTED_SPLIT_DELIVERY] = false
+            },
         )
     }
     composable<Route.ShopperOrder> {
@@ -52,6 +69,7 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
             onBack = back,
             onOpenReceipt = { navController.navigate(Route.ShopperReceipt(it)) },
             // 상품 상세 화면은 고객 그래프(customerGraph)에 있고 같은 NavHost 라 경로만으로 연다.
+            onOpenSplitDelivery = { openDelivery(true) },
             onProduct = { navController.navigate(Route.ProductDetail(it, shopper = true)) { launchSingleTop = true } },
         )
     }
@@ -60,10 +78,7 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
         ReceiptScreen(
             onBack = back,
             onDeparted = back,
-            onDeliveryReady = {
-                runCatching { navController.getBackStackEntry(Route.ShopperHome).savedStateHandle[REQUESTED_SHOPPER_TAB] = ShopperTab.Delivery.name }
-                navController.popBackStack(Route.ShopperHome, inclusive = false)
-            },
+            onDeliveryReady = openDelivery,
         )
     }
 }

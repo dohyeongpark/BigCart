@@ -513,8 +513,8 @@ fun ReceiptScreen(
     onBack: () -> Unit,
     onDeparted: () -> Unit = onBack,
     vm: ReceiptViewModel = hiltViewModel(),
-    /** 결제 완료 [배달 준비 보기](시안 12-21 ReceiptPaid → ShopperDelivery): 쇼퍼 홈 배달 탭. */
-    onDeliveryReady: () -> Unit = onBack,
+    /** 결제 완료 [배달 준비 보기](시안 12-21 ReceiptPaid → ShopperDelivery): 쇼퍼 홈 배달 탭. 소분 구매 주문이면 true. */
+    onDeliveryReady: (split: Boolean) -> Unit = { onBack() },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -566,7 +566,7 @@ fun ReceiptScreen(
         onOpenPhotoSource = vm::openPhotoSource,
         onClosePhotoSource = vm::closePhotoSource,
         // 시안 ReceiptPaid → ReceiptDeliveryReady: 주문 화면으로 돌아가 [배송 출발] 을 누른다.
-        onDeliveryReady = onDeliveryReady,
+        onDeliveryReady = { onDeliveryReady((o as? UiState.Success)?.data?.splitRoom != null) },
     )
 
     when (val d = o) {
@@ -1017,9 +1017,10 @@ private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
-        Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
-        Text(o.address.orEmpty(), style = BcType.title18, color = BcColor.Navy)
-        Text("주문 #${o.id} · ${o.customerName} 님", style = BcType.body14Regular, color = BcColor.Sub)
+        val split = o.splitRoom
+        Text(if (split != null) "소분 구매 · 배송지 ${split.orders.size}곳" else "문 앞 배송", style = BcType.label12, color = BcColor.Primary)
+        Text(split?.title ?: o.address.orEmpty(), style = BcType.title18, color = BcColor.Navy)
+        Text("주문 #${o.id} · " + (split?.let { "참여자 ${it.orders.size}명" } ?: "${o.customerName} 님"), style = BcType.body14Regular, color = BcColor.Sub)
     }
 }
 

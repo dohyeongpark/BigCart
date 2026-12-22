@@ -23,7 +23,7 @@ private val MEASURE_UNITS = setOf("m", "cm", "mm", "g", "kg", "mg", "l", "ml")
  * 소분 구매에서 고를 수 있는 상품이면 묶음 규격, 아니면 null.
  * 나누는 개수는 마지막 x 뒤의 숫자다(2026-12-22 결정). 250 x 12 → 12개, 500ml x 40 x 2팩 → 2개(하나가 40병짜리 팩).
  * null 인 경우: 형식이 없음 / 마지막 숫자가 1 / 규격이 다른 상품이 섞임(2L x 24 + 500ml x 40, 개당 가격을 정할 수 없음).
- * TODO(B-서버): 묶음 수량을 서버가 상품 필드로 주면 이 함수 대신 그 값을 쓴다. TODO(명세 9장)
+ * 실제 서버는 상품마다 정해 둔 값(product.share_unit_count)을 준다. 이 함수는 서버 없이 볼 때(가짜 저장소)만 쓴다.
  */
 fun parseBundleSpec(productName: String): BundleSpec? {
     if ('+' in productName) return null

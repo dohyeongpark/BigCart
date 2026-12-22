@@ -72,6 +72,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
+import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.ARRIVAL_RADIUS_M
@@ -118,6 +119,8 @@ data class ShopperOrderActions(
     val onDirectionsToCustomer: () -> Unit = {},
     /** 매장 도착 감지를 위해 위치 권한을 묻는다(S02). */
     val onAllowLocation: () -> Unit = {},
+    /** 소분 구매: 배송지마다 사진을 찍는 배달 탭 "소분 구매"를 연다. */
+    val onOpenSplitDelivery: () -> Unit = {},
     /** 주문 품목을 누르면 고객 앱과 같은 상품 상세를 연다. */
     val onProduct: (productId: Long) -> Unit = {},
 )
@@ -193,6 +196,7 @@ class ShopperOrderViewModel @Inject constructor(
 fun ShopperOrderScreen(
     onBack: () -> Unit,
     onOpenReceipt: (Long) -> Unit = {},
+    onOpenSplitDelivery: () -> Unit = {},
     onProduct: (Long) -> Unit = {},
     vm: ShopperOrderViewModel = hiltViewModel(),
 ) {
@@ -260,6 +264,7 @@ fun ShopperOrderScreen(
                         onDenied = { Toast.makeText(context, "위치를 허용하지 않아도 [매장 도착]을 누르면 서버가 확인해요.", Toast.LENGTH_SHORT).show() },
                     ) { locationAllowed = true }
                 },
+                onOpenSplitDelivery = onOpenSplitDelivery,
                 onProduct = onProduct,
             )
             ShopperOrderContent(
@@ -307,7 +312,10 @@ fun ShopperOrderContent(
                         if (o.status.step >= OrderStatus.PAID.step) AmountBox(o)
                     }
                 }
-                if (o.status != OrderStatus.SHOPPING) DestinationCard(o, actions.onCallCustomer, actions.onDirectionsToCustomer)
+                // 소분 구매는 나눌 수량을 장보는 중에도 확인할 수 있게 늘 보여 준다.
+                val split = o.splitRoom
+                if (split != null) SplitShareCard(split)
+                else if (o.status != OrderStatus.SHOPPING) DestinationCard(o, actions.onCallCustomer, actions.onDirectionsToCustomer)
                 Spacer(Modifier.height(BcSpace.lg.dp))
             }
             BottomBar(o, actions, onOpenReceipt, onBack, busy)
@@ -315,7 +323,7 @@ fun ShopperOrderContent(
         val target = o.items.firstOrNull { it.orderItemId == soldOutTarget }
         if (target != null) {
             SoldOutConfirmSheet(
-                target,
+                target, o.splitRoom,
                 onConfirm = { actions.onSoldOut(target.orderItemId); soldOutTarget = null }, // 고객 알림·환불액 계산은 서버
                 onDismiss = { soldOutTarget = null },
             )
@@ -328,7 +336,7 @@ fun ShopperOrderContent(
 @Composable
 private fun StatusCard(o: ShopperOrderDetailDto) {
     when (o.status) {
-        OrderStatus.PLACED -> NoticeCard("새 주문 요청", "${o.storeName} · 상품 ${o.items.size}개 · 문 앞 배송", NoticeTone.Info)
+        OrderStatus.PLACED -> NoticeCard("새 주문 요청", "${o.storeName} · 상품 ${o.items.size}개 · " + (o.splitRoom?.let { "소분 구매 배송지 ${it.orders.size}곳" } ?: "문 앞 배송"), NoticeTone.Info)
         OrderStatus.ASSIGNED -> NoticeCard("${o.storeName}(으)로 이동해 주세요", "매장에 도착하면 GPS로 확인 후 장보기가 시작돼요", NoticeTone.Info, icon = BcIcons.location)
         OrderStatus.SHOPPING -> NoticeCard(
             "${o.storeName}에 도착했어요", "매장 도착 확인 · ${formatHm(o.arrivedAt)} 장보기 시작", NoticeTone.Success, icon = BcIcons.check,
@@ -341,11 +349,11 @@ private fun StatusCard(o: ShopperOrderDetailDto) {
         )
         OrderStatus.DELIVERING -> NoticeCard(
             "배송 중",
-            "고객 문 앞에 두고 사진으로 배달을 완료해 주세요",
+            if (o.splitRoom != null) "배달 탭에서 가까운 배송지부터 한 곳씩 사진으로 인증해 주세요" else "고객 문 앞에 두고 사진으로 배달을 완료해 주세요",
             NoticeTone.Info, icon = BcIcons.truck,
         )
         OrderStatus.COMPLETED -> NoticeCard("배달 완료", "고객에게 수령 알림을 보냈어요 · ${formatHm(o.completedAt)}", NoticeTone.Success, icon = BcIcons.checkCircle)
-        OrderStatus.CANCELED -> NoticeCard("주문이 취소됐어요", "고객이 주문을 취소했어요. 장보기를 멈춰 주세요", NoticeTone.Error, icon = BcIcons.warning)
+        OrderStatus.CANCELED -> NoticeCard("주문이 취소됐어요", if (o.splitRoom != null) "상품이 품절돼 참여자 모두에게 환불해요" else "고객이 주문을 취소했어요. 장보기를 멈춰 주세요", NoticeTone.Error, icon = BcIcons.warning)
     }
 }
 
@@ -443,7 +451,7 @@ private fun ProgressBar(fraction: Float) {
 
 /** 피그마 pickingOutOfStockConfirmScreen. 확인 전까지 서버에 아무것도 보내지 않는다. */
 @Composable
-private fun SoldOutConfirmSheet(item: ShopperOrderItemDto, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun SoldOutConfirmSheet(item: ShopperOrderItemDto, split: ShopperSplitRoomDto?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val shortName = item.name.substringBefore(' ')
     BcBottomSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
@@ -451,7 +459,10 @@ private fun SoldOutConfirmSheet(item: ShopperOrderItemDto, onConfirm: () -> Unit
             Text("${withObjectParticle(shortName)} 품절 처리할까요?", style = BcType.title20, color = BcColor.Navy)
         }
         Text("${withObjectParticle(item.name)} 주문에서 제외해요.", style = BcType.body14Regular, color = BcColor.Text)
-        Text("고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.", style = BcType.caption12, color = BcColor.Sub)
+        Text(
+            split?.let { "참여자 ${it.orders.size}명의 주문을 모두 취소하고 결제 금액을 전부 환불해요." }
+                ?: "고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.",
+            style = BcType.caption12, color = BcColor.Sub)
         BcButton("품절 처리", onConfirm, Modifier.fillMaxWidth())
         BcButton("계속 찾기", onDismiss, Modifier.fillMaxWidth(), type = BcButtonType.Text)
     }
@@ -492,6 +503,26 @@ private fun AmountBox(o: ShopperOrderDetailDto) {
         AmountLine("상품 금액", o.itemsAmount.toWon())
         if (o.refundAmount > 0) AmountLine("품절 환불", "−${o.refundAmount.toWon()}", valueColor = BcColor.ErrorText, labelColor = BcColor.ErrorText)
         o.paidAmount?.let { AmountLine("결제 금액", it.toWon(), emphasize = true) }
+    }
+}
+
+/** 소분 구매: 묶음 하나를 사서 누구에게 몇 개씩 나누는지. */
+@Composable
+private fun SplitShareCard(room: ShopperSplitRoomDto) {
+    BcCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+            Text("소분 구매 · ${room.title}", style = BcType.label12, color = BcColor.Primary)
+            Text("1묶음을 사서 ${room.bundleCount}개를 나눠 담아요", style = BcType.body15Medium, color = BcColor.Navy)
+            room.orders.forEach {
+                Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${it.customerName} 님", style = BcType.body14Medium, color = BcColor.Text)
+                        Text(it.address, style = BcType.caption12, color = BcColor.Sub)
+                    }
+                    Text("${it.quantity}개", style = BcType.body14Medium, color = BcColor.Primary)
+                }
+            }
+        }
     }
 }
 
@@ -551,7 +582,8 @@ private fun BottomBar(
             BcButton(if (busy) "출발 처리 중…" else "배송 출발", actions.onStartDelivery, wide, enabled = !busy, leadingIcon = BcIcons.truck)
         }
         OrderStatus.DELIVERING -> BottomActionBar {
-            BcButton(if (busy) "사진 올리는 중…" else "문 앞 사진 찍고 배달 완료", actions.onDoorDelivered, wide, enabled = !busy, leadingIcon = BcIcons.camera)
+            if (o.splitRoom != null) BcButton("배송지별로 배달하기", actions.onOpenSplitDelivery, wide, leadingIcon = BcIcons.truck)
+            else BcButton(if (busy) "사진 올리는 중…" else "문 앞 사진 찍고 배달 완료", actions.onDoorDelivered, wide, enabled = !busy, leadingIcon = BcIcons.camera)
         }
         OrderStatus.COMPLETED, OrderStatus.CANCELED -> BottomActionBar { BcButton("목록으로", onBack, wide, type = BcButtonType.Secondary) }
     }

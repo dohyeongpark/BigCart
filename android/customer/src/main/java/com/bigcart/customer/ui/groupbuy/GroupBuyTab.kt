@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcButton
@@ -44,6 +46,7 @@ import com.bigcart.core.designsystem.BcFilledField
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.BcSubTabs
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
@@ -57,6 +60,8 @@ import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.ProductCardList
 import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.toWon
+import com.bigcart.core.fcm.FcmEventBus
+import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.fake.FakeGroupBuyData
@@ -68,6 +73,7 @@ import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.ui.auth.userMessage
 import com.bigcart.customer.ui.common.orderCountText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,7 +90,8 @@ import javax.inject.Inject
  *  - 방 만들기: 방 목록 → 방 만들기(→ 매장 선택 / 상품 추가) → 완료
  *  - 참여: 방 상세 → 수량 선택 → (장바구니·소액 주문서) → 참여 완료 → 내가 참여한 방
  *  - 방 관리: 내 방 상세 → 내 수량 수정(확인 창) / 방장은 방 삭제(확인 창)
- * 금액(소분 단가·상품 금액·배달비·합계)은 저장소가 준 값만 표시한다.
+ * 금액(소분 단가·상품 금액·배달비·합계)은 서버가 준 값만 표시한다.
+ * 다른 사람의 참여는 화면을 열 때와 알림이 왔을 때 다시 불러와 보여 준다.
  */
 
 /** 탭 안의 화면. 주석은 시안 PNG 이름. */
@@ -105,31 +112,36 @@ sealed interface GroupBuyPage {
     data class Quantity(val roomId: Long, val fromCart: Boolean = false) : GroupBuyPage
     /** 03_참여완료(소액 주문서 결제 뒤) */
     data class Joined(val roomId: Long) : GroupBuyPage
-    /** 05_내수량수정 / 09_방장_내수량설정 */
+    /** 05_내수량수정. 이미 참여한 방만. */
     data class EditQuantity(val roomId: Long) : GroupBuyPage
 }
 
-/** 방 관리 확인 창: 07_수정확인 / 02_방장_방삭제_확인. */
-enum class GroupBuyConfirm { EditQuantity, DeleteRoom }
+/** 방 관리 확인 창: 07_수정확인 / 나가기(시안에 없어 더함) / 02_방장_방삭제_확인. */
+enum class GroupBuyConfirm { EditQuantity, Leave, DeleteRoom }
 
 /** 방 만들기 입력값. */
 data class CreateForm(
     val title: String = "",
     val store: SplitStore? = null,
-    val products: kotlin.collections.List<SplitProduct> = emptyList(),
+    val product: SplitProduct? = null,
 ) {
-    val canCreate: Boolean get() = store != null && products.isNotEmpty()
+    val canCreate: Boolean get() = store != null && product != null
 }
 
 data class GroupBuyUiState(
     val page: GroupBuyPage = GroupBuyPage.List,
+    /** 방 목록에서 내 방(방장이거나 참여한 방)만 본다. */
+    val mineOnly: Boolean = false,
+    /** 방 목록을 아직 한 번도 못 받았다. */
+    val roomsLoading: Boolean = false,
+    val roomsError: String? = null,
     val stores: kotlin.collections.List<SplitStore> = emptyList(),
     val form: CreateForm = CreateForm(),
     /** 상품 추가의 검색 칸에 적은 글자. 돋보기를 눌러야 [searched] 가 되어 목록이 걸러진다. */
     val query: String = "",
     val searched: String = "",
     val storesError: String? = null,
-    /** 고른 매장에서 나눌 수 있는 상품 전체. */
+    /** 나눌 수 있는 상품 전체. */
     val products: kotlin.collections.List<SplitProduct> = emptyList(),
     val productsLoading: Boolean = false,
     val productsError: String? = null,
@@ -138,10 +150,8 @@ data class GroupBuyUiState(
     val confirm: GroupBuyConfirm? = null,
     val busy: Boolean = false,
 ) {
-    /** 상품 추가 목록: 이미 고른 상품을 빼고 검색어로 거른 것. */
-    val candidates: kotlin.collections.List<SplitProduct> get() {
-        return products.filter { p -> form.products.none { it.id == p.id } && p.fullName.contains(searched, ignoreCase = true) }
-    }
+    /** 상품 고르기 목록: 검색어로 거른 것. */
+    val candidates: kotlin.collections.List<SplitProduct> get() = products.filter { it.fullName.contains(searched, ignoreCase = true) }
 }
 
 @HiltViewModel
@@ -150,14 +160,42 @@ class GroupBuyViewModel @Inject constructor(
     private val storeSelection: StoreSelection,
     cart: CartRepository,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(GroupBuyUiState())
+    private val _state = MutableStateFlow(GroupBuyUiState(roomsLoading = true))
     val state = _state.asStateFlow()
     val rooms = repo.rooms.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** 오른쪽 위 장바구니 배지. 홈·카테고리·마이 탭과 같은 장바구니 저장소를 봐서 어느 탭에서나 숫자가 같다. */
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    init { loadStores() }
+    init {
+        loadStores()
+        // 방이 다 찼거나 쇼퍼가 진행하면 푸시가 온다.
+        viewModelScope.launch { FcmEventBus.events.collect { refreshRooms() } }
+    }
+
+    private var roomsJob: Job? = null
+
+    /** 방 목록을 다시 받는다. 이미 보여 준 목록이 있으면 실패해도 그대로 둔다. */
+    fun refreshRooms() {
+        roomsJob?.cancel()
+        roomsJob = viewModelScope.launch {
+            val error = repo.refresh().exceptionOrNull()
+            _state.update { it.copy(roomsLoading = false, roomsError = error?.userMessage()) }
+        }
+    }
+
+    fun retryRooms() {
+        _state.update { it.copy(roomsLoading = true, roomsError = null) }
+        refreshRooms()
+    }
+
+    fun showMine(mineOnly: Boolean) = _state.update { it.copy(mineOnly = mineOnly) }
+
+    /** 방에 대한 요청이 거절되면 그사이 방이 바뀐 것일 수 있어(다 참, 삭제됨) 이유를 알리고 다시 불러온다. */
+    private fun roomFailed(e: Throwable) {
+        messages.tryEmit(e.userMessage())
+        refreshRooms()
+    }
 
     fun loadStores() {
         _state.update { it.copy(storesError = null) }
@@ -176,7 +214,7 @@ class GroupBuyViewModel @Inject constructor(
     // ---- 방 만들기 ----
     /** [＋]: 홈에서 고른 매장으로 바로 방 만들기를 연다. */
     fun startCreate() {
-        _state.update { it.copy(page = GroupBuyPage.Create, form = CreateForm(store = defaultStore(it.stores)), products = emptyList()) }
+        _state.update { it.copy(page = GroupBuyPage.Create, form = CreateForm(store = defaultStore(it.stores))) }
         if (_state.value.stores.isEmpty()) loadStores()
     }
 
@@ -185,31 +223,18 @@ class GroupBuyViewModel @Inject constructor(
 
     fun changeStore() = go(GroupBuyPage.StoreSelect)
 
-    /** 매장을 바꾸면 그 매장 상품으로 다시 고른다. */
-    fun selectStore(store: SplitStore) = _state.update {
-        val keep = it.form.store?.id == store.id
-        it.copy(
-            page = GroupBuyPage.Create,
-            form = it.form.copy(store = store, products = if (keep) it.form.products else emptyList()),
-            products = if (keep) it.products else emptyList(),
-        )
-    }
+    fun selectStore(store: SplitStore) = _state.update { it.copy(page = GroupBuyPage.Create, form = it.form.copy(store = store)) }
 
     fun setTitle(t: String) = _state.update { it.copy(form = it.form.copy(title = t.take(MAX_TITLE))) }
 
-    /** 상품 추가를 열고, 이 매장 상품을 아직 받지 않았으면 받는다(실패 화면의 [다시 시도]도 이것을 부른다). */
+    /** 상품 고르기를 열고, 상품을 아직 받지 않았으면 받는다(실패 화면의 [다시 시도]도 이것을 부른다). */
     fun openPick() {
-        val storeId = _state.value.form.store?.id ?: return
         _state.update { it.copy(page = GroupBuyPage.Pick, query = "", searched = "") }
         if (_state.value.products.isNotEmpty()) return
         _state.update { it.copy(productsLoading = true, productsError = null) }
         viewModelScope.launch {
-            val result = repo.products(storeId)
-            // 받는 사이 매장을 바꿨으면 버린다.
-            _state.update { st ->
-                if (st.form.store?.id != storeId) st
-                else st.copy(productsLoading = false, products = result.getOrDefault(emptyList()), productsError = result.exceptionOrNull()?.userMessage())
-            }
+            val result = repo.products()
+            _state.update { it.copy(productsLoading = false, products = result.getOrDefault(emptyList()), productsError = result.exceptionOrNull()?.userMessage()) }
         }
     }
 
@@ -219,27 +244,30 @@ class GroupBuyViewModel @Inject constructor(
     /** 돋보기 또는 키보드의 검색. */
     fun search() = _state.update { it.copy(searched = it.query.trim()) }
 
-    /** 상품을 골라 방 만들기로 돌아간다(이미 고른 상품은 다시 넣지 않는다). */
-    fun addProducts(products: kotlin.collections.List<SplitProduct>) = _state.update {
-        val merged = (it.form.products + products).distinctBy { p -> p.id }
-        it.copy(page = GroupBuyPage.Create, form = it.form.copy(products = merged))
+    /** 상품을 골라 방 만들기로 돌아간다. 방 하나에 상품은 하나라 이미 고른 것이 있으면 바꾼다. */
+    fun pickProduct(product: SplitProduct) = _state.update {
+        it.copy(page = GroupBuyPage.Create, form = it.form.copy(product = product))
     }
 
     fun create() {
         val f = _state.value.form
         val store = f.store ?: return
-        if (!f.canCreate || _state.value.busy) return
+        val product = f.product ?: return
+        if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
-            repo.createRoom(f.title.trim(), store, f.products)
+            repo.createRoom(f.title.trim(), store, product)
                 .onSuccess { room -> go(GroupBuyPage.Published(room)) }
-                .onFailure { e -> messages.tryEmit(e.message ?: "방을 만들지 못했어요.") }
+                .onFailure { e -> messages.tryEmit(e.userMessage()) }
             _state.update { it.copy(busy = false) }
         }
     }
 
     // ---- 방 상세 · 수량 ----
-    fun openRoom(id: Long) = go(GroupBuyPage.Detail(id))
+    fun openRoom(id: Long) {
+        go(GroupBuyPage.Detail(id))
+        refreshRooms()
+    }
 
     /** [수량 고르기] 또는 장바구니 [수량 변경]. 장바구니에 같은 방이 담겨 있으면 그 수량부터. */
     fun openQuantity(roomId: Long, fromCart: Boolean = false) {
@@ -262,7 +290,7 @@ class GroupBuyViewModel @Inject constructor(
     private fun requote(roomId: Long, q: Int) = viewModelScope.launch {
         repo.quote(roomId, q)
             .onSuccess { quote -> _state.update { if (it.quantity == q) it.copy(quote = quote) else it } }
-            .onFailure { e -> messages.tryEmit(e.message ?: "금액을 불러오지 못했어요.") }
+            .onFailure(::roomFailed)
     }
 
     /** [소액 구매에 담기]: 담고 장바구니(소액 구매 탭)를 연다. 탭은 방 상세로 돌려 둔다. */
@@ -276,7 +304,7 @@ class GroupBuyViewModel @Inject constructor(
                     go(GroupBuyPage.Detail(page.roomId))
                     onDone()
                 }
-                .onFailure { e -> messages.tryEmit(e.message ?: "담지 못했어요.") }
+                .onFailure(::roomFailed)
             _state.update { it.copy(busy = false) }
         }
     }
@@ -286,15 +314,19 @@ class GroupBuyViewModel @Inject constructor(
     /** 소액 주문서 결제 뒤 참여 완료를 연다. */
     fun showJoined(roomId: Long) = go(GroupBuyPage.Joined(roomId))
 
-    /** [내 수량 설정]·[내 수량 수정]. 지금 내 수량부터 시작하고, 확인하기 전에는 바뀌지 않는다. */
+    /**
+     * [내 수량 수정]. 지금 내 수량부터 시작하고, 확인하기 전에는 바뀌지 않는다.
+     * 아직 참여하지 않은 방장의 [내 수량 고르기] 는 배송지와 결제가 필요해 다른 참여자와 같은 수량 선택을 연다.
+     */
     fun openEditQuantity(room: SplitRoom) {
+        if (!room.isJoined) return openQuantity(room.id)
         _state.update { it.copy(page = GroupBuyPage.EditQuantity(room.id), quantity = room.myQuantity, quote = null) }
         requote(room.id, room.myQuantity)
     }
 
     fun ask(confirm: GroupBuyConfirm?) = _state.update { it.copy(confirm = confirm) }
 
-    /** 확인 창의 [수정하기] / [삭제하기]. */
+    /** 확인 창의 [수정하기] / [나가기] / [삭제하기]. */
     fun confirmed() {
         val s = _state.value
         val confirm = s.confirm ?: return
@@ -304,13 +336,17 @@ class GroupBuyViewModel @Inject constructor(
         viewModelScope.launch {
             when (confirm) {
                 GroupBuyConfirm.EditQuantity -> repo.changeMyQuantity(roomId, s.quantity).onSuccess { go(GroupBuyPage.Detail(roomId)) }
+                GroupBuyConfirm.Leave -> repo.leave(roomId).onSuccess { messages.tryEmit("방에서 나왔어요. 결제한 금액은 모두 환불돼요.") }
                 GroupBuyConfirm.DeleteRoom -> repo.deleteRoom(roomId).onSuccess { go(GroupBuyPage.List) }
-            }.onFailure { e -> messages.tryEmit(e.message ?: "처리하지 못했어요.") }
+            }.onFailure(::roomFailed)
             _state.update { it.copy(busy = false) }
         }
     }
 
-    fun showList() = go(GroupBuyPage.List)
+    fun showList() {
+        go(GroupBuyPage.List)
+        refreshRooms()
+    }
 
     /** 뒤로 가기. 탭 첫 화면(방 목록)이면 false. */
     fun back(): Boolean {
@@ -319,8 +355,7 @@ class GroupBuyViewModel @Inject constructor(
             GroupBuyPage.StoreSelect -> go(GroupBuyPage.Create)
             GroupBuyPage.Create -> go(GroupBuyPage.List)
             GroupBuyPage.Pick -> go(GroupBuyPage.Create)
-            is GroupBuyPage.Published -> go(GroupBuyPage.List)
-            is GroupBuyPage.Detail, is GroupBuyPage.Joined -> go(GroupBuyPage.List)
+            is GroupBuyPage.Published, is GroupBuyPage.Detail, is GroupBuyPage.Joined -> showList()
             is GroupBuyPage.EditQuantity -> go(GroupBuyPage.Detail(p.roomId))
             is GroupBuyPage.Quantity -> go(if (p.fromCart) GroupBuyPage.List else GroupBuyPage.Detail(p.roomId))
         }
@@ -356,6 +391,7 @@ fun GroupBuyTab(
     val rooms by vm.rooms.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshRooms() } // 탭에 다시 들어와도 재조회
     LaunchedEffect(requestedRoomId) {
         if (requestedRoomId != null) {
             vm.openQuantity(requestedRoomId, fromCart = true)
@@ -374,6 +410,8 @@ fun GroupBuyTab(
         GroupBuyActions(
             onBack = { if (!vm.back()) onExit() },
             onRoom = vm::openRoom,
+            onMineOnly = vm::showMine,
+            onRetryRooms = vm::retryRooms,
             onCreate = vm::startCreate,
             onSelectStore = vm::selectStore,
             onChangeStore = vm::changeStore,
@@ -382,7 +420,7 @@ fun GroupBuyTab(
             onOpenPick = vm::openPick,
             onQuery = vm::setQuery,
             onSearch = vm::search,
-            onAddProducts = vm::addProducts,
+            onPickProduct = vm::pickProduct,
             onCreateRoom = vm::create,
             onShowList = vm::showList,
             onPickQuantity = { vm.openQuantity(it) },
@@ -402,6 +440,8 @@ fun GroupBuyTab(
 data class GroupBuyActions(
     val onBack: () -> Unit = {},
     val onRoom: (Long) -> Unit = {},
+    val onMineOnly: (Boolean) -> Unit = {},
+    val onRetryRooms: () -> Unit = {},
     val onCreate: () -> Unit = {},
     val onSelectStore: (SplitStore) -> Unit = {},
     val onChangeStore: () -> Unit = {},
@@ -410,7 +450,7 @@ data class GroupBuyActions(
     val onOpenPick: () -> Unit = {},
     val onQuery: (String) -> Unit = {},
     val onSearch: () -> Unit = {},
-    val onAddProducts: (List<SplitProduct>) -> Unit = {},
+    val onPickProduct: (SplitProduct) -> Unit = {},
     val onCreateRoom: () -> Unit = {},
     val onShowList: () -> Unit = {},
     val onPickQuantity: (Long) -> Unit = {},
@@ -430,7 +470,7 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
         GroupBuyPage.List -> "소분 구매"
         GroupBuyPage.StoreSelect -> "매장 선택"
         GroupBuyPage.Create -> "방 만들기"
-        GroupBuyPage.Pick -> "상품 추가"
+        GroupBuyPage.Pick -> "상품 고르기"
         is GroupBuyPage.Published -> "방 만들기 완료"
         is GroupBuyPage.Detail -> "방 상세"
         is GroupBuyPage.Quantity -> "소분 수량 선택"
@@ -454,15 +494,16 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
                 verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
             ) {
                 when (page) {
-                    GroupBuyPage.List -> RoomList(rooms, a)
+                    GroupBuyPage.List -> RoomList(rooms, s, a)
                     GroupBuyPage.StoreSelect -> StoreSelect(s.stores, s.storesError, a)
-                    GroupBuyPage.Create -> CreateForm(s.form, a)
+                    // 배달비는 방마다 같은 서버 값이라 이미 열린 방의 것을 보여 준다. 열린 방이 없으면 적지 않는다.
+                    GroupBuyPage.Create -> CreateForm(s.form, rooms.firstOrNull()?.deliveryFeePerMember, a)
                     GroupBuyPage.Pick -> Unit
                     is GroupBuyPage.Published -> Published(page.room)
-                    is GroupBuyPage.Detail -> room?.let { if (it.isMine) MyRoomDetail(it) else RoomDetail(it) } ?: Missing()
-                    is GroupBuyPage.Quantity -> room?.let { QuantityBody(it, s, a) } ?: Missing()
-                    is GroupBuyPage.Joined -> room?.let { SplitNotice("소분 구매에 참여했어요", "${it.title} · 내 수량 ${it.myQuantity}개") } ?: Missing()
-                    is GroupBuyPage.EditQuantity -> room?.let { EditQuantityBody(it, s, a) } ?: Missing()
+                    is GroupBuyPage.Detail -> room?.let { if (it.isMine) MyRoomDetail(it) else RoomDetail(it) } ?: Missing(s, a)
+                    is GroupBuyPage.Quantity -> room?.let { QuantityBody(it, s, a) } ?: Missing(s, a)
+                    is GroupBuyPage.Joined -> room?.let { SplitNotice("소분 구매에 참여했어요", "${it.title} · 내 수량 ${it.myQuantity}개") } ?: Missing(s, a)
+                    is GroupBuyPage.EditQuantity -> room?.let { EditQuantityBody(it, s, a) } ?: Missing(s, a)
                 }
             }
             val wide = Modifier.fillMaxWidth()
@@ -475,11 +516,12 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
                     when {
                         // 접수된 뒤에는 수량 수정·방 삭제 대신 일반 주문처럼 배달 과정을 본다.
                         room.orderStatus != null -> BcButton("배달 과정 보기", { a.onSplitOrder(room.id) }, wide)
+                        room.isFull -> SplitDisabledBar("모집 완료 · 담을 수 없어요")
                         room.isMine -> Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                            BcButton(if (room.myQuantity == 0) "내 수량 설정" else "내 수량 수정", { a.onEditQuantity(room) }, wide, enabled = !s.busy)
+                            BcButton(if (room.isJoined) "내 수량 수정" else "내 수량 고르기", { a.onEditQuantity(room) }, wide, enabled = !s.busy)
+                            if (room.isJoined) BcButton("방에서 나가기", { a.onAsk(GroupBuyConfirm.Leave) }, wide, type = BcButtonType.Secondary, enabled = !s.busy)
                             if (room.isHost) BcButton("방 삭제", { a.onAsk(GroupBuyConfirm.DeleteRoom) }, wide, type = BcButtonType.Error, enabled = !s.busy)
                         }
-                        room.isFull -> SplitDisabledBar("모집 완료 · 담을 수 없어요")
                         else -> BcButton("수량 고르기", { a.onPickQuantity(room.id) }, wide)
                     }
                 }
@@ -488,7 +530,7 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
                     BcButton("확인", { a.onAsk(GroupBuyConfirm.EditQuantity) }, wide, enabled = s.quote?.quantity == s.quantity && !s.busy)
                 }
                 is GroupBuyPage.Quantity -> if (room != null) BottomActionBar(BcSpace.lg) {
-                    BcButton("소액 구매에 담기", a.onPutSmallCart, wide, enabled = s.quote != null && !s.busy)
+                    BcButton("소액 구매에 담기", a.onPutSmallCart, wide, enabled = s.quote?.quantity == s.quantity && !s.busy)
                 }
                 else -> Unit
             }
@@ -506,7 +548,12 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
     val close = { a.onAsk(null) }
     when (s.confirm) {
         GroupBuyConfirm.DeleteRoom ->
-            SplitConfirmDialog("방을 삭제할까요?", "삭제하면 소분 구매 방 목록에서 사라져요.", "삭제하기", danger = true, close, a.onConfirmed)
+            SplitConfirmDialog(
+                "방을 삭제할까요?", "삭제하면 소분 구매 방 목록에서 사라져요." + if (room?.isJoined == true) " 내가 결제한 금액은 모두 환불돼요." else "",
+                "삭제하기", danger = true, close, a.onConfirmed,
+            )
+        GroupBuyConfirm.Leave ->
+            SplitConfirmDialog("방에서 나갈까요?", "내 주문을 취소하고 결제한 금액을 모두 환불해요.", "나가기", danger = true, close, a.onConfirmed)
         GroupBuyConfirm.EditQuantity ->
             SplitConfirmDialog("수정하시겠습니까?", "${room?.mainProduct?.name.orEmpty()} 소분 수량을 ${s.quantity}개로 수정해요.", "수정하기", danger = false, close, a.onConfirmed)
         null -> Unit
@@ -515,20 +562,30 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
 
 // ---------------- 방 목록 ----------------
 
+/** 내 방 표시: "방장 · 참여 중 3개", "방장", "참여 중 3개". */
+private val SplitRoom.myLabel: String
+    get() = listOfNotNull("방장".takeIf { isHost }, "참여 중 ${myQuantity}개".takeIf { isJoined }).joinToString(" · ")
+
 @Composable
-private fun ColumnScope.RoomList(rooms: List<SplitRoom>, a: GroupBuyActions) {
+private fun ColumnScope.RoomList(rooms: List<SplitRoom>, s: GroupBuyUiState, a: GroupBuyActions) {
     SplitHeadline("필요한 만큼 나눠 사요", "묶음 상품에서 필요한 개수만 골라요.")
-    if (rooms.isEmpty()) {
-        ContentState(BcIcons.box, "아직 열린 방이 없어요", "＋ 버튼으로 방을 만들어 보세요")
-        return
+    BcSubTabs(listOf("전체 방", "내 방"), if (s.mineOnly) 1 else 0, { a.onMineOnly(it == 1) })
+    val shown = if (s.mineOnly) rooms.filter { it.isMine } else rooms
+    when {
+        shown.isNotEmpty() -> Unit
+        s.roomsError != null -> return ErrorBox(s.roomsError, a.onRetryRooms)
+        s.roomsLoading -> return LoadingBox()
+        s.mineOnly -> return ContentState(BcIcons.box, "참여 중인 방이 없어요", "배달이 끝난 소분 구매는 주문내역에서 볼 수 있어요")
+        else -> return ContentState(BcIcons.box, "아직 열린 방이 없어요", "＋ 버튼으로 방을 만들어 보세요")
     }
-    rooms.forEach { r ->
+    shown.forEach { r ->
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface)
                 .clickable(onClickLabel = "${r.title} 방 보기") { a.onRoom(r.id) }
                 .padding(BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
+            if (r.isMine) Text(r.myLabel, style = BcType.label12, color = BcColor.Primary)
             Text(r.title, style = BcType.title20, color = BcColor.Navy)
             Text(r.store.name, style = BcType.caption12, color = BcColor.Sub)
             if (r.isFull) SplitFullLabel()
@@ -555,19 +612,19 @@ private fun ColumnScope.StoreSelect(stores: List<SplitStore>, error: String?, a:
 }
 
 @Composable
-private fun ColumnScope.CreateForm(f: CreateForm, a: GroupBuyActions) {
+private fun ColumnScope.CreateForm(f: CreateForm, deliveryFee: Int?, a: GroupBuyActions) {
     BcFilledField(f.title, a.onTitle, label = "방 제목", placeholder = "방 제목을 입력해 주세요")
     SplitCard {
         SplitLine("구매 매장", f.store?.name.orEmpty())
         BcButton("매장 변경", a.onChangeStore, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
     }
     Text("나눌 상품", style = BcType.title20, color = BcColor.Navy)
-    f.products.forEach { p -> SplitLine(p.fullName, p.bundlePrice.toWon()) }
-    BcButton("＋ 상품 추가", a.onOpenPick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = f.store != null)
-    SplitDeliveryCard(FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER)
+    f.product?.let { p -> SplitLine(p.fullName, p.bundlePrice.toWon()) }
+    BcButton(if (f.product == null) "상품 고르기" else "상품 변경", a.onOpenPick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+    deliveryFee?.let { SplitDeliveryCard(it) }
 }
 
-/** 상품 추가. 상품이 수백 개라 검색 칸만 고정하고 목록은 LazyColumn 으로 그린다. */
+/** 상품 고르기. 검색 칸만 고정하고 목록은 LazyColumn 으로 그린다. */
 @Composable
 private fun PickProducts(s: GroupBuyUiState, a: GroupBuyActions, modifier: Modifier = Modifier) {
     Column(
@@ -586,7 +643,7 @@ private fun PickProducts(s: GroupBuyUiState, a: GroupBuyActions, modifier: Modif
             s.productsLoading -> LoadingBox()
             s.productsError != null -> ErrorBox(s.productsError, a.onOpenPick)
             list.isEmpty() -> Text(
-                if (s.searched.isBlank()) "더 고를 상품이 없어요." else "'${s.searched}' 검색 결과가 없어요. 120g x 30개처럼 여러 개씩 묶인 상품만 나눌 수 있어요.",
+                if (s.searched.isBlank()) "더 고를 상품이 없어요." else "'${s.searched}' 검색 결과가 없어요. 라면·생수처럼 낱개로 나눌 수 있는 상품만 보여요.",
                 style = BcType.body14Regular, color = BcColor.Sub,
             )
             else -> {
@@ -594,7 +651,7 @@ private fun PickProducts(s: GroupBuyUiState, a: GroupBuyActions, modifier: Modif
                 // 검색어가 바뀌면 맨 위부터 보여 준다.
                 key(s.searched) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                        items(list, key = { it.id }) { p -> PickRow(p) { a.onAddProducts(listOf(p)) } }
+                        items(list, key = { it.id }) { p -> PickRow(p) { a.onPickProduct(p) } }
                     }
                 }
             }
@@ -602,7 +659,7 @@ private fun PickProducts(s: GroupBuyUiState, a: GroupBuyActions, modifier: Modif
     }
 }
 
-/** 카테고리 탭과 같은 상품 카드(사진·이름·가격·누적 주문)에 소분 단가를 더했다. 카드나 ＋ 를 누르면 방에 담는다. */
+/** 카테고리 탭과 같은 상품 카드(사진·이름·가격·누적 주문)에 소분 단가를 더했다. 카드나 ＋ 를 누르면 고른다. */
 @Composable
 private fun PickRow(p: SplitProduct, onAdd: () -> Unit) = ProductCardList(
     name = p.fullName,
@@ -614,7 +671,7 @@ private fun PickRow(p: SplitProduct, onAdd: () -> Unit) = ProductCardList(
     onAdd = onAdd,
     nameMaxLines = 2,
     addIcon = Icons.Default.Add,
-    addLabel = "나눌 상품에 추가",
+    addLabel = "나눌 상품으로 고르기",
 )
 
 @Composable
@@ -622,8 +679,9 @@ private fun ColumnScope.Published(room: SplitRoom) {
     NoticeCard("소분 구매 방을 만들었어요", room.store.name, NoticeTone.Success)
     SplitCard {
         SplitLine("방 제목", room.title)
-        SplitLine("나눌 상품", "${room.products.size}종")
+        SplitLine("나눌 상품", room.mainProduct.name)
     }
+    SplitNotice("아직 내 수량은 없어요", "방 상세의 [내 수량 고르기] 에서 필요한 개수를 정하고 결제해 주세요.")
 }
 
 // ---------------- 방 상세 · 수량 선택 ----------------
@@ -637,7 +695,6 @@ private fun ColumnScope.RoomDetail(room: SplitRoom) {
         SplitProgressBar(room.collectedCount, room.totalCount)
         if (room.isFull) SplitFullLabel()
     }
-    OtherProducts(room)
     SplitDeliveryCard(room.deliveryFeePerMember)
 }
 
@@ -645,7 +702,7 @@ private fun ColumnScope.RoomDetail(room: SplitRoom) {
 @Composable
 private fun ColumnScope.MyRoomDetail(room: SplitRoom) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-        Text(if (room.isHost) "방장" else "참여 중", style = BcType.caption12, color = BcColor.Primary)
+        Text(room.myLabel, style = BcType.caption12, color = BcColor.Primary)
         Text(room.title, style = BcType.title24, color = BcColor.Navy)
         Text(room.store.name, style = BcType.caption12, color = BcColor.Sub)
     }
@@ -659,34 +716,23 @@ private fun ColumnScope.MyRoomDetail(room: SplitRoom) {
         SplitInfoLine("소분 단가", "${room.mainProduct.unitPrice.toWon()} / 개")
     }
     if (room.orderStatus != null) SplitNotice("소분 구매가 접수됐어요", "지금 단계: ${room.orderStatus.label}")
-    else if (room.isFull) SplitNotice("모집 완료", "새로 담을 수 있는 수량이 없어요. 내 수량은 줄일 수 있어요.")
-    OtherProducts(room)
+    else if (room.isFull) SplitNotice("모집 완료", "수량이 모두 모여 주문을 접수했어요.")
+    else if (!room.isJoined) SplitNotice("아직 내 수량은 없어요", "나도 나눠 사려면 [내 수량 고르기] 에서 개수를 정해 주세요.")
 }
 
-/** 05_내수량수정 / 09_방장_내수량설정. 금액은 저장소가 준 값. */
+/** 05_내수량수정. 금액은 서버가 준 값. */
 @Composable
 private fun ColumnScope.EditQuantityBody(room: SplitRoom, s: GroupBuyUiState, a: GroupBuyActions) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
         Text("나눠 살 수량을 바꿔요", style = BcType.title24, color = BcColor.Navy)
         Text(room.mainProduct.fullName, style = BcType.label14, color = BcColor.Navy)
     }
-    SplitWideStepper(s.quantity, room.minMyQuantity, room.maxMyQuantity, a.onQuantity)
+    SplitWideStepper(s.quantity, 1, room.maxMyQuantity, a.onQuantity)
     SplitCard {
         SplitInfoLine("소분 단가", "${room.mainProduct.unitPrice.toWon()} / 개")
         SplitInfoLine("상품 금액", s.quote?.itemsAmount?.toWon().orEmpty())
     }
     Text("확인 후에만 내 수량이 바뀌어요.", style = BcType.caption12, color = BcColor.Sub)
-}
-
-/** 방에 상품이 여럿이면 함께 나누는 상품도 보여 준다(수량 선택은 첫 상품 기준, 확인 필요). */
-@Composable
-private fun OtherProducts(room: SplitRoom) {
-    if (room.products.size > 1) {
-        SplitCard {
-            Text("함께 나누는 상품", style = BcType.label14, color = BcColor.Navy)
-            room.products.drop(1).forEach { SplitLine(it.fullName, it.bundlePrice.toWon(), bold = false) }
-        }
-    }
 }
 
 @Composable
@@ -698,8 +744,10 @@ private fun ColumnScope.QuantityBody(room: SplitRoom, s: GroupBuyUiState, a: Gro
 }
 
 @Composable
-private fun ColumnScope.Missing() {
-    ContentState(BcIcons.warning, "방을 찾을 수 없어요", "방 목록에서 다시 골라 주세요")
+private fun ColumnScope.Missing(s: GroupBuyUiState, a: GroupBuyActions) = when {
+    s.roomsError != null -> ErrorBox(s.roomsError, a.onRetryRooms)
+    s.roomsLoading -> LoadingBox()
+    else -> ContentState(BcIcons.warning, "방을 찾을 수 없어요", "모집이 끝났거나 방장이 지운 방이에요. 내 주문은 주문내역에서 볼 수 있어요.")
 }
 
 // ---------------- 미리보기 ----------------
@@ -714,6 +762,14 @@ private fun PlacedDetailPreview() = ManagePreview(placedRoom, GroupBuyPage.Detai
 @Composable
 private fun RoomListPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiState(), previewRooms, GroupBuyActions(), cartCount = 2) }
 
+@Preview(showBackground = true, heightDp = 800, name = "방 목록 · 내 방")
+@Composable
+private fun MyRoomListPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiState(mineOnly = true), listOf(hostRoom, joinedRoom, fullRoom), GroupBuyActions()) }
+
+@Preview(showBackground = true, heightDp = 600, name = "방 목록 · 오류")
+@Composable
+private fun RoomListErrorPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiState(roomsError = "네트워크 연결을 확인해 주세요."), emptyList(), GroupBuyActions()) }
+
 @Preview(showBackground = true, heightDp = 800, name = "02 매장 선택")
 @Composable
 private fun StoreSelectPreview() = BigCartTheme {
@@ -723,7 +779,7 @@ private fun StoreSelectPreview() = BigCartTheme {
 @Preview(showBackground = true, heightDp = 900, name = "CreateCostco1")
 @Composable
 private fun CreatePreview() = BigCartTheme {
-    val form = CreateForm("라면과 간식 나눠요", FakeGroupBuyData.costco, listOf(FakeGroupBuyData.ramen))
+    val form = CreateForm("라면과 간식 나눠요", FakeGroupBuyData.costco, FakeGroupBuyData.ramen)
     GroupBuyContent(GroupBuyUiState(page = GroupBuyPage.Create, form = form), previewRooms, GroupBuyActions())
 }
 
@@ -732,15 +788,15 @@ private fun pickState(loading: Boolean = false, error: String? = null) = GroupBu
     products = if (loading || error != null) emptyList() else FakeGroupBuyData.products, productsLoading = loading, productsError = error,
 )
 
-@Preview(showBackground = true, heightDp = 800, name = "상품 추가")
+@Preview(showBackground = true, heightDp = 800, name = "상품 고르기")
 @Composable
 private fun PickPreview() = BigCartTheme { GroupBuyContent(pickState(), previewRooms, GroupBuyActions()) }
 
-@Preview(showBackground = true, heightDp = 800, name = "상품 추가 · 불러오는 중")
+@Preview(showBackground = true, heightDp = 800, name = "상품 고르기 · 불러오는 중")
 @Composable
 private fun PickLoadingPreview() = BigCartTheme { GroupBuyContent(pickState(loading = true), previewRooms, GroupBuyActions()) }
 
-@Preview(showBackground = true, heightDp = 800, name = "상품 추가 · 오류")
+@Preview(showBackground = true, heightDp = 800, name = "상품 고르기 · 오류")
 @Composable
 private fun PickErrorPreview() = BigCartTheme { GroupBuyContent(pickState(error = "잠시 후 다시 시도해 주세요."), previewRooms, GroupBuyActions()) }
 
@@ -765,8 +821,8 @@ private fun PublishedPreview() = BigCartTheme {
 
 private val hostRoom = FakeGroupBuyData.ramenRoom.copy(id = 9, title = "라면과 간식 나눠요", collectedCount = 1, isHost = true, myQuantity = 1)
 private val joinedRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 5, myQuantity = 1)
-private val placedRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8, orderStatus = com.bigcart.core.model.OrderStatus.SHOPPING)
-private val fullRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 12)
+private val placedRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8, status = SplitRoomStatus.FULL, orderStatus = com.bigcart.core.model.OrderStatus.SHOPPING)
+private val fullRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, status = SplitRoomStatus.FULL)
 
 @Composable
 private fun ManagePreview(room: SplitRoom, page: GroupBuyPage, quote: SplitQuote? = null) = BigCartTheme {

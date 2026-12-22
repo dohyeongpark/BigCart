@@ -74,7 +74,9 @@ import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.OrderSplitRoomDto
 import com.bigcart.core.network.dto.OrderSummaryDto
+import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.core.util.NameMasker
 import com.bigcart.core.util.openDialer
 import com.bigcart.core.util.openMapSearch
@@ -145,7 +147,9 @@ fun OrderListScreen(
                     if (past.isNotEmpty()) {
                         item { SectionHeader("지난 주문", trailing = "${past.size}건") }
                         items(past, key = { it.id }) { o ->
-                            OrderHistoryCard(o, { onOrder(o.id) }) {
+                            // 소분 주문은 낱개 수라서 다시 담으면 묶음 수가 된다(3봉지 → 3묶음). 다시 담기를 두지 않는다.
+                            if (o.splitRoom != null) OrderHistoryCard(o, { onOrder(o.id) })
+                            else OrderHistoryCard(o, { onOrder(o.id) }) {
                                 BcButton(
                                     if (reordering == o.id) "담는 중..." else "다시 담기", { onReorder?.invoke(o.id) ?: vm.reorder(o.id) },
                                     Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
@@ -183,6 +187,7 @@ private fun OrderHistoryCard(o: OrderSummaryDto, onClick: () -> Unit, bottom: (@
                     .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
             )
         }
+        o.splitRoom?.let { Text("소분 구매 · ${it.title}", style = BcType.label12, color = BcColor.Primary) }
         Text(o.storeName, style = BcType.body15Medium, color = BcColor.Text)
         // TODO(B-서버): 목록 응답에 배달 시간대·품목 이름이 없어 주문일과 "상품 N개" 로 보여 준다(시안: "토요일 오후 6:00", 품목 3줄).
         Text("문 앞 배송 · ${o.createdAt.take(10).replace('-', '.')}", style = BcType.caption12, color = BcColor.Sub)
@@ -288,8 +293,13 @@ fun OrderDetailScreen(
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> {
                 val o = d.data
-                OrderDetailBody(o, error, Modifier.weight(1f), onReview, onDeliveryCompleted = { onDeliveryCompleted(o.id) })
-                BottomActionBar {
+                val split = o.splitRoom
+                OrderDetailBody(
+                    o, error, Modifier.weight(1f), onReview, onDeliveryCompleted = { onDeliveryCompleted(o.id) },
+                    placedMessage = split?.placedMessage() ?: PLACED_MESSAGE,
+                )
+                // 소분 주문은 여기서 취소하지 않는다(모집 중이면 소분 구매 탭의 [방에서 나가기]).
+                if (split == null || o.status != OrderStatus.PLACED) BottomActionBar {
                     when {
                         // 고객 취소는 PLACED 에서만 노출. 실제 허용 여부는 서버가 판단한다.
                         o.status == OrderStatus.PLACED ->
@@ -297,7 +307,7 @@ fun OrderDetailScreen(
                         o.status == OrderStatus.CANCELED ->
                             Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                                 BcButton("주문내역 보기", onOrderList, Modifier.weight(1f), type = BcButtonType.Secondary)
-                                ReorderButton(reordering != null, { vm.reorder() }, Modifier.weight(1f))
+                                if (split == null) ReorderButton(reordering != null, { vm.reorder() }, Modifier.weight(1f))
                             }
                         // F18: 받은 뒤에도 매장 위치와 쇼퍼 연락처를 쓸 수 있게 둔다.
                         o.status == OrderStatus.COMPLETED -> Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
@@ -308,7 +318,7 @@ fun OrderDetailScreen(
                                     Modifier.weight(1f), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
                                 )
                             }
-                            ReorderButton(reordering != null, { vm.reorder() }, Modifier.fillMaxWidth())
+                            if (split == null) ReorderButton(reordering != null, { vm.reorder() }, Modifier.fillMaxWidth())
                         }
                         else -> BcButton(
                             "쇼퍼에게 문의",
@@ -330,6 +340,13 @@ fun OrderDetailScreen(
     }
 }
 
+private const val PLACED_MESSAGE = "인증된 쇼퍼를 배정하고 있어요. 배정 전에 주문을 취소할 수 있어요."
+
+/** 소분 주문의 접수 안내. 다 모여야 쇼퍼를 배정한다. */
+internal fun OrderSplitRoomDto.placedMessage() =
+    if (status == SplitRoomStatus.FULL) "수량이 모두 모였어요. 인증된 쇼퍼를 배정하고 있어요."
+    else "${collectedCount}/${totalCount}개 모였어요. 다 모이면 쇼퍼를 배정해요."
+
 /** 주문 취소 확인. 확인 전까지 서버에 아무것도 보내지 않는다. */
 @Composable
 private fun CancelConfirmSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -350,7 +367,7 @@ internal fun OrderDetailBody(
     onReview: (Route.ReviewEdit) -> Unit,
     /** null 이면 "받은 상품·상품평 보기" 를 숨긴다(소분 구매). */
     onDeliveryCompleted: (() -> Unit)? = {},
-    placedMessage: String = "인증된 쇼퍼를 배정하고 있어요. 배정 전에 주문을 취소할 수 있어요.",
+    placedMessage: String = PLACED_MESSAGE,
 ) {
     val canceled = o.status == OrderStatus.CANCELED
     val allSoldOut = o.items.isNotEmpty() && o.items.all { it.status == ItemStatus.SOLD_OUT }

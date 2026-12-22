@@ -56,6 +56,19 @@ data class OrderSummaryDto(
     val totalAmount: Int,
     val createdAt: String,
     val itemCount: Int,
+    /** 소분 구매 주문이면 그 방. 일반 주문은 null. */
+    val splitRoom: OrderSplitRoomDto? = null,
+)
+
+/** 고객 주문에 붙는 소분 방 정보(서버 OrderSplitRoomDto). */
+@Serializable
+data class OrderSplitRoomDto(
+    val roomId: Long,
+    val title: String,
+    val status: SplitRoomStatus,
+    /** 지금까지 모인 낱개 수 / 다 모여야 하는 낱개 수. */
+    val collectedCount: Int,
+    val totalCount: Int,
 )
 
 @Serializable
@@ -78,6 +91,8 @@ data class OrderDetailDto(
     val approvedAmount: Int = 0,
     /** 상태가 바뀐 시각(오래된 것부터). 진행 바 아래 시각 표시에 쓴다. */
     val history: List<OrderStatusHistoryDto> = emptyList(),
+    /** 소분 구매 주문이면 그 방. 일반 주문은 null. */
+    val splitRoom: OrderSplitRoomDto? = null,
 )
 
 @Serializable

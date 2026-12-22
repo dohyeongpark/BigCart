@@ -59,7 +59,7 @@ class ShopperScreenshotTest {
     /** 배달 탭 "소분 구매" 세부 탭. */
     @Composable
     private fun splitDelivery(state: UiState<List<SplitDelivery>>) = ShopperMainContent(
-        ShopperTab.Delivery, UiState.Success(homeData), {}, {}, {}, split = SplitDeliveryUi(state), initialDeliveryTab = DeliveryPurchaseTab.Split,
+        ShopperTab.Delivery, UiState.Success(homeData), {}, {}, {}, split = SplitDeliveryUi(state), deliveryTab = DeliveryPurchaseTab.Split,
     )
     @Test fun tab_delivery_split() = shot("tab_delivery_split") { splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries)) }
     /** [배송 출발하러 가기]를 누른 뒤: 가까운 순 번호와 지금 배달할 곳. */

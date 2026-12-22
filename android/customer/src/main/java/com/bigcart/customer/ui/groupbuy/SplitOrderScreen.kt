@@ -39,6 +39,7 @@ import com.bigcart.customer.navigation.GroupBuyRoute
 import com.bigcart.customer.ui.order.OrderDetailBody
 import com.bigcart.customer.ui.order.OrderDetailViewModel
 import com.bigcart.customer.ui.order.isFinal
+import com.bigcart.customer.ui.order.placedMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +58,10 @@ class SplitOrderViewModel(private val roomId: Long, private val repo: GroupBuyRe
     val state = _state.asStateFlow()
 
     init {
-        viewModelScope.launch { FcmEventBus.events.filter { it.roomId == roomId }.collect { fetch() } }
+        // 서버 푸시에는 아직 roomId 가 없어 내 주문 번호로도 맞춰 본다.
+        viewModelScope.launch {
+            FcmEventBus.events.filter { it.roomId == roomId || (it.orderId != null && it.orderId == (_state.value as? UiState.Success)?.data?.id) }.collect { fetch() }
+        }
     }
 
     fun load() = viewModelScope.launch { fetch() }
@@ -99,10 +103,10 @@ fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: (
             is UiState.Error -> ContentState(BcIcons.warning, "배달 과정을 불러오지 못했어요", s.message, "다시 시도", onRetry)
             is UiState.Success -> {
                 val o = s.data
-                // TODO(B-서버): 접수 뒤 한 명만 취소할 때의 규칙과 소분 상품의 상품평이 정해지면 버튼을 연다.
+                // 접수된 소분 주문은 한 명만 취소할 수 없다. TODO: 소분 상품의 상품평이 정해지면 버튼을 연다.
                 OrderDetailBody(
                     o, error = null, modifier = Modifier.weight(1f), onReview = {}, onDeliveryCompleted = null,
-                    placedMessage = "수량이 모두 모였어요. 인증된 쇼퍼를 배정하고 있어요.",
+                    placedMessage = o.splitRoom?.placedMessage() ?: "수량이 모두 모였어요. 인증된 쇼퍼를 배정하고 있어요.",
                 )
                 if (o.status != OrderStatus.PLACED && !o.status.isFinal) BottomActionBar {
                     BcButton(

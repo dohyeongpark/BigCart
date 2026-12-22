@@ -10,6 +10,7 @@ import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.fake.FakeGroupBuyRepository
+import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.groupbuy.SplitOrderViewModel
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +47,7 @@ class SplitOrderTest {
 
     private suspend fun FakeGroupBuyRepository.join(quantity: Int) {
         putSmallCart(1, quantity).getOrThrow()
-        placeSmallOrder().getOrThrow()
+        placeSmallOrder("대구", LatLng(35.9, 128.6)).getOrThrow()
     }
 
     private fun TestScope.step() { advanceTimeBy(FakeGroupBuyData.STEP_MS); runCurrent() }
@@ -87,14 +88,12 @@ class SplitOrderTest {
         assertNull(repo.room(1).getOrThrow().orderStatus)
     }
 
-    /** 다 모였다가 접수 전에 수량이 줄면 접수하지 않고, 다시 모이면 한 번만 접수한다. */
-    @Test fun reducedBeforePlacementIsNotPlaced() = runTest(dispatcher) {
+    /** 다 모이면 바로 모집이 끝나 수량을 줄일 수 없고, 접수는 한 번만 된다. */
+    @Test fun fullRoomCannotBeReducedAndIsPlacedOnce() = runTest(dispatcher) {
         val repo = repo()
-        repo.join(8)
-        repo.changeMyQuantity(1, 5).getOrThrow()
-        step()
-        assertTrue(pushed.isEmpty())
+        repo.join(5)
         repo.changeMyQuantity(1, 8).getOrThrow()
+        assertTrue(repo.changeMyQuantity(1, 5).isFailure)
         repeat(8) { step() }
         assertEquals(6, pushed.size)
     }
