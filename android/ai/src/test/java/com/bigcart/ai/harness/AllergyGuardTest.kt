@@ -69,4 +69,30 @@ class AllergyGuardTest {
         assertFalse(AllergyGuard.mentions("알레르기는 없어"))
         assertTrue(AllergyGuard.mentions("우유 알러지가 있어"))
     }
+
+    @Test fun `알레르기마다 어떤 말로 물어도 그 재료의 상품이 나오지 않는다`() = runTest {
+        // 이름만 봐도 그 재료인 상품. 앱의 규칙과 따로 적어 규칙이 빠뜨린 것을 잡는다.
+        val obvious = mapOf(
+            "땅콩" to Regex("땅콩|아몬드|호두|피칸|피스타치오|캐슈|믹스넛|(?i)nut"),
+            "우유" to Regex("우유|치즈|버터|요거트|아이스크림|하겐다즈"),
+            "계란" to Regex("계란|동물복지란|유기농란|마요네즈"),
+            "새우" to Regex("새우|하가우"),
+            "밀" to Regex("라면|스파게티|피자|크라상|디너롤|만두"),
+            "콩" to Regex("두부|된장|쌈장|고추장|간장"),
+        )
+        val finds = listOf("[]", "[\"치즈\",\"계란\",\"새우\",\"라면\",\"두부\",\"땅콩\"]", "[\"과자\",\"빵\",\"간편식\",\"소스\",\"아이스크림\"]")
+        val found = mutableListOf<String>()
+        for ((word, bad) in obvious) for (find in finds) {
+            val say = """{"intent":"recommend","find":$find,"not":[],"say":""}"""
+            for (a in listOf(agent(FakeEngine(List(3) { say })), agent(NoModelEngine))) {
+                for (text in listOf("$word 알레르기 있는데 $word 없는 걸 추천해줘", "간식 추천해줘", "10만원으로 일주일 장보기 추천해줘")) {
+                    val out = a.run(text)
+                    if (out !is Outcome.Recommended) continue
+                    out.candidates.filter { bad.containsMatchIn(it.name) }.forEach { found += "$word / $text / ${it.name}" }
+                    if (out.notices.none { "포장의 알레르기 표시" in it }) found += "$word / $text / 안내 없음"
+                }
+            }
+        }
+        assertTrue(found.distinct().joinToString("\n"), found.isEmpty())
+    }
 }

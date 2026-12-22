@@ -129,7 +129,7 @@ class AiShoppingScreenshotTest {
         val v = ready(vm())
         v.send("파이썬 코드 짜줘")
         waitUntil("응답") { !v.state.value.isGenerating }
-        shot("ai_rejected", v)
+        shotState("ai_rejected", v.state.value)
     }
 
     /** 추천 결과(규칙 기반) 있음. */
@@ -137,8 +137,11 @@ class AiShoppingScreenshotTest {
         val v = ready(vm())
         v.send("1인 일주일 장보기 10만원으로 해줘")
         waitUntil("응답") { !v.state.value.isGenerating }
-        shot("ai_result", v)
+        shotState("ai_result", v.state.value)
     }
+
+    /** 알레르기를 말하면 들어갈 만한 상품을 빼고 포장 확인을 안내한다. */
+    @Test fun ai_allergy() = shotState("ai_allergy", recommended("땅콩 알러지 있는데 땅콩 없는걸 추천해줘").state.value)
 
     /** 후보 2개를 체크한 상태(선택한 것만 담기 활성 + 선택 합계). */
     @Test fun ai_cartState() {
