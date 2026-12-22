@@ -199,10 +199,10 @@ fun CategoryScreen(
             is UiState.Error -> ContentState(BcIcons.warning, "상품을 불러오지 못했어요", p.message, "다시 시도", vm::retry)
             is UiState.Success -> if (p.data.isEmpty()) {
                 ContentState(BcIcons.inventory, "이 카테고리에는 아직 상품이 없어요")
-            } else if (query.isNotBlank() && p.data.none { query.trim() in it.name }) {
+            } else if (query.isNotBlank() && p.data.none { it.name.contains(query.trim(), ignoreCase = true) }) {
                 ContentState(BcIcons.search, "'${query.trim()}' 검색 결과가 없어요", "다른 이름으로 검색해 보세요")
             } else {
-                val shown = if (query.isBlank()) p.data else p.data.filter { query.trim() in it.name }
+                val shown = if (query.isBlank()) p.data else p.data.filter { it.name.contains(query.trim(), ignoreCase = true) }
                 ListToolbar(
                     count = shown.size, label = if (query.isBlank()) null else "'${query.trim()}' 검색 결과",
                     sort = s.sort, layout = s.layout,

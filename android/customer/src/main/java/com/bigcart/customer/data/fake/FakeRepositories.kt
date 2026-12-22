@@ -253,7 +253,7 @@ class FakeProductRepository @Inject constructor() : ProductRepository {
         delay(FAKE_DELAY)
         val list = FakeData.products
             .filter { ProductVisual.matches(category, it.category) }
-            .filter { keyword.isNullOrBlank() || it.name.contains(keyword) }
+            .filter { keyword.isNullOrBlank() || it.name.contains(keyword, ignoreCase = true) }
         return Result.success(PageResponse(list, page = 0, size = list.size, totalElements = list.size.toLong(), last = true))
     }
 
