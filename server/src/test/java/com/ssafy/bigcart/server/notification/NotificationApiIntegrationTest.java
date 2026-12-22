@@ -93,6 +93,27 @@ class NotificationApiIntegrationTest {
     }
 
     @Test
+    void 고객이_주문하면_접수_알림이_알림함에_쌓이고_FCM을_보낸다() {
+        registerFcmToken(CUSTOMER, "CUSTOMER", "placed-device");
+        readAll(CUSTOMER, "CUSTOMER");
+
+        assertThat(mvc.post().uri("/api/orders").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"storeId":1,"receiveType":"DELIVERY","address":"대구광역시 북구 복현로 100","latitude":35.8945,
+                         "longitude":128.6205,"items":[{"productId":124,"quantity":2}]}"""))
+                .hasStatus2xxSuccessful();
+        long orderId = jdbc.queryForObject("SELECT MAX(id) FROM orders", Long.class);
+
+        assertThat(jdbc.queryForList("SELECT CONCAT(user_id, ' ', type, ' ', title) FROM notification WHERE order_id = ?",
+                String.class, orderId)).containsExactly(CUSTOMER + " STATUS_CHANGED 주문이 접수됐어요");
+        verify(fcmSender, timeout(2000)).send("placed-device", Map.of(
+                "type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId),
+                "title", "주문이 접수됐어요", "body", "쇼퍼를 찾고 있어요. 배정되면 알려 드릴게요.",
+                "userId", String.valueOf(CUSTOMER), "unreadCount", "1"));
+    }
+
+    @Test
     void 쇼퍼가_주문을_수락하면_고객_알림함에_쌓이고_커밋_뒤_FCM을_보낸다() {
         jdbc.update("UPDATE users SET fcm_token = 'minji-device' WHERE id = 2");
         readAll(CUSTOMER, "CUSTOMER");

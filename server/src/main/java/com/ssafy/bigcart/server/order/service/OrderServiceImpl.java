@@ -103,6 +103,7 @@ public class OrderServiceImpl implements OrderService {
         long orderId = placer.place(new NewOrderDto(user.id(), store, lines, request.address(),
                 request.latitude(), request.longitude(), request.requestNote(),
                 request.deliveryDate(), chosenSlot(request.deliveryDate(), request.slotId()), null));
+        notificationService.notifyOrderStatus(orderId, OrderStatus.PLACED);
         notificationService.notifyNewOrder(orderId, store.getName(), lines.size());
         return new CreateOrderResponseDto(orderId);
     }
