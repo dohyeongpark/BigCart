@@ -28,8 +28,8 @@
          LIMIT 1
     </select>
 
-    <select id="selectApprovedShopperTokens" resultType="string">
-        SELECT u.fcm_token
+    <select id="selectApprovedShopperDevices" resultType="com.ssafy.bigcart.server.membership.dto.ShopperDeviceDto">
+        SELECT u.id AS user_id, u.fcm_token
           FROM (<include refid="membershipSelect"/>) latest
           JOIN users u ON u.id = latest.user_id
          WHERE latest.id = (SELECT MAX(id) FROM shopper_membership WHERE user_id = latest.user_id)

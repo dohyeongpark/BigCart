@@ -1,0 +1,82 @@
+package com.bigcart.core.fcm
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.bigcart.core.R
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** 알림을 눌러 앱을 열 때 바로 열 주문 번호(Long). app 의 MainActivity 가 읽어 로그인한 역할의 주문 화면으로 보낸다. */
+const val EXTRA_OPEN_ORDER = "com.bigcart.extra.OPEN_ORDER"
+
+/**
+ * 상단바 알림을 띄우고 지운다. 계정이 바뀌는 순간 TokenStore 가 [clear] 를 불러 지금 계정의 알림만 남긴다.
+ *
+ * 앱 아이콘 숫자는 따로 정할 수 없고 상단바에 떠 있는 알림이 정한다. 알림이 여러 개면 홈 화면마다 세는 방식이 달라서,
+ * 안 읽은 수를 아는 알림은 하나로 합쳐 띄우고 그 알림에 수를 넣는다.
+ */
+@Singleton
+class AccountNotifier @Inject constructor(@ApplicationContext private val context: Context) {
+
+    /**
+     * @param unreadCount 앱 아이콘에 보일 안 읽은 알림 수. null 이면 합치지 않고 주문마다 따로 띄운다.
+     * @param silent 소리 없이 띄운다. 방금 온 알림이 아닐 때 쓴다.
+     */
+    fun show(title: String, body: String?, orderId: Long?, unreadCount: Int?, silent: Boolean = false) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val manager = NotificationManagerCompat.from(context)
+        // setSilent(true) 는 알림을 묶음(group)에 넣는다. 묶인 알림은 홈 화면이 수를 다르게 셀 수 있어 소리 없는 채널을 따로 쓴다.
+        val channel = if (silent) {
+            NotificationChannel(CHANNEL_UNREAD, context.getString(R.string.fcm_channel_unread), NotificationManager.IMPORTANCE_LOW)
+        } else {
+            NotificationChannel(CHANNEL_ORDER, context.getString(R.string.fcm_channel_order), NotificationManager.IMPORTANCE_DEFAULT)
+        }
+        manager.createNotificationChannel(channel)
+        val notification = NotificationCompat.Builder(context, channel.id)
+            .setSmallIcon(android.R.drawable.ic_dialog_info) // TODO: 앱 아이콘으로 교체
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(openApp(orderId))
+            .setAutoCancel(true)
+            .setNumber(unreadCount ?: 0)
+            .build()
+        manager.notify(if (unreadCount != null) INBOX_ID else (orderId ?: 0L).toInt(), notification)
+    }
+
+    /** 상단바 알림을 모두 지운다. 앱 아이콘 숫자도 함께 사라진다. */
+    fun clear() = NotificationManagerCompat.from(context).cancelAll()
+
+    /** 알림을 누르면 앱을 열고, 주문 알림이면 그 주문 화면까지 간다. */
+    private fun openApp(orderId: Long?): PendingIntent? {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            ?: return null
+        if (orderId != null) launch.putExtra(EXTRA_OPEN_ORDER, orderId)
+        return PendingIntent.getActivity(
+            context, (orderId ?: 0L).toInt(), launch,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private companion object {
+        const val CHANNEL_ORDER = "order"
+        const val CHANNEL_UNREAD = "unread"
+
+        /** 하나로 합친 알림의 id. 주문 번호와 쇼퍼 매장 도착 알림 id 는 양수라 겹치지 않는다. */
+        const val INBOX_ID = -1
+    }
+}

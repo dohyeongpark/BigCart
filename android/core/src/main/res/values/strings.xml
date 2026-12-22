@@ -1,3 +1,4 @@
 <resources>
     <string name="fcm_channel_order">주문 알림</string>
+    <string name="fcm_channel_unread">안 읽은 알림</string>
 </resources>
