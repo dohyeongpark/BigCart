@@ -12,6 +12,7 @@ import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
+import com.bigcart.core.network.dto.ShopperSettlementDto
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import kotlinx.serialization.builtins.ListSerializer
@@ -193,6 +194,18 @@ class ApiContractTest {
         assertEquals(15980, r.approvedAmount)
         assertEquals(listOf(OrderStatus.PLACED, OrderStatus.SHOPPING), r.history.map { it.status })
         assertNull(r.requestNote)
+    }
+
+    // 서버 ShopperSettlementDto (SCRUM-122)
+    @Test fun `shopper settlement`() {
+        val s = json.decodeFromString(
+            ShopperSettlementDto.serializer(),
+            """{"amountPerDelivery":3500,"deliveryCount":2,"totalAmount":7000,"deliveries":[
+              {"orderId":12,"amount":3500,"completedAt":"2026-12-22T15:10:00","destination":"대구광역시 북구","splitRoomTitle":"라면 나눠요"},
+              {"orderId":11,"amount":3500,"completedAt":"2026-12-22T14:00:00","destination":"대구광역시 수성구","splitRoomTitle":null}]}""",
+        )
+        assertEquals(7000, s.totalAmount)
+        assertEquals(listOf("라면 나눠요", null), s.deliveries.map { it.splitRoomTitle })
     }
 
     // 서버 OrderItemDto·ShopperOrderItemDto·CatalogItemDto.imageUrl (2026-12-18 master 반영)

@@ -57,6 +57,8 @@ import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.ui.common.ShopperTopBar
+import com.bigcart.shopper.ui.common.completedDeliveries
+import com.bigcart.shopper.ui.common.formatDayTime
 import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.onePerSplitRoom
 import com.bigcart.shopper.ui.common.shopperLabel
@@ -73,14 +75,14 @@ data class ShopperHomeData(
     val myOrders: List<ShopperOrderSummaryDto>,
     val available: List<ShopperOrderSummaryDto>,
     /**
-     * 배달 탭 카드와 마이 탭 최근 배달에 쓰는 주문 상세(주문 id → 상세). 목록 API 에는 품목 진행·전체 주소가 없어서 따로 받는다.
+     * 배달 탭 카드와 마이 탭 "완료한 배달"에 쓰는 주문 상세(주문 id → 상세). 목록 API 에는 품목 진행·전체 주소가 없어서 따로 받는다.
      * 못 받은 주문은 빠져 있고, 화면은 목록 값만으로 그린다.
      */
     val details: Map<Long, ShopperOrderDetailDto> = emptyMap(),
 ) {
-    /** 마이 탭 "최근 배달": 배달 완료한 주문 중 가장 나중에 들어온 주문. */
+    /** 마이 탭 "완료한 배달"에 미리 보여 주는 한 건: 완료한 주문 중 가장 나중에 들어온 주문. */
     val recentDelivery: ShopperOrderSummaryDto?
-        get() = myOrders.filter { it.status == OrderStatus.COMPLETED }.maxByOrNull { it.createdAt }
+        get() = myOrders.completedDeliveries().maxByOrNull { it.createdAt }
 }
 
 /** 배달 탭이 상세까지 보여 주는 상태(장보기 = SHOPPING, 배달 = PAID·DELIVERING). */
@@ -249,7 +251,7 @@ internal fun EmptyLine(text: String) {
 }
 
 @Composable
-internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null) {
+internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false) {
     Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClick = onClick)) {
         BcCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -257,7 +259,7 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
                     Text(o.splitRoom?.let { "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                     StatusPill(o.status)
                 }
-                Text("${o.storeName} · ${o.splitRoom?.productName ?: "상품 ${o.itemCount}개"} · ${formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
+                Text("${o.storeName} · ${o.splitRoom?.productName ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }

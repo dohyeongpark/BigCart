@@ -12,6 +12,8 @@ import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.core.network.dto.ShopperSettlementDto
+import com.bigcart.core.network.dto.ShopperSettlementItemDto
 import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
 import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.repository.ShopperRepository
@@ -138,6 +140,17 @@ object FakeShopperData {
         destination = d.address, splitRoom = d.splitRoom,
     )
 
+    private const val SETTLEMENT_PER_DELIVERY = 3_500
+
+    /** 서버 정산 흉내: 완료한 배달만 한 건마다 같은 배달비. 상품값과 대행 수수료는 넣지 않는다. */
+    fun settlement(orders: Collection<ShopperOrderDetailDto>): ShopperSettlementDto {
+        val done = orders.filter { it.status == OrderStatus.COMPLETED }.sortedByDescending { it.completedAt }
+        return ShopperSettlementDto(
+            SETTLEMENT_PER_DELIVERY, done.size, SETTLEMENT_PER_DELIVERY * done.size,
+            done.map { ShopperSettlementItemDto(it.id, SETTLEMENT_PER_DELIVERY, it.completedAt, it.address, it.splitRoom?.title) },
+        )
+    }
+
     /** 소분 구매 주문(미리보기·테스트용). 방은 [FakeSplitDeliveryData] 의 라면 방과 같다. 배달 중이면 첫 집은 마쳤다. */
     fun splitOrder(status: OrderStatus, orderId: Long = 5001): ShopperOrderDetailDto {
         val d = FakeSplitDeliveryData.deliveries.first()
@@ -203,6 +216,11 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
     override suspend fun getOrder(orderId: Long): Result<ShopperOrderDetailDto> {
         delay(FAKE_DELAY)
         return orders[orderId]?.let { Result.success(it) } ?: notFound()
+    }
+
+    override suspend fun getSettlement(): Result<ShopperSettlementDto> {
+        delay(FAKE_DELAY)
+        return Result.success(FakeShopperData.settlement(orders.values.filter { it.id in mine }))
     }
 
     override suspend fun getProfile(): Result<MemberDto> {

@@ -98,6 +98,31 @@ data class ShopperOrderItemDto(
     val receiptPrice: Int? = null,
 )
 
+/**
+ * GET /api/shopper/settlements 응답(SCRUM-122). 쇼퍼는 상품값·대행 수수료를 뺀 배달비만 받고, 완료한 배달 한 건마다 같은 금액이다.
+ * 소분 구매는 배송지마다 주문이 따로라 배송지 한 곳이 한 건이다. 금액·합계는 서버 값이고 앱은 표시만 한다.
+ */
+@Serializable
+data class ShopperSettlementDto(
+    /** 배달 한 건에 정산하는 금액. */
+    val amountPerDelivery: Int,
+    val deliveryCount: Int,
+    val totalAmount: Int,
+    /** 최근에 완료한 배달부터. */
+    val deliveries: List<ShopperSettlementItemDto> = emptyList(),
+)
+
+@Serializable
+data class ShopperSettlementItemDto(
+    val orderId: Long,
+    val amount: Int,
+    val completedAt: String? = null,
+    /** 배송지 동네(예: "대구 수성구"). */
+    val destination: String? = null,
+    /** 소분 주문이면 방 제목, 일반 주문은 null. */
+    val splitRoomTitle: String? = null,
+)
+
 /** POST .../arrive. 위치 권한이 없거나 위치를 못 얻으면 null 로 보내고 서버가 판단한다. */
 @Serializable
 data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = null)

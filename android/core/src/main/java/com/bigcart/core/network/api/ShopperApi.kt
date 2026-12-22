@@ -5,6 +5,7 @@ import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.core.network.dto.ShopperSettlementDto
 import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -25,6 +26,10 @@ interface ShopperApi {
     /** 내가 맡은 주문. */
     @GET("api/shopper/orders")
     suspend fun getMyOrders(): List<ShopperOrderSummaryDto>
+
+    /** 배달비 정산 내역(서버 ShopperSettlementController, SCRUM-122). */
+    @GET("api/shopper/settlements")
+    suspend fun getSettlement(): ShopperSettlementDto
 
     @GET("api/shopper/orders/{orderId}")
     suspend fun getOrder(@Path("orderId") orderId: Long): ShopperOrderDetailDto

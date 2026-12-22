@@ -7,6 +7,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.navigation.Route
+import com.bigcart.shopper.ui.completed.CompletedDeliveriesScreen
 import com.bigcart.shopper.ui.main.ShopperMainScreen
 import com.bigcart.shopper.ui.membership.MembershipVerifyScreen
 import com.bigcart.shopper.ui.order.ShopperOrderScreen
@@ -46,12 +47,16 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
             onLogout = onLogout,
             onNotifications = { navController.navigate(Route.Notifications(shopper = true)) { launchSingleTop = true } },
             onSettlement = { navController.navigate(Route.ShopperSettlement) { launchSingleTop = true } },
+            onCompleted = { navController.navigate(Route.ShopperCompletedDeliveries) { launchSingleTop = true } },
             requestedTab = requested?.let { runCatching { ShopperTab.valueOf(it) }.getOrNull() },
             onTabConsumed = { entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null },
         )
     }
     composable<Route.ShopperSettlement> {
         SettlementScreen(onBack = back, onOrder = { navController.navigate(Route.ShopperOrder(it)) { launchSingleTop = true } })
+    }
+    composable<Route.ShopperCompletedDeliveries> {
+        CompletedDeliveriesScreen(onBack = back, onOrder = { navController.navigate(Route.ShopperOrder(it)) { launchSingleTop = true } })
     }
     composable<Route.ShopperOrder> {
         ShopperOrderScreen(

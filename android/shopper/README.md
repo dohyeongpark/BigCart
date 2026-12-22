@@ -27,7 +27,7 @@
 | 배송 출발 | PAID → DELIVERING | `POST .../depart` |
 | 문 앞 사진 찍고 배달 완료 | 카메라 권한 → 시스템 카메라(FileProvider) → JPEG 전송 | `POST .../door-delivered` (multipart `photo`) |
 | 고객에게 전화 | 전화 앱 다이얼 화면(ACTION_DIAL, 통화 권한 불필요) | - |
-| 마이: 정산 내역 / 알림 설정 / 고객센터 | 완료 주문 시트 / 시스템 앱 알림 설정 / 번호 확정 전 안내 | 정산 금액은 `TODO(B-서버)` |
+| 마이: 완료한 배달 / 정산 내역 / 알림 설정 / 고객센터 | 완료한 배달 목록 화면 / 배달비 정산 화면 / 시스템 앱 알림 설정 / 번호 확정 전 안내 | 정산 금액은 `GET /api/shopper/settlements` 값 |
 
 - 기기 기능 모음: `device/DeviceActions.kt`(전화·위치·사진 줄이기·권한), `device/ReceiptCamera.kt`(CameraX).
 - 권한: `CAMERA`, `ACCESS_FINE/COARSE_LOCATION` 은 실행 중에 묻는다. 카메라·GPS 는 `required=false`(고객 앱과 같은 APK).

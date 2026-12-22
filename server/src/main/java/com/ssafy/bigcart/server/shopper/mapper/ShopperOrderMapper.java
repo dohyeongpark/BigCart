@@ -20,6 +20,9 @@ public interface ShopperOrderMapper {
     /** 쇼퍼가 맡은 주문. 최근 주문부터. */
     List<ShopperOrderRowDto> selectOrdersByShopper(@Param("shopperId") long shopperId);
 
+    /** 쇼퍼가 배달을 완료한 주문. 최근에 완료한 주문부터(배달비 정산). */
+    List<ShopperOrderRowDto> selectCompletedOrders(@Param("shopperId") long shopperId);
+
     ShopperOrderRowDto selectOrder(@Param("orderId") long orderId);
 
     /**

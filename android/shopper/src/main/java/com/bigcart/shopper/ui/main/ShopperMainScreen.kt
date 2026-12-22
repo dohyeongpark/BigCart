@@ -41,7 +41,7 @@ import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 /*
  * 쇼퍼 메인: 피그마 BottomNavigation Role=Shopper(오늘 주문 · 새 배송 · 배달 · 마이).
  * 고객 CustomerMainScreen 과 같은 구조. 주문 상세·영수증은 NavHost 로 위에 쌓이고, 피그마처럼 탭 바가 보이지 않는다.
- * 새 배송 탭은 ShopperHomeScreen.kt, 배달·마이 탭은 ShopperTabs.kt, 정산 내역은 별도 화면(ui/settlement)에 있다. 탭별 목록은 서버가 준 status 로 나눠 보여 주기만 한다(상태를 판단·변경하지 않음).
+ * 새 배송 탭은 ShopperHomeScreen.kt, 배달·마이 탭은 ShopperTabs.kt, 정산 내역(ui/settlement)과 완료한 배달(ui/completed)은 별도 화면에 있다. 탭별 목록은 서버가 준 status 로 나눠 보여 주기만 한다(상태를 판단·변경하지 않음).
  */
 
 /** 마이 탭 버튼. ShopperMainScreen 이 기기 설정·전화에 연결한다. */
@@ -60,6 +60,7 @@ fun ShopperMainScreen(
     onLogout: () -> Unit,
     onNotifications: () -> Unit,
     onSettlement: () -> Unit,
+    onCompleted: () -> Unit,
     vm: ShopperHomeViewModel = hiltViewModel(),
     splitVm: SplitDeliveryViewModel = hiltViewModel(),
     /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
@@ -105,7 +106,7 @@ fun ShopperMainScreen(
     )
     ShopperMainContent(
         tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
-        membership = membership, myActions = my, bell = ShopperBell(hasUnread, onNotifications), onSettlement = onSettlement,
+        membership = membership, myActions = my, bell = ShopperBell(hasUnread, onNotifications), onSettlement = onSettlement, onCompleted = onCompleted,
         refreshing = refreshing, onRefresh = { vm.refresh() },
         split = SplitDeliveryUi(
             splitState, splitRefreshing, onRetry = { splitVm.load() }, onRefresh = { splitVm.refresh(); vm.load() },
@@ -131,6 +132,7 @@ fun ShopperMainContent(
     myActions: ShopperMyActions = ShopperMyActions(onLogout = onLogout),
     bell: ShopperBell = ShopperBell(),
     onSettlement: () -> Unit = {},
+    onCompleted: () -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
     split: SplitDeliveryUi = SplitDeliveryUi(),
@@ -143,7 +145,7 @@ fun ShopperMainContent(
                 ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh, bell)
                 ShopperTab.NewDelivery -> NewDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell)
                 ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell, split, initialDeliveryTab)
-                ShopperTab.My -> ShopperMyTab((state as? UiState.Success)?.data, profile, membership, myActions, onOrder, onSettlement, bell)
+                ShopperTab.My -> ShopperMyTab((state as? UiState.Success)?.data, profile, membership, myActions, onCompleted, onSettlement, bell)
             }
         }
         ShopperBottomNavigation(selected = tab, onSelect = onTab)

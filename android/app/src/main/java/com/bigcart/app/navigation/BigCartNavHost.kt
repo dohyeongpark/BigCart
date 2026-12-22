@@ -85,7 +85,7 @@ fun BigCartNavHost(
     LaunchedEffect(openOrder, openSplitRoom, current) {
         if (openOrder == null && openSplitRoom == null) return@LaunchedEffect
         val here = current?.destination ?: return@LaunchedEffect
-        val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class, Route.ShopperSettlement::class).any { here.hasRoute(it) } ||
+        val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class, Route.ShopperSettlement::class, Route.ShopperCompletedDeliveries::class).any { here.hasRoute(it) } ||
             // 상품 상세와 알림함은 고객과 함께 쓰는 화면이라 쇼퍼가 연 것인지 경로 값으로 가른다.
             (here.hasRoute(Route.ProductDetail::class) && current?.toRoute<Route.ProductDetail>()?.shopper == true) ||
             (here.hasRoute(Route.Notifications::class) && current?.toRoute<Route.Notifications>()?.shopper == true)
