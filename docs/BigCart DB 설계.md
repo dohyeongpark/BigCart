@@ -302,7 +302,7 @@ erDiagram
 | `product_description` | 상품 설명. 코스트코 몰 설명에서 배송 안내를 뺀 글자. 설명이 있는 상품만 행이 있다 | F09 | 349 |
 | `product_notice` | 상품정보제공 고시 항목(원산지, 보관방법 등). 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 행 | F09 | 4,111 (상품 349개) |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
-| `split_room` | 소분 방. 묶음 상품 하나를 여러 고객이 낱개로 나눠 산다. 모인 수량과 참여 인원은 저장하지 않고 취소되지 않은 `orders` 에서 센다 | — | 0 |
+| `split_room` | 소분 방. 묶음 상품 하나를 여러 고객이 낱개로 나눠 산다. 모인 수량과 참여 인원은 저장하지 않고 취소되지 않은 `orders` 에서 센다 | — | 0 (시연용은 `server/db-demo/split_rooms.sql`) |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
 | `review` | 상품 후기 | F10~F13, A02 | 65 |
@@ -552,6 +552,7 @@ python3 scripts/seed/build_seed.py           # 03, 04, 06 생성
 cd server && docker compose down -v && docker compose up -d
 ```
 
+- 시연용 소분 방은 `server/db-demo/split_rooms.sql` 로 넣는다. 시드가 아니라서 자동으로 실행되지 않고, 실행할 때마다 그날 기준 배송일로 방 3개가 새로 생긴다.
 - `products.csv` 의 `id` 는 후기와 주문이 참조하므로 한 번 정한 번호는 바꾸지 않는다.
 - 상품 데이터를 바꾸면 `02_seed_base.sql` 의 `catalog_version` 을 올린다.
 
