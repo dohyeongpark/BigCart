@@ -238,7 +238,7 @@ class CustomerScreenshotTest {
                 id = 1024, storeName = "코스트코 대구점", status = status,
                 shopperName = if (shopper) "박도형" else null, shopperPhone = if (shopper) "010-0000-0000" else null,
                 items = items, itemsAmount = 34_440, serviceFee = 0, deliveryFee = 0, refundAmount = refund, totalAmount = total,
-                address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00",
+                address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00", deliveryDate = "2026-12-12", deliveryTime = "18:00",
             )
 
         val ORDER_PLACED = order(OrderStatus.PLACED, items1024.map { it.copy(status = ItemStatus.PENDING) }, refund = 0, total = 34_440, shopper = false)
@@ -249,8 +249,8 @@ class CustomerScreenshotTest {
         val ORDER_ALL_SOLD_OUT = order(OrderStatus.CANCELED, items1024.map { it.copy(status = ItemStatus.SOLD_OUT) }, refund = 34_440, total = 0)
 
         val ORDER_LIST = listOf(
-            OrderSummaryDto(1024, "코스트코 대구점", OrderStatus.SHOPPING, 25_450, "2026-12-12T10:02:00", 4),
-            OrderSummaryDto(1019, "코스트코 대구혁신도시점", OrderStatus.COMPLETED, 41_870, "2026-12-08T18:20:00", 3),
+            OrderSummaryDto(1024, "코스트코 대구점", OrderStatus.SHOPPING, 25_450, "2026-12-12T10:02:00", 4, "2026-12-12", "18:00"),
+            OrderSummaryDto(1019, "코스트코 대구혁신도시점", OrderStatus.COMPLETED, 41_870, "2026-12-08T18:20:00", 3, "2026-12-09", "14:00"),
             OrderSummaryDto(1011, "코스트코 대구점", OrderStatus.CANCELED, 0, "2026-12-02T09:10:00", 2),
         )
     }

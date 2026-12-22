@@ -17,7 +17,7 @@ import javax.inject.Singleton
 @Singleton
 class RemoteSplitDeliveryRepository @Inject constructor(private val orders: ShopperRepository) : SplitDeliveryRepository {
     override suspend fun getDeliveries(): Result<List<SplitDelivery>> = orders.getMyOrders().map { list ->
-        list.mapNotNull { o -> o.splitRoom?.toDelivery(o.storeName) }
+        list.mapNotNull { o -> o.splitRoom?.toDelivery(o.storeName, o.deliveryDate) }
             .distinctBy { it.roomId }
             .filter { it.status == OrderStatus.PAID || it.status == OrderStatus.DELIVERING }
     }
@@ -28,12 +28,12 @@ class RemoteSplitDeliveryRepository @Inject constructor(private val orders: Shop
 
     private fun Result<ShopperOrderDetailDto>.toDelivery(): Result<SplitDelivery> = fold(
         onSuccess = { o ->
-            o.splitRoom?.let { Result.success(it.toDelivery(o.storeName)) } ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+            o.splitRoom?.let { Result.success(it.toDelivery(o.storeName, o.deliveryDate)) } ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
         },
         onFailure = { Result.failure(it) },
     )
 
-    private fun ShopperSplitRoomDto.toDelivery(storeName: String) = SplitDelivery(
+    private fun ShopperSplitRoomDto.toDelivery(storeName: String, deliveryDate: String?) = SplitDelivery(
         roomId, title, storeName, products.map { it.productName }, status,
         stops = orders.map {
             SplitDeliveryStop(
@@ -41,5 +41,6 @@ class RemoteSplitDeliveryRepository @Inject constructor(private val orders: Shop
                 it.distanceFromStoreM, delivered = it.status == OrderStatus.COMPLETED,
             )
         },
+        deliveryDate = deliveryDate,
     )
 }

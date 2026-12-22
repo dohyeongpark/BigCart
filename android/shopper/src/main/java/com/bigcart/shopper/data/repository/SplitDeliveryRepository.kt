@@ -18,6 +18,8 @@ data class SplitDelivery(
     val status: OrderStatus,
     /** 배송할 순서. 서버가 매장에서 가까운 순으로 정해 주고, 앱은 받은 순서대로 보여 주기만 한다. */
     val stops: List<SplitDeliveryStop>,
+    /** 방의 배송일(yyyy-MM-dd). 소분 구매는 시간을 정하지 않는다. */
+    val deliveryDate: String? = null,
 ) {
     /** 지금 배달할 곳. 출발 전이거나 다 배달했으면 null. */
     val currentStop: SplitDeliveryStop? get() = if (status == OrderStatus.DELIVERING) stops.firstOrNull { !it.delivered } else null

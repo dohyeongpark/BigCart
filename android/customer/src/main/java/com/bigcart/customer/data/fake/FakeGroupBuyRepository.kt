@@ -104,7 +104,7 @@ object FakeGroupBuyData {
             id = orderId, storeName = room.store.name, status = OrderStatus.PLACED,
             items = room.linesOf(q).map { (p, line) -> OrderItemDto(p.id, p.fullName, line.quantity, line.unitPrice, ItemStatus.PENDING, imageUrl = p.imageUrl) },
             itemsAmount = q.itemsAmount, serviceFee = q.serviceFee, deliveryFee = q.deliveryFee, totalAmount = q.total,
-            address = address, createdAt = createdAt,
+            address = address, createdAt = createdAt, deliveryDate = room.deliveryDate.toString(),
             splitRoom = OrderSplitRoomDto(room.id, room.title, room.status, room.items.sumOf { it.collectedCount }, room.items.sumOf { it.totalCount }),
         )
     }

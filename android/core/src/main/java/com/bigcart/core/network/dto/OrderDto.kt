@@ -41,10 +41,10 @@ data class CreateOrderRequest(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val requestNote: String? = null,
-    /** 배송 날짜(yyyy-MM-dd). [slotId] 와 둘 다 보내거나 둘 다 뺀다. */
+    /** 배송 날짜(yyyy-MM-dd). [deliveryTime] 과 둘 다 보내거나 둘 다 뺀다. */
     val deliveryDate: String? = null,
-    /** 배송 시간대: 14-16, 16-18, 18-20. 마감됐으면 DELIVERY_SLOT_CLOSED. */
-    val slotId: String? = null,
+    /** 고객이 고른 희망 배송 시간(HH:mm). 오전 11시~오후 8시 정각. 3시간도 안 남았으면 DELIVERY_SLOT_CLOSED. */
+    val deliveryTime: String? = null,
 )
 
 @Serializable
@@ -60,6 +60,10 @@ data class OrderSummaryDto(
     val totalAmount: Int,
     val createdAt: String,
     val itemCount: Int,
+    /** 배송 날짜(yyyy-MM-dd). 고르지 않은 일반 주문은 null. */
+    val deliveryDate: String? = null,
+    /** 고객이 고른 희망 배송 시간(HH:mm). 소분 주문은 날짜만 있고 null. 시간대(slotId)를 주던 이전 서버의 응답에서도 null. */
+    val deliveryTime: String? = null,
     /** 소분 주문이면 그 방, 일반 주문은 null. */
     val splitRoom: OrderSplitRoomDto? = null,
 )
@@ -84,6 +88,10 @@ data class OrderDetailDto(
     val approvedAmount: Int = 0,
     /** 상태가 바뀐 시각(오래된 것부터). 진행 바 아래 시각 표시에 쓴다. */
     val history: List<OrderStatusHistoryDto> = emptyList(),
+    /** 배송 날짜(yyyy-MM-dd). 고르지 않은 일반 주문은 null. */
+    val deliveryDate: String? = null,
+    /** 고객이 고른 희망 배송 시간(HH:mm). 소분 주문은 날짜만 있고 null. 시간대(slotId)를 주던 이전 서버의 응답에서도 null. */
+    val deliveryTime: String? = null,
     /** 소분 주문이면 그 방, 일반 주문은 null. */
     val splitRoom: OrderSplitRoomDto? = null,
 )

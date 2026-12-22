@@ -32,7 +32,7 @@ enum class ApiErrorCode(val message: String) {
     ORDER_NOT_CANCELABLE("지금은 주문을 취소할 수 없어요."),
     OUT_OF_DELIVERY_RANGE("배달 가능 거리(20km)를 벗어났어요."),
     INVALID_STATUS("지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
-    DELIVERY_SLOT_CLOSED("마감된 배송 시간이에요. 다른 시간을 골라 주세요."),
+    DELIVERY_SLOT_CLOSED("고른 배송 시간을 더는 쓸 수 없어요. 다른 시간을 골라 주세요."),
     // 소분 구매
     SPLIT_ROOM_CLOSED("모집이 끝난 방이에요."),
     SPLIT_QUANTITY_EXCEEDED("남은 수량보다 많이 골랐어요. 수량을 다시 골라 주세요."),

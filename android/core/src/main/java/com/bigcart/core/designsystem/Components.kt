@@ -66,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import coil3.compose.AsyncImage
+import com.bigcart.core.util.deliveryLabel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -697,6 +698,16 @@ fun OrderStepper(labels: List<String>, currentStep: Int, modifier: Modifier = Mo
 }
 
 // ---------------- 카드 / 섹션 / 상태 ----------------
+
+/** 고객이 고른 배송 날짜와 희망 시간 한 줄. 값이 없으면 아무것도 그리지 않는다. */
+@Composable
+fun DeliveryTimeLine(date: String?, time: String?, modifier: Modifier = Modifier) {
+    val label = deliveryLabel(date, time) ?: return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        Icon(BcIcons.clock, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
+        Text(label, style = BcType.body14Medium, color = BcColor.Primary)
+    }
+}
 
 @Composable
 fun BcCard(modifier: Modifier = Modifier, background: Color = BcColor.Background, bordered: Boolean = true, content: @Composable () -> Unit) {

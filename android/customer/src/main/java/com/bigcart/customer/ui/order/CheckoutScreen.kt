@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -95,7 +97,7 @@ data class CheckoutUiState(
     val storeDistanceM: Double? = null,
     /** (이전 시안) 배송 주소 시트. 12-21 시안부터는 [step] 의 AddressList·AddressEdit 를 쓴다. */
     val addressSheet: Boolean = false,
-    /** (이전 시안) 배달 받을 30분 구간. 12-21 시안부터는 [deliveryDate]·[checkoutSlot] 를 쓴다. */
+    /** (이전 시안) 배달 받을 30분 구간. 12-21 시안부터는 [deliveryDate]·[deliveryTime] 을 쓴다. */
     val deliverySlot: DeliverySlot? = null,
     /** (이전 시안) 시간 선택 시트에 보여 줄 날짜들. */
     val timeSheet: List<DeliveryDay>? = null,
@@ -105,10 +107,10 @@ data class CheckoutUiState(
 
     // ---- 12-21 시안 ----
     val step: CheckoutStep = CheckoutStep.Form,
-    /** 고른 배송 날짜. null 이면 시간대·결제 버튼이 비활성화. */
+    /** 고른 배송 날짜. null 이면 시간 칸·결제 버튼이 비활성화. */
     val deliveryDate: LocalDate? = null,
-    /** 고른 2시간 배송 시간대. null 이면 결제 버튼 비활성화. */
-    val checkoutSlot: CheckoutSlot? = null,
+    /** 고른 희망 배송 시간. null 이면 결제 버튼 비활성화. */
+    val deliveryTime: LocalTime? = null,
     /** 지금 고른 배송지(목록의 한 곳). 기본 배송지면 "기본 배송지" 표시. */
     val selectedAddress: SavedAddress? = null,
     /** 서버에 저장된 배송지. null 이면 아직 불러오지 못했다. */
@@ -121,8 +123,8 @@ data class CheckoutUiState(
     val placedTotal: Int? = null,
     val placedDate: LocalDate? = null,
 ) {
-    /** 날짜와 시간대를 모두 골라야 결제할 수 있다. */
-    val scheduleReady: Boolean get() = deliveryDate != null && checkoutSlot != null
+    /** 날짜와 시간을 모두 골라야 결제할 수 있다. */
+    val scheduleReady: Boolean get() = deliveryDate != null && deliveryTime != null
 }
 
 @HiltViewModel
@@ -190,7 +192,7 @@ class CheckoutViewModel @Inject constructor(
 
     /** 배송지 목록에서 "이 배송지로 주문": 그 주소로 바꾸고 날짜·시간을 다시 고르게 한다(시안 CheckoutAlternateAddress). */
     fun chooseAddress(item: SavedAddress) {
-        _state.update { it.copy(selectedAddress = item, step = CheckoutStep.Form, deliveryDate = null, checkoutSlot = null) }
+        _state.update { it.copy(selectedAddress = item, step = CheckoutStep.Form, deliveryDate = null, deliveryTime = null) }
         confirmAddress(item.full, _state.value.requestNote)
     }
 
@@ -234,7 +236,7 @@ class CheckoutViewModel @Inject constructor(
     fun deleteAddress(item: SavedAddress) = changeAddresses {
         addresses.delete(item.id).onSuccess {
             if (_state.value.selectedAddress?.id == item.id) {
-                _state.update { it.copy(selectedAddress = null, address = "", storeDistanceM = null, deliveryDate = null, checkoutSlot = null) }
+                _state.update { it.copy(selectedAddress = null, address = "", storeDistanceM = null, deliveryDate = null, deliveryTime = null) }
                 reloadAddresses()
                 val next = _state.value.selectedAddress
                 if (next != null) confirmAddress(next.full, _state.value.requestNote) else quoteWithoutAddress()
@@ -280,14 +282,15 @@ class CheckoutViewModel @Inject constructor(
 
     fun setDeliverySlot(slot: DeliverySlot?) = _state.update { it.copy(deliverySlot = slot, timeSheet = null, error = null) }
 
-    /** 달력에서 날짜 확정 → 주문서로 돌아가 그날 시간대를 보여 준다. 다른 날이면 시간대는 다시 고른다. */
+    /** 달력에서 날짜 확정 → 주문서로 돌아간다. 고른 시간은 새 날짜에서도 고를 수 있으면 그대로 둔다. */
     fun selectDate(date: LocalDate) = _state.update {
-        it.copy(deliveryDate = date, checkoutSlot = it.checkoutSlot?.takeIf { s -> s.date == date }, step = CheckoutStep.Form, error = null)
+        it.copy(deliveryDate = date, deliveryTime = it.deliveryTime?.takeIf { t -> !isTooSoon(date, t, now()) }, step = CheckoutStep.Form, error = null)
     }
 
-    fun selectSlot(slot: CheckoutSlot) {
-        if (slot.isClosed(now())) { _state.update { it.copy(error = DELIVERY_TIME_PASSED) }; return }
-        _state.update { it.copy(checkoutSlot = slot, error = null) }
+    fun selectTime(time: LocalTime) {
+        val date = _state.value.deliveryDate ?: return
+        if (isTooSoon(date, time, now())) { _state.update { it.copy(error = DELIVERY_TIME_PASSED) }; return }
+        _state.update { it.copy(deliveryTime = time, error = null) }
     }
 
     private fun List<CartItemEntity>.toRequest() = map { OrderItemRequest(it.productId, it.quantity) }
@@ -324,7 +327,8 @@ class CheckoutViewModel @Inject constructor(
         val s = _state.value
         val address = s.address.trim()
         if (address.isEmpty()) { _state.update { it.copy(error = "배송 주소를 입력해 주세요.") }; return }
-        if (s.deliverySlot?.isSelectable(now()) == false || s.checkoutSlot?.isClosed(now()) == true) {
+        val passed = s.deliveryDate != null && s.deliveryTime != null && isTooSoon(s.deliveryDate, s.deliveryTime, now())
+        if (s.deliverySlot?.isSelectable(now()) == false || passed) {
             _state.update { it.copy(error = DELIVERY_TIME_PASSED) }
             return
         }
@@ -345,7 +349,8 @@ class CheckoutViewModel @Inject constructor(
                     storeId = storeSelection.storeId.value, items = s.items.toRequest(),
                     address = address, latitude = point.latitude, longitude = point.longitude,
                     requestNote = s.requestNote.trim().ifEmpty { null },
-                    deliveryDate = s.checkoutSlot?.date?.toString(), slotId = s.checkoutSlot?.id,
+                    // 서버는 둘 다 있거나 둘 다 없어야 받는다. LocalTime.toString() 은 "14:00" 이다.
+                    deliveryDate = s.deliveryDate?.toString(), deliveryTime = s.deliveryTime?.toString(),
                 ),
             ).onSuccess { id ->
                 cart.removeOrdered(s.items)
@@ -355,8 +360,8 @@ class CheckoutViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         loading = false, error = code?.message ?: "주문에 실패했어요.",
-                        // 서버가 마감이라고 한 시간대는 선택을 풀어 다시 고르게 한다.
-                        checkoutSlot = if (code == ApiErrorCode.DELIVERY_SLOT_CLOSED) null else it.checkoutSlot,
+                        // 서버가 더는 쓸 수 없다고 한 시간은 선택을 풀어 다시 고르게 한다.
+                        deliveryTime = if (code == ApiErrorCode.DELIVERY_SLOT_CLOSED) null else it.deliveryTime,
                     )
                 }
             }
@@ -396,7 +401,7 @@ fun CheckoutScreen(
             onChangeAddress = vm::openAddressSheet,
             onOpenTime = vm::openTimeSheet,
             onPlaceOrder = vm::placeOrder,
-            onSelectSlot = vm::selectSlot,
+            onSelectTime = vm::selectTime,
             now = vm.now(),
         )
         CheckoutStep.Calendar -> CheckoutCalendar(
@@ -414,7 +419,7 @@ fun CheckoutScreen(
 }
 
 /**
- * 주문서 시안(2026-12-21): 배송 날짜 → 배송 시간(14·16·18시, 마감 표시) → 배송지(배송지 변경) → 결제 예정 금액
+ * 주문서 시안(2026-12-21): 배송 날짜 → 배송 시간(누르면 뜨는 팝업에서 선택) → 배송지(배송지 변경) → 결제 예정 금액
  * → 하단 "N원 결제하기"(날짜·시간 고르기 전에는 회색 안내).
  */
 @Composable
@@ -424,7 +429,7 @@ internal fun CheckoutContent(
     onChangeAddress: () -> Unit,
     onOpenTime: () -> Unit,
     onPlaceOrder: () -> Unit,
-    onSelectSlot: (CheckoutSlot) -> Unit = {},
+    onSelectTime: (LocalTime) -> Unit = {},
     now: LocalDateTime = LocalDateTime.now(ZoneId.of("Asia/Seoul")),
 ) {
     val deliveryBlocked = s.quote?.deliveryAvailable == false
@@ -436,21 +441,17 @@ internal fun CheckoutContent(
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             CheckoutSectionTitle("배송 날짜")
-            CheckoutDateField(s.deliveryDate, onOpenTime)
+            CheckoutPickField(s.deliveryDate?.let(::checkoutDateLabel), "배송 날짜 선택", onOpenTime)
 
             CheckoutSectionTitle("배송 시간")
             val date = s.deliveryDate
             if (date == null) Text("배송 날짜를 고르면 시간을 선택할 수 있어요.", style = BcType.body14Regular, color = BcColor.Sub)
-            Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                if (date == null) {
-                    CHECKOUT_SLOT_STARTS.forEach { start ->
-                        val label = CheckoutSlot(LocalDate.MIN, start).label
-                        CheckoutSlotRow(label, enabled = false, closed = false, selected = false) {}
-                    }
-                } else {
-                    checkoutSlots(date).forEach { slot ->
-                        CheckoutSlotRow(slot.label, enabled = true, closed = slot.isClosed(now), selected = slot == s.checkoutSlot) { onSelectSlot(slot) }
-                    }
+            var pickingTime by rememberSaveable { mutableStateOf(false) }
+            CheckoutPickField(s.deliveryTime?.let(::deliveryTimeLabel), "배송 시간 선택", { pickingTime = true }, enabled = date != null)
+            if (pickingTime && date != null) {
+                DeliveryTimeDialog(deliveryTimes(date, now), s.deliveryTime, onDismiss = { pickingTime = false }) {
+                    pickingTime = false
+                    onSelectTime(it)
                 }
             }
 
@@ -497,7 +498,7 @@ internal fun CheckoutContent(
             val q = s.quote
             when {
                 s.deliveryDate == null -> com.bigcart.customer.ui.groupbuy.SplitDisabledBar("배송 날짜와 시간을 선택해 주세요")
-                s.checkoutSlot == null -> com.bigcart.customer.ui.groupbuy.SplitDisabledBar("배송 시간을 선택해 주세요")
+                s.deliveryTime == null -> com.bigcart.customer.ui.groupbuy.SplitDisabledBar("배송 시간을 선택해 주세요")
                 else -> BcButton(
                     q?.let { "${it.totalAmount.toWon()} 결제하기" } ?: "결제하기",
                     onPlaceOrder, Modifier.fillMaxWidth(), enabled = !s.loading && q != null && !deliveryBlocked,
@@ -689,14 +690,14 @@ private fun CheckoutContentPreview() = BigCartTheme {
     )
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 1000, name = "16시 선택")
+@Preview(showBackground = true, widthDp = 360, heightDp = 1000, name = "14시 선택")
 @Composable
-private fun CheckoutSlotPreview() = BigCartTheme {
+private fun CheckoutTimePreview() = BigCartTheme {
     val date = LocalDate.of(2026, 12, 19)
     CheckoutContent(
         CheckoutUiState(
             selectedAddress = previewAddress, address = previewAddress.full, items = previewItems,
-            quote = QuoteResponse(26_460, 2_646, 3_500, 34_440), deliveryDate = date, checkoutSlot = checkoutSlots(date)[1],
+            quote = QuoteResponse(26_460, 2_646, 3_500, 34_440), deliveryDate = date, deliveryTime = LocalTime.of(14, 0),
         ),
         {}, {}, {}, {}, now = previewNow,
     )

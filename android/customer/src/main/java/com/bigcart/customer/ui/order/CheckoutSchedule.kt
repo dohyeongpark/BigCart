@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,9 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
@@ -44,42 +50,36 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /*
- * 주문서 시안 2026-12-21(03_일반_주문서): 달력에서 배송 날짜를 고른 뒤 2시간 단위 배송 시간대(14·16·18시)를 고른다.
- * TODO(명세 9장): 배송 가능한 날짜(오늘부터 2주 후까지, 2026-12-22 변경)·시간대·마감 기준은 임시값. TODO: 서버 GET /api/delivery-slots 값으로 바꾼다.
- * 고른 날짜와 시간대는 주문할 때 deliveryDate·slotId 로 보낸다. 서버도 같은 규칙(DeliverySchedule)으로 다시 확인한다.
+ * 주문서 시안 2026-12-21(03_일반_주문서): 달력에서 배송 날짜를 고른 뒤 팝업에서 희망 배송 시간(2026-12-22 변경)을 고른다.
+ * TODO(명세 9장): 배송 가능한 날짜(오늘부터 2주 후까지)와 시간은 앱에도 적어 둔 값이다. TODO: 서버 GET /api/delivery-slots 값으로 바꾼다.
+ * 고른 날짜와 시간은 주문할 때 deliveryDate·deliveryTime 으로 그대로 보낸다. 서버도 같은 규칙(DeliverySchedule)으로 다시 확인한다.
  */
 
-/** 배송 시간대 시작 시각들(2시간 단위). */
-internal val CHECKOUT_SLOT_STARTS: List<LocalTime> = listOf(LocalTime.of(14, 0), LocalTime.of(16, 0), LocalTime.of(18, 0))
-internal const val CHECKOUT_SLOT_HOURS = 2L
+/** 고를 수 있는 배송 시간: 오전 11시부터 오후 8시까지 1시간 단위. 서버 DeliverySchedule 과 같다. */
+internal val DELIVERY_HOURS = 11..20
 
 /** 배송 날짜는 오늘부터 이만큼 뒤(2주)까지 고를 수 있다. 요일 제한은 없다. */
 internal const val DELIVERY_RANGE_DAYS = 14L
 
-/** 2시간 배송 시간대. */
-data class CheckoutSlot(val date: LocalDate, val start: LocalTime) {
-    val end: LocalTime get() = start.plusHours(CHECKOUT_SLOT_HOURS)
-    val label: String get() = "%02d:%02d–%02d:%02d".format(start.hour, start.minute, end.hour, end.minute)
-    val startAt: LocalDateTime get() = date.atTime(start)
-
-    /** 서버 DeliverySlot 의 id. 예: 14-16 */
-    val id: String get() = "%02d-%02d".format(Locale.ROOT, start.hour, end.hour)
-}
-
-/** 주문한 시각부터 이만큼 지난 뒤에 시작하는 시간대만 고를 수 있다(2026-12-22 결정). 서버 DeliveryWindow.PREPARE_TIME 과 같다. */
+/** 주문한 시각부터 이만큼 지난 뒤의 시간만 고를 수 있다(2026-12-22 결정). 서버 DeliverySchedule.PREPARE_TIME 과 같다. */
 internal const val ORDER_LEAD_HOURS = 3L
 
-/** 시작까지 [ORDER_LEAD_HOURS] 보다 적게 남은 시간대는 마감. 정확히 3시간 남았으면 고를 수 있다. */
-internal fun CheckoutSlot.isClosed(now: LocalDateTime): Boolean = startAt.isBefore(now.plusHours(ORDER_LEAD_HOURS))
+/** 배송까지 [ORDER_LEAD_HOURS] 보다 적게 남았는지. 정확히 3시간 남았으면 고를 수 있다. */
+internal fun isTooSoon(date: LocalDate, time: LocalTime, now: LocalDateTime): Boolean = date.atTime(time).isBefore(now.plusHours(ORDER_LEAD_HOURS))
 
-internal fun checkoutSlots(date: LocalDate): List<CheckoutSlot> = CHECKOUT_SLOT_STARTS.map { CheckoutSlot(date, it) }
+/** 그날 고를 수 있는 배송 시간. 너무 이른 시간은 뺀다. */
+internal fun deliveryTimes(date: LocalDate, now: LocalDateTime): List<LocalTime> =
+    DELIVERY_HOURS.map { LocalTime.of(it, 0) }.filterNot { isTooSoon(date, it, now) }
 
-/** 고를 수 있는 배송 날짜: 오늘부터 2주 후까지. 오늘은 마감되지 않은 시간대가 남아 있을 때만 넣는다. */
+/** 고를 수 있는 배송 날짜: 오늘부터 2주 후까지. 오늘은 고를 시간이 남아 있을 때만 넣는다. */
 internal fun deliveryDates(now: LocalDateTime): List<LocalDate> =
-    (0..DELIVERY_RANGE_DAYS).map { now.toLocalDate().plusDays(it) }.filter { date -> checkoutSlots(date).any { !it.isClosed(now) } }
+    (0..DELIVERY_RANGE_DAYS).map { now.toLocalDate().plusDays(it) }.filter { deliveryTimes(it, now).isNotEmpty() }
 
-/** 오늘 시간대가 모두 마감됐을 때 달력에 보여 주는 안내. */
-internal const val TODAY_CLOSED = "오늘 배송은 마감됐어요. 내일부터 고를 수 있어요."
+/** 오늘 고를 수 있는 시간이 없을 때 달력에 보여 주는 안내. */
+internal const val TODAY_UNAVAILABLE = "배송은 내일부터 고를 수 있어요."
+
+/** "오후 2:00" */
+internal fun deliveryTimeLabel(time: LocalTime): String = LocalDate.MIN.atTime(time).koreanClock()
 
 /** 달력 줄(월~일). 그 달 1일부터 말일까지 모두 넣고, 앞뒤 달 자리는 null(빈칸)이다. */
 internal fun calendarWeeks(month: YearMonth): List<List<LocalDate?>> {
@@ -95,48 +95,53 @@ internal fun checkoutDateLabel(date: LocalDate): String =
 /** "토요일" */
 internal fun weekdayName(date: LocalDate): String = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)
 
-/** 배송 날짜 칸("배송 날짜 선택 ›" 또는 "12월 19일 (토) · 변경 ›"). 흰 바탕 + 테두리. */
+/** 주문서에서 배송 날짜·시간을 고르는 한 줄. 고른 값이 있으면 "[value] · 변경 ›", 없으면 "[placeholder] ›". */
 @Composable
-internal fun CheckoutDateField(date: LocalDate?, onClick: () -> Unit) {
+internal fun CheckoutPickField(value: String?, placeholder: String, onClick: () -> Unit, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(BcRadius.button.dp)
     Box(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(BcRadius.button.dp))
-            .border(1.dp, BcColor.Line, RoundedCornerShape(BcRadius.button.dp)).background(BcColor.Background)
-            .clickable(onClick = onClick).padding(horizontal = BcSpace.lg.dp),
+        Modifier.fillMaxWidth().height(48.dp).clip(shape)
+            .then(if (enabled) Modifier.border(1.dp, BcColor.Line, shape) else Modifier)
+            .background(if (enabled) BcColor.Background else BcColor.Surface)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = BcSpace.lg.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            if (date == null) "배송 날짜 선택 ›" else "${checkoutDateLabel(date)}  ·  변경 ›",
-            style = BcType.label14, color = BcColor.Navy,
+            if (value == null) "$placeholder ›" else "$value  ·  변경 ›",
+            style = BcType.label14, color = if (enabled) BcColor.Navy else BcColor.NeutralText,
         )
     }
 }
 
-/**
- * 배송 시간대 한 칸. 날짜를 안 골랐으면 회색(비활성), 마감이면 "· 마감" 회색, 고르면 연파랑 + 파란 테두리 + ✓.
- */
+/** 배송 시간 팝업. 시간을 누르면 바로 정해지고 닫힌다. */
 @Composable
-internal fun CheckoutSlotRow(label: String, enabled: Boolean, closed: Boolean, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(BcRadius.button.dp)
-    val active = enabled && !closed
-    Box(
-        Modifier.fillMaxWidth().height(48.dp).clip(shape)
-            .background(if (selected) BcColor.InfoSurface else if (active) BcColor.Background else BcColor.Surface)
-            .then(
-                if (selected) Modifier.border(1.dp, BcColor.Primary, shape)
-                else if (active) Modifier.border(1.dp, BcColor.Line, shape) else Modifier,
-            )
-            .clickable(enabled = active, onClick = onClick).padding(horizontal = BcSpace.lg.dp),
-        contentAlignment = Alignment.CenterStart,
+internal fun DeliveryTimeDialog(times: List<LocalTime>, selected: LocalTime?, onDismiss: () -> Unit, onSelect: (LocalTime) -> Unit) =
+    Dialog(onDismissRequest = onDismiss) { DeliveryTimeList(times, selected, onSelect) }
+
+/** 팝업 안의 시간 목록. 고를 수 있는 시간만 한 줄에 하나씩 보여 주고, 화면이 작으면 목록만 스크롤한다. */
+@Composable
+internal fun DeliveryTimeList(times: List<LocalTime>, selected: LocalTime?, onSelect: (LocalTime) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Background).padding(vertical = BcSpace.lg.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        Text(
-            when {
-                selected -> "✓ $label"
-                closed -> "$label · 마감"
-                else -> label
-            },
-            style = BcType.label14,
-            color = if (selected) BcColor.Primary else if (active) BcColor.Navy else BcColor.NeutralText,
-        )
+        Text("배송 시간 선택", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.padding(horizontal = BcSpace.lg.dp))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            times.forEach { time ->
+                val picked = time == selected
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).background(if (picked) BcColor.InfoSurface else BcColor.Background)
+                        .selectable(selected = picked, role = Role.RadioButton) { onSelect(time) }.padding(horizontal = BcSpace.lg.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        deliveryTimeLabel(time), style = BcType.label14,
+                        color = if (picked) BcColor.Primary else BcColor.Navy, modifier = Modifier.weight(1f),
+                    )
+                    if (picked) Icon(BcIcons.check, null, tint = BcColor.Primary)
+                }
+            }
+        }
     }
 }
 
@@ -185,7 +190,7 @@ internal fun CheckoutCalendar(
                     }
                 }
             }
-            if (dates.first() > now.toLocalDate()) Text(TODAY_CLOSED, style = BcType.body14Medium, color = BcColor.Text)
+            if (dates.first() > now.toLocalDate()) Text(TODAY_UNAVAILABLE, style = BcType.body14Medium, color = BcColor.Text)
             Text("파란 칸의 날짜를 고를 수 있어요. ${checkoutDateLabel(dates.last())}까지예요.", style = BcType.body14Regular, color = BcColor.Sub)
         }
     }
@@ -218,6 +223,13 @@ internal fun CheckoutSectionTitle(text: String) = Text(text, style = BcType.titl
 
 @Composable
 internal fun VGap(h: Int) = Spacer(Modifier.height(h.dp))
+
+@Preview(showBackground = true, widthDp = 360, name = "배송 시간 팝업")
+@Composable
+private fun DeliveryTimeListPreview() = BigCartTheme {
+    val now = LocalDateTime.of(2026, 12, 22, 10, 0)
+    DeliveryTimeList(deliveryTimes(now.toLocalDate(), now), LocalTime.of(15, 0)) {}
+}
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 640)
 @Composable

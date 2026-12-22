@@ -363,7 +363,7 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
                 OrderItemDto(4, "우유 2.3L × 2", 1, 7_980, ItemStatus.PENDING),
             ),
             itemsAmount = 34_440, serviceFee = fakeServiceFee(34_440), deliveryFee = 3_500, refundAmount = 8_990, totalAmount = 32_450,
-            address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00",
+            address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00", deliveryDate = "2026-12-12", deliveryTime = "18:00",
         ),
     )
 
@@ -394,6 +394,7 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
             },
             itemsAmount = q.itemsAmount, serviceFee = q.serviceFee, deliveryFee = q.deliveryFee, totalAmount = q.totalAmount,
             address = request.address, createdAt = "2026-12-12T12:00:00",
+            deliveryDate = request.deliveryDate, deliveryTime = request.deliveryTime,
         )
         return Result.success(id)
     }
@@ -402,7 +403,7 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
         delay(FAKE_DELAY)
         return Result.success(
             orders.values.sortedByDescending { it.id }.map {
-                OrderSummaryDto(it.id, it.storeName, it.status, it.totalAmount, it.createdAt, it.items.size)
+                OrderSummaryDto(it.id, it.storeName, it.status, it.totalAmount, it.createdAt, it.items.size, it.deliveryDate, it.deliveryTime)
             },
         )
     }

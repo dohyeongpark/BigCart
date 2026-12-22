@@ -57,7 +57,7 @@ object FakeShopperData {
             ShopperOrderItemDto(4, 1, "플레인 베이글 12입", 1, 8_990, BAKERY, ItemStatus.SOLD_OUT),
         ),
         itemsAmount = 34_440, refundAmount = 8_990,
-        createdAt = "2026-12-12T16:40:00",
+        createdAt = "2026-12-12T16:40:00", deliveryDate = "2026-12-12", deliveryTime = "20:00",
     )
 
     val myOrders = listOf(
@@ -70,7 +70,7 @@ object FakeShopperData {
                 ShopperOrderItemDto(31, 8, "버터 크루아상 12입", 1, 11_990, BAKERY, ItemStatus.PENDING),
                 ShopperOrderItemDto(32, 11, "키친타올 12롤", 1, 18_990, LIVING, ItemStatus.PENDING),
             ),
-            itemsAmount = 30_980, createdAt = "2026-12-12T17:10:00",
+            itemsAmount = 30_980, createdAt = "2026-12-12T17:10:00", deliveryDate = "2026-12-13", deliveryTime = "11:00",
         ),
         // 결제 완료(배송 출발 전)
         ShopperOrderDetailDto(
@@ -82,7 +82,7 @@ object FakeShopperData {
                 ShopperOrderItemDto(42, 10, "냉동 브로콜리 2.27kg", 1, 10_490, PRODUCE, ItemStatus.SOLD_OUT),
             ),
             itemsAmount = 16_480, refundAmount = 10_490, paidAmount = 5_990, paidAt = "2026-12-12T15:58:00",
-            createdAt = "2026-12-12T15:05:00",
+            createdAt = "2026-12-12T15:05:00", deliveryDate = "2026-12-12", deliveryTime = "18:00",
         ),
         // 배송 중
         ShopperOrderDetailDto(
@@ -91,7 +91,7 @@ object FakeShopperData {
             arrivedAt = "2026-12-12T14:10:00",
             items = listOf(ShopperOrderItemDto(51, 6, "아보카도 6입", 1, 9_990, PRODUCE, ItemStatus.PICKED)),
             itemsAmount = 9_990, paidAmount = 9_990, paidAt = "2026-12-12T14:40:00",
-            createdAt = "2026-12-12T13:50:00",
+            createdAt = "2026-12-12T13:50:00", deliveryDate = "2026-12-12", deliveryTime = "17:00",
         ),
         // 배송 중 · 요청 사항 있음
         ShopperOrderDetailDto(
@@ -122,7 +122,7 @@ object FakeShopperData {
                 ShopperOrderItemDto(12, 9, "바나나 2.5kg", 1, 5_990, PRODUCE, ItemStatus.PENDING),
                 ShopperOrderItemDto(13, 12, "3겹 화장지 30롤", 1, 21_990, LIVING, ItemStatus.PENDING),
             ),
-            itemsAmount = 60_880, createdAt = "2026-12-12T17:05:00",
+            itemsAmount = 60_880, createdAt = "2026-12-12T17:05:00", deliveryDate = "2026-12-12", deliveryTime = "20:00",
         ),
         ShopperOrderDetailDto(
             id = 1026, storeName = STORE, status = OrderStatus.PLACED,
@@ -131,7 +131,7 @@ object FakeShopperData {
                 ShopperOrderItemDto(21, 5, "노르웨이 생연어 필렛 1kg", 1, 32_900, MEAT, ItemStatus.PENDING),
                 ShopperOrderItemDto(22, 6, "아보카도 6입", 1, 9_990, PRODUCE, ItemStatus.PENDING),
             ),
-            itemsAmount = 42_890, createdAt = "2026-12-12T17:08:00",
+            itemsAmount = 42_890, createdAt = "2026-12-12T17:08:00", deliveryDate = "2026-12-13", deliveryTime = "14:00",
         ),
     )
 
@@ -143,7 +143,7 @@ object FakeShopperData {
     fun summary(d: ShopperOrderDetailDto) = ShopperOrderSummaryDto(
         id = d.id, storeName = d.storeName, status = d.status,
         customerName = d.customerName, itemCount = d.items.size, createdAt = d.createdAt,
-        destination = d.address, splitRoom = d.splitRoom,
+        destination = d.address, deliveryDate = d.deliveryDate, deliveryTime = d.deliveryTime, splitRoom = d.splitRoom,
     )
 
     private const val SETTLEMENT_PER_DELIVERY = 3_500
@@ -202,7 +202,7 @@ object FakeShopperData {
             id = orderId, storeName = d.storeName, status = stop.status, customerName = stop.customerName, address = stop.address,
             arrivedAt = "2026-12-26T10:20:00".takeIf { status.step >= OrderStatus.SHOPPING.step },
             items = room.products.mapIndexed { i, p -> ShopperOrderItemDto(orderId * 10 + i, p.productId, p.productName, 1, p.bundlePrice, "가공식품 구역", item) },
-            itemsAmount = room.products.sumOf { it.bundlePrice }, createdAt = "2026-12-22T14:00:00", splitRoom = room,
+            itemsAmount = room.products.sumOf { it.bundlePrice }, createdAt = "2026-12-22T14:00:00", deliveryDate = d.deliveryDate, splitRoom = room,
         )
     }
 }

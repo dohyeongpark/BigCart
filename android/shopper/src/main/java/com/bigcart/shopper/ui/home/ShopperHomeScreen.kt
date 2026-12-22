@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.bigcart.core.designsystem.DeliveryTimeLine
 import com.bigcart.core.designsystem.IconBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -268,6 +269,7 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
+                DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
                 Text(o.splitRoom?.buyText ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
                 if (actionLabel != null) {
                     Spacer(Modifier.height(8.dp))

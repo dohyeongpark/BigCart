@@ -49,6 +49,7 @@ import com.bigcart.core.designsystem.BcSubTabs
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.ContentStateCard
+import com.bigcart.core.designsystem.DeliveryTimeLine
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
@@ -186,6 +187,7 @@ private fun PickingCard(o: ShopperOrderSummaryDto, detail: ShopperOrderDetailDto
             o.splitRoom?.let { "소분 구매 · 배송지 ${it.orders.size}곳" } ?: listOfNotNull("문 앞 배송", o.destination ?: detail?.address).joinToString(" · "),
             style = BcType.body14Regular, color = BcColor.NeutralText, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
         // 매장에 도착하기 전에는 담은 품목이 없어 진행 막대를 그리지 않는다.
         if (detail == null || pending == null || o.status == OrderStatus.ASSIGNED) {
             Text(o.splitRoom?.let { "${it.productsText} · ${it.buyText}" } ?: "상품 ${o.itemCount}개", style = BcType.body14Medium, color = BcColor.Navy)
@@ -319,6 +321,7 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
                 "${d.storeName} · " + if (delivering) "${d.stops.count { it.delivered }} / ${d.stops.size}곳 배달" else "배송지 ${d.stops.size}곳",
                 style = BcType.caption12, color = BcColor.NeutralText,
             )
+            DeliveryTimeLine(d.deliveryDate, time = null)
         }
         Column(
             Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).padding(BcSpace.md.dp),
@@ -440,6 +443,7 @@ private fun DeliveryCard(o: ShopperOrderSummaryDto, detail: ShopperOrderDetailDt
                     (detail?.address ?: o.destination)?.let { Text(it, style = BcType.body14Regular, color = BcColor.NeutralText) }
                 }
             }
+            DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
             HorizontalDivider(color = BcColor.Line)
             InfoLine(
                 BcIcons.clock,

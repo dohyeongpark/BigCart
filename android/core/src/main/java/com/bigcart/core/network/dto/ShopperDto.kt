@@ -22,6 +22,10 @@ data class ShopperOrderSummaryDto(
     val createdAt: String,
     /** 배송지 동네(예: "대구 수성구"). */
     val destination: String? = null,
+    /** 배송 날짜(yyyy-MM-dd). 고르지 않은 일반 주문은 null. */
+    val deliveryDate: String? = null,
+    /** 고객이 고른 희망 배송 시간(HH:mm). 소분 주문은 날짜만 있고 null. 시간대(slotId)를 주던 이전 서버의 응답에서도 null. */
+    val deliveryTime: String? = null,
     /** 소분 주문이면 그 방(같은 방의 주문마다 한 줄씩 오고 이 값은 모두 같다), 일반 주문은 null. */
     val splitRoom: ShopperSplitRoomDto? = null,
 )
@@ -85,6 +89,10 @@ data class ShopperOrderDetailDto(
     val receiptMatchCount: Int? = null,
     /** 기기가 인식해 올린 영수증 합계(서버는 기록만). */
     val receiptTotal: Int? = null,
+    /** 배송 날짜(yyyy-MM-dd). 고르지 않은 일반 주문은 null. */
+    val deliveryDate: String? = null,
+    /** 고객이 고른 희망 배송 시간(HH:mm). 소분 주문은 날짜만 있고 null. 시간대(slotId)를 주던 이전 서버의 응답에서도 null. */
+    val deliveryTime: String? = null,
     /** 소분 주문이면 그 방, 일반 주문은 null. */
     val splitRoom: ShopperSplitRoomDto? = null,
 )

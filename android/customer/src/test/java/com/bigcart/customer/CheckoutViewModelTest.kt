@@ -20,9 +20,8 @@ import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.ui.order.ADDRESS_NOT_FOUND
 import com.bigcart.customer.ui.order.CheckoutStep
 import com.bigcart.customer.ui.order.CheckoutViewModel
-import com.bigcart.customer.ui.order.checkoutSlots
 import com.bigcart.customer.ui.order.deliveryDates
-import com.bigcart.customer.ui.order.isClosed
+import com.bigcart.customer.ui.order.deliveryTimes
 import com.bigcart.customer.ui.order.DELIVERY_TIME_PASSED
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +41,7 @@ import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 /** 주문서: 배송 주소를 좌표로 바꿔 견적·주문에 넣는다(서버는 좌표 없는 주문을 INVALID_INPUT 으로 거절한다). */
@@ -105,30 +105,37 @@ class CheckoutViewModelTest {
         val date = deliveryDates(vm.now()).first()
         vm.selectDate(date)
         assertEquals(CheckoutStep.Form, vm.state.value.step)
-        val slot = checkoutSlots(date).first { !it.isClosed(vm.now()) }
-        vm.selectSlot(slot)
-        assertEquals(slot, vm.state.value.checkoutSlot)
+        val time = deliveryTimes(date, vm.now()).first()
+        vm.selectTime(time)
+        assertEquals(time, vm.state.value.deliveryTime)
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
         assertEquals(77L, vm.state.value.createdOrderId)
         assertEquals("2026-12-21", orders.created!!.deliveryDate)
-        assertEquals("16-18", orders.created!!.slotId)
+        assertEquals("16:00", orders.created!!.deliveryTime)
     }
 
-    @Test fun `시간대 id 는 서버 DeliverySlot 과 같다`() {
-        assertEquals(listOf("14-16", "16-18", "18-20"), checkoutSlots(LocalDate.of(2026, 12, 24)).map { it.id })
+    @Test fun `날짜를 바꿔도 고를 수 있는 시간은 남고 너무 이른 시간은 풀린다`() = runTest(dispatcher) {
+        val vm = CheckoutViewModel(cart(), RecordingOrders(), StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
+        advanceUntilIdle()
+        vm.selectDate(LocalDate.of(2026, 12, 24)); vm.selectTime(LocalTime.of(18, 0))
+        vm.selectDate(LocalDate.of(2026, 12, 21))
+        assertEquals(LocalTime.of(18, 0), vm.state.value.deliveryTime)
+        vm.selectDate(LocalDate.of(2026, 12, 24)); vm.selectTime(LocalTime.of(11, 0))
+        vm.selectDate(LocalDate.of(2026, 12, 21))
+        assertNull(vm.state.value.deliveryTime)
     }
 
-    @Test fun `서버가 마감된 시간대라고 하면 시간대를 다시 고르게 한다`() = runTest(dispatcher) {
+    @Test fun `서버가 쓸 수 없는 시간이라고 하면 시간을 다시 고르게 한다`() = runTest(dispatcher) {
         val orders = RecordingOrders(failure = ApiException(ApiErrorCode.DELIVERY_SLOT_CLOSED))
         val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
         advanceUntilIdle()
         val date = LocalDate.of(2026, 12, 24)
-        vm.selectDate(date); vm.selectSlot(checkoutSlots(date).last())
+        vm.selectDate(date); vm.selectTime(LocalTime.of(20, 0))
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
         assertNull(vm.state.value.createdOrderId)
         assertEquals(ApiErrorCode.DELIVERY_SLOT_CLOSED.message, vm.state.value.error)
         assertEquals(date, vm.state.value.deliveryDate)
-        assertNull(vm.state.value.checkoutSlot)
+        assertNull(vm.state.value.deliveryTime)
     }
 
     @Test fun `고른 배달 시간이 지나면 주문하지 않는다`() = runTest(dispatcher) {
@@ -138,7 +145,7 @@ class CheckoutViewModelTest {
         vm.openTimeSheet()
         val date = deliveryDates(vm.now()).first()
         vm.selectDate(date)
-        vm.selectSlot(checkoutSlots(date).first { !it.isClosed(vm.now()) })
+        vm.selectTime(deliveryTimes(date, vm.now()).first())
         vm.clock = clockAt("13:01")
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
         assertNull(orders.created)

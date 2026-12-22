@@ -105,4 +105,20 @@ class SplitRoomApiTest {
         assertNull(room.orders.single().distanceFromStoreM)
         assertNull(json.decodeFromString<OrderSummaryDto>(customer.replace(Regex(""""splitRoom":\{.*?\}"""), """"splitRoom":null""")).splitRoom)
     }
+
+    /** 이전 서버는 시간 대신 시간대(slotId)를 준다. 그때도 앱이 멈추지 않고 날짜는 읽는다. */
+    @Test fun `주문 응답의 희망 배송 시간을 읽고 이전 서버 응답도 받는다`() {
+        fun customer(delivery: String) = json.decodeFromString<OrderSummaryDto>(
+            """{"id":41,"storeName":"코스트코 대구점","status":"PLACED","totalAmount":8500,"createdAt":"2026-12-22T14:00:00","itemCount":1,$delivery"splitRoom":null}""",
+        )
+        fun shopper(delivery: String) = json.decodeFromString<ShopperOrderSummaryDto>(
+            """{"id":41,"storeName":"코스트코 대구점","status":"PLACED","customerName":"김○○","itemCount":1,"createdAt":"2026-12-22T14:00:00",$delivery"splitRoom":null}""",
+        )
+        fun both(delivery: String) = listOf(customer(delivery).run { deliveryDate to deliveryTime }, shopper(delivery).run { deliveryDate to deliveryTime })
+
+        assertEquals(List(2) { "2026-12-26" to "14:00" }, both(""""deliveryDate":"2026-12-26","deliveryTime":"14:00","""))
+        assertEquals(List(2) { "2026-12-26" to null }, both(""""deliveryDate":"2026-12-26","slotId":"14-16","""))
+        assertEquals(List(2) { null to null }, both(""""deliveryDate":null,"deliveryTime":null,"""))
+        assertEquals(List(2) { null to null }, both(""))
+    }
 }

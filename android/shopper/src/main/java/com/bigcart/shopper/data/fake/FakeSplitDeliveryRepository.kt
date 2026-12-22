@@ -35,7 +35,7 @@ object FakeSplitDeliveryData {
 
     val deliveries = listOf(
         SplitDelivery(
-            roomId = 1, title = "라면 한 봉지도 좋아요", storeName = DAEGU, products = listOf(RAMEN),
+            roomId = 1, title = "라면 한 봉지도 좋아요", storeName = DAEGU, products = listOf(RAMEN), deliveryDate = "2026-12-26",
             status = OrderStatus.PAID,
             stops = listOf(
                 stop(5001, DAEGU, "정○○", "대구 북구 침산동 ○○아파트 101동", 35.8890, 128.5880, ramen(5)),
@@ -44,7 +44,7 @@ object FakeSplitDeliveryData {
             ),
         ),
         SplitDelivery(
-            roomId = 2, title = "그릭요거트 같이 나눠요", storeName = INNOVATION, products = listOf(YOGURT),
+            roomId = 2, title = "그릭요거트 같이 나눠요", storeName = INNOVATION, products = listOf(YOGURT), deliveryDate = "2026-12-26",
             status = OrderStatus.DELIVERING,
             stops = listOf(
                 stop(5005, INNOVATION, "최○○", "대구 동구 신서동 ○○빌라 2층", 35.8720, 128.7250, yogurt(2), delivered = true),
@@ -55,7 +55,7 @@ object FakeSplitDeliveryData {
 
     /** 상품이 두 개인 방(미리보기·테스트용). */
     val duo = SplitDelivery(
-        roomId = 3, title = "라면이랑 요거트 나눠요", storeName = DAEGU, products = listOf(RAMEN, YOGURT),
+        roomId = 3, title = "라면이랑 요거트 나눠요", storeName = DAEGU, products = listOf(RAMEN, YOGURT), deliveryDate = "2026-12-26",
         status = OrderStatus.PAID,
         stops = listOf(
             stop(5006, DAEGU, "정○○", "대구 북구 침산동 ○○아파트 101동", 35.8890, 128.5880, ramen(12), yogurt(2)),

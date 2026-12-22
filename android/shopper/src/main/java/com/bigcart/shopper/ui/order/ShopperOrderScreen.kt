@@ -54,6 +54,7 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
+import com.bigcart.core.designsystem.DeliveryTimeLine
 import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.ItemRow
@@ -312,6 +313,7 @@ fun ShopperOrderContent(
             ) {
                 Spacer(Modifier.height(BcSpace.xs.dp))
                 StatusCard(o)
+                DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
                 o.splitRoom?.let { SplitRoomCard(it, actions.onDirectionsToCustomer) }
                 if (o.status == OrderStatus.ASSIGNED) ArrivalCard(o, arrival, actions)
                 when (o.status) {

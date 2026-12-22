@@ -53,6 +53,7 @@ import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.DeliveryTimeLine
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.NotificationAction
@@ -187,8 +188,9 @@ private fun OrderHistoryCard(o: OrderSummaryDto, onClick: () -> Unit, bottom: (@
             )
         }
         Text(if (o.splitRoom != null) "소분 구매 · ${o.storeName}" else o.storeName, style = BcType.body15Medium, color = BcColor.Text)
-        // TODO(B-서버): 목록 응답에 배달 시간대·품목 이름이 없어 주문일과 "상품 N개" 로 보여 준다(시안: "토요일 오후 6:00", 품목 3줄).
-        Text("문 앞 배송 · ${o.createdAt.take(10).replace('-', '.')}", style = BcType.caption12, color = BcColor.Sub)
+        DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
+        // TODO(B-서버): 목록 응답에 품목 이름이 없어 "상품 N개" 로 보여 준다(시안: 품목 3줄).
+        Text("문 앞 배송 · ${o.createdAt.take(10).replace('-', '.')} 주문", style = BcType.caption12, color = BcColor.Sub)
         Text("상품 ${o.itemCount}개", style = BcType.body14Regular, color = BcColor.Text)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("상품 금액", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
@@ -382,7 +384,8 @@ internal fun OrderDetailBody(
             else -> Unit // 진행 중 안내는 FCM 푸시(시스템 알림)로 받는다.
         }
         Text("주문 #${o.id} · 문 앞 배송", style = BcType.body14Medium, color = BcColor.Text)
-        // TODO(명세 9장): 피그마 오른쪽 "오늘 오후 6시 예정" 은 예상 시각 필드가 API 에 없어 비워 둔다.
+        // 고객이 고른 희망 시간이다. TODO(명세 9장): 피그마의 "오늘 오후 6시 예정" 같은 예상 시각은 API 에 없다.
+        DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
         if (!canceled) OrderStepper(stepperLabels, o.status.step)
 
         val picked = o.items.count { it.status == ItemStatus.PICKED }
