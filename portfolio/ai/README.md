@@ -39,6 +39,7 @@
 | --- | --- | --- | --- |
 | 12-17 | [영수증·회원권 OCR 비교](2026-12-17-ocr-receipt-membership-comparison.md) | SCRUM-19 | `59a0050` |
 | 12-17 | [영수증 OCR 앱 적용](2026-12-17-receipt-ocr-app.md) | SCRUM-43, 45 | `d4a0a52` `200b7b0` |
+| 12-22 | [기울어진 영수증 읽기](2026-12-22-receipt-tilted-photo.md) | SCRUM-43, 45 | `ae6ec91` |
 
 ### 모델 측정
 
