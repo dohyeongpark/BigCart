@@ -31,7 +31,7 @@ Android 앱의 성능 개선, 구조 변경, 기술 선택 근거를 수치로 �
 | 12-14 | [피그마 화면과 버튼](2026-12-14-figma-screens-and-buttons.md) | SCRUM-47, 15 | `b7c86af` `384b913` `5ad6a55` `954ddba` `09664da` |
 | 12-15 | [모듈 구조](2026-12-15-android-module-structure.md) | SCRUM-42 | `e062d04` |
 | 12-17 | [서버 API 연결](2026-12-17-server-api-connection.md) | SCRUM-28, 14, 15, 16, 52, 43 | `d70be2f` `3415da2` `20efd69` `8ce6b18` `3d60024` `eff9755` `c43ed3a` `91afb25` `49f276a` `e99a498` `a53fb78` |
-| 12-22 | [하단 탭과 키보드 여백](2026-12-22-navigation-and-keyboard.md) | 기록 없음 | `4b9ff60` `24bf99a` `23ff710` |
+| 12-22 | [하단 탭과 키보드 여백](2026-12-22-navigation-and-keyboard.md) | 기록 없음 | `4b9ff60` `24bf99a` `23ff710`, 문서를 고친 커밋 |
 
 ### 상품 찾기, 장바구니, 주문
 

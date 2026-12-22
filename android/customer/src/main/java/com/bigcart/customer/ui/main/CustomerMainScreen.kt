@@ -29,7 +29,7 @@ import com.bigcart.customer.ui.home.ProductSearchScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 
 /**
- * 고객 메인: 하단 탭 5개(홈/카테고리/AI 장보기/소분 구매/마이). 상세 화면들은 NavHost 로 위에 쌓인다.
+ * 고객 메인: 하단 탭 5개(홈/상품 둘러보기/AI 장보기/소분 구매/마이). 상세 화면들은 NavHost 로 위에 쌓인다.
  * 피그마 2026-12-21 PersistentBottomNavigation: "주문내역" 탭 자리를 "소분 구매"가 대신하고, 주문내역은 마이 탭에서 연다.
  * 뒤로가기: 홈이 아닌 탭에서는 홈 탭으로 돌아가고, 홈 탭에서는 처리하지 않아 시스템이 앱을 닫는다
  * (로그인 후 CustomerHome 이 백스택의 맨 아래라서).

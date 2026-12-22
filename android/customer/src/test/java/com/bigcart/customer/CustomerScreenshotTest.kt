@@ -17,8 +17,10 @@ import com.bigcart.core.designsystem.ProductVisual
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -316,6 +318,17 @@ class CustomerScreenshotTest {
             ),
             {}, {},
         )
+    }
+    /** 가장 긴 탭 이름("상품 둘러보기")이 좁은 화면(360dp)과 큰 글자(1.3배)에서도 한 줄로 다 보이는지. */
+    @Test fun bottomNavigation_narrow() = shot("bottomNavigation_narrow") {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        Column(Modifier.width(360.dp)) {
+            listOf(1f, 1.3f).forEach { scale ->
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale),
+                ) { CustomerBottomNavigation(selected = CustomerTab.Category, onSelect = {}) }
+            }
+        }
     }
     @Test fun bottomNavigation_groupBuy() = shot("bottomNavigation_groupBuy") { WithTabs(CustomerTab.GroupBuy) {} }
 

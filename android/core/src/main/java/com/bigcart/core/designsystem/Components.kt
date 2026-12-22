@@ -332,7 +332,7 @@ fun CartIconButton(count: Int, onClick: () -> Unit) {
 
 enum class CustomerTab(val label: String, val icon: ImageVector) {
     Home("홈", BcIcons.navHome),
-    Category("카테고리", BcIcons.navCategory),
+    Category("상품 둘러보기", BcIcons.navCategory),
     AiShopping("AI 장보기", BcIcons.navAi),
     /** 피그마 2026-12-21: "주문내역" 탭 자리를 "소분 구매"가 대신한다. 주문내역은 마이 탭에서 연다. */
     GroupBuy("소분 구매", BcIcons.navGroupBuy),
@@ -400,7 +400,14 @@ private fun CustomerNavItem(tab: CustomerTab, active: Boolean, onClick: () -> Un
         verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterVertically),
     ) {
         Icon(tab.icon, null, modifier = Modifier.size(24.dp), tint = color)
-        Text(tab.label, style = if (active) BcType.caption11.copy(fontWeight = FontWeight.Bold) else BcType.caption11, color = color)
+        // 기기 글자 크기를 키우면 "상품 둘러보기" 가 탭 폭을 넘는다. 넘칠 때만 글자를 줄여 한 줄로 다 보이게 한다.
+        Text(
+            tab.label,
+            style = if (active) BcType.caption11.copy(fontWeight = FontWeight.Bold) else BcType.caption11,
+            color = color,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = BcType.caption11.fontSize, stepSize = 0.5.sp),
+        )
     }
 }
 

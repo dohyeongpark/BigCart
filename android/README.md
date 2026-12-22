@@ -40,7 +40,7 @@ Gradle 8.x 는 JBR 25 에서 실행되지 않는다. Paparazzi 2.0.0-alpha05 이
 - 기준: Figma "BigCart — Android" 의 🎨 Design System 페이지(색·간격·라운드·텍스트 스타일·컴포넌트). 📱 Customer 페이지는 비어 있어서 화면 배치는 기획서 PDF(10~11쪽 ①~④)를 따랐다.
 - `Color.kt`(BcColor·BcSpace·BcRadius), `Type.kt`(BcType), `Theme.kt`(라이트만, 다크는 TODO), `Components.kt`(BcButton, BcChip, StatusBadge, 검색창, 상단바, 하단 탭, FloatingCartBar, 상품 카드, ItemRow, OrderStepper 등), `Catalog.kt`(카테고리·상품 이모지 썸네일).
 - 본문 글꼴은 시스템 한글 글꼴(Noto Sans KR 계열), 브랜드 글자만 Jua(`res/font/jua_regular.ttf`, SIL OFL 1.1)를 넣었다.
-- 고객 화면 구조: `CustomerHome` = 하단 탭 5개(홈·카테고리·AI 장보기·주문내역·마이, `ui/main/CustomerMainScreen.kt`). 상품 상세·장바구니·주문서·주문 상세·알림함은 그 위에 쌓인다.
+- 고객 화면 구조: `CustomerHome` = 하단 탭 5개(홈·상품 둘러보기·AI 장보기·소분 구매·마이, `ui/main/CustomerMainScreen.kt`). 상품 상세·장바구니·주문서·주문 상세·알림함은 그 위에 쌓인다.
 
 ### 금액 표시 규칙
 
