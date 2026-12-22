@@ -166,7 +166,7 @@ CREATE TABLE orders (
   address_lng         DECIMAL(10,7) NOT NULL,
   request_note        VARCHAR(255)  NULL     COMMENT '고객 요청 사항 (쇼퍼 화면에 표시)',
   delivery_date       DATE          NULL     COMMENT '배송 날짜. 앱이 보내기 전의 일반 주문은 NULL',
-  delivery_slot       VARCHAR(10)   NULL     COMMENT '배송 시간대. 예: 14-16. 소분 주문은 NULL',
+  delivery_time       TIME          NULL     COMMENT '고객이 고른 희망 배송 시간. 소분 주문은 NULL',
   fee_rate            DECIMAL(4,3)  NOT NULL COMMENT '예: 0.100',
   discount_rate       DECIMAL(4,3)  NOT NULL DEFAULT 0.000 COMMENT '등급별 수수료 할인율',
   surcharge_applied   BOOLEAN       NOT NULL DEFAULT FALSE,
@@ -198,10 +198,9 @@ CREATE TABLE orders (
   CONSTRAINT ck_orders_cancel_reason CHECK (cancel_reason IS NULL OR cancel_reason IN
     ('CUSTOMER', 'ALL_SOLD_OUT', 'ROOM_LEFT', 'ROOM_DELETED', 'ROOM_NOT_FILLED', 'NO_SHOPPER')),
   CONSTRAINT ck_orders_delivery CHECK (
-    (split_room_id IS NOT NULL AND delivery_date IS NOT NULL AND delivery_slot IS NULL)
-    OR (split_room_id IS NULL AND delivery_date IS NULL AND delivery_slot IS NULL)
-    OR (split_room_id IS NULL AND delivery_date IS NOT NULL AND delivery_slot IS NOT NULL
-        AND delivery_slot IN ('14-16', '16-18', '18-20'))),
+    (split_room_id IS NOT NULL AND delivery_date IS NOT NULL AND delivery_time IS NULL)
+    OR (split_room_id IS NULL AND delivery_date IS NULL AND delivery_time IS NULL)
+    OR (split_room_id IS NULL AND delivery_date IS NOT NULL AND delivery_time IS NOT NULL)),
   CONSTRAINT ck_orders_amounts CHECK (
     item_amount >= 0 AND fee >= 0 AND delivery_fee >= 0 AND approved_amount >= 0
     AND refund_amount >= 0 AND refund_amount <= approved_amount

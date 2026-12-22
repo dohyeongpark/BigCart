@@ -37,7 +37,7 @@ public enum ErrorCode {
     INVALID_STATUS(HttpStatus.CONFLICT, "지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
     // TODO: 앱 ApiErrorCode 에 DELIVERY_SLOT_CLOSED 와 아래 소분 구매 코드 4개 추가를 요청한다.
     //  그전까지 앱은 409 를 UNKNOWN("잠시 후 다시 시도해 주세요.")으로 보여 준다.
-    DELIVERY_SLOT_CLOSED(HttpStatus.CONFLICT, "마감된 배송 시간이에요. 다른 시간을 골라 주세요."),
+    DELIVERY_SLOT_CLOSED(HttpStatus.CONFLICT, "고른 배송 시간을 더는 쓸 수 없어요. 다른 시간을 골라 주세요."),
 
     // 소분 구매
     SPLIT_ROOM_CLOSED(HttpStatus.CONFLICT, "모집이 끝난 방이에요."),

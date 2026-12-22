@@ -1,11 +1,13 @@
 package com.ssafy.bigcart.server.order.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
- * 고객 주문 상세. 앱 OrderDetailDto 와 같은 모양에 deliveryDate·slotId·splitRoom 을 더 준다
+ * 고객 주문 상세. 앱 OrderDetailDto 와 같은 모양에 deliveryDate·deliveryTime·splitRoom 을 더 준다
  * (앱은 모르는 필드를 무시한다).
  *
  * @param receiveType    항상 "DELIVERY". 픽업 수령은 없어졌다. TODO: 앱에서 필드를 지우면 제거
@@ -16,7 +18,7 @@ import java.util.List;
  * @param approvedAmount 주문 때 모의 승인한 결제 예정 금액
  * @param history        상태 이력. 오래된 것부터
  * @param deliveryDate   배송 날짜. 날짜 없이 주문했으면 null
- * @param slotId         배송 시간대. 예: 14-16. 소분 주문이거나 날짜 없이 주문했으면 null
+ * @param deliveryTime   희망 배송 시간. 예: "14:00". 소분 주문이거나 날짜 없이 주문했으면 null
  * @param splitRoom      소분 주문이면 그 방, 일반 주문은 null
  */
 public record OrderDetailDto(
@@ -39,6 +41,6 @@ public record OrderDetailDto(
         int approvedAmount,
         List<OrderStatusHistoryDto> history,
         LocalDate deliveryDate,
-        String slotId,
+        @JsonFormat(pattern = "HH:mm") LocalTime deliveryTime,
         OrderSplitRoomDto splitRoom) {
 }

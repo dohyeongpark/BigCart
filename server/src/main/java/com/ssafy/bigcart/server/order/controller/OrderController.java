@@ -39,8 +39,8 @@ public class OrderController {
     }
 
     @Operation(summary = "주문 생성 (모의 승인)",
-            description = "배송지가 매장 반경 밖이면 OUT_OF_DELIVERY_RANGE. deliveryDate 와 slotId(GET /api/delivery-slots)는 "
-                    + "둘 다 보내거나 둘 다 뺀다. 고를 수 없는 값이면 INVALID_INPUT, 마감된 시간대면 DELIVERY_SLOT_CLOSED")
+            description = "배송지가 매장 반경 밖이면 OUT_OF_DELIVERY_RANGE. deliveryDate(yyyy-MM-dd)와 deliveryTime(HH:mm)은 "
+                    + "둘 다 보내거나 둘 다 뺀다. 고를 수 없는 값이면 INVALID_INPUT, 3시간이 안 남은 시간이면 DELIVERY_SLOT_CLOSED")
     @PostMapping
     public CreateOrderResponseDto createOrder(@LoginUser AuthUser user,
                                               @Valid @RequestBody CreateOrderRequestDto request) {

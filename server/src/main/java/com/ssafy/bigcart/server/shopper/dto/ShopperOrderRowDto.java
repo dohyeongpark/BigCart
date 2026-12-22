@@ -4,6 +4,7 @@ import com.ssafy.bigcart.server.splitroom.domain.SplitRoomStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /** 쇼퍼 API 가 읽는 주문 한 행(orders + 매장·고객·소분 방 정보). */
 public class ShopperOrderRowDto {
@@ -36,7 +37,7 @@ public class ShopperOrderRowDto {
     /** 장 볼 상품 수. 소분 주문이면 방이 나누는 상품 수다. */
     private int itemCount;
     private LocalDate deliveryDate;
-    private String deliverySlot;
+    private LocalTime deliveryTime;
     /** 소분 방 id. 일반 주문은 null 이고, 아래 두 값도 비어 있다. */
     private Long splitRoomId;
     private SplitRoomStatus splitRoomStatus;
@@ -93,8 +94,8 @@ public class ShopperOrderRowDto {
     public void setItemCount(int itemCount) { this.itemCount = itemCount; }
     public LocalDate getDeliveryDate() { return deliveryDate; }
     public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
-    public String getDeliverySlot() { return deliverySlot; }
-    public void setDeliverySlot(String deliverySlot) { this.deliverySlot = deliverySlot; }
+    public LocalTime getDeliveryTime() { return deliveryTime; }
+    public void setDeliveryTime(LocalTime deliveryTime) { this.deliveryTime = deliveryTime; }
     public Long getSplitRoomId() { return splitRoomId; }
     public void setSplitRoomId(Long splitRoomId) { this.splitRoomId = splitRoomId; }
     public SplitRoomStatus getSplitRoomStatus() { return splitRoomStatus; }

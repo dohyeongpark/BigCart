@@ -570,7 +570,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 paidAt, o.getCompletedAt(), o.getCreatedAt(),
                 o.getReceiptMatchCount(), o.getReceiptTotal(),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue(),
-                o.getDeliveryDate(), o.getDeliverySlot(), splitRooms(List.of(o)).get(o.getSplitRoomId()));
+                o.getDeliveryDate(), o.getDeliveryTime(), splitRooms(List.of(o)).get(o.getSplitRoomId()));
     }
 
     private List<ShopperOrderSummaryDto> toSummaries(List<ShopperOrderRowDto> orders) {
@@ -582,7 +582,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return new ShopperOrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
                 customerDisplayName(o), o.getItemCount(), o.getCreatedAt(), destination(o),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue(),
-                o.getDeliveryDate(), o.getDeliverySlot(), splitRoom);
+                o.getDeliveryDate(), o.getDeliveryTime(), splitRoom);
     }
 
     private Map<Long, ShopperSplitRoomDto> splitRooms(List<ShopperOrderRowDto> orders) {

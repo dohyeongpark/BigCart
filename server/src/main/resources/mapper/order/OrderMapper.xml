@@ -67,11 +67,11 @@
 
     <insert id="insertOrder" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO orders (customer_id, store_id, split_room_id, status, address, address_lat, address_lng,
-                            request_note, delivery_date, delivery_slot,
+                            request_note, delivery_date, delivery_time,
                             fee_rate, discount_rate, surcharge_applied,
                             item_amount, fee, delivery_fee, approved_amount)
         VALUES (#{customerId}, #{storeId}, #{splitRoomId}, 'PLACED', #{address}, #{addressLat}, #{addressLng},
-                #{requestNote}, #{deliveryDate}, #{deliverySlot},
+                #{requestNote}, #{deliveryDate}, #{deliveryTime},
                 #{feeRate}, #{discountRate}, #{surchargeApplied},
                 #{itemAmount}, #{fee}, #{deliveryFee}, #{approvedAmount})
     </insert>
@@ -93,7 +93,7 @@
                s.name AS store_name,
                sh.name AS shopper_name, sh.phone AS shopper_phone,
                (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
-               o.delivery_date, o.delivery_slot, o.split_room_id,
+               o.delivery_date, o.delivery_time, o.split_room_id,
                r.title AS room_title, r.status AS room_status,
                (SELECT SUM(rp.bundle_count) FROM split_room_product rp
                  WHERE rp.split_room_id = o.split_room_id) AS room_total_count,

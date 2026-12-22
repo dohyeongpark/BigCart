@@ -1,8 +1,8 @@
 package com.ssafy.bigcart.server.order.dto;
 
-import com.ssafy.bigcart.server.order.domain.DeliverySlot;
 import com.ssafy.bigcart.server.order.domain.OrderLine;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -10,7 +10,7 @@ import java.util.List;
  *
  * @param requestNote  고객 요청 사항. 없으면 null
  * @param deliveryDate 배송 날짜. 앱이 아직 보내지 않는 일반 주문은 null
- * @param deliverySlot 배송 시간대. 소분 주문과 날짜 없는 일반 주문은 null
+ * @param deliveryTime 희망 배송 시간. 소분 주문과 날짜 없는 일반 주문은 null
  * @param splitRoomId  소분 주문이면 방 id, 일반 주문은 null
  */
 public record NewOrderDto(
@@ -22,6 +22,6 @@ public record NewOrderDto(
         double longitude,
         String requestNote,
         LocalDate deliveryDate,
-        DeliverySlot deliverySlot,
+        LocalTime deliveryTime,
         Long splitRoomId) {
 }
