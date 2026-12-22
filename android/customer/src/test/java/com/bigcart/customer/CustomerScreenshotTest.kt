@@ -332,7 +332,7 @@ class CustomerScreenshotTest {
     }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products())) }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, vm = CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products())) }
 
     /** 주문서 시안: 주소를 정해 서버가 배송 가능이라고 답한 상태. */
     @Test fun checkout_filled() = shot("checkout_filled") {

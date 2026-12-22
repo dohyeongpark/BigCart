@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
  * TODO(B-서버): 소분 구매 API 가 아직 없다. 경로·필드는 TODO(명세 9장) 로 정해지면 Remote 저장소를 만든다.
  */
 
-/** 소분 구매 매장. 피그마: 코스트코 대구점, 트레이더스 비산점. */
-data class SplitStore(val id: String, val name: String)
+/** 소분 구매 매장. 매장 API(GET /api/stores)의 코스트코 대구점·대구혁신도시점. [id] 는 서버 매장 id. */
+data class SplitStore(val id: Long, val name: String)
 
 /**
  * 나눌 묶음 상품. [unitPrice] = 묶음가 ÷ 묶음 수량을 100원 단위로 올린 값(서버가 계산해 준다).
@@ -21,14 +21,14 @@ data class SplitStore(val id: String, val name: String)
 data class SplitProduct(
     val id: Long,
     val name: String,
-    /** "250 × 12", "12입" 처럼 이름 뒤에 붙는 규격. */
+    /** 묶음 규격. 예) "250 × 12", "120g x 30개". */
     val spec: String,
     val bundlePrice: Int,
     val bundleCount: Int,
     val unitPrice: Int,
 ) {
-    /** 목록·장바구니에 쓰는 전체 이름. 예) "매운라면 250 × 12", "플레인 베이글 12입". */
-    val fullName: String get() = "$name $spec"
+    /** 목록·장바구니에 쓰는 전체 이름. 상품 API 의 이름에는 규격이 이미 들어 있어 다시 붙이지 않는다. */
+    val fullName: String get() = if (spec in name) name else "$name $spec"
 }
 
 /** 소분 구매 방. 방 하나에 상품이 여러 개일 수 있지만, 목록·상세·수량 선택은 첫 상품([mainProduct]) 기준. */
@@ -37,8 +37,8 @@ data class SplitRoom(
     val title: String,
     val store: SplitStore,
     val products: List<SplitProduct>,
+    /** 지금 참여한 사람 수(방장 포함). 정원은 없고, 묶음 수량이 다 모일 때까지 참여할 수 있다. */
     val memberCount: Int,
-    val memberLimit: Int,
     /** 지금까지 참여자들이 고른 개수(첫 상품 기준). */
     val collectedCount: Int,
     /** 참여자 1명당 배달비. */
@@ -88,9 +88,9 @@ interface GroupBuyRepository {
 
     /** 방 만들기: 매장 고르기. */
     suspend fun stores(): Result<List<SplitStore>>
-    /** 방 만들기: 그 매장에서 나눌 수 있는 상품(검색어로 거름). */
-    suspend fun products(storeId: String, query: String = ""): Result<List<SplitProduct>>
-    suspend fun createRoom(title: String, storeId: String, productIds: List<Long>, memberLimit: Int): Result<SplitRoom>
+    /** 방 만들기: 그 매장에서 나눌 수 있는 상품 전체(이름이 "숫자 x 숫자" 형식인 것만). */
+    suspend fun products(storeId: Long): Result<List<SplitProduct>>
+    suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom>
 
     /** 수량 선택 화면의 금액. */
     suspend fun quote(roomId: Long, quantity: Int): Result<SplitQuote>

@@ -8,6 +8,9 @@ import com.bigcart.customer.data.groupbuy.SplitQuote
 import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.data.groupbuy.SplitTimeSlot
+import com.bigcart.customer.data.groupbuy.toSplitProductOrNull
+import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.ui.category.getAllProducts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,13 +20,13 @@ import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 소분 구매 가짜 데이터. 피그마 2026-12-21 PNG 의 값 그대로. */
+/** 소분 구매 가짜 데이터(처음부터 열려 있는 방·배송 시간대). 매장과 나눌 상품은 상품 API 에서 온다. */
 object FakeGroupBuyData {
     const val DELIVERY_FEE_PER_MEMBER = 3_500
 
-    val costco = SplitStore("costco-daegu", "코스트코 대구점")
-    val traders = SplitStore("traders-bisan", "트레이더스 비산점")
-    val stores = listOf(costco, traders)
+    val costco = SplitStore(1, "코스트코 대구점")
+    val costcoInnovation = SplitStore(2, "코스트코 대구혁신도시점")
+    val stores = listOf(costco, costcoInnovation)
 
     /** 묶음가 ÷ 묶음 수량을 100원 단위로 올림. TODO(B-서버): 서버가 계산해 내려 준다(앱은 표시만). */
     fun unitPriceOf(bundlePrice: Int, bundleCount: Int): Int = ((bundlePrice + bundleCount * 100 - 1) / (bundleCount * 100)) * 100
@@ -32,11 +35,11 @@ object FakeGroupBuyData {
         SplitProduct(id, name, spec, price, count, unitPriceOf(price, count))
 
     val ramen = product(9001, "매운라면", "250 × 12", 25_000, 12)
-    val bagel = product(9002, "플레인 베이글", "12입", 8_990, 12)
-    val products = listOf(ramen, bagel)
+    val yogurt = product(9002, "무가당 그릭요거트", "400g x 6", 21_990, 6)
+    val products = listOf(ramen, yogurt)
 
-    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, listOf(ramen), 2, 4, 4, DELIVERY_FEE_PER_MEMBER)
-    val bagelRoom = SplitRoom(2, "베이글 같이 나눠요", traders, listOf(bagel), 1, 3, 6, DELIVERY_FEE_PER_MEMBER)
+    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, listOf(ramen), 2, 4, DELIVERY_FEE_PER_MEMBER)
+    val yogurtRoom = SplitRoom(2, "그릭요거트 같이 나눠요", costcoInnovation, listOf(yogurt), 1, 3, DELIVERY_FEE_PER_MEMBER)
 
     fun quote(room: SplitRoom, quantity: Int): SplitQuote {
         val items = room.mainProduct.unitPrice * quantity
@@ -55,12 +58,13 @@ object FakeGroupBuyData {
 }
 
 /**
- * 서버 없이 소분 구매 흐름을 모두 눌러 보기 위한 저장소. 메모리에만 둔다(앱을 끄면 처음 상태).
+ * 소분 구매 저장소. 매장·나눌 상품은 상품 API([ProductRepository])에서 읽고,
+ * 방·소액 장바구니·주문은 서버 API 가 없어 메모리에만 둔다(앱을 끄면 처음 상태).
  * TODO(B-서버): RemoteGroupBuyRepository 로 교체(RepositoryModule 의 @Binds 한 줄).
  */
 @Singleton
-class FakeGroupBuyRepository @Inject constructor() : GroupBuyRepository {
-    private val _rooms = MutableStateFlow(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.bagelRoom))
+class FakeGroupBuyRepository @Inject constructor(private val productRepo: ProductRepository) : GroupBuyRepository {
+    private val _rooms = MutableStateFlow(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom))
     override val rooms: Flow<List<SplitRoom>> = _rooms.asStateFlow()
 
     private val _smallCart = MutableStateFlow<SmallCartItem?>(null)
@@ -74,19 +78,17 @@ class FakeGroupBuyRepository @Inject constructor() : GroupBuyRepository {
 
     override suspend fun room(roomId: Long): Result<SplitRoom> = runCatching { find(roomId) }
 
-    override suspend fun stores(): Result<List<SplitStore>> = Result.success(FakeGroupBuyData.stores)
+    override suspend fun stores(): Result<List<SplitStore>> =
+        productRepo.getStores().map { stores -> stores.map { SplitStore(it.id, it.name) } }
 
-    override suspend fun products(storeId: String, query: String): Result<List<SplitProduct>> = runCatching {
-        val q = query.trim()
-        FakeGroupBuyData.products.filter { q.isEmpty() || it.fullName.contains(q) }
-    }
+    override suspend fun products(storeId: Long): Result<List<SplitProduct>> =
+        productRepo.getAllProducts(storeId, category = null, sort = null)
+            .map { list -> list.mapNotNull { it.toSplitProductOrNull(FakeGroupBuyData::unitPriceOf) } }
 
-    override suspend fun createRoom(title: String, storeId: String, productIds: List<Long>, memberLimit: Int): Result<SplitRoom> = runCatching {
-        require(productIds.isNotEmpty()) { "나눌 상품을 골라 주세요." }
-        val store = FakeGroupBuyData.stores.first { it.id == storeId }
-        val products = productIds.map { id -> FakeGroupBuyData.products.first { it.id == id } }
+    override suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom> = runCatching {
+        require(products.isNotEmpty()) { "나눌 상품을 골라 주세요." }
         delay(300)
-        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, products, 1, memberLimit, 0, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER)
+        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, products, 1, 0, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER)
         _rooms.update { listOf(room) + it }
         room
     }
