@@ -472,7 +472,7 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
 class FakeMemberRepository @Inject constructor() : MemberRepository {
     private var nickname: String? = null
 
-    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER, nickname = nickname))
+    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER, stampCount = 1, nickname = nickname, grade = "WELCOME"))
 
     /** 서버 흉내: FakeAuthRepository 의 닉네임 확인과 같은 규칙. */
     override suspend fun updateNickname(nickname: String): Result<Unit> {

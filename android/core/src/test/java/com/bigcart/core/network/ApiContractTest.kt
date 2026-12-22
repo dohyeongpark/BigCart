@@ -154,6 +154,9 @@ class ApiContractTest {
             """{"id":1,"email":"a@b.c","name":"홍길동","nickname":"장보기왕","phone":"010","role":"CUSTOMER","stampCount":0,"grade":"WELCOME"}""",
         )
         assertEquals("장보기왕", named.nickname)
+        assertEquals(0, named.stampCount)
+        assertEquals("웰컴", named.gradeLabel)
+        assertNull(r.gradeLabel)
     }
 
     @Test fun `nickname length rule matches server`() {

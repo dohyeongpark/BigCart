@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -50,16 +51,16 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.CartIconButton
-import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.IconBox
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.designsystem.NotificationAction
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.OrderItemDto
 import com.bigcart.core.network.dto.OrderSummaryDto
 import com.bigcart.core.model.OrderStatus
-import com.bigcart.core.designsystem.toWon
 import com.bigcart.customer.data.repository.OrderRepository
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,12 +87,24 @@ import javax.inject.Inject
 
 data class MyPageUiState(
     val member: MemberDto? = null,
+    /** 회원 정보를 한 번도 못 읽었을 때만 켠다. 전에 읽은 값이 있으면 그 값을 계속 보여 준다. */
+    val memberFailed: Boolean = false,
     val loggedOut: Boolean = false,
     /** 이용 매장 안내 시트용(GET /api/stores). */
     val stores: UiState<List<StoreDto>> = UiState.Loading,
     /** 시안 12-21 "최근 주문" 카드(GET /api/orders/my 의 첫 건). 없으면 카드를 숨긴다. */
     val recentOrder: OrderSummaryDto? = null,
+    /** 최근 주문의 "무항생제 특란 30구 외 2종". 아직 모르면 null 이고 화면은 "상품 N개"로 보여 준다. */
+    val recentOrderTitle: String? = null,
+    /** 종 아이콘 빨간 점(안 읽은 알림이 있을 때만). */
+    val hasUnread: Boolean = false,
 )
+
+/** 주문 품목을 한 줄로 줄인다: 첫 상품 이름 + 나머지 종류 수. 품목이 없으면 null. */
+internal fun orderTitle(items: List<OrderItemDto>): String? {
+    val first = items.firstOrNull() ?: return null
+    return if (items.size == 1) first.name else "${first.name} 외 ${items.size - 1}종"
+}
 
 /** 마이 탭에서 띄우는 시트. */
 enum class MySheet { Stores, Privacy }
@@ -113,10 +126,27 @@ class MyPageViewModel @Inject constructor(
 
     /** 화면이 열릴 때와 닉네임을 바꾸고 돌아왔을 때 다시 읽는다. */
     fun loadMember() {
-        viewModelScope.launch { members.getMe().onSuccess { m -> _state.update { it.copy(member = m) } } }
         viewModelScope.launch {
-            orders?.getMyOrders()?.onSuccess { list -> _state.update { it.copy(recentOrder = list.maxByOrNull { o -> o.createdAt }) } }
+            members.getMe()
+                .onSuccess { m -> _state.update { it.copy(member = m, memberFailed = false) } }
+                .onFailure { _state.update { it.copy(memberFailed = it.member == null) } }
         }
+        viewModelScope.launch { loadRecentOrder() }
+        viewModelScope.launch {
+            val unread = members.getNotifications().getOrNull()?.any { !it.read } ?: false
+            _state.update { it.copy(hasUnread = unread) }
+        }
+    }
+
+    // TODO(B-서버): 주문 목록 응답에 대표 상품 이름이 생기면 상세를 따로 읽지 않는다.
+    private suspend fun loadRecentOrder() {
+        val recent = (orders ?: return).getMyOrders().getOrElse { return }.maxByOrNull { it.createdAt }
+        _state.update {
+            it.copy(recentOrder = recent, recentOrderTitle = it.recentOrderTitle.takeIf { _ -> it.recentOrder?.id == recent?.id })
+        }
+        if (recent == null) return
+        val title = orders.getOrder(recent.id).getOrNull()?.let { orderTitle(it.items) } ?: return
+        _state.update { if (it.recentOrder?.id == recent.id) it.copy(recentOrderTitle = title) else it }
     }
 
     fun loadStores() = viewModelScope.launch {
@@ -181,36 +211,30 @@ fun MyPageContent(
     onOrder: (Long) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
-            DetailTopAppBar("마이", onBack = null, actions = { CartIconButton(cartCount, onCart) })
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BcCard {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(52.dp).background(BcColor.InfoSurface, CircleShape), contentAlignment = Alignment.Center) {
-                            val initial = s.member?.name?.take(1)
-                            if (initial != null) Text(initial, style = BcType.title18, color = BcColor.Primary)
-                            else Icon(BcIcons.person, null, tint = BcColor.Primary)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            // 닉네임이 있으면 닉네임, 없으면 가린 이름(서버 GET /api/members/me 의 nickname).
-                            Text(s.member?.let { "${it.nickname ?: NameMasker.mask(it.name)}님" } ?: "불러오는 중", style = BcType.title18, color = BcColor.Text)
-                            Text(s.member?.email ?: "", style = BcType.caption12, color = BcColor.Sub)
-                        }
-                        if (s.member != null) {
-                            BcButton(if (s.member.nickname == null) "닉네임 설정" else "닉네임 변경", onNickname, type = BcButtonType.Text)
-                        }
-                    }
-                }
+        Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = BcSpace.lg.dp, end = BcSpace.xs.dp, top = BcSpace.sm.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("마이", style = BcType.title24, color = BcColor.Text, modifier = Modifier.weight(1f))
+                CartIconButton(cartCount, onCart)
+                NotificationAction(onNotifications, hasUnread = s.hasUnread)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                ProfileCard(s.member, s.memberFailed)
                 // 시안 12-21 "내 쇼핑": 주문내역 · 찜 내역 카드, 그 아래 "최근 주문".
                 Text("내 쇼핑", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.padding(top = BcSpace.sm.dp))
                 ShoppingCard(Icons.AutoMirrored.Outlined.ReceiptLong, "주문내역", "지난 주문을 확인하고 다시 담을 수 있어요", onOrders)
                 ShoppingCard(Icons.Outlined.FavoriteBorder, "찜 내역", "찜한 상품을 한곳에서 확인해요.", onWishlist)
                 s.recentOrder?.let { o ->
                     Text("최근 주문", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.padding(top = BcSpace.sm.dp))
-                    RecentOrderCard(o) { onOrder(o.id) }
+                    RecentOrderCard(o, s.recentOrderTitle) { onOrder(o.id) }
                 }
                 BcCard {
                     Column {
+                        if (s.member != null) {
+                            MenuRow(BcIcons.person, if (s.member.nickname == null) "닉네임 설정" else "닉네임 변경", onNickname)
+                        }
                         MenuRow(Icons.Outlined.Notifications, "알림함", onNotifications)
                         MenuRow(Icons.Outlined.Storefront, "이용 매장 안내", { onSheet(MySheet.Stores) })
                         MenuRow(Icons.Outlined.Shield, "개인정보 처리방침", { onSheet(MySheet.Privacy) })
@@ -228,6 +252,44 @@ fun MyPageContent(
             MySheet.Stores -> StoresSheet(s.stores, onRetryStores, onDismiss = { onSheet(null) })
             MySheet.Privacy -> PrivacySheet(onDismiss = { onSheet(null) })
             null -> Unit
+        }
+    }
+}
+
+/**
+ * 프로필 카드: 이름 · 등급 · 내 스탬프(시안 customerMyScreen).
+ * 스탬프 수와 등급은 서버가 준 값만 보여 준다. 0개도 "0개"로 보이고, 아직 못 읽었으면 0과 헷갈리지 않게 "-"로 둔다.
+ */
+@Composable
+private fun ProfileCard(member: MemberDto?, failed: Boolean) {
+    BcCard(Modifier.fillMaxWidth(), background = BcColor.InfoSurface, bordered = false) {
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                Box(Modifier.size(48.dp).background(BcColor.Background, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(BcIcons.person, null, tint = BcColor.Primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    // 닉네임이 있으면 닉네임, 없으면 가린 이름(서버 GET /api/members/me 의 nickname).
+                    val name = when {
+                        member != null -> "${member.nickname ?: NameMasker.mask(member.name)} 님"
+                        failed -> "회원 정보를 불러오지 못했어요"
+                        else -> "불러오는 중"
+                    }
+                    Text(name, style = BcType.title20, color = BcColor.Navy)
+                    if (member != null) {
+                        Text("BigCart ${member.gradeLabel ?: "회원"}", style = BcType.body14Regular, color = BcColor.Sub)
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.button.dp)).background(BcColor.Background).padding(BcSpace.lg.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+            ) {
+                Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
+                Text("내 스탬프", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                Text(member?.let { "${it.stampCount}개" } ?: "-", style = BcType.title20, color = BcColor.Navy)
+            }
         }
     }
 }
@@ -314,11 +376,11 @@ private fun ShoppingCard(icon: ImageVector, title: String, body: String, onClick
     }
 }
 
-/** 시안 12-21 "최근 주문" 카드: 매장 · 상태 배지 · "상품 N개" · 주문 #id. 품목 이름은 목록 응답에 없어 개수로 대신한다. */
+/** 시안 12-21 "최근 주문" 카드: 매장 · 상태 배지 · 상품 요약 · 주문 #id. 상품 이름을 못 읽었으면([title] 이 null) "상품 N개"로 대신한다. */
 @Composable
-private fun RecentOrderCard(o: OrderSummaryDto, onClick: () -> Unit) {
+private fun RecentOrderCard(o: OrderSummaryDto, title: String?, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Background)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface)
             .clickable(onClick = onClick).padding(BcSpace.lg.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
@@ -331,11 +393,10 @@ private fun RecentOrderCard(o: OrderSummaryDto, onClick: () -> Unit) {
                     .background(if (done) BcColor.SuccessSurface else if (canceled) BcColor.ErrorSurface else BcColor.InfoSurface)
                     .padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
             ) {
-                Text(o.status.label, style = BcType.label12, color = if (done) BcColor.SuccessText else if (canceled) BcColor.ErrorText else BcColor.Primary)
+                Text(if (done) "배달 완료" else o.status.label, style = BcType.label12, color = if (done) BcColor.SuccessText else if (canceled) BcColor.ErrorText else BcColor.Primary)
             }
         }
-        // TODO(B-서버): 주문 목록 응답에 대표 상품 이름이 없어 "상품 N개"로 보여 준다(시안: "무항생제 특란 30구 외 2종").
-        Text("상품 ${o.itemCount}개 · ${o.totalAmount.toWon()}", style = BcType.body15Regular, color = BcColor.Text)
+        Text(title ?: "상품 ${o.itemCount}개", style = BcType.body15Regular, color = BcColor.Text)
         Text("주문 #${o.id}", style = BcType.caption12, color = BcColor.Sub)
     }
 }

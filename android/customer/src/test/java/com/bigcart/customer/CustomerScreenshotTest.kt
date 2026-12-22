@@ -297,6 +297,24 @@ class CustomerScreenshotTest {
 
     @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList())).also { it.loadMember() }) } }
 
+    /** 시안 customerMyScreen 과 같은 값: 스탬프 1개, 배달 완료 주문. */
+    @Test fun myPage_stamp() = shot("myPage_stamp") { MyPageSample(stampCount = 1) }
+
+    /** 새 회원: 스탬프 0개도 "0개"로 보인다. */
+    @Test fun myPage_stampZero() = shot("myPage_stampZero") { MyPageSample(stampCount = 0) }
+
+    @Composable
+    private fun MyPageSample(stampCount: Int) = WithTabs(CustomerTab.My) {
+        MyPageContent(
+            MyPageUiState(
+                member = MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER, stampCount, nickname = "민지", grade = "WELCOME"),
+                recentOrder = OrderSummaryDto(1024, "코스트코 대구점", OrderStatus.COMPLETED, 41_870, "2026-12-08T18:20:00", 3),
+                recentOrderTitle = "무항생제 특란 30구 외 2종",
+            ),
+            null, {}, {}, {}, {},
+        )
+    }
+
     @Test fun myPage_stores() = shot("myPage_stores") {
         MyPageContent(MyPageUiState(stores = UiState.Success(FakeData.stores)), MySheet.Stores, {}, {}, {}, {})
     }
