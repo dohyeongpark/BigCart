@@ -9,11 +9,13 @@ import java.time.LocalDateTime;
  *
  * @param authorNickname 작성자 닉네임. 정하지 않았으면 null
  * @param authorName     작성자 실명. 응답에 그대로 내보내지 않는다
+ * @param authorProfileImageUrl 작성자 프로필 사진 주소. 없으면 null
  */
 public record ProductReviewRowDto(
         long id,
         String authorNickname,
         String authorName,
+        String authorProfileImageUrl,
         int rating,
         String content,
         LocalDateTime createdAt) {
@@ -21,6 +23,6 @@ public record ProductReviewRowDto(
     /** 작성자는 닉네임이 있으면 닉네임, 없으면 이름을 가린 값("정○○")으로 보여준다. */
     public ProductReviewDto toDto() {
         String author = NameMasker.displayName(authorNickname, authorName);
-        return new ProductReviewDto(id, author, rating, content, createdAt);
+        return new ProductReviewDto(id, author, authorProfileImageUrl, rating, content, createdAt);
     }
 }

@@ -3,7 +3,7 @@
 <mapper namespace="com.ssafy.bigcart.server.member.mapper.MemberMapper">
 
     <sql id="columns">
-        id, email, password_hash, name, nickname, phone, role, stamp_count, fcm_token, created_at
+        id, email, password_hash, name, nickname, profile_image_url, phone, role, stamp_count, fcm_token, created_at
     </sql>
 
     <select id="findByEmail" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
@@ -16,6 +16,13 @@
         SELECT <include refid="columns"/>
         FROM users
         WHERE id = #{id}
+    </select>
+
+    <select id="findByIdForUpdate" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
+        SELECT <include refid="columns"/>
+        FROM users
+        WHERE id = #{id}
+        FOR UPDATE
     </select>
 
     <select id="existsByEmail" resultType="boolean">
@@ -47,6 +54,10 @@
 
     <update id="updateNickname">
         UPDATE users SET nickname = #{nickname} WHERE id = #{userId}
+    </update>
+
+    <update id="updateProfileImageUrl">
+        UPDATE users SET profile_image_url = #{profileImageUrl} WHERE id = #{userId}
     </update>
 
     <update id="updateFcmToken">

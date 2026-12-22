@@ -104,10 +104,10 @@ server/
 | 패키지 | 주요 클래스 | 하는 일 |
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role` | JWT 발급·검증, `@LoginUser` 로 로그인 사용자 주입, 역할 검사 |
-| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
+| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`, `/uploads/profile`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
 | `global/error` | `ErrorCode`(28개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·이메일당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관). 비밀번호는 UTF-8 72바이트 이하 |
-| `member` | `MemberServiceImpl`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
+| `member` | `MemberServiceImpl`, `ProfileImageStorage`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, 프로필 사진 올리기·바꾸기·지우기, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
 | `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
 | `admin` | `AdminController`, `AdminSessionInterceptor` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려) |
 | `store` | `StoreServiceImpl` | 매장 목록 |
@@ -393,10 +393,12 @@ sequenceDiagram
 |---|---|---|---|---|
 | `membership/` | 쇼퍼 회원권 사진 (`image/*` 만 받음) | `{userId}-{uuid}.{확장자}` | 관리자 세션 (`/admin/memberships/{id}/photo`) | 승인·반려 커밋 뒤 |
 | `door/` | 문 앞 배달 사진 (`image/*` 만 받음) | `{orderId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 롤백되면 새 파일 |
+| `profile/` | 회원 프로필 사진 (`image/jpeg`·`image/png`·`image/webp` 만 받음) | `{userId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 바꾸거나 지운 커밋 뒤 옛 파일, 롤백되면 새 파일 |
 
 - 위치는 `bigcart.upload-dir`(운영은 Docker 볼륨 `uploads` 를 `/app/uploads` 에 연결).
-- `WebMvcConfig` 는 허용 목록 폴더(`door`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
-- DB 에는 `/uploads/폴더/파일명` 경로만 저장한다(`orders.delivery_photo_url`, `shopper_membership.card_image_url`).
+- `WebMvcConfig` 는 허용 목록 폴더(`door`, `profile`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
+- DB 에는 `/uploads/폴더/파일명` 경로만 저장한다(`orders.delivery_photo_url`, `users.profile_image_url`, `shopper_membership.card_image_url`).
+- 프로필 사진을 바꾸거나 지울 때는 `users` 행을 `FOR UPDATE` 로 잠그고 옛 주소를 읽는다. 같은 회원의 요청이 겹쳐도 DB 가 가리키는 파일 하나만 남는다.
 - 영수증 사진은 받지 않는다(2026-12-21). 이전에 올라온 파일은 운영 볼륨의 `receipt/` 폴더에 남아 있다. 더는 공개하지 않으니 필요 없으면 직접 지운다.
 
 ---
@@ -408,7 +410,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | 테이블 | 내용 |
 |---|---|
 | `app_setting` | 키-값 설정: `fee_rate` 0.10, `delivery_fee` 3500, `surcharge_fee` 4500, `surcharge_on`, `catalog_version` |
-| `users` | 고객·쇼퍼·관리자(`role`), BCrypt 비밀번호, 닉네임(UNIQUE), `stamp_count`, `fcm_token` |
+| `users` | 고객·쇼퍼·관리자(`role`), BCrypt 비밀번호, 닉네임(UNIQUE), 프로필 사진 경로, `stamp_count`, `fcm_token` |
 | `shopper_membership` | 회원권 제출 이력. 최신 줄이 현재 상태 |
 | `store` | 매장 2곳: 좌표, 도착 반경 200m, 배달 반경 20km |
 | `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
@@ -428,7 +430,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `user_address` | 고객별 배송지. 최대 10개, 기본 배송지는 하나(`uk_user_address_default`) |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 16개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 19개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -464,7 +466,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`, `GET /api/auth/nickname-check`, `POST /api/auth/login` | - |
 | 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - |
 | 인증 | `POST /api/auth/logout` | 로그인 |
-| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/fcm-token` | 로그인 |
+| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 |
 | 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - |
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 |
@@ -484,7 +486,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 소분 구매를 더한 뒤 기준 33개 클래스 243개 모두 통과(로컬 Windows, 약 200초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -492,7 +494,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간대 마감, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
 | 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
-| 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
+| 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간대, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 

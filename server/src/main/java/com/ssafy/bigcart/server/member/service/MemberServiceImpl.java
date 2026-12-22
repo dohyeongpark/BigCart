@@ -10,26 +10,24 @@ import com.ssafy.bigcart.server.member.mapper.MemberMapper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @Transactional
 public class MemberServiceImpl implements MemberService {
 
     private final MemberMapper memberMapper;
+    private final ProfileImageStorage profileImageStorage;
 
-    public MemberServiceImpl(MemberMapper memberMapper) {
+    public MemberServiceImpl(MemberMapper memberMapper, ProfileImageStorage profileImageStorage) {
         this.memberMapper = memberMapper;
+        this.profileImageStorage = profileImageStorage;
     }
 
     @Override
     @Transactional(readOnly = true)
     public MeResponseDto getMe(AuthUser user) {
-        MemberDto member = memberMapper.findById(user.id());
-        if (member == null) {
-            // 토큰은 유효하지만 계정이 없어진 경우
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
-        return MeResponseDto.from(member);
+        return MeResponseDto.from(requireMember(memberMapper.findById(user.id())));
     }
 
     @Override
@@ -44,9 +42,34 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    public MeResponseDto updateProfileImage(AuthUser user, MultipartFile image) {
+        MemberDto member = requireMember(memberMapper.findByIdForUpdate(user.id()));
+        String oldUrl = member.getProfileImageUrl();
+        member.setProfileImageUrl(profileImageStorage.save(user.id(), image));
+        memberMapper.updateProfileImageUrl(user.id(), member.getProfileImageUrl());
+        profileImageStorage.deleteAfterCommit(oldUrl);
+        return MeResponseDto.from(member);
+    }
+
+    @Override
+    public void deleteProfileImage(AuthUser user) {
+        MemberDto member = requireMember(memberMapper.findByIdForUpdate(user.id()));
+        memberMapper.updateProfileImageUrl(user.id(), null);
+        profileImageStorage.deleteAfterCommit(member.getProfileImageUrl());
+    }
+
+    @Override
     public void updateFcmToken(AuthUser user, String token) {
         // 같은 폰에서 로그아웃 없이 계정을 바꾸면 앞 계정에 토큰이 남아 그 계정 알림이 이 폰으로 온다
         memberMapper.clearFcmTokenOfOthers(user.id(), token);
         memberMapper.updateFcmToken(user.id(), token);
+    }
+
+    private static MemberDto requireMember(MemberDto member) {
+        if (member == null) {
+            // 토큰은 유효하지만 계정이 없어진 경우
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        return member;
     }
 }
