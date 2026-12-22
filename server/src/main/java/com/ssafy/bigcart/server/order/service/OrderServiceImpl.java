@@ -7,8 +7,6 @@ import com.ssafy.bigcart.server.global.error.ErrorCode;
 import com.ssafy.bigcart.server.notification.service.NotificationService;
 import com.ssafy.bigcart.server.order.domain.DeliveryAvailability;
 import com.ssafy.bigcart.server.order.domain.DeliverySchedule;
-import com.ssafy.bigcart.server.order.domain.DeliverySlot;
-import com.ssafy.bigcart.server.order.domain.DeliveryWindow;
 import com.ssafy.bigcart.server.order.domain.OrderLine;
 import com.ssafy.bigcart.server.order.domain.OrderStateMachine;
 import com.ssafy.bigcart.server.order.domain.OrderStatus;
@@ -16,7 +14,6 @@ import com.ssafy.bigcart.server.order.domain.PriceQuote;
 import com.ssafy.bigcart.server.order.dto.CreateOrderRequestDto;
 import com.ssafy.bigcart.server.order.dto.CreateOrderResponseDto;
 import com.ssafy.bigcart.server.order.dto.DeliveryDateDto;
-import com.ssafy.bigcart.server.order.dto.DeliverySlotDto;
 import com.ssafy.bigcart.server.order.dto.NewOrderDto;
 import com.ssafy.bigcart.server.order.dto.OrderDetailDto;
 import com.ssafy.bigcart.server.order.dto.OrderItemRequestDto;
@@ -33,7 +30,7 @@ import com.ssafy.bigcart.server.stamp.service.StampService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Arrays;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,10 +85,7 @@ public class OrderServiceImpl implements OrderService {
         user.requireRole(Role.CUSTOMER);
         LocalDateTime now = LocalDateTime.now(clock);
         return DeliverySchedule.openDates(now).stream()
-                .map(date -> new DeliveryDateDto(date, Arrays.stream(DeliverySlot.values())
-                        .map(slot -> new DeliverySlotDto(slot.id(), slot.start().toString(), slot.end().toString(),
-                                new DeliveryWindow(date, slot).isClosed(now)))
-                        .toList()))
+                .map(date -> new DeliveryDateDto(date, DeliverySchedule.openTimes(date, now)))
                 .toList();
     }
 
@@ -102,26 +96,26 @@ public class OrderServiceImpl implements OrderService {
         List<OrderLine> lines = loadLines(request.items());
         long orderId = placer.place(new NewOrderDto(user.id(), store, lines, request.address(),
                 request.latitude(), request.longitude(), request.requestNote(),
-                request.deliveryDate(), chosenSlot(request.deliveryDate(), request.slotId()), null));
+                request.deliveryDate(), chosenTime(request.deliveryDate(), request.deliveryTime()), null));
         notificationService.notifyOrderStatus(orderId, OrderStatus.PLACED);
         notificationService.notifyNewOrder(orderId, store.getName(), lines.size());
         return new CreateOrderResponseDto(orderId);
     }
 
-    /** 고객이 고른 시간대. 날짜와 시간대를 둘 다 보내지 않았으면 null. */
-    private DeliverySlot chosenSlot(LocalDate date, String slotId) {
-        if (date == null && slotId == null) {
+    /** 고객이 고른 희망 배송 시간. 날짜와 시간을 둘 다 보내지 않았으면 null. */
+    private LocalTime chosenTime(LocalDate date, LocalTime time) {
+        if (date == null && time == null) {
             return null;
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        DeliverySlot slot = DeliverySlot.find(slotId).orElse(null);
-        if (slot == null || date == null || !DeliverySchedule.isDeliveryDate(date, now)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "배송 날짜와 시간대를 다시 골라 주세요.");
+        if (date == null || time == null
+                || !DeliverySchedule.isDeliveryDate(date, now) || !DeliverySchedule.isDeliveryTime(time)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "배송 날짜와 시간을 다시 골라 주세요.");
         }
-        if (new DeliveryWindow(date, slot).isClosed(now)) {
+        if (DeliverySchedule.isTooSoon(date, time, now)) {
             throw new BusinessException(ErrorCode.DELIVERY_SLOT_CLOSED);
         }
-        return slot;
+        return time;
     }
 
     // ---- 조회 ----
@@ -133,7 +127,7 @@ public class OrderServiceImpl implements OrderService {
         return mapper.selectOrdersByCustomer(user.id()).stream()
                 .map(o -> new OrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), o.currentAmount(),
                         o.getCreatedAt(), o.getItemCount(), o.getRefundAmount(),
-                        o.getDeliveryDate(), o.getDeliverySlot(), o.getSplitRoom()))
+                        o.getDeliveryDate(), o.getDeliveryTime(), o.getSplitRoom()))
                 .toList();
     }
 
@@ -208,6 +202,6 @@ public class OrderServiceImpl implements OrderService {
                 o.getShopperName(), o.getShopperPhone(), mapper.selectItems(o.getId()),
                 o.getItemAmount(), o.getFee(), o.getDeliveryFee(), o.getRefundAmount(), o.currentAmount(),
                 o.getAddress(), null, o.getCreatedAt(), o.getRequestNote(), o.getApprovedAmount(),
-                mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliverySlot(), o.getSplitRoom());
+                mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliveryTime(), o.getSplitRoom());
     }
 }

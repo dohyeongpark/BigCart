@@ -1,7 +1,9 @@
 package com.ssafy.bigcart.server.shopper.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /**
  * 쇼퍼 주문 목록 한 줄. 앱 core/network/dto/ShopperDto.kt 의 ShopperOrderSummaryDto 와 같은 모양이다.
@@ -12,7 +14,7 @@ import java.time.LocalDateTime;
  * @param storeLatitude  매장 위도. 앱이 매장까지 거리·도착 알림에 쓴다.
  * @param storeLongitude 매장 경도
  * @param deliveryDate   배송 날짜. 고르지 않은 일반 주문은 null
- * @param slotId         배송 시간대. 예: "14-16". 소분 주문과 고르지 않은 일반 주문은 null
+ * @param deliveryTime   희망 배송 시간. 예: "14:00". 소분 주문과 고르지 않은 일반 주문은 null
  * @param splitRoom      소분 방. 일반 주문은 null
  */
 public record ShopperOrderSummaryDto(
@@ -27,6 +29,6 @@ public record ShopperOrderSummaryDto(
         double storeLatitude,
         double storeLongitude,
         LocalDate deliveryDate,
-        String slotId,
+        @JsonFormat(pattern = "HH:mm") LocalTime deliveryTime,
         ShopperSplitRoomDto splitRoom) {
 }

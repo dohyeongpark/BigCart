@@ -114,7 +114,7 @@ server/
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryGenerator`, `GmsReviewSummaryClient` | 후기 쓰기·고치기·지우기, A02 요약 |
-| `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간대, 상태 전이·금액·환불·배달 거리 규칙. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다 |
+| `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간, 상태 전이·금액·환불·배달 거리 규칙. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다 |
 | `splitroom` | `SplitRoomServiceImpl`, `SplitRoomAutoCancelScheduler`, `domain` 아래 규칙 클래스 | 소분 방 만들기·목록·상세·삭제, 참여·수량 수정·나가기, 1분마다 자동 취소 |
 | `shopper` | `ShopperOrderServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명 |
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
@@ -232,7 +232,7 @@ stateDiagram-v2
 - **잠그는 순서**: 방이나 방의 주문을 바꾸는 요청은 고객·쇼퍼·자동 취소 모두 `SplitRoomMapper.lockRoom` 을 가장 먼저 부른다. 그다음은 주문, 상품, 고객 순서다. 트랜잭션은 `READ_COMMITTED` 다. MySQL 기본값은 첫 조회 시점을 계속 보여 줘서, 잠그기 전에 조회가 하나라도 있으면 기다리는 동안 바뀐 주문과 품목을 못 본다.
 - **자동 취소**: `SplitRoomAutoCancelScheduler` 가 매분 닫을 방을 찾아 방마다 따로 트랜잭션을 열고, 잠근 뒤 조건을 다시 확인한다. 두 번 돌아도 결과가 같다.
 - **시각**: 배송일과 마감은 `Clock` 빈으로 판단한다. 테스트는 `TestClock` 으로 날짜를 멈춘다.
-- **배송 날짜와 시간대**: 소분 주문은 방의 배송일만 있고 시간대를 정하지 않는다(`delivery_slot` 은 NULL). 일반 주문은 오늘부터 2주 후까지의 날짜와 시간대를 고른다. 요일 제한은 없다(`GET /api/delivery-slots`, `DeliverySchedule`). 앱이 보내기 전까지 일반 주문의 `delivery_date`·`delivery_slot` 은 NULL 이다.
+- **배송 날짜와 시간**: 소분 주문은 방의 배송일만 있고 시간을 정하지 않는다(`delivery_time` 은 NULL). 일반 주문은 오늘부터 2주 후까지의 날짜와 11:00~20:00 정각 중 3시간 뒤부터의 시간을 고르고, 앱이 고른 시간을 그대로 보낸다. 요일 제한은 없다(`GET /api/delivery-slots`, `DeliverySchedule`). 앱이 보내기 전에 받은 일반 주문의 `delivery_date`·`delivery_time` 은 NULL 이다.
 
 ---
 
@@ -416,7 +416,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
 | `product_description` | 상품 설명(코스트코 몰 설명에서 배송 안내를 뺀 글자). 설명이 있는 상품만 1줄 |
 | `product_notice` | 상품정보제공 고시 항목. 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 줄 |
-| `orders` | 주문: 상태, 소분 방 번호(일반 주문은 NULL), 배송지와 좌표, 배송 날짜와 시간대(소분 주문은 시간대가 NULL), 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증 숫자(일치 품목 수·합계), 문 앞 사진 |
+| `orders` | 주문: 상태, 소분 방 번호(일반 주문은 NULL), 배송지와 좌표, 배송 날짜와 시간(소분 주문은 시간이 NULL), 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증 숫자(일치 품목 수·합계), 문 앞 사진 |
 | `split_room` | 소분 방: 매장, 방장, 제목, 상태, 배송일, 모집 마감 |
 | `split_room_product` | 소분 방에서 나누는 상품과 방을 만든 때의 묶음 가격·낱개 수·개당 가격 |
 | `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태, 영수증 줄 금액(`receipt_price`) |
@@ -430,7 +430,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `user_address` | 고객별 배송지. 최대 10개, 기본 배송지는 하나(`uk_user_address_default`) |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 19개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 21개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -491,11 +491,11 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 종류 | 테스트 | 내용 |
 |---|---|---|
 | 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
-| 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간대 마감, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
+| 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
 | 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
-| 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간대, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
+| 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
@@ -510,7 +510,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 코드에서 `TODO` 로 검색한다 (2026-12-19 기준).
 
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
-- 앱이 주문에 배송 날짜와 시간대를 보내기 시작하면 필수로 바꾸기 (`CreateOrderRequestDto`, 2026-12-22 추가).
+- 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`, 2026-12-22 추가).
 - 앱 `ApiErrorCode` 에 `DELIVERY_SLOT_CLOSED` 와 소분 구매 코드 4개 추가를 요청하기 (`ErrorCode`, 2026-12-22 추가).
 - 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
 - 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).

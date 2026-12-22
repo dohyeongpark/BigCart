@@ -20,7 +20,7 @@ public interface OrderService {
 
     /**
      * 견적과 같은 계산으로 모의 승인하고 PLACED 주문을 만든다. 반경 밖이면 OUT_OF_DELIVERY_RANGE.
-     * 배송 날짜와 시간대는 둘 다 없어도 된다. 하나만 있거나 고를 수 없는 값이면 INVALID_INPUT, 마감됐으면 DELIVERY_SLOT_CLOSED.
+     * 배송 날짜와 시간은 둘 다 없어도 된다. 하나만 있거나 고를 수 없는 값이면 INVALID_INPUT, 3시간이 안 남았으면 DELIVERY_SLOT_CLOSED.
      */
     CreateOrderResponseDto createOrder(AuthUser user, CreateOrderRequestDto request);
 

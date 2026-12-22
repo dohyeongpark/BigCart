@@ -122,7 +122,7 @@ class ShopperSplitRoomApiIntegrationTest {
                     .asArray().containsExactly((int) first);
             String row = "$[?(@.id == " + first + ")]";
             json.assertThat().extractingPath(row + ".deliveryDate").asArray().containsExactly("2026-12-26");
-            json.assertThat().extractingPath(row + ".slotId").asArray().containsExactly((Object) null);
+            json.assertThat().extractingPath(row + ".deliveryTime").asArray().containsExactly((Object) null);
             json.assertThat().extractingPath(row + ".splitRoom").asArray().containsExactly(Map.of(
                     "roomId", (int) room, "title", "라면 한 봉지도 좋아요", "status", "PLACED",
                     "products", List.of(Map.of("productId", 124, "productName", "농심 신라면 120g x 30개",
@@ -133,7 +133,7 @@ class ShopperSplitRoomApiIntegrationTest {
             json.assertThat().extractingPath("$[?(@.id == " + otherOrders.getFirst() + ")].splitRoom.orders[*].orderId")
                     .asArray().containsExactlyElementsOf(ints(otherOrders));
             String normalRow = "$[?(@.id == " + normal + ")]";
-            json.assertThat().extractingPath(normalRow + ".slotId").asArray().containsExactly("16-18");
+            json.assertThat().extractingPath(normalRow + ".deliveryTime").asArray().containsExactly("16:00");
             json.assertThat().extractingPath(normalRow + ".splitRoom").asArray().containsExactly((Object) null);
         });
 
@@ -142,7 +142,7 @@ class ShopperSplitRoomApiIntegrationTest {
             json.assertThat().extractingPath("$.customerPhone").isNull();
             json.assertThat().extractingPath("$.address").isEqualTo("대구광역시 북구");
             json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
-            json.assertThat().extractingPath("$.slotId").isNull();
+            json.assertThat().extractingPath("$.deliveryTime").isNull();
             json.assertThat().extractingPath("$.splitRoom.orders[*].orderId")
                     .asArray().containsExactly((int) first, (int) second);
         });
@@ -608,7 +608,7 @@ class ShopperSplitRoomApiIntegrationTest {
         order.put("address_lat", new BigDecimal("35.8945000"));
         order.put("address_lng", new BigDecimal("128.6205000"));
         order.put("delivery_date", "2026-12-26");
-        order.put("delivery_slot", roomId == null ? "16-18" : null);
+        order.put("delivery_time", roomId == null ? "16:00" : null);
         order.put("fee_rate", new BigDecimal("0.100"));
         order.put("item_amount", itemAmount);
         order.put("fee", fee);

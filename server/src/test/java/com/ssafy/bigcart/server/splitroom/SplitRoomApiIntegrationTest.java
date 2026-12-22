@@ -358,7 +358,7 @@ class SplitRoomApiIntegrationTest {
                 .containsEntry("store_id", 1L).containsEntry("split_room_id", roomId)
                 .containsEntry("item_amount", 2700).containsEntry("fee", 300)
                 .containsEntry("delivery_fee", 3500).containsEntry("approved_amount", 6500)
-                .containsEntry("delivery_slot", null).containsEntry("request_note", "벨 눌러 주세요");
+                .containsEntry("delivery_time", null).containsEntry("request_note", "벨 눌러 주세요");
         assertThat(order.get("delivery_date")).hasToString("2026-12-26");
         assertThat(jdbc.queryForMap("SELECT product_id, product_name, quantity, unit_price FROM order_item"
                 + " WHERE order_id = ?", orderId)).containsEntry("product_id", RAMEN)

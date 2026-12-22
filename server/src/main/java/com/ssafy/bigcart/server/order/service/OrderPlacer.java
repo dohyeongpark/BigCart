@@ -102,7 +102,7 @@ public class OrderPlacer {
         row.setRequestNote(order.requestNote() == null || order.requestNote().isBlank()
                 ? null : order.requestNote().trim());
         row.setDeliveryDate(order.deliveryDate());
-        row.setDeliverySlot(order.deliverySlot() == null ? null : order.deliverySlot().id());
+        row.setDeliveryTime(order.deliveryTime());
         row.setFeeRate(price.feeRate());
         row.setDiscountRate(price.discountRate());
         row.setSurchargeApplied(price.surchargeApplied());

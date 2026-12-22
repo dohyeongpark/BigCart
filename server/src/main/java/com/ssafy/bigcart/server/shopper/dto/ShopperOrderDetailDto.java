@@ -1,7 +1,9 @@
 package com.ssafy.bigcart.server.shopper.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -22,7 +24,7 @@ import java.util.List;
  * @param storeLatitude     매장 위도. 앱이 매장 길 찾기·도착 알림에 쓴다. 도착 판정은 서버가 /arrive 에서 한다.
  * @param storeLongitude    매장 경도
  * @param deliveryDate      배송 날짜. 고르지 않은 일반 주문은 null
- * @param slotId            배송 시간대. 예: "14-16". 소분 주문과 고르지 않은 일반 주문은 null
+ * @param deliveryTime      희망 배송 시간. 예: "14:00". 소분 주문과 고르지 않은 일반 주문은 null
  * @param splitRoom         소분 방. 일반 주문은 null
  */
 public record ShopperOrderDetailDto(
@@ -49,6 +51,6 @@ public record ShopperOrderDetailDto(
         double storeLatitude,
         double storeLongitude,
         LocalDate deliveryDate,
-        String slotId,
+        @JsonFormat(pattern = "HH:mm") LocalTime deliveryTime,
         ShopperSplitRoomDto splitRoom) {
 }

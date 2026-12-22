@@ -22,9 +22,9 @@ public class DeliverySlotController {
         this.orderService = orderService;
     }
 
-    @Operation(summary = "배송 날짜와 시간대",
-            description = "오늘부터 2주 후까지. 오늘은 고를 시간대가 남아 있을 때만 준다. "
-                    + "시작까지 2시간이 안 남은 시간대는 closed=true. 고객만, 다른 역할은 403")
+    @Operation(summary = "고를 수 있는 배송 날짜와 시간",
+            description = "오늘부터 2주 후까지. 시간은 오전 11시부터 오후 8시까지 정각이고, "
+                    + "3시간이 안 남은 시간은 뺀다. 오늘은 고를 시간이 남아 있을 때만 준다. 고객만, 다른 역할은 403")
     @GetMapping
     public List<DeliveryDateDto> getDeliverySlots(@LoginUser AuthUser user) {
         return orderService.getDeliverySlots(user);

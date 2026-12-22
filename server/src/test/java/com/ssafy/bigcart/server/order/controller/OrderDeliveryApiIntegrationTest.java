@@ -65,54 +65,53 @@ class OrderDeliveryApiIntegrationTest {
     // ---- 배송 날짜와 시간대 ----
 
     @Test
-    void 배송_날짜는_오늘부터_2주_후까지이고_시작이_3시간도_안_남은_시간대는_마감이다() {
+    void 배송_날짜는_오늘부터_2주_후까지이고_시간은_3시간_뒤부터_준다() {
         clock.set(TODAY.atTime(13, 0));
         List<Object> dates = TODAY.datesUntil(LocalDate.of(2027, 1, 6)).<Object>map(LocalDate::toString).toList();
 
         assertThat(get(CUSTOMER, "/api/delivery-slots")).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$[*].date").asArray().containsExactlyElementsOf(dates);
-            json.assertThat().extractingPath("$[0].slots").isEqualTo(List.of(
-                    Map.of("id", "14-16", "startTime", "14:00", "endTime", "16:00", "closed", true),
-                    Map.of("id", "16-18", "startTime", "16:00", "endTime", "18:00", "closed", false),
-                    Map.of("id", "18-20", "startTime", "18:00", "endTime", "20:00", "closed", false)));
-            json.assertThat().extractingPath("$[1].slots[*].closed").asArray().containsExactly(false, false, false);
+            json.assertThat().extractingPath("$[0].times").asArray()
+                    .containsExactly("16:00", "17:00", "18:00", "19:00", "20:00");
+            json.assertThat().extractingPath("$[1].times").asArray().containsExactly("11:00", "12:00", "13:00",
+                    "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00");
         });
     }
 
     @Test
-    void 배송_시간대는_고객만_볼_수_있다() {
+    void 배송_시간은_고객만_볼_수_있다() {
         assertThat(mvc.get().uri("/api/delivery-slots").header("X-User-Id", 3).header("X-User-Role", "SHOPPER"))
                 .hasStatus(HttpStatus.FORBIDDEN);
     }
 
     @Test
-    void 고른_날짜와_시간대가_주문에_저장되고_목록과_상세에_보인다() throws Exception {
-        long orderId = orderIdOf(order("\"deliveryDate\":\"2026-12-26\",\"slotId\":\"16-18\""));
+    void 고른_날짜와_시간이_주문에_저장되고_목록과_상세에_보인다() throws Exception {
+        long orderId = orderIdOf(order("\"deliveryDate\":\"2026-12-26\",\"deliveryTime\":\"20:00\""));
 
-        assertThat(jdbc.queryForMap("SELECT delivery_date, delivery_slot FROM orders WHERE id = ?", orderId))
+        assertThat(jdbc.queryForMap("SELECT delivery_date, delivery_time FROM orders WHERE id = ?", orderId))
                 .containsEntry("delivery_date", java.sql.Date.valueOf("2026-12-26"))
-                .containsEntry("delivery_slot", "16-18");
+                .containsEntry("delivery_time", java.sql.Time.valueOf("20:00:00"));
         assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
-            json.assertThat().extractingPath("$.slotId").isEqualTo("16-18");
+            json.assertThat().extractingPath("$.deliveryTime").isEqualTo("20:00");
             json.assertThat().extractingPath("$.splitRoom").isNull();
         });
         String row = "$[?(@.id == " + orderId + ")]";
         assertThat(get(CUSTOMER, "/api/orders")).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath(row + ".deliveryDate").asArray().containsExactly("2026-12-26");
-            json.assertThat().extractingPath(row + ".slotId").asArray().containsExactly("16-18");
+            json.assertThat().extractingPath(row + ".deliveryTime").asArray().containsExactly("20:00");
             json.assertThat().extractingPath(row + ".splitRoom").asArray().containsExactly((Object) null);
         });
     }
 
     @Test
-    void 날짜와_시간대를_안_보내면_지금처럼_주문되고_비어_있다() throws Exception {
+    void 날짜와_시간을_안_보내면_지금처럼_주문되고_비어_있다() throws Exception {
         long orderId = orderIdOf(order("\"requestNote\":\"벨 눌러 주세요\""));
 
         assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.status").isEqualTo("PLACED");
             json.assertThat().extractingPath("$.deliveryDate").isNull();
-            json.assertThat().extractingPath("$.slotId").isNull();
+            json.assertThat().extractingPath("$.deliveryTime").isNull();
             json.assertThat().extractingPath("$.splitRoom").isNull();
         });
     }
@@ -120,11 +119,15 @@ class OrderDeliveryApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "\"deliveryDate\":\"2026-12-26\"",
-            "\"slotId\":\"14-16\"",
-            "\"deliveryDate\":\"2026-12-26\",\"slotId\":\"10-12\"",
-            "\"deliveryDate\":\"2027-01-06\",\"slotId\":\"14-16\"",
-            "\"deliveryDate\":\"12월 26일\",\"slotId\":\"14-16\""})
-    void 하나만_보내거나_고를_수_없는_날짜와_시간대면_INVALID_INPUT이고_주문이_없다(String delivery) {
+            "\"deliveryTime\":\"14:00\"",
+            "\"deliveryDate\":\"2026-12-26\",\"deliveryTime\":\"10:00\"",
+            "\"deliveryDate\":\"2026-12-26\",\"deliveryTime\":\"21:00\"",
+            "\"deliveryDate\":\"2026-12-26\",\"deliveryTime\":\"14:30\"",
+            "\"deliveryDate\":\"2026-12-26\",\"deliveryTime\":\"14-16\"",
+            "\"deliveryDate\":\"2026-12-26\",\"slotId\":\"14-16\"",
+            "\"deliveryDate\":\"2027-01-06\",\"deliveryTime\":\"14:00\"",
+            "\"deliveryDate\":\"12월 26일\",\"deliveryTime\":\"14:00\""})
+    void 하나만_보내거나_고를_수_없는_날짜와_시간이면_INVALID_INPUT이고_주문이_없다(String delivery) {
         int before = orderCount();
 
         assertThat(order(delivery)).hasStatus(HttpStatus.BAD_REQUEST)
@@ -136,22 +139,22 @@ class OrderDeliveryApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"2026-12-22", "2026-12-25", "2026-12-27", "2027-01-05"})
     void 오늘부터_2주_후까지는_어느_요일이든_주문된다(String date) {
-        assertThat(order("\"deliveryDate\":\"" + date + "\",\"slotId\":\"14-16\"")).hasStatusOk();
+        assertThat(order("\"deliveryDate\":\"" + date + "\",\"deliveryTime\":\"14:00\"")).hasStatusOk();
     }
 
     @Test
-    void 화면을_열어_둔_사이_마감된_시간대는_DELIVERY_SLOT_CLOSED다() {
-        String lastSlotToday = "\"deliveryDate\":\"2026-12-22\",\"slotId\":\"18-20\"";
+    void 화면을_열어_둔_사이_3시간이_안_남게_된_시간은_DELIVERY_SLOT_CLOSED다() {
+        String lastTimeToday = "\"deliveryDate\":\"2026-12-22\",\"deliveryTime\":\"20:00\"";
 
-        clock.set(TODAY.atTime(14, 59));
-        assertThat(order(lastSlotToday)).hasStatusOk();
-        assertSlotClosed(order("\"deliveryDate\":\"2026-12-22\",\"slotId\":\"16-18\""));
+        clock.set(TODAY.atTime(16, 59));
+        assertThat(order(lastTimeToday)).hasStatusOk();
+        assertSlotClosed(order("\"deliveryDate\":\"2026-12-22\",\"deliveryTime\":\"19:00\""));
 
-        // 15시가 지나면 오늘은 고를 수 있는 날짜에서 빠지지만, 날짜 오류가 아니라 마감으로 답한다
-        clock.set(TODAY.atTime(15, 1));
-        assertSlotClosed(order(lastSlotToday));
+        // 17시가 지나면 오늘은 고를 수 있는 날짜에서 빠지지만, 날짜 오류가 아니라 시간을 다시 고르라고 답한다
+        clock.set(TODAY.atTime(17, 1));
+        assertSlotClosed(order(lastTimeToday));
         clock.set(TODAY.plusDays(1).atTime(9, 0));
-        assertSlotClosed(order(lastSlotToday));
+        assertSlotClosed(order(lastTimeToday));
     }
 
     // ---- 소분 주문 ----
@@ -182,17 +185,17 @@ class OrderDeliveryApiIntegrationTest {
         assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.splitRoom").isEqualTo(room);
             json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
-            json.assertThat().extractingPath("$.slotId").isNull();
+            json.assertThat().extractingPath("$.deliveryTime").isNull();
         });
         assertThat(get(CUSTOMER, "/api/orders")).hasStatusOk().bodyJson()
                 .extractingPath("$[?(@.id == " + orderId + ")].splitRoom").asArray().containsExactly(room);
     }
 
     @Test
-    void DB도_시간대가_있거나_날짜가_없는_소분_주문을_막는다() {
+    void DB도_시간이_있거나_날짜가_없는_소분_주문을_막는다() {
         long orderId = insertSplitOrder(insertRoom(), CUSTOMER, 3, "PLACED");
 
-        for (String change : List.of("delivery_slot = '14-16'", "delivery_date = NULL")) {
+        for (String change : List.of("delivery_time = '14:00'", "delivery_date = NULL")) {
             assertThatThrownBy(() -> jdbc.update("UPDATE orders SET " + change + " WHERE id = ?", orderId))
                     .hasMessageContaining("ck_orders_delivery");
         }
