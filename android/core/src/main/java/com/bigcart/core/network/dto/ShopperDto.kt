@@ -26,27 +26,34 @@ data class ShopperOrderSummaryDto(
     val splitRoom: ShopperSplitRoomDto? = null,
 )
 
-/** 소분 주문이 속한 방. 쇼퍼는 묶음 하나를 사서 [orders] 의 수량대로 나누고 그 순서대로 배달한다. */
+/** 소분 주문이 속한 방. 쇼퍼는 [products] 를 한 묶음씩 사서 [orders] 의 수량대로 나누고 그 순서대로 배달한다. */
 @Serializable
 data class ShopperSplitRoomDto(
     val roomId: Long,
     val title: String,
-    /** 규격까지 들어간 상품 이름. */
-    val productName: String,
     /** 방 전체의 주문 상태(모집 상태가 아니다). 모든 배송지를 마쳐야 COMPLETED. */
     val status: OrderStatus,
-    val bundlePrice: Int,
-    val bundleCount: Int,
+    /** 살 묶음 상품(방장이 고른 순서). 품절된 상품은 빠진다. */
+    val products: List<ShopperSplitRoomProductDto>,
     /** 매장에서 가까운 순. */
     val orders: List<ShopperSplitRoomOrderDto>,
 )
+
+/** 방이 나누는 묶음 상품. [productName] 에는 규격까지 들어 있다. */
+@Serializable
+data class ShopperSplitRoomProductDto(val productId: Long, val productName: String, val bundlePrice: Int, val bundleCount: Int)
+
+/** 한 사람에게 나눠 줄 상품과 낱개 수. */
+@Serializable
+data class ShopperSplitRoomItemDto(val productId: Long, val productName: String, val quantity: Int)
 
 /** 소분 방의 주문 한 건이자 배송지 한 곳. 수락 전에는 [address] 가 동네까지만 오고 [distanceFromStoreM] 는 null. */
 @Serializable
 data class ShopperSplitRoomOrderDto(
     val orderId: Long,
     val customerName: String,
-    val quantity: Int,
+    /** 품절된 상품은 빠진다. */
+    val items: List<ShopperSplitRoomItemDto>,
     val address: String,
     val distanceFromStoreM: Int? = null,
     val status: OrderStatus,

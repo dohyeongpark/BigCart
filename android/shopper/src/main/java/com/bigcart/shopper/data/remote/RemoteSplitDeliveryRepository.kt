@@ -7,6 +7,7 @@ import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.data.repository.SplitDelivery
+import com.bigcart.shopper.data.repository.SplitDeliveryItem
 import com.bigcart.shopper.data.repository.SplitDeliveryRepository
 import com.bigcart.shopper.data.repository.SplitDeliveryStop
 import javax.inject.Inject
@@ -33,9 +34,12 @@ class RemoteSplitDeliveryRepository @Inject constructor(private val orders: Shop
     )
 
     private fun ShopperSplitRoomDto.toDelivery(storeName: String) = SplitDelivery(
-        roomId, title, storeName, productName, status,
+        roomId, title, storeName, products.map { it.productName }, status,
         stops = orders.map {
-            SplitDeliveryStop(it.orderId, it.customerName, it.address, it.quantity, it.distanceFromStoreM, delivered = it.status == OrderStatus.COMPLETED)
+            SplitDeliveryStop(
+                it.orderId, it.customerName, it.address, it.items.map { i -> SplitDeliveryItem(i.productName, i.quantity) },
+                it.distanceFromStoreM, delivered = it.status == OrderStatus.COMPLETED,
+            )
         },
     )
 }

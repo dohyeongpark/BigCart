@@ -36,7 +36,7 @@ class SplitOrderTest {
     private fun TestScope.repo() = FakeGroupBuyRepository({ pushed += it }).also { it.serverScope = backgroundScope }
 
     private suspend fun FakeGroupBuyRepository.join(quantity: Int) {
-        putSmallCart(1, quantity).getOrThrow()
+        putSmallCart(1, mapOf(9001L to quantity)).getOrThrow()
         placeSmallOrder("대구 북구 예시로 24", LatLng(35.9, 128.6)).getOrThrow()
     }
 
@@ -49,7 +49,7 @@ class SplitOrderTest {
         runCurrent()
         assertEquals("소분 방이 다 찼어요", pushed.single().title)
         // 다 찬 뒤에는 수량을 바꾸거나 나갈 수 없다.
-        assertTrue(repo.changeMyQuantity(1, 2).isFailure)
+        assertTrue(repo.changeMyQuantity(1, mapOf(9001L to 2)).isFailure)
         assertTrue(repo.leave(1).isFailure)
 
         val vm = SplitOrderViewModel(1, repo)
@@ -85,7 +85,7 @@ class SplitOrderTest {
         val vm = SplitOrderViewModel(1, repo)
         vm.load(); runCurrent()
         val id = (vm.state.value as UiState.Success).data.id
-        repo.changeMyQuantity(1, 4).getOrThrow()
+        repo.changeMyQuantity(1, mapOf(9001L to 4)).getOrThrow()
         FcmEventBus.publish(FcmEvent(FcmType.ORDER_STATUS_CHANGED, id, "t", "b"))
         runCurrent()
         assertEquals(4, (vm.state.value as UiState.Success).data.items.single().quantity)

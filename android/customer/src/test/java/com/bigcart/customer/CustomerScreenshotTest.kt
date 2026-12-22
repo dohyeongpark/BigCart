@@ -5,6 +5,7 @@ import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.location.LatLng
+import com.bigcart.customer.ui.groupbuy.CreateForm
 import com.bigcart.customer.ui.groupbuy.GroupBuyActions
 import com.bigcart.customer.ui.groupbuy.GroupBuyContent
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
@@ -262,7 +263,7 @@ class CustomerScreenshotTest {
 
     /** 하단 탭 선택 모양(시안 update "01_소분구매_방목록"). */
     private fun splitOrder(status: com.bigcart.core.model.OrderStatus) = com.bigcart.core.designsystem.UiState.Success(
-        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(ramenRoom.copy(collectedCount = 12, myQuantity = 8, status = com.bigcart.core.network.dto.SplitRoomStatus.FULL), 5000, "2026-12-22T14:00:00"), status) },
+        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(ramenRoom.withMine(9001, 8).copy(status = com.bigcart.core.network.dto.SplitRoomStatus.FULL), 5000, "2026-12-22T14:00:00"), status) },
     )
     @Test fun splitOrder_placed() = shot("splitOrder_placed") {
         com.bigcart.customer.ui.groupbuy.SplitOrderContent(splitOrder(com.bigcart.core.model.OrderStatus.PLACED), {}, {})
@@ -278,13 +279,38 @@ class CustomerScreenshotTest {
     }
     @Test fun groupBuy_list() = shotRoom("groupBuy_list", ramenRoom, GroupBuyPage.List)
     @Test fun groupBuy_detail() = shotRoom("groupBuy_detail", ramenRoom)
-    @Test fun groupBuy_joined() = shotRoom("groupBuy_joined", ramenRoom.copy(isHost = true, myOrderId = 1, myQuantity = 1))
-    @Test fun groupBuy_full() = shotRoom("groupBuy_full", ramenRoom.copy(collectedCount = 12, myOrderId = 1, myQuantity = 8, status = SplitRoomStatus.FULL))
-    @Test fun smallCheckout() = shot("smallCheckout") {
-        val q = FakeGroupBuyData.quote(ramenRoom, 3)
+    @Test fun groupBuy_joined() = shotRoom("groupBuy_joined", ramenRoom.copy(isHost = true, myOrderId = 1, items = ramenRoom.items.map { it.copy(myQuantity = 1) }))
+    @Test fun groupBuy_full() = shotRoom("groupBuy_full", FakeGroupBuyData.run { ramenRoom.withMine(9001, 8) }.copy(status = SplitRoomStatus.FULL))
+
+    /** 상품이 두 개인 방. 요거트는 이미 다 모였다. */
+    private val duoRoom = FakeGroupBuyData.duoRoom
+    private val joinedDuo = FakeGroupBuyData.run { duoRoom.withMine(9001, 1) }
+    private val duoPick = mapOf(9001L to 1, 9002L to 2)
+    private fun shotDuo(name: String, state: GroupBuyUiState, room: SplitRoom = duoRoom) = shot(name) {
+        WithTabs(CustomerTab.GroupBuy) { GroupBuyContent(state, listOf(room), GroupBuyActions()) }
+    }
+    @Test fun groupBuy_duo_create() = shotDuo(
+        "groupBuy_duo_create",
+        GroupBuyUiState(page = GroupBuyPage.Create, form = CreateForm("라면이랑 요거트 나눠요", FakeGroupBuyData.costco, FakeGroupBuyData.products)),
+    )
+    @Test fun groupBuy_duo_list() = shotDuo("groupBuy_duo_list", GroupBuyUiState())
+    @Test fun groupBuy_duo_detail() = shotDuo("groupBuy_duo_detail", GroupBuyUiState(page = GroupBuyPage.Detail(3)))
+    @Test fun groupBuy_duo_joined() = shotDuo("groupBuy_duo_joined", GroupBuyUiState(page = GroupBuyPage.Detail(3)), joinedDuo)
+    @Test fun groupBuy_duo_quantity() = shotDuo(
+        "groupBuy_duo_quantity",
+        GroupBuyUiState(page = GroupBuyPage.Quantity(3), quantities = mapOf(9001L to 2), quote = FakeGroupBuyData.quote(duoRoom, mapOf(9001L to 2))),
+    )
+    @Test fun groupBuy_duo_edit() = shotDuo(
+        "groupBuy_duo_edit",
+        GroupBuyUiState(page = GroupBuyPage.EditQuantity(3), quantities = mapOf(9001L to 1), quote = FakeGroupBuyData.quote(joinedDuo, mapOf(9001L to 1))), joinedDuo,
+    )
+    @Test fun smallCheckout_duo() = shotSmallCheckout("smallCheckout_duo", duoRoom, duoPick)
+    @Test fun smallCheckout() = shotSmallCheckout("smallCheckout", ramenRoom, mapOf(9001L to 3))
+    private fun shotSmallCheckout(name: String, room: SplitRoom, picked: Map<Long, Int>) = shot(name) {
+        val q = FakeGroupBuyData.quote(room, picked)
         SmallCheckoutContent(
             SmallCheckoutUiState(
-                SmallCartItem(ramenRoom, q),
+                SmallCartItem(room, q),
                 AddressPickerState(selected = SavedAddress(1, "집", "41500", "대구 북구 예시로 24", "302호", isDefault = true)),
                 LatLng(35.9, 128.6), q,
             ),

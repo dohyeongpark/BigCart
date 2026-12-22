@@ -66,7 +66,8 @@ erDiagram
 
 %% [소분 구매]
     store ||--o{ split_room : "장 볼 매장 (store_id)"
-    product ||--o{ split_room : "나눌 상품 (product_id)"
+    split_room ||--|{ split_room_product : "나눌 상품 1~5개 (split_room_id)"
+    product ||--o{ split_room_product : "나눌 상품 (product_id)"
     users ||--o{ split_room : "방장 (host_id)"
     split_room |o--o{ orders : "참여 주문 (split_room_id)"
 
@@ -163,15 +164,20 @@ erDiagram
     split_room {
         bigint id PK
         bigint store_id FK "NOT NULL"
-        bigint product_id FK "NOT NULL"
         bigint host_id FK "NOT NULL, 방장"
         varchar title "30자까지"
-        int bundle_price "스냅샷: 방을 만든 때의 묶음 가격"
-        int total_count "스냅샷: 낱개 수, CHECK: 2 이상"
-        int unit_price "묶음 가격 ÷ 낱개 수, 100원 단위로 올림"
         varchar status "CHECK: OPEN|FULL|CANCELED"
         date delivery_date "배송하는 토요일"
         datetime closes_at "모집 마감, 배송일 0시"
+    }
+
+    split_room_product {
+        bigint id PK
+        bigint split_room_id FK "NOT NULL, UK(split_room_id, product_id)"
+        bigint product_id FK "NOT NULL"
+        int bundle_price "스냅샷: 방을 만든 때의 묶음 가격"
+        int bundle_count "스냅샷: 낱개 수, CHECK: 2 이상"
+        int unit_price "묶음 가격 ÷ 낱개 수, 100원 단위로 올림"
     }
 
     orders {
@@ -302,7 +308,8 @@ erDiagram
 | `product_description` | 상품 설명. 코스트코 몰 설명에서 배송 안내를 뺀 글자. 설명이 있는 상품만 행이 있다 | F09 | 349 |
 | `product_notice` | 상품정보제공 고시 항목(원산지, 보관방법 등). 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 행 | F09 | 4,111 (상품 349개) |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
-| `split_room` | 소분 방. 묶음 상품 하나를 여러 고객이 낱개로 나눠 산다. 모인 수량과 참여 인원은 저장하지 않고 취소되지 않은 `orders` 에서 센다 | — | 0 (시연용은 `server/db-demo/split_rooms.sql`) |
+| `split_room` | 소분 방. 묶음 상품을 여러 고객이 낱개로 나눠 산다. 모인 수량과 참여 인원은 저장하지 않고 취소되지 않은 `orders` 에서 센다 | — | 0 (시연용은 `server/db-demo/split_rooms.sql`) |
+| `split_room_product` | 소분 방에서 나누는 상품(방마다 1~5개, 상품마다 1묶음)과 방을 만든 때의 가격 | — | 0 |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
 | `review` | 상품 후기 | F10~F13, A02 | 65 |
@@ -350,13 +357,13 @@ erDiagram
 | 한 고객의 장바구니에 같은 상품이 두 줄 | `cart_item` 기본키 `(user_id, product_id)` |
 | 장바구니 수량 1~999 밖 | `ck_cart_item_qty` |
 | 한 고객의 기본 배송지가 두 곳 | `uk_user_address_default` (기본 배송지 행만 `user_id` 를 넣는 함수 인덱스) |
-| 묶음을 1개 이하로 나누기 | `ck_product_share_unit`, `ck_split_room_amounts` |
+| 묶음을 1개 이하로 나누기 | `ck_product_share_unit`, `ck_split_room_product_amounts` |
 | 날짜와 시간대 중 하나만 있는 일반 주문, 날짜가 없거나 시간대가 있는 소분 주문 | `ck_orders_delivery` |
 
 ### 서버 코드가 맡아야 함
 
 - **동시 수락**: `UPDATE orders SET shopper_id=?, status='ASSIGNED' WHERE id=? AND status='PLACED'` 의 영향 행 수가 0이면 `ORDER_ALREADY_ASSIGNED`.
-- **소분 방의 수량**: 방이나 그 방의 주문을 바꾸는 요청은 모두 `split_room` 행을 먼저 `FOR UPDATE` 로 잠그고 모인 수량을 센다. 그래서 낱개 수를 넘겨 받지 않는다. 트랜잭션은 `READ_COMMITTED` 로 연다.
+- **소분 방의 수량**: 방이나 그 방의 주문을 바꾸는 요청은 모두 `split_room` 행을 먼저 `FOR UPDATE` 로 잠그고 상품마다 모인 수량을 센다. 그래서 낱개 수를 넘겨 받지 않는다. 트랜잭션은 `READ_COMMITTED` 로 연다.
 - **상태 전이 순서**: DB는 값만 검사하고 순서는 검사하지 않는다. 전이할 때마다 `order_status_history` 에 한 행을 쌓는다.
 - **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (일반 주문 `COMPLETED` 때 `PICKED` 수량만. 소분 주문은 낱개라서 넣지 않는다), `users.stamp_count` (Stamp 적립 때).
@@ -376,7 +383,7 @@ approved_amount = item_amount + fee + delivery_fee        ← 주문 시 모의 
 refund_amount   = 품절 품목 금액 합 (전 품목 품절·고객 취소면 approved_amount 전액)
 final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
-소분 주문의 unit_price = split_room.unit_price = 묶음 가격 ÷ 낱개 수   ← 100원 단위로 올림
+소분 주문의 unit_price = split_room_product.unit_price = 묶음 가격 ÷ 낱개 수   ← 100원 단위로 올림
 ```
 
 ## 6. 데이터 예시

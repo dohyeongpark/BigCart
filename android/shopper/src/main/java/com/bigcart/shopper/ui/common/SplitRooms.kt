@@ -7,7 +7,7 @@ import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
 
 /*
- * 소분 구매 방은 참여자마다 주문이 따로 있지만, 쇼퍼에게는 묶음 하나를 사서 여러 곳에 배달하는 일 하나다.
+ * 소분 구매 방은 참여자마다 주문이 따로 있지만, 쇼퍼에게는 상품마다 묶음 하나를 사서 여러 곳에 배달하는 일 하나다.
  * 서버도 수락·도착·담기·결제·출발을 방 전체에 적용하므로 화면은 방 하나를 한 줄로 보여 준다.
  */
 
@@ -27,5 +27,15 @@ internal fun ShopperOrderDetailDto.withRoomStatus(): ShopperOrderDetailDto = spl
 internal val ShopperSplitRoomDto.currentOrder: ShopperSplitRoomOrderDto?
     get() = if (status == OrderStatus.DELIVERING) orders.firstOrNull { it.status != OrderStatus.COMPLETED } else null
 
-/** "5·4·3개로 나누기" */
-internal val ShopperSplitRoomDto.splitText: String get() = "${orders.joinToString("·") { "${it.quantity}" }}개로 나누기"
+/** "매운라면 250 × 12" / 상품이 여러 개면 "매운라면 250 × 12 외 1개" */
+internal val ShopperSplitRoomDto.productsText: String get() = productsText(products.map { it.productName })
+
+internal fun productsText(names: List<String>): String = names.firstOrNull().orEmpty() + if (names.size > 1) " 외 ${names.size - 1}개" else ""
+
+/** "5·4·3개로 나누기" / 상품이 여러 개면 "3곳에 나누기" */
+internal val ShopperSplitRoomDto.splitText: String
+    get() = if (products.size == 1) "${orders.joinToString("·") { o -> "${o.items.sumOf { it.quantity }}" }}개로 나누기" else "${orders.size}곳에 나누기"
+
+/** "1묶음을 5·4·3개로 나누기" / 상품이 여러 개면 "상품 2개를 1묶음씩 사서 3곳에 나누기" */
+internal val ShopperSplitRoomDto.buyText: String
+    get() = if (products.size == 1) "1묶음을 $splitText" else "상품 ${products.size}개를 1묶음씩 사서 $splitText"

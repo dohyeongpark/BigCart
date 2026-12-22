@@ -2,24 +2,43 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.bigcart.server.shopper.mapper.ShopperOrderMapper">
 
-    <!-- 주문 + 매장 + 고객 + 소분 방과 그 상품(일반 주문은 NULL). 품목 수·수량과 장보기 시작 시각은 하위 쿼리로 읽는다 -->
+    <resultMap id="splitRoomProductMap" type="com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomProductRowDto">
+        <constructor>
+            <arg column="split_room_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="product_name" javaType="String"/>
+            <arg column="bundle_price" javaType="_int"/>
+            <arg column="bundle_count" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="splitRoomItemMap" type="com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomItemRowDto">
+        <constructor>
+            <arg column="order_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="product_name" javaType="String"/>
+            <arg column="quantity" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 주문 + 매장 + 고객 + 소분 방(일반 주문은 NULL). 장 볼 상품 수와 장보기 시작 시각은 하위 쿼리로 읽는다 -->
     <sql id="orderSelect">
         SELECT o.id, o.customer_id, o.shopper_id, o.status, o.address, o.address_lat, o.address_lng, o.request_note,
                o.item_amount, o.approved_amount, o.refund_amount, o.final_amount, o.receipt_total, o.receipt_match_count,
                o.paid_at, o.completed_at, o.created_at, o.delivery_date, o.delivery_slot,
                o.split_room_id, sr.status AS split_room_status, sr.title AS split_room_title,
-               sr.bundle_price, sr.total_count AS bundle_count, sp.name AS split_room_product_name,
                s.name AS store_name, s.lat AS store_lat, s.lng AS store_lng, s.arrive_radius_m,
                u.name AS customer_name, u.nickname AS customer_nickname, u.phone AS customer_phone,
-               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
-               (SELECT SUM(oi.quantity) FROM order_item oi WHERE oi.order_id = o.id) AS total_quantity,
+               CASE WHEN o.split_room_id IS NULL
+                    THEN (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id)
+                    ELSE (SELECT COUNT(*) FROM split_room_product rp WHERE rp.split_room_id = o.split_room_id)
+               END AS item_count,
                (SELECT MAX(h.changed_at) FROM order_status_history h
                  WHERE h.order_id = o.id AND h.status = 'SHOPPING') AS arrived_at
           FROM orders o
           JOIN store s ON s.id = o.store_id
           JOIN users u ON u.id = o.customer_id
           LEFT JOIN split_room sr ON sr.id = o.split_room_id
-          LEFT JOIN product sp ON sp.id = sr.product_id
     </sql>
 
     <select id="selectAvailableOrders" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto">
@@ -84,6 +103,47 @@
          ORDER BY p.zone, oi.id
     </select>
 
+    <!-- 쇼퍼가 맡기 전에 취소된 주문은 방에서 나간 사람의 것이라 뺀다 -->
+    <select id="selectSplitRoomItems" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto">
+        SELECT oi.id, oi.product_id, oi.product_name, 1 AS quantity, rp.bundle_price AS unit_price,
+               oi.status, oi.receipt_price, p.zone, p.image
+          FROM split_room_product rp
+          JOIN product p ON p.id = rp.product_id
+          JOIN order_item oi ON oi.id = (
+                SELECT MIN(i.id)
+                  FROM orders o
+                  JOIN order_item i ON i.order_id = o.id
+                 WHERE o.split_room_id = rp.split_room_id AND i.product_id = rp.product_id
+                   AND (o.status != 'CANCELED' OR o.shopper_id IS NOT NULL))
+         WHERE rp.split_room_id = #{splitRoomId}
+         ORDER BY p.zone, rp.id
+    </select>
+
+    <select id="selectSplitRoomProducts" resultMap="splitRoomProductMap">
+        SELECT rp.split_room_id, rp.product_id, p.name AS product_name, rp.bundle_price, rp.bundle_count
+          FROM split_room_product rp
+          JOIN product p ON p.id = rp.product_id
+         WHERE rp.split_room_id IN
+        <foreach collection="splitRoomIds" item="splitRoomId" open="(" separator="," close=")">#{splitRoomId}</foreach>
+           AND EXISTS (SELECT 1
+                         FROM orders o
+                         JOIN order_item oi ON oi.order_id = o.id
+                        WHERE o.split_room_id = rp.split_room_id
+                          AND oi.product_id = rp.product_id
+                          AND oi.status != 'SOLD_OUT')
+         ORDER BY rp.id
+    </select>
+
+    <select id="selectSplitRoomOrderItems" resultMap="splitRoomItemMap">
+        SELECT oi.order_id, oi.product_id, oi.product_name, oi.quantity
+          FROM orders o
+          JOIN order_item oi ON oi.order_id = o.id
+         WHERE o.split_room_id IN
+        <foreach collection="splitRoomIds" item="splitRoomId" open="(" separator="," close=")">#{splitRoomId}</foreach>
+           AND oi.status != 'SOLD_OUT'
+         ORDER BY oi.id
+    </select>
+
     <update id="assignShopper">
         UPDATE orders
            SET shopper_id = #{shopperId}, status = 'ASSIGNED'
@@ -146,7 +206,7 @@
     <update id="updateItemReceiptPrice">
         UPDATE order_item
            SET receipt_price = #{receiptPrice}
-         WHERE id = #{itemId} AND order_id = #{orderId}
+         WHERE id = #{itemId}
     </update>
 
     <insert id="insertStatusHistory">

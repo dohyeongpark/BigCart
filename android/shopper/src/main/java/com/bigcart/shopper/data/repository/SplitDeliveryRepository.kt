@@ -13,8 +13,8 @@ data class SplitDelivery(
     val roomId: Long,
     val title: String,
     val storeName: String,
-    /** 규격까지 들어간 상품 이름. 예) "매운라면 250 × 12". */
-    val productName: String,
+    /** 나눠 담을 상품들의 이름(규격 포함). 예) "매운라면 250 × 12". */
+    val products: List<String>,
     val status: OrderStatus,
     /** 배송할 순서. 서버가 매장에서 가까운 순으로 정해 주고, 앱은 받은 순서대로 보여 주기만 한다. */
     val stops: List<SplitDeliveryStop>,
@@ -23,13 +23,16 @@ data class SplitDelivery(
     val currentStop: SplitDeliveryStop? get() = if (status == OrderStatus.DELIVERING) stops.firstOrNull { !it.delivered } else null
 }
 
+/** 한 사람에게 나눠 줄 상품과 낱개 수. */
+data class SplitDeliveryItem(val productName: String, val quantity: Int)
+
 /** 참여자 한 명의 배송지. [customerName] 은 서버가 이미 가린 표시 이름. */
 data class SplitDeliveryStop(
     val orderId: Long,
     val customerName: String,
     val address: String,
-    /** 이 참여자에게 나눠 줄 개수. */
-    val quantity: Int,
+    /** 이 참여자에게 나눠 줄 것. */
+    val items: List<SplitDeliveryItem>,
     /** 매장에서 배송지까지 직선 거리(m, 서버 계산). 모르면 null. */
     val distanceFromStoreM: Int?,
     /** 문 앞 사진 인증을 마쳤다. */

@@ -2,10 +2,12 @@ package com.ssafy.bigcart.server.shopper.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import com.ssafy.bigcart.server.TestClock;
 import com.ssafy.bigcart.server.TestClockConfig;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -50,6 +52,7 @@ class ShopperSplitRoomApiIntegrationTest {
     static final long SHOPPER = 3;
     static final long PENDING_SHOPPER = 4;
     static final long PRODUCT = 124;
+    static final long TUNA = 134;
     static final String AT_STORE = "{\"latitude\":35.9063700,\"longitude\":128.6180920}";
 
     @DynamicPropertySource
@@ -114,8 +117,9 @@ class ShopperSplitRoomApiIntegrationTest {
             json.assertThat().extractingPath(row + ".deliveryDate").asArray().containsExactly("2026-12-26");
             json.assertThat().extractingPath(row + ".slotId").asArray().containsExactly((Object) null);
             json.assertThat().extractingPath(row + ".splitRoom").asArray().containsExactly(Map.of(
-                    "roomId", (int) room, "title", "라면 한 봉지도 좋아요", "productName", "농심 신라면 120g x 30개",
-                    "status", "PLACED", "bundlePrice", 24990, "bundleCount", 30,
+                    "roomId", (int) room, "title", "라면 한 봉지도 좋아요", "status", "PLACED",
+                    "products", List.of(Map.of("productId", 124, "productName", "농심 신라면 120g x 30개",
+                            "bundlePrice", 24990, "bundleCount", 30)),
                     "orders", List.of(
                             stopBeforeAccept(first, "김○○", 18),
                             stopBeforeAccept(second, "라면왕", 12))));
@@ -199,11 +203,18 @@ class ShopperSplitRoomApiIntegrationTest {
         assertThat(statuses(orders)).containsOnly("SHOPPING");
 
         assertError(post(SHOPPER, order(opened) + "/pay"), HttpStatus.CONFLICT, "ITEMS_PENDING");
-        // 다른 주문의 품목은 고를 수 없고, 실패하면 방의 어느 품목도 바뀌지 않는다
-        assertError(post(SHOPPER, order(opened) + "/items/" + itemId(orders.getFirst()) + "/pick"),
+        // 다른 방의 품목은 고를 수 없고, 실패하면 방의 어느 품목도 바뀌지 않는다
+        long otherRoomOrder = insertOrder(insertRoom("FULL"), 30);
+        assertError(post(SHOPPER, order(opened) + "/items/" + itemId(otherRoomOrder) + "/pick"),
                 HttpStatus.NOT_FOUND, "NOT_FOUND");
         assertThat(itemStatuses(orders)).containsOnly("PENDING");
-        assertThat(post(SHOPPER, order(opened) + "/items/" + itemId(opened) + "/pick")).hasStatusOk();
+        // 쇼퍼에게는 한 사람의 몫이 아니라 살 묶음을 보여 준다
+        assertThat(post(SHOPPER, order(opened) + "/items/" + shopItemId(opened, PRODUCT) + "/pick"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.items[*].quantity").asArray().containsExactly(1);
+                    json.assertThat().extractingPath("$.items[*].price").asArray().containsExactly(24990);
+                    json.assertThat().extractingPath("$.itemsAmount").isEqualTo(24990);
+                });
         assertThat(itemStatuses(orders)).containsOnly("PICKED");
 
         assertThat(postJson(SHOPPER, order(opened) + "/receipt", "{\"matchedCount\":1,\"recognizedTotal\":24990}"))
@@ -328,7 +339,7 @@ class ShopperSplitRoomApiIntegrationTest {
     }
 
     @Test
-    void 품절이면_방의_주문을_모두_취소하고_전액_환불하고_방을_닫는다() {
+    void 하나뿐인_상품이_품절이면_방의_주문을_모두_취소하고_전액_환불하고_방을_닫는다() {
         long room = insertRoom("FULL");
         List<Long> orders = insertOrders(room, 10, 8, 12);
         long opened = orders.get(1);
@@ -336,7 +347,7 @@ class ShopperSplitRoomApiIntegrationTest {
         assertThat(postJson(SHOPPER, order(opened) + "/arrive", AT_STORE)).hasStatusOk();
 
         // 쇼퍼가 맡은 뒤 품절로 취소된 주문은 방에 그대로 보인다
-        assertThat(post(SHOPPER, order(opened) + "/items/" + itemId(opened) + "/sold-out"))
+        assertThat(post(SHOPPER, order(opened) + "/items/" + shopItemId(opened, PRODUCT) + "/sold-out"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.status").isEqualTo("CANCELED");
                     json.assertThat().extractingPath("$.splitRoom.orders[*].orderId")
@@ -359,7 +370,140 @@ class ShopperSplitRoomApiIntegrationTest {
         assertError(post(SHOPPER, order(opened) + "/pay"), HttpStatus.CONFLICT, "INVALID_STATUS");
     }
 
+    // ---- 상품이 여러 개인 방 ----
+
+    /** 라면만, 참치만, 둘 다 산 세 사람. 어느 한 주문에도 방의 상품이 다 들어 있지 않을 수 있다. */
+    @Test
+    void 연_주문에_없는_상품까지_방의_상품을_모두_장보고_결제한다() {
+        long room = insertRoom("FULL", PRODUCT, TUNA);
+        long ramenOnly = insertOrder(room, Map.of(PRODUCT, 18));
+        long tunaOnly = insertOrder(room, Map.of(TUNA, 6));
+        long both = insertOrder(room, Map.of(PRODUCT, 12, TUNA, 4));
+        List<Long> orders = List.of(ramenOnly, tunaOnly, both);
+
+        assertThat(get(SHOPPER, "/api/shopper/orders/available")).hasStatusOk().bodyJson().satisfies(json -> {
+            String row = "$[?(@.id == " + ramenOnly + ")]";
+            json.assertThat().extractingPath(row + ".itemCount").asArray().containsExactly(2);
+            json.assertThat().extractingPath(row + ".splitRoom.products[*].productId").asArray().containsExactly(124, 134);
+            json.assertThat().extractingPath(row + ".splitRoom.orders[2].items[*].quantity").asArray()
+                    .containsExactlyInAnyOrder(12, 4);
+        });
+        startShopping(ramenOnly);
+        // 상품이 여러 개인 방은 첫 상품 이름과 나머지 수로 알린다
+        assertThat(jdbc.queryForObject("SELECT body FROM notification WHERE order_id = ? AND user_id = ?",
+                String.class, ramenOnly, SHOPPER)).isEqualTo("코스트코 대구점 · 농심 신라면 120g x 30개 외 1개 · 배송지 3곳 · 나에게 배정됐어요");
+
+        long ramen = shopItemId(ramenOnly, PRODUCT);
+        long tuna = shopItemId(ramenOnly, TUNA);
+        assertThat(post(SHOPPER, order(ramenOnly) + "/items/" + ramen + "/pick")).hasStatusOk().bodyJson()
+                .satisfies(json -> {
+                    json.assertThat().extractingPath("$.items[?(@.orderItemId == " + ramen + ")].status").asArray().containsExactly("PICKED");
+                    json.assertThat().extractingPath("$.items[?(@.orderItemId == " + tuna + ")].status").asArray().containsExactly("PENDING");
+                });
+        assertThat(itemStatus(ramenOnly, PRODUCT)).isEqualTo("PICKED");
+        assertThat(itemStatus(both, PRODUCT)).isEqualTo("PICKED");
+        assertThat(itemStatus(both, TUNA)).isEqualTo("PENDING");
+        assertError(post(SHOPPER, order(ramenOnly) + "/items/" + ramen + "/pick"), HttpStatus.CONFLICT, "INVALID_STATUS");
+        assertError(post(SHOPPER, order(ramenOnly) + "/pay"), HttpStatus.CONFLICT, "ITEMS_PENDING");
+        assertThat(statuses(orders)).containsOnly("SHOPPING");
+
+        assertThat(post(SHOPPER, order(ramenOnly) + "/items/" + tuna + "/pick")).hasStatusOk();
+        assertThat(postJson(SHOPPER, order(ramenOnly) + "/receipt", "{\"matchedCount\":2,\"recognizedTotal\":48980,"
+                + "\"itemPrices\":{\"" + ramen + "\":24990,\"" + tuna + "\":23990}}")).hasStatusOk().bodyJson()
+                .extractingPath("$.items[*].receiptPrice").asArray().containsExactlyInAnyOrder(24990, 23990);
+        assertThat(post(SHOPPER, order(ramenOnly) + "/pay")).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.itemsAmount").isEqualTo(48980);
+            json.assertThat().extractingPath("$.refundAmount").isEqualTo(0);
+            json.assertThat().extractingPath("$.paidAmount").isEqualTo(48980);
+        });
+        assertThat(statuses(orders)).containsOnly("PAID");
+    }
+
+    @Test
+    void 한_상품만_품절이면_그_상품만_환불하고_그것만_산_사람의_주문만_취소한다() {
+        long room = insertRoom("FULL", PRODUCT, TUNA);
+        long ramenOnly = insertOrder(room, Map.of(PRODUCT, 18));
+        long tunaOnly = insertOrder(room, Map.of(TUNA, 6));
+        long both = insertOrder(room, Map.of(PRODUCT, 12, TUNA, 4));
+        // 품절로 취소될 주문을 연 채로 끝까지 처리한다
+        startShopping(ramenOnly);
+        long ramen = shopItemId(ramenOnly, PRODUCT);
+        long tuna = shopItemId(ramenOnly, TUNA);
+
+        assertThat(post(SHOPPER, order(ramenOnly) + "/items/" + ramen + "/sold-out")).hasStatusOk().bodyJson()
+                .satisfies(json -> {
+                    json.assertThat().extractingPath("$.splitRoom.status").isEqualTo("SHOPPING");
+                    json.assertThat().extractingPath("$.splitRoom.orders[*].orderId").asArray()
+                            .containsExactly((int) tunaOnly, (int) both);
+                    json.assertThat().extractingPath("$.splitRoom.products[*].productId").asArray().containsExactly(134);
+                    json.assertThat().extractingPath("$.splitRoom.orders[1].items[*].productId").asArray().containsExactly(134);
+                    json.assertThat().extractingPath("$.refundAmount").isEqualTo(24990);
+                });
+
+        assertThat(statuses(List.of(ramenOnly, tunaOnly, both))).containsExactly("CANCELED", "SHOPPING", "SHOPPING");
+        assertThat(roomStatus(room)).isEqualTo("FULL");
+        // 라면 18개 16,200 + 수수료 1,700 + 배달비 3,500 전액
+        assertThat(jdbc.queryForMap("SELECT cancel_reason, refund_amount FROM orders WHERE id = ?", ramenOnly))
+                .containsEntry("cancel_reason", "ALL_SOLD_OUT").containsEntry("refund_amount", 21400);
+        assertThat(notificationTypes(ramenOnly)).last().isEqualTo("AUTO_CANCELED");
+        // 둘 다 산 사람은 라면 12개 값만
+        assertThat(jdbc.queryForObject("SELECT refund_amount FROM orders WHERE id = ?", Integer.class, both)).isEqualTo(10800);
+        assertThat(notificationTypes(both)).last().isEqualTo("ITEM_SOLD_OUT");
+        assertThat(notificationTypes(tunaOnly)).doesNotContain("ITEM_SOLD_OUT", "AUTO_CANCELED");
+        assertError(post(SHOPPER, order(ramenOnly) + "/items/" + ramen + "/sold-out"), HttpStatus.CONFLICT, "INVALID_STATUS");
+
+        assertThat(post(SHOPPER, order(ramenOnly) + "/items/" + tuna + "/pick")).hasStatusOk();
+        assertThat(postJson(SHOPPER, order(ramenOnly) + "/receipt", "{\"matchedCount\":1,\"recognizedTotal\":23990,"
+                + "\"itemPrices\":{\"" + tuna + "\":23990}}")).hasStatusOk();
+        assertThat(post(SHOPPER, order(ramenOnly) + "/pay")).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.paidAmount").isEqualTo(23990);
+            json.assertThat().extractingPath("$.paidAt").isNotNull();
+        });
+        assertThat(post(SHOPPER, order(ramenOnly) + "/depart")).hasStatusOk();
+        assertError(doorDelivered(ramenOnly), HttpStatus.CONFLICT, "INVALID_STATUS");
+        assertThat(doorDelivered(tunaOnly)).hasStatusOk();
+        assertThat(doorDelivered(both)).hasStatusOk().bodyJson().extractingPath("$.splitRoom.status").isEqualTo("COMPLETED");
+        assertThat(statuses(List.of(ramenOnly, tunaOnly, both))).containsExactly("CANCELED", "COMPLETED", "COMPLETED");
+    }
+
+    @Test
+    void 두_상품이_차례로_모두_품절이면_방이_닫힌다() {
+        long room = insertRoom("FULL", PRODUCT, TUNA);
+        long ramenOnly = insertOrder(room, Map.of(PRODUCT, 30));
+        long tunaOnly = insertOrder(room, Map.of(TUNA, 10));
+        startShopping(ramenOnly);
+
+        assertThat(post(SHOPPER, order(ramenOnly) + "/items/" + shopItemId(ramenOnly, PRODUCT) + "/sold-out")).hasStatusOk();
+        assertThat(roomStatus(room)).isEqualTo("FULL");
+        assertThat(post(SHOPPER, order(ramenOnly) + "/items/" + shopItemId(ramenOnly, TUNA) + "/sold-out"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.splitRoom.status").isEqualTo("CANCELED");
+                    // 앱은 목록을 null 로 받으면 응답을 읽지 못한다
+                    json.assertThat().extractingPath("$.splitRoom.products").asArray().isEmpty();
+                });
+
+        assertThat(roomStatus(room)).isEqualTo("CANCELED");
+        assertThat(statuses(List.of(ramenOnly, tunaOnly))).containsOnly("CANCELED");
+    }
+
     // ---- 도우미 ----
+
+    private void startShopping(long orderId) {
+        assertThat(post(SHOPPER, order(orderId) + "/accept")).hasStatusOk();
+        assertThat(postJson(SHOPPER, order(orderId) + "/arrive", AT_STORE)).hasStatusOk();
+    }
+
+    /** 쇼퍼 앱처럼 주문 상세의 items 에서 그 상품의 품목 id 를 고른다. */
+    private long shopItemId(long orderId, long productId) {
+        String body = new String(get(SHOPPER, order(orderId)).getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        List<Number> ids = JsonPath.read(body, "$.items[?(@.productId == " + productId + ")].orderItemId");
+        return ids.getFirst().longValue();
+    }
+
+    private String itemStatus(long orderId, long productId) {
+        return jdbc.queryForObject("SELECT status FROM order_item WHERE order_id = ? AND product_id = ?",
+                String.class, orderId, productId);
+    }
 
     private static String order(long orderId) {
         return "/api/shopper/orders/" + orderId;
@@ -377,7 +521,8 @@ class ShopperSplitRoomApiIntegrationTest {
     /** 수락하기 전의 배송지 한 곳. Map.of 는 null 값을 받지 않는다. */
     private static Map<String, Object> stopBeforeAccept(long orderId, String customerName, int quantity) {
         Map<String, Object> stop = new HashMap<>(Map.of("orderId", (int) orderId, "customerName", customerName,
-                "quantity", quantity, "address", "대구광역시 북구", "status", "PLACED"));
+                "items", List.of(Map.of("productId", 124, "productName", "농심 신라면 120g x 30개", "quantity", quantity)),
+                "address", "대구광역시 북구", "status", "PLACED"));
         stop.put("distanceFromStoreM", null);
         return stop;
     }
@@ -416,10 +561,16 @@ class ShopperSplitRoomApiIntegrationTest {
         return jdbc.queryForObject("SELECT total_order_count FROM product WHERE id = ?", Integer.class, PRODUCT);
     }
 
-    private long insertRoom(String status) {
-        return insert("split_room", Map.of("store_id", 1, "product_id", PRODUCT, "host_id", 2,
-                "title", "라면 한 봉지도 좋아요", "bundle_price", 24990, "total_count", 30, "unit_price", 900,
+    /** productIds 를 비우면 라면만 나누는 방이다. */
+    private long insertRoom(String status, long... productIds) {
+        long roomId = insert("split_room", Map.of("store_id", 1, "host_id", 2, "title", "라면 한 봉지도 좋아요",
                 "status", status, "delivery_date", "2026-12-26", "closes_at", "2026-12-26 00:00:00"));
+        for (long productId : productIds.length == 0 ? new long[] {PRODUCT} : productIds) {
+            jdbc.update("INSERT INTO split_room_product (split_room_id, product_id, bundle_price, bundle_count, unit_price) "
+                    + "SELECT ?, id, price, share_unit_count, CEIL(price / share_unit_count / 100) * 100 "
+                    + "FROM product WHERE id = ?", roomId, productId);
+        }
+        return roomId;
     }
 
     private List<Long> insertOrders(long roomId, int... quantities) {
@@ -428,7 +579,13 @@ class ShopperSplitRoomApiIntegrationTest {
 
     /** 새 고객이 신라면 낱개를 주문한다. roomId 가 null 이면 일반 주문이고, 일반 주문에만 배송 시간대가 있다. */
     private long insertOrder(Long roomId, int quantity) {
-        int itemAmount = 900 * quantity;
+        return insertOrder(roomId, Map.of(PRODUCT, quantity));
+    }
+
+    /** quantities 는 상품 id 와 낱개 수. */
+    private long insertOrder(Long roomId, Map<Long, Integer> quantities) {
+        Map<Long, Integer> unitPrices = Map.of(PRODUCT, 900, TUNA, 2400);
+        int itemAmount = quantities.entrySet().stream().mapToInt(e -> unitPrices.get(e.getKey()) * e.getValue()).sum();
         int fee = (itemAmount / 10 + 99) / 100 * 100;
         Map<String, Object> order = new HashMap<>();
         order.put("customer_id", insertUser("김소분", "CUSTOMER"));
@@ -446,8 +603,10 @@ class ShopperSplitRoomApiIntegrationTest {
         order.put("delivery_fee", 3500);
         order.put("approved_amount", itemAmount + fee + 3500);
         long orderId = insert("orders", order);
-        jdbc.update("INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price) "
-                + "VALUES (?, ?, '농심 신라면 120g x 30개', ?, 900)", orderId, PRODUCT, quantity);
+        quantities.forEach((productId, quantity) -> jdbc.update(
+                "INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price) "
+                        + "SELECT ?, id, name, ?, ? FROM product WHERE id = ?",
+                orderId, quantity, unitPrices.get(productId), productId));
         return orderId;
     }
 
@@ -486,7 +645,7 @@ class ShopperSplitRoomApiIntegrationTest {
         return mvc.post().uri("/api/split-rooms/" + roomId + "/orders")
                 .header("X-User-Id", customerId).header("X-User-Role", "CUSTOMER")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"quantity\":2,\"address\":\"대구광역시 북구 복현로 100\","
+                .content("{\"items\":[{\"productId\":124,\"quantity\":2}],\"address\":\"대구광역시 북구 복현로 100\","
                         + "\"latitude\":35.8945,\"longitude\":128.6205}")
                 .exchange();
     }

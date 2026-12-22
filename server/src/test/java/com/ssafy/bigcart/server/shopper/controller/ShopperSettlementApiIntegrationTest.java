@@ -141,8 +141,7 @@ class ShopperSettlementApiIntegrationTest {
     }
 
     private long insertRoom() {
-        return insert("split_room", Map.of("store_id", 1, "product_id", 124, "host_id", 2, "title", "정산 테스트 방",
-                "bundle_price", 24990, "total_count", 30, "unit_price", 900, "status", "FULL",
+        return insert("split_room", Map.of("store_id", 1, "host_id", 2, "title", "정산 테스트 방", "status", "FULL",
                 "delivery_date", "2026-12-26", "closes_at", "2026-12-26 00:00:00"));
     }
 

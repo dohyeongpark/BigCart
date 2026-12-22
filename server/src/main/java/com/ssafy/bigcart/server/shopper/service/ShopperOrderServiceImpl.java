@@ -23,7 +23,11 @@ import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderSummaryDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomItemDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomItemRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomOrderDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomProductDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomProductRowDto;
 import com.ssafy.bigcart.server.shopper.mapper.ShopperOrderMapper;
 import com.ssafy.bigcart.server.splitroom.domain.SplitRoomStatus;
 import com.ssafy.bigcart.server.splitroom.mapper.SplitRoomMapper;
@@ -33,6 +37,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.NumberFormat;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -55,7 +61,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 쇼퍼의 한 동작은 주문 목록을 처리한다. 일반 주문이면 그 주문 하나, 소분 주문이면 같은 방의 주문 전부다({@link #lockOrders}).
- * 문 앞 완료·영수증 요약만 연 주문 하나에 적용한다.
+ * 장 볼 품목도 소분 주문이면 방 전체의 것이다({@link #itemsToShop}). 문 앞 완료·영수증 요약만 연 주문 하나에 적용한다.
  * 격리 수준이 READ_COMMITTED 인 이유는 {@link SplitRoomMapper#lockRoom} 에 있다.
  */
 @Service
@@ -155,15 +161,22 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 : "소분 구매 장보기를 맡았어요";
         String goods = room == null
                 ? itemsText(order.items())
-                : room.productName() + " · 배송지 " + room.orders().size() + "곳";
+                : productsText(room.products()) + " · 배송지 " + room.orders().size() + "곳";
         notificationService.notify(shopperId, NotificationType.STATUS_CHANGED, title,
                 order.storeName() + " · " + goods + " · 나에게 배정됐어요", order.id());
     }
 
     /** 첫 상품 이름과 나머지 품목 수. 예: "베이글 외 2개" */
     private static String itemsText(List<ShopperOrderItemDto> items) {
-        String first = items.getFirst().name();
-        return items.size() == 1 ? first : first + " 외 " + (items.size() - 1) + "개";
+        return firstAndRest(items.getFirst().name(), items.size());
+    }
+
+    private static String productsText(List<ShopperSplitRoomProductDto> products) {
+        return firstAndRest(products.getFirst().productName(), products.size());
+    }
+
+    private static String firstAndRest(String first, int count) {
+        return count == 1 ? first : first + " 외 " + (count - 1) + "개";
     }
 
     @Override
@@ -183,10 +196,10 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     @Override
     public ShopperOrderDetailDto pick(AuthUser user, long orderId, long orderItemId) {
-        for (ShopperOrderRowDto order : lockOwnedOrders(user, orderId)) {
-            processItem(order, orderId, orderItemId, OrderItemStatus.PICKED);
+        List<ShopperOrderRowDto> orders = lockOwnedOrders(user, orderId);
+        for (ProcessedItem processed : processItem(orders, orderItemId, OrderItemStatus.PICKED)) {
             // 담을 때마다 알림함이 쌓이지 않게 화면 갱신용 FCM 만 보낸다.
-            notificationService.refreshOrder(order.getId(), NotificationType.ITEM_PICKED);
+            notificationService.refreshOrder(processed.order().getId(), NotificationType.ITEM_PICKED);
         }
         return detail(orderId);
     }
@@ -194,9 +207,10 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     @Override
     public ShopperOrderDetailDto soldOut(AuthUser user, long orderId, long orderItemId) {
         List<ShopperOrderRowDto> orders = lockOwnedOrders(user, orderId);
-        for (ShopperOrderRowDto order : orders) {
-            ShopperOrderItemRowDto item = processItem(order, orderId, orderItemId, OrderItemStatus.SOLD_OUT);
-
+        int canceled = 0;
+        for (ProcessedItem processed : processItem(orders, orderItemId, OrderItemStatus.SOLD_OUT)) {
+            ShopperOrderRowDto order = processed.order();
+            ShopperOrderItemRowDto item = processed.item();
             List<ShopperOrderItemRowDto> items = mapper.selectItems(order.getId());
             RefundResult refund = refundCalculator.calculate(order.getApprovedAmount(), toRefundItems(items));
             if (refund.allSoldOut()) {
@@ -205,6 +219,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 if (mapper.cancelAllSoldOut(order.getId()) == 0) {
                     throw new BusinessException(ErrorCode.INVALID_STATUS);
                 }
+                canceled++;
                 mapper.insertStatusHistory(order.getId(), OrderStatus.CANCELED.name(), null);
                 notificationService.notify(order.getCustomerId(), NotificationType.AUTO_CANCELED,
                         "주문이 취소됐어요", "모든 상품이 품절돼 주문이 취소됐어요 · 전액 환불돼요", order.getId());
@@ -216,9 +231,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                                 + won(itemRefund) + "원을 환불해 드려요.", order.getId());
             }
         }
-        // 소분 주문은 품목이 하나라 위에서 방의 주문이 모두 취소됐다. 방도 닫는다.
+        // 남은 주문이 하나도 없으면 방도 닫는다.
         Long splitRoomId = orders.getFirst().getSplitRoomId();
-        if (splitRoomId != null
+        if (splitRoomId != null && canceled == orders.size()
                 && splitRoomMapper.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
@@ -233,11 +248,12 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
      */
     @Override
     public ShopperOrderDetailDto saveReceiptSummary(AuthUser user, long orderId, ReceiptSummaryRequestDto request) {
-        ShopperOrderRowDto order = lockOwnedOrder(user, orderId);
+        // 소분 주문은 방의 품목을 대조하므로, 연 주문이 품절로 취소됐어도 방을 장보는 중이면 받는다.
+        ShopperOrderRowDto order = lockOwnedOrders(user, orderId).getFirst();
         if (status(order) != OrderStatus.SHOPPING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
-        List<ShopperOrderItemRowDto> items = mapper.selectItems(orderId);
+        List<ShopperOrderItemRowDto> items = itemsToShop(orderId, order.getSplitRoomId());
         Set<Long> pickedIds = items.stream()
                 .filter(i -> OrderItemStatus.valueOf(i.getStatus()) == OrderItemStatus.PICKED)
                 .map(ShopperOrderItemRowDto::getId)
@@ -247,7 +263,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
         mapper.updateReceiptSummary(orderId, request.matchedCount(), request.recognizedTotal());
         for (ShopperOrderItemRowDto item : items) {
-            mapper.updateItemReceiptPrice(orderId, item.getId(), request.itemPrices().get(item.getId()));
+            mapper.updateItemReceiptPrice(item.getId(), request.itemPrices().get(item.getId()));
         }
         return detail(orderId);
     }
@@ -340,13 +356,18 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /**
      * 쇼퍼의 한 동작이 처리할 주문을 잠그고 읽는다. 일반 주문이면 그 주문 하나, 소분 주문이면 방의 취소되지 않은 주문 전부다.
      * 소분 주문이면 방을 먼저 잠근다. 주문의 방은 바뀌지 않으므로 잠그기 전에 읽어도 된다.
+     * 연 주문만 품절로 취소됐고 방의 다른 주문이 남아 있으면, 남은 주문을 계속 처리하게 취소된 주문은 뺀다.
      */
     private List<ShopperOrderRowDto> lockOrders(long orderId) {
         Long splitRoomId = loadOrder(orderId).getSplitRoomId();
         if (splitRoomId != null) {
             splitRoomMapper.lockRoom(splitRoomId);
         }
-        return mapper.lockOrders(orderId, splitRoomId);
+        List<ShopperOrderRowDto> orders = mapper.lockOrders(orderId, splitRoomId);
+        List<ShopperOrderRowDto> remaining = orders.stream()
+                .filter(order -> !(status(order) == OrderStatus.CANCELED && order.getShopperId() != null))
+                .toList();
+        return remaining.isEmpty() ? orders : remaining;
     }
 
     private List<ShopperOrderRowDto> lockOwnedOrders(AuthUser user, long orderId) {
@@ -361,7 +382,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return lockOwnedOrders(user, orderId).stream()
                 .filter(order -> order.getId() == orderId)
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATUS));
     }
 
     /**
@@ -394,27 +415,46 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         mapper.insertStatusHistory(orderId, next.name(), userId);
     }
 
-    /**
-     * 쇼퍼가 연 주문(orderId)에서 고른 품목을 담음·품절로 바꾸고 그 품목을 돌려준다.
-     * 같은 방의 다른 주문은 같은 상품 하나뿐이라 그 품목을 바꾼다.
-     */
-    private ShopperOrderItemRowDto processItem(ShopperOrderRowDto order, long orderId, long orderItemId,
-                                               OrderItemStatus next) {
-        List<ShopperOrderItemRowDto> items = mapper.selectItems(order.getId());
-        ShopperOrderItemRowDto item = order.getId() == orderId ? findItem(items, orderItemId) : items.getFirst();
-        transition(() -> OrderStateMachine.processItem(
-                status(order), OrderItemStatus.valueOf(item.getStatus()), next));
-        if (mapper.updateItemStatus(order.getId(), item.getId(), next.name()) == 0) {
-            throw new BusinessException(ErrorCode.INVALID_STATUS);
-        }
-        return item;
+    /** 장 볼 품목. 일반 주문이면 그 주문의 품목, 소분 주문이면 방 전체에서 살 묶음이다. */
+    private List<ShopperOrderItemRowDto> itemsToShop(long orderId, Long splitRoomId) {
+        return splitRoomId == null ? mapper.selectItems(orderId) : mapper.selectSplitRoomItems(splitRoomId);
     }
 
-    private static ShopperOrderItemRowDto findItem(List<ShopperOrderItemRowDto> items, long orderItemId) {
-        return items.stream()
+    private record ProcessedItem(ShopperOrderRowDto order, ShopperOrderItemRowDto item) {
+    }
+
+    /**
+     * 장 볼 품목 하나를 담음·품절로 바꾸고, 바뀐 주문과 그 주문의 품목을 돌려준다.
+     * 소분 주문이면 방에서 같은 상품을 고른 주문을 모두 바꾼다.
+     */
+    private List<ProcessedItem> processItem(List<ShopperOrderRowDto> orders, long orderItemId, OrderItemStatus next) {
+        ShopperOrderRowDto first = orders.getFirst();
+        ShopperOrderItemRowDto target = itemsToShop(first.getId(), first.getSplitRoomId()).stream()
                 .filter(i -> i.getId() == orderItemId)
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        List<ProcessedItem> processed = new ArrayList<>();
+        for (ShopperOrderRowDto order : orders) {
+            for (ShopperOrderItemRowDto item : mapper.selectItems(order.getId())) {
+                boolean selected = order.getSplitRoomId() == null
+                        ? item.getId() == orderItemId
+                        : item.getProductId() == target.getProductId();
+                if (!selected) {
+                    continue;
+                }
+                transition(() -> OrderStateMachine.processItem(
+                        status(order), OrderItemStatus.valueOf(item.getStatus()), next));
+                if (mapper.updateItemStatus(order.getId(), item.getId(), next.name()) == 0) {
+                    throw new BusinessException(ErrorCode.INVALID_STATUS);
+                }
+                processed.add(new ProcessedItem(order, item));
+            }
+        }
+        if (processed.isEmpty()) {
+            // 이 상품을 고른 주문이 모두 품절로 취소됐다. 이미 처리한 상품이다.
+            throw new BusinessException(ErrorCode.INVALID_STATUS);
+        }
+        return processed;
     }
 
     /** 위치가 없거나 매장 반경(arrive_radius_m) 밖이면 false. */
@@ -495,7 +535,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /** 담당 쇼퍼가 정해지기 전에는 전화번호·요청 사항(공동현관 비밀번호 등)을 빼고 주소는 동네만 준다. */
     private ShopperOrderDetailDto detail(long orderId) {
         ShopperOrderRowDto o = mapper.selectOrder(orderId);
-        List<ShopperOrderItemDto> items = mapper.selectItems(orderId).stream()
+        List<ShopperOrderItemRowDto> itemRows = itemsToShop(orderId, o.getSplitRoomId());
+        List<ShopperOrderItemDto> items = itemRows.stream()
                 .map(i -> new ShopperOrderItemDto(i.getId(), i.getProductId(), i.getProductName(),
                         i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus(), i.getImage(),
                         i.getReceiptPrice()))
@@ -503,12 +544,26 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         boolean assigned = isAssigned(o);
         // 장보기 중에도 final_amount 가 환불 반영으로 바뀌므로, 결제 금액은 결제 시각이 있을 때만 보여 준다.
         Integer paidAmount = o.getPaidAt() == null ? null : o.getFinalAmount();
+        int itemsAmount = o.getItemAmount();
+        int refundAmount = o.getRefundAmount();
+        LocalDateTime paidAt = o.getPaidAt();
+        if (o.getSplitRoomId() != null) {
+            // 쇼퍼에게는 한 사람의 몫이 아니라 매장에서 살 묶음의 금액을 보여 준다.
+            itemsAmount = itemRows.stream().mapToInt(ShopperOrderItemRowDto::getUnitPrice).sum();
+            refundAmount = itemRows.stream()
+                    .filter(i -> OrderItemStatus.valueOf(i.getStatus()) == OrderItemStatus.SOLD_OUT)
+                    .mapToInt(ShopperOrderItemRowDto::getUnitPrice).sum();
+            // 연 주문만 품절로 취소됐으면 결제 시각이 없다. 방의 주문은 함께 결제되므로 다른 주문의 시각을 쓴다.
+            paidAt = mapper.selectSplitRoomOrders(List.of(o.getSplitRoomId())).stream()
+                    .map(ShopperOrderRowDto::getPaidAt).filter(Objects::nonNull).findFirst().orElse(null);
+            paidAmount = paidAt == null ? null : itemsAmount - refundAmount;
+        }
         // 보관함이 없어져 lockerName·lockerAddress 는 null 로 준다. TODO: 앱에서 필드를 지우면 함께 제거
         return new ShopperOrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
                 customerDisplayName(o), assigned ? o.getCustomerPhone() : null,
                 visibleAddress(o), null, null,
-                assigned ? o.getRequestNote() : null, o.getArrivedAt(), items, o.getItemAmount(), o.getRefundAmount(), paidAmount,
-                o.getPaidAt(), o.getCompletedAt(), o.getCreatedAt(),
+                assigned ? o.getRequestNote() : null, o.getArrivedAt(), items, itemsAmount, refundAmount, paidAmount,
+                paidAt, o.getCompletedAt(), o.getCreatedAt(),
                 o.getReceiptMatchCount(), o.getReceiptTotal(),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue(),
                 o.getDeliveryDate(), o.getDeliverySlot(), splitRooms(List.of(o)).get(o.getSplitRoomId()));
@@ -534,23 +589,37 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         if (roomIds.isEmpty()) {
             return Collections.emptyMap(); // Map.of() 는 get(null) 에서 예외를 던진다
         }
-        return mapper.selectSplitRoomOrders(roomIds).stream().collect(Collectors.groupingBy(
-                ShopperOrderRowDto::getSplitRoomId,
-                Collectors.collectingAndThen(Collectors.toList(), ShopperOrderServiceImpl::toSplitRoom)));
+        Map<Long, List<ShopperSplitRoomProductDto>> products = mapper.selectSplitRoomProducts(roomIds).stream()
+                .collect(Collectors.groupingBy(ShopperSplitRoomProductRowDto::splitRoomId, Collectors.mapping(
+                        p -> new ShopperSplitRoomProductDto(p.productId(), p.productName(), p.bundlePrice(), p.bundleCount()),
+                        Collectors.toList())));
+        Map<Long, List<ShopperSplitRoomItemDto>> items = mapper.selectSplitRoomOrderItems(roomIds).stream()
+                .collect(Collectors.groupingBy(ShopperSplitRoomItemRowDto::orderId, Collectors.mapping(
+                        i -> new ShopperSplitRoomItemDto(i.productId(), i.productName(), i.quantity()),
+                        Collectors.toList())));
+        return mapper.selectSplitRoomOrders(roomIds).stream()
+                .collect(Collectors.groupingBy(ShopperOrderRowDto::getSplitRoomId)).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey,
+                        room -> toSplitRoom(room.getValue(),
+                                products.getOrDefault(room.getKey(), List.of()), items)));
     }
 
-    private static ShopperSplitRoomDto toSplitRoom(List<ShopperOrderRowDto> roomOrders) {
-        ShopperOrderRowDto room = roomOrders.getFirst();
+    private static ShopperSplitRoomDto toSplitRoom(List<ShopperOrderRowDto> roomOrders,
+                                                   List<ShopperSplitRoomProductDto> products,
+                                                   Map<Long, List<ShopperSplitRoomItemDto>> items) {
+        List<ShopperOrderRowDto> remaining = roomOrders.stream()
+                .filter(o -> status(o) != OrderStatus.CANCELED).toList();
+        List<ShopperOrderRowDto> orders = remaining.isEmpty() ? roomOrders : remaining;
+        ShopperOrderRowDto room = orders.getFirst();
         // 출발한 뒤에는 주문마다 상태가 다르다. 가장 덜 진행된 주문이 방 전체의 상태다.
-        OrderStatus status = roomOrders.stream().map(ShopperOrderServiceImpl::status)
+        OrderStatus status = orders.stream().map(ShopperOrderServiceImpl::status)
                 .min(Comparator.naturalOrder()).orElseThrow();
-        return new ShopperSplitRoomDto(room.getSplitRoomId(), room.getSplitRoomTitle(),
-                room.getSplitRoomProductName(), status.name(), room.getBundlePrice(), room.getBundleCount(),
-                roomOrders.stream()
+        return new ShopperSplitRoomDto(room.getSplitRoomId(), room.getSplitRoomTitle(), status.name(), products,
+                orders.stream()
                         .sorted(Comparator.comparingInt(ShopperOrderServiceImpl::distanceFromStoreM))
                         .map(o -> new ShopperSplitRoomOrderDto(o.getId(), customerDisplayName(o),
-                                o.getTotalQuantity(), visibleAddress(o), isAssigned(o) ? distanceFromStoreM(o) : null,
-                                o.getStatus()))
+                                items.getOrDefault(o.getId(), List.of()), visibleAddress(o),
+                                isAssigned(o) ? distanceFromStoreM(o) : null, o.getStatus()))
                         .toList());
     }
 

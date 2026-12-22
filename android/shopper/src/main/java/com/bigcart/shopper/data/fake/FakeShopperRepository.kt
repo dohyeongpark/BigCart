@@ -16,9 +16,12 @@ import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.core.network.dto.ShopperSettlementDeliveryDto
 import com.bigcart.core.network.dto.ShopperSettlementDto
 import com.bigcart.core.network.dto.ShopperSettlementGroupDto
+import com.bigcart.core.network.dto.ShopperSplitRoomItemDto
 import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
+import com.bigcart.core.network.dto.ShopperSplitRoomProductDto
 import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.data.repository.SplitDelivery
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -179,14 +182,18 @@ object FakeShopperData {
     fun settlementDelivery(d: ShopperOrderDetailDto) =
         d.completedAt?.let { ShopperSettlementDeliveryDto(d.id, d.storeName, it, SETTLEMENT_PER_DELIVERY) }
 
-    /** 소분 구매 주문(미리보기·테스트용). 방은 [FakeSplitDeliveryData] 의 라면 방과 같다. 배달 중이면 첫 집은 마쳤다. */
-    fun splitOrder(status: OrderStatus, orderId: Long = 5001): ShopperOrderDetailDto {
-        val d = FakeSplitDeliveryData.deliveries.first()
+    /**
+     * 소분 구매 주문(미리보기·테스트용). 방은 [FakeSplitDeliveryData] 의 것과 같고, 배달 중이면 첫 집은 마쳤다.
+     * 서버처럼 품목은 한 사람의 몫이 아니라 매장에서 살 묶음이다.
+     */
+    fun splitOrder(status: OrderStatus, orderId: Long = 5001, d: SplitDelivery = FakeSplitDeliveryData.deliveries.first()): ShopperOrderDetailDto {
+        val bundles = listOf(ShopperSplitRoomProductDto(9001, "매운라면 250 × 12", 25_000, 12), ShopperSplitRoomProductDto(9002, "무가당 그릭요거트 400g x 6", 21_990, 6))
         val room = ShopperSplitRoomDto(
-            d.roomId, d.title, d.productName, status, bundlePrice = 25_000, bundleCount = 12,
+            d.roomId, d.title, status, products = bundles.filter { it.productName in d.products },
             orders = d.stops.mapIndexed { i, s ->
                 val done = status == OrderStatus.DELIVERING && i == 0
-                ShopperSplitRoomOrderDto(s.orderId, s.customerName, s.quantity, s.address, s.distanceFromStoreM, if (done) OrderStatus.COMPLETED else status)
+                val items = s.items.map { item -> ShopperSplitRoomItemDto(bundles.first { it.productName == item.productName }.productId, item.productName, item.quantity) }
+                ShopperSplitRoomOrderDto(s.orderId, s.customerName, items, s.address, s.distanceFromStoreM, if (done) OrderStatus.COMPLETED else status)
             },
         )
         val stop = room.orders.first { it.orderId == orderId }
@@ -194,8 +201,8 @@ object FakeShopperData {
         return ShopperOrderDetailDto(
             id = orderId, storeName = d.storeName, status = stop.status, customerName = stop.customerName, address = stop.address,
             arrivedAt = "2026-12-26T10:20:00".takeIf { status.step >= OrderStatus.SHOPPING.step },
-            items = listOf(ShopperOrderItemDto(orderId * 10, 9001, d.productName, stop.quantity, 2_100, "가공식품 구역", item)),
-            itemsAmount = 2_100 * stop.quantity, createdAt = "2026-12-22T14:00:00", splitRoom = room,
+            items = room.products.mapIndexed { i, p -> ShopperOrderItemDto(orderId * 10 + i, p.productId, p.productName, 1, p.bundlePrice, "가공식품 구역", item) },
+            itemsAmount = room.products.sumOf { it.bundlePrice }, createdAt = "2026-12-22T14:00:00", splitRoom = room,
         )
     }
 }

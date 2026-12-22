@@ -6,10 +6,11 @@ import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.api.OrderApi
 import com.bigcart.core.network.api.SplitRoomApi
 import com.bigcart.core.network.apiCall
+import com.bigcart.core.network.dto.ChangeSplitItemsRequest
 import com.bigcart.core.network.dto.CreateSplitRoomRequest
 import com.bigcart.core.network.dto.JoinSplitRoomRequest
 import com.bigcart.core.network.dto.OrderDetailDto
-import com.bigcart.core.network.dto.SplitQuantityRequest
+import com.bigcart.core.network.dto.SplitItemRequest
 import com.bigcart.core.network.dto.SplitQuoteRequest
 import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
@@ -83,28 +84,28 @@ class RemoteGroupBuyRepository internal constructor(
 
     override suspend fun products(): Result<List<SplitProduct>> = apiCall { api.getProducts().map { it.toSplitProduct() } }
 
-    override suspend fun createRoom(title: String, storeId: Long, productId: Long): Result<SplitRoom> =
-        apiCall { api.createRoom(CreateSplitRoomRequest(title, storeId, productId)).toSplitRoom() }.onSuccess(::merge)
+    override suspend fun createRoom(title: String, storeId: Long, productIds: List<Long>): Result<SplitRoom> =
+        apiCall { api.createRoom(CreateSplitRoomRequest(title, storeId, productIds)).toSplitRoom() }.onSuccess(::merge)
 
     override suspend fun deleteRoom(roomId: Long): Result<Unit> =
         apiCall { api.deleteRoom(roomId) }.onSuccess { _rooms.update { list -> list?.filterNot { it.id == roomId } } }
 
-    override suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom> =
-        apiCall { api.changeQuantity(roomId, SplitQuantityRequest(quantity)).toSplitRoom() }.onSuccess(::merge)
+    override suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>): Result<SplitRoom> =
+        apiCall { api.changeItems(roomId, ChangeSplitItemsRequest(quantities.toRequest())).toSplitRoom() }.onSuccess(::merge)
 
     override suspend fun leave(roomId: Long): Result<Unit> = apiCall { api.leave(roomId) }.onSuccess { room(roomId) }
 
-    override suspend fun quote(roomId: Long, quantity: Int, point: LatLng?): Result<SplitQuote> =
-        apiCall { api.quote(roomId, SplitQuoteRequest(quantity, point?.latitude, point?.longitude)).toSplitQuote() }
+    override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, point: LatLng?): Result<SplitQuote> =
+        apiCall { api.quote(roomId, SplitQuoteRequest(quantities.toRequest(), point?.latitude, point?.longitude)).toSplitQuote() }
 
-    override suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem> {
+    override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>): Result<SmallCartItem> {
         val room = room(roomId).getOrElse { return Result.failure(it) }
-        return quote(roomId, quantity).map { q -> SmallCartItem(room, q).also { _smallCart.value = it } }
+        return quote(roomId, quantities).map { q -> SmallCartItem(room, q).also { _smallCart.value = it } }
     }
 
     override suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long> {
         val item = _smallCart.value ?: return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
-        return apiCall { api.join(item.room.id, JoinSplitRoomRequest(item.quote.quantity, address, point.latitude, point.longitude)).orderId }
+        return apiCall { api.join(item.room.id, JoinSplitRoomRequest(item.quote.quantities.toRequest(), address, point.latitude, point.longitude)).orderId }
             .onSuccess {
                 _smallCart.value = null
                 // 참여 완료 화면이 내 수량을 보여 준다. 실패해도 주문은 됐으므로 넘어간다(목록은 화면이 다시 받는다).
@@ -117,4 +118,6 @@ class RemoteGroupBuyRepository internal constructor(
         val orderId = room.myOrderId ?: return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
         return apiCall { orderApi.getOrder(orderId) }
     }
+
+    private fun Map<Long, Int>.toRequest() = map { (productId, quantity) -> SplitItemRequest(productId, quantity) }
 }
