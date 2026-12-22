@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -100,6 +101,9 @@ class HomeViewModel @Inject constructor(
 
     val cartSummary = cart.items.quoted(orders) { storeSelection.storeId.value }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CartSummary(0, null))
+    /** 오른쪽 위 장바구니 배지. 금액 견적을 기다리지 않고 담은 수량을 바로 보여 준다. */
+    val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
         viewModelScope.launch {
@@ -153,6 +157,7 @@ fun HomeScreen(
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cart by vm.cartSummary.collectAsStateWithLifecycle()
+    val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     var storeSheet by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -166,7 +171,10 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
-            StoreTopAppBar(s.storeName, onStoreClick = { storeSheet = true }, onNotifications = onNotifications, hasUnread = s.hasUnread)
+            StoreTopAppBar(
+                s.storeName, onStoreClick = { storeSheet = true }, onNotifications = onNotifications, hasUnread = s.hasUnread,
+                cartCount = cartCount, onCart = onCart,
+            )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = 96.dp),

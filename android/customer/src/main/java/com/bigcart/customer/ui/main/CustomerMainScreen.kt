@@ -47,6 +47,8 @@ fun CustomerMainScreen(
     onWishlist: () -> Unit = {},
     /** 소분 구매 수량 선택 → 장바구니 "소액 구매" 탭. */
     onSmallCart: () -> Unit = onCart,
+    /** 접수된 소분 구매 방 → 배달 과정. */
+    onSplitOrder: (Long) -> Unit = {},
     /** 다른 화면이 요청한 탭(예: 장바구니의 "소분 구매 둘러보기"). 열고 나면 [onTabConsumed] 로 지운다. */
     requestedTab: CustomerTab? = null,
     onTabConsumed: () -> Unit = {},
@@ -110,6 +112,8 @@ fun CustomerMainScreen(
                 CustomerTab.GroupBuy -> Box(Modifier.consumeWindowInsets(WindowInsets.navigationBars)) {
                     GroupBuyTab(
                         onSmallCart = onSmallCart,
+                        onCart = onCart,
+                        onSplitOrder = onSplitOrder,
                         onExit = { tab = CustomerTab.Home },
                         requestedRoomId = requestedSplitRoom,
                         onRoomConsumed = onSplitRoomConsumed,

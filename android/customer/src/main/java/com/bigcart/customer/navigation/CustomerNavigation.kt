@@ -12,6 +12,7 @@ import com.bigcart.customer.ui.cart.CartScreen
 import com.bigcart.customer.ui.order.ReorderReviewScreen
 import com.bigcart.customer.ui.groupbuy.CartPurchaseTab
 import com.bigcart.customer.ui.groupbuy.SmallCheckoutScreen
+import com.bigcart.customer.ui.groupbuy.SplitOrderScreen
 import com.bigcart.customer.ui.main.CustomerMainScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 import com.bigcart.customer.ui.mypage.NicknameEditScreen
@@ -34,6 +35,7 @@ private const val REQUESTED_TAB = "requestedTab"
 fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () -> Unit) {
     val back: () -> Unit = { navController.popBackStack() }
     val toOrder: (Long) -> Unit = { navController.navigate(Route.OrderDetail(it)) }
+    val toSplitOrder: (Long) -> Unit = { navController.navigate(GroupBuyRoute.SplitOrder(it)) { launchSingleTop = true } }
     val toNickname: () -> Unit = { navController.navigate(Route.NicknameEdit) { launchSingleTop = true } }
     val toCart: () -> Unit = { navController.navigate(Route.Cart) { launchSingleTop = true } }
     val toOrderList: () -> Unit = { navController.navigate(Route.OrderList) { launchSingleTop = true } }
@@ -61,6 +63,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onWishlist = { navController.navigate(MyRoute.Wishlist) { launchSingleTop = true } },
             onSmallCart = { navController.navigate(GroupBuyRoute.SmallCart) { launchSingleTop = true } },
             onOrder = toOrder,
+            onSplitOrder = toSplitOrder,
             onNotifications = { navController.navigate(Route.Notifications) },
             onLoggedOut = onLoggedOut,
             onNickname = toNickname,
@@ -110,7 +113,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     }
     composable<Route.ReviewEdit> { ReviewEditScreen(onBack = back) }
     composable<Route.NicknameEdit> { NicknameEditScreen(onBack = back) }
-    composable<Route.Notifications> { NotificationScreen(onBack = back, onOrder = toOrder) }
+    composable<Route.Notifications> { NotificationScreen(onBack = back, onOrder = toOrder, onSplitOrder = toSplitOrder) }
 
     // 탭 밖에서 직접 열 때(예: 푸시 알림 딥링크)용 단독 경로.
     composable<Route.OrderList> {
@@ -151,6 +154,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onBrowseGroupBuy = { toMainTab(CustomerTab.GroupBuy) },
         )
     }
+    composable<GroupBuyRoute.SplitOrder> { SplitOrderScreen(onBack = back) }
     composable<GroupBuyRoute.SmallCheckout> {
         SmallCheckoutScreen(
             onBack = back,

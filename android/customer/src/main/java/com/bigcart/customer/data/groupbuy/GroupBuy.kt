@@ -1,5 +1,7 @@
 package com.bigcart.customer.data.groupbuy
 
+import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.OrderDetailDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -50,6 +52,8 @@ data class SplitRoom(
     val isHost: Boolean = false,
     /** 내가 나눠 사기로 한 개수. 방장은 0개일 수 있다. */
     val myQuantity: Int = 0,
+    /** 접수된 내 소분 구매 주문의 상태(서버 값). 접수 전이면 null. 접수된 뒤에는 수량 수정·방 삭제를 할 수 없다. */
+    val orderStatus: OrderStatus? = null,
 ) {
     val mainProduct: SplitProduct get() = products.first()
     val totalCount: Int get() = mainProduct.bundleCount
@@ -122,4 +126,10 @@ interface GroupBuyRepository {
     suspend fun smallCheckoutInfo(): Result<SmallCheckoutInfo>
     /** 소액 주문 결제. 성공하면 소액 장바구니를 비우고 주문 번호를 돌려준다. */
     suspend fun placeSmallOrder(slotId: String): Result<Long>
+
+    /**
+     * 접수된 방에서 내 몫의 주문. 일반 주문 상세와 같은 모양이라 같은 진행 바·품목 카드로 보여 준다.
+     * TODO(B-서버): 참여자마다 orders 한 건을 만들고 방 번호로 내 주문을 돌려준다. TODO(명세 9장)
+     */
+    suspend fun splitOrder(roomId: Long): Result<OrderDetailDto>
 }

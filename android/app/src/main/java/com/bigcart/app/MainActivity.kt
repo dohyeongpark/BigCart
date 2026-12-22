@@ -23,6 +23,7 @@ import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.fcm.EXTRA_OPEN_ORDER
+import com.bigcart.core.fcm.EXTRA_OPEN_SPLIT_ROOM
 import com.bigcart.shopper.device.EXTRA_OPEN_SHOPPER_ORDER
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -36,6 +37,9 @@ class MainActivity : ComponentActivity() {
 
     /** 주문 푸시나 매장 도착 알림을 눌러 들어왔을 때 열 주문. 화면으로 보낸 뒤 null 로 비운다. */
     private var openOrder by mutableStateOf<Long?>(null)
+
+    /** 소분 구매 알림을 눌러 들어왔을 때 배달 과정을 열 방. */
+    private var openSplitRoom by mutableStateOf<Long?>(null)
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
@@ -63,7 +67,10 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             BigCartTheme {
-                BigCartNavHost(openOrder = openOrder, onOrderOpened = { openOrder = null })
+                BigCartNavHost(
+                    openOrder = openOrder, onOrderOpened = { openOrder = null },
+                    openSplitRoom = openSplitRoom, onSplitRoomOpened = { openSplitRoom = null },
+                )
                 notice?.let { PermissionNoticeDialog(it) }
             }
         }
@@ -76,6 +83,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readOpenOrder(intent: Intent?) {
+        val roomId = intent?.getLongExtra(EXTRA_OPEN_SPLIT_ROOM, -1L) ?: -1L
+        if (roomId > 0) {
+            openSplitRoom = roomId
+            intent?.removeExtra(EXTRA_OPEN_SPLIT_ROOM)
+        }
         for (key in listOf(EXTRA_OPEN_ORDER, EXTRA_OPEN_SHOPPER_ORDER)) {
             val id = intent?.getLongExtra(key, -1L) ?: -1L
             if (id > 0) {

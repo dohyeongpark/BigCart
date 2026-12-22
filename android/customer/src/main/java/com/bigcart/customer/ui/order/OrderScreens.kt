@@ -249,7 +249,7 @@ class OrderDetailViewModel @Inject constructor(
 }
 
 /** 더 바뀌지 않는 상태. 이때는 주기 재조회를 멈춘다. */
-private val OrderStatus.isFinal get() = this == OrderStatus.COMPLETED || this == OrderStatus.CANCELED
+internal val OrderStatus.isFinal get() = this == OrderStatus.COMPLETED || this == OrderStatus.CANCELED
 
 /**
  * 주문 상세 (피그마 orderReceivedScreen · orderDetailScreen · orderAllOutOfStockScreen).
@@ -341,8 +341,17 @@ private fun CancelConfirmSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
+/** 진행 바·품목·금액. 소분 구매 배달 과정(SplitOrderScreen)도 같은 것을 쓴다. */
 @Composable
-private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifier, onReview: (Route.ReviewEdit) -> Unit, onDeliveryCompleted: () -> Unit = {}) {
+internal fun OrderDetailBody(
+    o: OrderDetailDto,
+    error: String?,
+    modifier: Modifier,
+    onReview: (Route.ReviewEdit) -> Unit,
+    /** null 이면 "받은 상품·상품평 보기" 를 숨긴다(소분 구매). */
+    onDeliveryCompleted: (() -> Unit)? = {},
+    placedMessage: String = "인증된 쇼퍼를 배정하고 있어요. 배정 전에 주문을 취소할 수 있어요.",
+) {
     val canceled = o.status == OrderStatus.CANCELED
     val allSoldOut = o.items.isNotEmpty() && o.items.all { it.status == ItemStatus.SOLD_OUT }
     Column(
@@ -351,13 +360,15 @@ private fun OrderDetailBody(o: OrderDetailDto, error: String?, modifier: Modifie
     ) {
         when {
             o.status == OrderStatus.PLACED -> NoticeCard(
-                "주문을 접수했어요", "인증된 쇼퍼를 배정하고 있어요. 배정 전에 주문을 취소할 수 있어요.", NoticeTone.Info, large = true,
+                "주문을 접수했어요", placedMessage, NoticeTone.Info, large = true,
             )
             canceled && allSoldOut -> NoticeCard(
                 "품절로 주문이 취소됐어요", "모든 상품이 품절됐어요. 상품 금액과 수수료·배송비를 포함해 전액 환불돼요.", NoticeTone.Error, large = true,
             )
             canceled -> NoticeCard("주문이 취소됐어요", "결제된 금액은 자동 환불돼요.", NoticeTone.Neutral, large = true)
-            o.status == OrderStatus.COMPLETED -> NoticeCard(
+            o.status == OrderStatus.COMPLETED && onDeliveryCompleted == null ->
+                NoticeCard("배달을 완료했어요", "문 앞에 도착한 상품을 확인해 주세요.", NoticeTone.Success, large = true)
+            o.status == OrderStatus.COMPLETED && onDeliveryCompleted != null -> NoticeCard(
                 "배달을 완료했어요", "받은 상품을 확인하고 상품평을 남겨 주세요.", NoticeTone.Success, large = true,
             ) { BcButton("받은 상품·상품평 보기", onDeliveryCompleted, type = BcButtonType.Text) }
             else -> Unit // 진행 중 안내는 FCM 푸시(시스템 알림)로 받는다.
