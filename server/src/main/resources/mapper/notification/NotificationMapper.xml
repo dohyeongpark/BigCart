@@ -23,6 +23,10 @@
         UPDATE notification SET read_at = NOW() WHERE user_id = #{userId} AND read_at IS NULL
     </update>
 
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*) FROM notification WHERE user_id = #{userId} AND read_at IS NULL
+    </select>
+
     <select id="findFcmToken" resultType="string">
         SELECT fcm_token FROM users WHERE id = #{userId}
     </select>

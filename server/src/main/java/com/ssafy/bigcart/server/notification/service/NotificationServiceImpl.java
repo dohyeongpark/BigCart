@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.notification.service;
 
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
+import com.ssafy.bigcart.server.membership.dto.ShopperDeviceDto;
 import com.ssafy.bigcart.server.membership.mapper.MembershipMapper;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.dto.NotificationDto;
@@ -76,7 +77,9 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, String> data = data(type, orderId);
         data.put("title", title);
         data.put("body", body);
-        sendAfterCommit(mapper.findFcmToken(userId), data);
+        // 방금 저장한 알림까지 센 수. 앱이 아이콘 숫자로 쓴다.
+        data.put("unreadCount", String.valueOf(mapper.countUnread(userId)));
+        sendAfterCommit(userId, mapper.findFcmToken(userId), data);
     }
 
     @Override
@@ -96,7 +99,7 @@ public class NotificationServiceImpl implements NotificationService {
     public void refreshOrder(long orderId, NotificationType type) {
         Long customerId = mapper.findCustomerIdByOrderId(orderId);
         if (customerId != null) {
-            sendAfterCommit(mapper.findFcmToken(customerId), data(type, orderId));
+            sendAfterCommit(customerId, mapper.findFcmToken(customerId), data(type, orderId));
         }
     }
 
@@ -114,8 +117,8 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     private void sendToApprovedShoppers(Map<String, String> data) {
-        for (String token : membershipMapper.selectApprovedShopperTokens()) {
-            sendAfterCommit(token, data);
+        for (ShopperDeviceDto device : membershipMapper.selectApprovedShopperDevices()) {
+            sendAfterCommit(device.userId(), device.fcmToken(), data);
         }
     }
 
@@ -141,12 +144,17 @@ public class NotificationServiceImpl implements NotificationService {
         return data;
     }
 
-    /** 커밋된 뒤에만 보낸다. 트랜잭션 밖에서 부르면 바로 보낸다. */
-    private void sendAfterCommit(String token, Map<String, String> data) {
+    /**
+     * 커밋된 뒤에만 보낸다. 트랜잭션 밖에서 부르면 바로 보낸다.
+     * 받는 회원 번호를 함께 보내, 한 폰에서 계정을 바꿨을 때 앱이 앞 계정의 푸시를 걸러낼 수 있게 한다.
+     */
+    private void sendAfterCommit(long userId, String token, Map<String, String> data) {
         if (token == null || token.isBlank()) {
             return;
         }
-        Runnable task = () -> executor.execute(() -> sendWithRetry(token, data));
+        Map<String, String> message = new HashMap<>(data);
+        message.put("userId", String.valueOf(userId));
+        Runnable task = () -> executor.execute(() -> sendWithRetry(token, message));
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

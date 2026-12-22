@@ -95,6 +95,7 @@ class NotificationApiIntegrationTest {
     @Test
     void 쇼퍼가_주문을_수락하면_고객_알림함에_쌓이고_커밋_뒤_FCM을_보낸다() {
         jdbc.update("UPDATE users SET fcm_token = 'minji-device' WHERE id = 2");
+        readAll(CUSTOMER, "CUSTOMER");
         long orderId = insertPlacedOrder();
 
         assertThat(mvc.post().uri("/api/shopper/orders/" + orderId + "/accept")
@@ -109,7 +110,24 @@ class NotificationApiIntegrationTest {
                 });
         verify(fcmSender, timeout(2000)).send("minji-device", Map.of(
                 "type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId),
-                "title", "쇼퍼가 배정됐어요", "body", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요."));
+                "title", "쇼퍼가 배정됐어요", "body", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요.",
+                "userId", String.valueOf(CUSTOMER), "unreadCount", "1"));
+    }
+
+    @Test
+    void 푸시의_안_읽은_알림_수는_받는_회원_것만_세고_모두_읽으면_다시_1부터_센다() {
+        registerFcmToken(CUSTOMER, "CUSTOMER", "count-device");
+        readAll(CUSTOMER, "CUSTOMER");
+        insertNotification(SHOPPER, "남의 안 읽은 알림");
+
+        notificationService.notify(CUSTOMER, NotificationType.STATUS_CHANGED, "첫째 알림", "본문", null);
+        notificationService.notify(CUSTOMER, NotificationType.STATUS_CHANGED, "둘째 알림", "본문", null);
+        verifyUnreadCount("count-device", "첫째 알림", "1");
+        verifyUnreadCount("count-device", "둘째 알림", "2");
+
+        readAll(CUSTOMER, "CUSTOMER");
+        notificationService.notify(CUSTOMER, NotificationType.STATUS_CHANGED, "읽은 뒤 알림", "본문", null);
+        verifyUnreadCount("count-device", "읽은 뒤 알림", "1");
     }
 
     @Test
@@ -128,13 +146,17 @@ class NotificationApiIntegrationTest {
         verify(fcmSender, timeout(2000)).send(eq("approved-device"), argThat(data ->
                 "새 주문이 들어왔어요".equals(data.get("title"))
                         && String.valueOf(orderId).equals(data.get("orderId"))
+                        && String.valueOf(SHOPPER).equals(data.get("userId"))
+                        // 알림함에 저장하지 않는 푸시라 안 읽은 알림 수가 없다
+                        && !data.containsKey("unreadCount")
                         && data.get("body").contains("상품 1개")));
 
         assertThat(mvc.post().uri("/api/orders/" + orderId + "/cancel")
                 .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")).hasStatusOk();
         // 제목이 없어 쇼퍼 앱은 알림을 띄우지 않고 목록만 다시 불러온다
         verify(fcmSender, timeout(2000)).send("approved-device",
-                Map.of("type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId)));
+                Map.of("type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId),
+                        "userId", String.valueOf(SHOPPER)));
         verify(fcmSender, after(500).never()).send(eq("pending-device"), any());
     }
 
@@ -218,6 +240,17 @@ class NotificationApiIntegrationTest {
                 .usingGeneratedKeyColumns("id")
                 .executeAndReturnKey(Map.of("user_id", userId, "type", "STATUS_CHANGED", "title", title, "body", "테스트"))
                 .longValue();
+    }
+
+    private void verifyUnreadCount(String token, String title, String expected) {
+        verify(fcmSender, timeout(2000)).send(eq(token),
+                argThat(data -> title.equals(data.get("title")) && expected.equals(data.get("unreadCount"))));
+    }
+
+    private void readAll(long userId, String role) {
+        assertThat(mvc.post().uri("/api/notifications/read-all")
+                .header("X-User-Id", userId).header("X-User-Role", role))
+                .hasStatus(HttpStatus.NO_CONTENT);
     }
 
     private void registerFcmToken(long userId, String role, String token) {
