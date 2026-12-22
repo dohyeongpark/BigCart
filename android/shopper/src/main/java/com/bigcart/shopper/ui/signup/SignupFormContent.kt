@@ -31,7 +31,6 @@ import com.bigcart.shopper.membership.ReadCard
 import com.bigcart.shopper.membership.VerifiedCard
 import com.bigcart.shopper.receipt.MemberNumber
 import com.bigcart.shopper.ui.membership.MembershipScreen
-import com.bigcart.shopper.ui.membership.TitleBlock
 
 /** 시안 ShopperSignup · ShopperSignupReady: 회원 정보 입력 + 코스트코 멤버십 인증 + 가입하기. */
 @Composable
@@ -109,18 +108,6 @@ private fun MembershipSection(verified: VerifiedCard?, canCapture: Boolean, onCa
     }
 }
 
-/** 시안 ShopperSignupCompleted: 가입 신청 완료 → 로그인으로. 승인은 관리자 웹에서 한다. */
-@Composable
-fun SignupCompletedContent(onBack: () -> Unit, onLogin: () -> Unit) {
-    MembershipScreen(
-        "가입 신청 완료", onBack,
-        buttons = { BcButton("로그인으로 이동", onLogin, Modifier.fillMaxWidth()) },
-    ) {
-        TitleBlock("쇼퍼 가입을 신청했어요", "가입 신청이 완료됐어요. 관리자가 멤버십 정보를 확인하고 있어요.")
-        StatusNotice(StatusNoticeKind.Warning, "승인 대기", "승인이 완료되면 쇼퍼 서비스를 이용할 수 있어요.")
-    }
-}
-
 private const val EMAIL_TAKEN = "이미 가입된 이메일이에요. 쇼퍼 가입을 마치지 못했다면 로그인해서 이어 가 주세요."
 private const val PASSWORD_MESSAGE = "비밀번호는 8~64자로 입력해 주세요."
 
@@ -158,7 +145,3 @@ private fun ReadyFormPreview() = BigCartTheme {
         ShopperSignupActions(),
     )
 }
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 800)
-@Composable
-private fun CompletedPreview() = BigCartTheme { SignupCompletedContent(onBack = {}, onLogin = {}) }

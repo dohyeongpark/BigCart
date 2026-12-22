@@ -201,27 +201,6 @@ fun MembershipSendFailedContent(photo: CardPhoto, card: ReadCard, message: Strin
     }
 }
 
-/** 완료 안내(시안 MembershipRequestSuccess 배치): 제목 + 성공 안내 + 연초록 버튼. 문구는 화면마다 다르다. */
-@Composable
-fun MembershipDoneContent(
-    topTitle: String,
-    title: String,
-    description: String,
-    noticeTitle: String,
-    noticeBody: String,
-    buttonLabel: String,
-    onBack: () -> Unit,
-    onDone: () -> Unit,
-) {
-    MembershipScreen(
-        topTitle, onBack,
-        buttons = { BcButton(buttonLabel, onDone, Modifier.fillMaxWidth(), type = BcButtonType.Success) },
-    ) {
-        TitleBlock(title, description)
-        StatusNotice(StatusNoticeKind.Success, noticeTitle, noticeBody)
-    }
-}
-
 // ---------------- 공통 틀 ----------------
 
 /** 시안 화면 틀: 남색 제목 상단 바 · 스크롤 본문(좌우 16, 간격 12) · 하단 고정 버튼(간격 8). */
@@ -381,14 +360,4 @@ private fun SendingPreview() = BigCartTheme { MembershipSendingContent(previewCa
 @Composable
 private fun SendFailedPreview() = BigCartTheme {
     MembershipSendFailedContent(previewPhoto, previewCard, "네트워크 연결을 확인해 주세요.", onBack = {}, onRetry = {}, onReview = {})
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 800)
-@Composable
-private fun DonePreview() = BigCartTheme {
-    MembershipDoneContent(
-        "카드 확인 완료", "카드 확인이 완료되었습니다.", "이제 쇼퍼 가입 신청을 마칠 수 있어요.",
-        "가입하면 사진을 제출해요", "가입하기를 누르면 카드 사진이 관리자에게 전달돼요. 승인 상태는 가입 후 로그인하면 확인할 수 있어요.",
-        "가입 정보로 돌아가기", onBack = {}, onDone = {},
-    )
 }
