@@ -91,9 +91,19 @@ class NotificationViewModel @Inject constructor(private val members: MemberRepos
     }
 }
 
+/** 알림이 없을 때 고객에게 보이는 안내. */
+const val CUSTOMER_EMPTY_MESSAGE = "주문 상태가 바뀌면 알려 드릴게요"
+
 /** 알림함. 주문 관련 알림을 누르면 주문 상세로 간다. */
 @Composable
-fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: NotificationViewModel = hiltViewModel()) {
+fun NotificationScreen(
+    onBack: () -> Unit,
+    onOrder: (Long) -> Unit,
+    vm: NotificationViewModel = hiltViewModel(),
+    /** 소분 구매 알림 → 그 방의 배달 과정. */
+    onSplitOrder: (Long) -> Unit = {},
+    emptyMessage: String = CUSTOMER_EMPTY_MESSAGE,
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -105,11 +115,11 @@ fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: Notifica
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "알림을 불러오지 못했어요", d.message, "다시 시도", { vm.load() })
             is UiState.Success -> if (d.data.isEmpty()) {
-                ContentState(BcIcons.notifications, "새 알림이 없어요", "주문 상태가 바뀌면 알려 드릴게요")
+                ContentState(BcIcons.notifications, "새 알림이 없어요", emptyMessage)
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(d.data, key = { it.id }) { n ->
-                        NotificationCard(n, onClick = { n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) })
+                        NotificationCard(n, onClick = { n.roomId?.let(onSplitOrder) ?: n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) })
                     }
                 }
             }
@@ -119,7 +129,7 @@ fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: Notifica
 
 @Composable
 private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: () -> Unit) {
-    BcCard(Modifier.fillMaxWidth().clickable(enabled = n.orderId != null, onClick = onClick), background = if (n.read) BcColor.Background else BcColor.InfoSurface) {
+    BcCard(Modifier.fillMaxWidth().clickable(enabled = n.orderId != null || n.roomId != null, onClick = onClick), background = if (n.read) BcColor.Background else BcColor.InfoSurface) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(36.dp).background(BcColor.Background, CircleShape), contentAlignment = Alignment.Center) {
                 Text(if (n.type == "ITEM_STATUS_CHANGED") "📦" else "🛒")

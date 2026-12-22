@@ -52,6 +52,7 @@ import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.designsystem.NotificationAction
 import com.bigcart.core.designsystem.ProductThumb
 import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.SectionHeader
@@ -70,6 +71,7 @@ import com.bigcart.shopper.ui.common.ShopperModeBadge
 import com.bigcart.shopper.ui.common.formatDayTime
 import com.bigcart.shopper.ui.common.formatKoreanTime
 import com.bigcart.shopper.ui.common.shopperLabel
+import com.bigcart.shopper.ui.home.ShopperBell
 import com.bigcart.shopper.ui.home.ShopperHomeData
 
 /*
@@ -79,10 +81,10 @@ import com.bigcart.shopper.ui.home.ShopperHomeData
  * 버튼은 주문 화면을 열기만 하고, 상태를 바꾸는 동작은 주문 화면에서 한다.
  */
 
-/** 피킹 탭: 매장에서 장보는 중인 내 주문. */
-private val pickingStatuses = setOf(OrderStatus.SHOPPING)
+/** 배달 탭의 "장볼 주문": 수락하고 매장으로 가는 중이거나 매장에서 장보는 중인 내 주문. */
+private val pickingStatuses = setOf(OrderStatus.ASSIGNED, OrderStatus.SHOPPING)
 
-/** 배달 탭: 결제를 마치고 배송 출발 전이거나 배송 중인 내 주문(문 앞 배송). */
+/** 배달 탭의 "진행 중인 배달": 결제를 마치고 배송 출발 전이거나 배송 중인 내 주문(문 앞 배송). */
 private val deliveryStatuses = setOf(OrderStatus.PAID, OrderStatus.DELIVERING)
 
 private val CardShape = RoundedCornerShape(BcRadius.card.dp)
@@ -90,16 +92,18 @@ private val ThumbShape = RoundedCornerShape(BcRadius.thumbnail.dp)
 
 // ---------------- 공통 ----------------
 
-/** 시안 탭 상단: 큰 제목 + 쇼퍼 모드 배지 + 아래 선. */
+/** 시안 탭 상단: 큰 제목 + 쇼퍼 모드 배지 + 종 버튼 + 아래 선. */
 @Composable
-private fun TabTopBar(title: String, tabs: (@Composable () -> Unit)? = null) {
+private fun TabTopBar(title: String, bell: ShopperBell, tabs: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.md.dp),
+            Modifier.fillMaxWidth().padding(start = BcSpace.lg.dp, end = BcSpace.sm.dp, top = BcSpace.xs.dp, bottom = BcSpace.xs.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
         ) {
             Text(title, style = BcType.title24, color = BcColor.Text, modifier = Modifier.weight(1f))
             ShopperModeBadge()
+            NotificationAction(bell.onClick, bell.hasUnread)
         }
         tabs?.invoke()
         HorizontalDivider(color = BcColor.Line)
@@ -111,6 +115,7 @@ private fun TabTopBar(title: String, tabs: (@Composable () -> Unit)? = null) {
 @Composable
 private fun <T> OrdersTab(
     title: String,
+    bell: ShopperBell,
     state: UiState<T>,
     onRetry: () -> Unit,
     refreshing: Boolean,
@@ -120,7 +125,7 @@ private fun <T> OrdersTab(
     content: LazyListScope.(T) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        TabTopBar(title, tabs)
+        TabTopBar(title, bell, tabs)
         when (state) {
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
@@ -163,49 +168,23 @@ private fun ActiveCard(title: String, status: OrderStatus, button: String, onCli
     }
 }
 
-// ---------------- 피킹 탭 (시안 pickingTabScreen) ----------------
-
-@Composable
-internal fun ShopperPickingTab(
-    state: UiState<ShopperHomeData>,
-    onOrder: (Long) -> Unit,
-    onRetry: () -> Unit,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-) = OrdersTab("피킹", state, onRetry, refreshing, onRefresh) { data ->
-    val orders = data.myOrders.filter { it.status in pickingStatuses }
-    val details = orders.mapNotNull { data.details[it.id] }
-    // 같은 매장에서 여러 주문을 보면 안내는 한 번만 보여 준다.
-    items(details.filter { it.arrivedAt != null }.distinctBy { it.storeName }, key = { "store-${it.storeName}" }) {
-        NoticeCard(
-            "${it.storeName}에 도착했어요", "매장 도착 확인 · ${formatKoreanTime(it.arrivedAt)} 장보기 시작",
-            NoticeTone.Success, icon = BcIcons.location,
-        )
-    }
-    item { SectionHeader("진행 중인 주문", trailing = "${orders.size}건") }
-    if (orders.isEmpty()) {
-        item { ContentStateCard(BcIcons.box, "장보는 중인 주문이 없어요", "매장에 도착해 장보기를 시작하면 여기에 보여요.") }
-    }
-    items(orders, key = { it.id }) { PickingCard(it, data.details[it.id], onClick = { onOrder(it.id) }) }
-
-    val next = details.mapNotNull { d -> d.items.firstOrNull { it.status == ItemStatus.PENDING }?.let { d.id to it } }
-    if (next.isNotEmpty()) {
-        item { SectionHeader("다음에 찾을 상품") }
-        items(next, key = { (orderId, _) -> "next-$orderId" }) { (orderId, item) ->
-            NextItemCard(item, orderId.takeIf { next.size > 1 }, onClick = { onOrder(orderId) })
-        }
-    }
-}
+// ---------------- 배달 탭의 장보기 카드 (시안 pickingTabScreen) ----------------
 
 @Composable
 private fun PickingCard(o: ShopperOrderSummaryDto, detail: ShopperOrderDetailDto?, onClick: () -> Unit) {
     val pending = detail?.items?.count { it.status == ItemStatus.PENDING }
-    ActiveOrderCard(o, if (pending == 0) "영수증 단계로 가기" else "피킹 계속하기", onClick) {
+    val button = when {
+        o.status == OrderStatus.ASSIGNED -> "매장 도착하러 가기"
+        pending == 0 -> "영수증 단계로 가기"
+        else -> "장보기 계속하기"
+    }
+    ActiveOrderCard(o, button, onClick) {
         Text(
             listOfNotNull("문 앞 배송", o.destination ?: detail?.address).joinToString(" · "),
             style = BcType.body14Regular, color = BcColor.NeutralText, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (detail == null || pending == null) {
+        // 매장에 도착하기 전에는 담은 품목이 없어 진행 막대를 그리지 않는다.
+        if (detail == null || pending == null || o.status == OrderStatus.ASSIGNED) {
             Text("상품 ${o.itemCount}개", style = BcType.body14Medium, color = BcColor.Navy)
         } else {
             val picked = detail.items.count { it.status == ItemStatus.PICKED }
@@ -282,6 +261,7 @@ internal fun ShopperDeliveryTab(
     onRetry: () -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
+    bell: ShopperBell,
     split: SplitDeliveryUi = SplitDeliveryUi(),
     initialTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
 ) {
@@ -290,14 +270,14 @@ internal fun ShopperDeliveryTab(
         BcSubTabs(DeliveryPurchaseTab.entries.map { it.label }, tab.ordinal, { tab = DeliveryPurchaseTab.entries[it] })
     }
     when (tab) {
-        DeliveryPurchaseTab.Regular -> RegularDeliveryList(state, onOrder, onRetry, refreshing, onRefresh, tabs)
-        DeliveryPurchaseTab.Split -> SplitDeliveryList(split, tabs)
+        DeliveryPurchaseTab.Regular -> RegularDeliveryList(state, onOrder, onRetry, refreshing, onRefresh, bell, tabs)
+        DeliveryPurchaseTab.Split -> SplitDeliveryList(split, bell, tabs)
     }
 }
 
 @Composable
-private fun SplitDeliveryList(split: SplitDeliveryUi, tabs: @Composable () -> Unit) =
-    OrdersTab("배달", split.state, split.onRetry, split.refreshing, split.onRefresh, tabs) { rooms ->
+private fun SplitDeliveryList(split: SplitDeliveryUi, bell: ShopperBell, tabs: @Composable () -> Unit) =
+    OrdersTab("배달", bell, split.state, split.onRetry, split.refreshing, split.onRefresh, tabs) { rooms ->
         item { SectionHeader("진행 중인 소분 배달", trailing = "${rooms.size}건") }
         if (rooms.isEmpty()) {
             item { ContentStateCard(BcIcons.truck, "배달할 소분 구매가 없어요", "결제를 마친 소분 구매 방이 여기에 보여요.") }
@@ -389,17 +369,44 @@ private fun RegularDeliveryList(
     onRetry: () -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
+    bell: ShopperBell,
     tabs: @Composable () -> Unit,
-) = OrdersTab("배달", state, onRetry, refreshing, onRefresh, tabs) { data ->
+) = OrdersTab("배달", bell, state, onRetry, refreshing, onRefresh, tabs) { data ->
     val orders = data.myOrders.filter { it.status in deliveryStatuses }
-    item { SectionHeader("진행 중인 배달", trailing = "${orders.size}건") }
-    if (orders.isEmpty()) {
-        item { ContentStateCard(BcIcons.truck, "배달할 주문이 없어요", "결제를 마친 주문이 여기에 보여요.") }
+    val picking = data.myOrders.filter { it.status in pickingStatuses }
+    if (orders.isEmpty() && picking.isEmpty()) {
+        item { SectionHeader("진행 중인 배달", trailing = "0건") }
+        item { ContentStateCard(BcIcons.truck, "진행 중인 주문이 없어요", "새 배송 탭에서 주문을 수락하면 여기에 보여요.") }
     }
+    if (orders.isNotEmpty()) item { SectionHeader("진행 중인 배달", trailing = "${orders.size}건") }
     items(orders, key = { it.id }) { DeliveryCard(it, data.details[it.id], onClick = { onOrder(it.id) }) }
     if (orders.isNotEmpty()) {
         item { SectionHeader("배달 전 확인") }
         item { CheckCard("상품을 문 앞에 두고 사진을 찍어 주세요.", "주소와 호수가 주문과 같은지 확인해요.") }
+    }
+    if (picking.isNotEmpty()) pickingSection(picking, data.details, onOrder)
+}
+
+/** 결제 전 주문: 매장 도착 안내 + 장볼 주문 카드 + 다음에 찾을 상품. */
+private fun LazyListScope.pickingSection(orders: List<ShopperOrderSummaryDto>, all: Map<Long, ShopperOrderDetailDto>, onOrder: (Long) -> Unit) {
+    // 상세는 직전 값이 남아 있을 수 있어 장보는 중인 주문의 것만 쓴다.
+    val details = orders.filter { it.status == OrderStatus.SHOPPING }.mapNotNull { all[it.id] }
+    item { SectionHeader("장볼 주문", trailing = "${orders.size}건") }
+    // 같은 매장에서 여러 주문을 보면 안내는 한 번만 보여 준다.
+    items(details.filter { it.arrivedAt != null }.distinctBy { it.storeName }, key = { "store-${it.storeName}" }) {
+        NoticeCard(
+            "${it.storeName}에 도착했어요", "매장 도착 확인 · ${formatKoreanTime(it.arrivedAt)} 장보기 시작",
+            NoticeTone.Success, icon = BcIcons.location,
+        )
+    }
+    items(orders, key = { it.id }) { PickingCard(it, all[it.id], onClick = { onOrder(it.id) }) }
+
+    val next = details.mapNotNull { d -> d.items.firstOrNull { it.status == ItemStatus.PENDING }?.let { d.id to it } }
+    if (next.isNotEmpty()) {
+        item { SectionHeader("다음에 찾을 상품") }
+        items(next, key = { (orderId, _) -> "next-$orderId" }) { (orderId, item) ->
+            NextItemCard(item, orderId.takeIf { next.size > 1 }, onClick = { onOrder(orderId) })
+        }
     }
 }
 
@@ -476,9 +483,10 @@ internal fun ShopperMyTab(
     actions: ShopperMyActions,
     onOrder: (Long) -> Unit,
     onSettlement: () -> Unit,
+    bell: ShopperBell,
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        TabTopBar("마이")
+        TabTopBar("마이", bell)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),

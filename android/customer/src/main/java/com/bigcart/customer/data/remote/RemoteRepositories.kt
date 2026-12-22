@@ -64,14 +64,14 @@ class RemoteAuthRepository @Inject constructor(
     }.onSuccess { res ->
         tokenStore.saveSession(Session(res.accessToken, res.role, res.approved), autoLogin)
         tokenStore.fcmToken()?.let { apiCall { memberApi.updateFcmToken(FcmTokenRequest(it)) } }
-        if (res.role == Role.CUSTOMER) showUnread() // 쇼퍼 앱에는 알림함이 없어 읽음 처리로 지울 수 없다
+        if (res.role == Role.CUSTOMER) showUnread() // 쇼퍼의 새 주문 푸시는 서버가 알림함에 저장하지 않아 수를 셀 수 없다
     }
 
     /** 이 계정의 안 읽은 알림을 소리 없이 다시 띄워, 앱 아이콘 숫자가 로그인한 계정의 것이 되게 한다. */
     private suspend fun showUnread() {
         val unread = apiCall { memberApi.getNotifications() }.getOrDefault(emptyList()).filterNot { it.read }
         val latest = unread.firstOrNull() ?: return // 서버가 최신순으로 준다
-        notifier.show(latest.title, latest.body, latest.orderId, unread.size, silent = true)
+        notifier.show(latest.title, latest.body, latest.orderId, unread.size, silent = true, roomId = latest.roomId)
     }
 
     override suspend fun logout(): Result<Unit> {

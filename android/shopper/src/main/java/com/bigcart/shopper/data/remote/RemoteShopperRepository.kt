@@ -23,6 +23,7 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun getMyOrders() = apiCall { api.getMyOrders() }
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }
     override suspend fun getProfile() = apiCall { memberApi.getMe() }
+    override suspend fun getNotifications() = apiCall { memberApi.getNotifications() }
 
     override suspend fun accept(orderId: Long) = apiCall { api.accept(orderId) }
     override suspend fun arrive(orderId: Long, latitude: Double?, longitude: Double?) =

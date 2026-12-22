@@ -6,6 +6,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.MembershipStatusDto
+import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
@@ -171,6 +172,11 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         delay(FAKE_DELAY)
         return Result.success(orders.values.filter { it.id in mine }.sortedByDescending { it.createdAt }.map(FakeShopperData::summary))
     }
+
+    /** 서버가 쇼퍼 알림함에 저장하는 알림은 회원권 심사 결과뿐이다. */
+    override suspend fun getNotifications() = Result.success(
+        listOf(NotificationDto(1, "NOTICE", "회원권 인증이 승인됐어요", "이제 주문을 수락할 수 있어요.", null, false, "2026-12-12T09:00:00")),
+    )
 
     override suspend fun getOrder(orderId: Long): Result<ShopperOrderDetailDto> {
         delay(FAKE_DELAY)

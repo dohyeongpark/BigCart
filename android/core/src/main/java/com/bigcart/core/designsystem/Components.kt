@@ -34,9 +34,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -216,9 +218,16 @@ fun BcSearchBar(
 
 // ---------------- TopAppBar ----------------
 
-/** Layout=Store: 위치 아이콘 · 가운데 매장명 ▼ · 알림 (피그마 TopAppBar 1행). */
+/** Layout=Store: 위치 아이콘 · 가운데 매장명 ▼ · 장바구니 · 알림 (피그마 TopAppBar 1행 + 마이 탭과 같은 장바구니). */
 @Composable
-fun StoreTopAppBar(storeName: String, onStoreClick: () -> Unit, onNotifications: () -> Unit, hasUnread: Boolean = false) {
+fun StoreTopAppBar(
+    storeName: String,
+    onStoreClick: () -> Unit,
+    onNotifications: () -> Unit,
+    hasUnread: Boolean = false,
+    cartCount: Int = 0,
+    onCart: () -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding().height(56.dp).padding(horizontal = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -233,10 +242,16 @@ fun StoreTopAppBar(storeName: String, onStoreClick: () -> Unit, onNotifications:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
             ) {
-                Text(storeName, style = BcType.title18, color = BcColor.Text)
+                // 좁은 화면에서 "코스트코 대구혁신도시점"이 두 줄로 꺾이거나 잘리지 않게 글자를 줄인다.
+                BasicText(
+                    storeName, style = BcType.title18.copy(color = BcColor.Text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = BcType.body14Medium.fontSize, maxFontSize = BcType.title18.fontSize),
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 Icon(BcIcons.down, "매장 변경", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
             }
         }
+        CartIconButton(cartCount, onCart)
         IconBox(BcIcons.notifications, "알림함", onNotifications, badge = hasUnread)
     }
 }
@@ -327,7 +342,8 @@ enum class CustomerTab(val label: String, val icon: ImageVector) {
 /** 피그마 BottomNavigation Role=Shopper. shopper 모듈 ShopperMainScreen 이 붙인다. */
 enum class ShopperTab(val label: String, val icon: ImageVector) {
     Today("오늘 주문", BcIcons.store),
-    Picking("피킹", BcIcons.box),
+    /** 아직 아무도 수락하지 않은 새 주문. 수락한 뒤의 장보기·배달은 모두 "배달" 탭에서 본다. */
+    NewDelivery("새 배송", BcIcons.box),
     Delivery("배달", BcIcons.truck),
     My("마이", BcIcons.person),
 }

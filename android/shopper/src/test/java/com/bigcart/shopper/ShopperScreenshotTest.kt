@@ -13,6 +13,7 @@ import com.bigcart.shopper.ui.main.DeliveryPurchaseTab
 import com.bigcart.shopper.ui.main.ShopperMainContent
 import com.bigcart.shopper.ui.main.SplitDeliveryUi
 import com.bigcart.core.designsystem.ShopperTab
+import com.bigcart.shopper.ui.home.ShopperBell
 import com.bigcart.shopper.ui.home.ShopperHomeData
 import com.bigcart.shopper.ui.order.ShopperOrderContent
 import com.bigcart.shopper.ui.pending.ShopperApproval
@@ -20,6 +21,7 @@ import com.bigcart.shopper.ui.pending.ShopperPendingContent
 import com.bigcart.shopper.ui.receipt.FakeReceiptData
 import com.bigcart.shopper.ui.receipt.ReceiptContent
 import com.bigcart.shopper.ui.receipt.ReceiptStep
+import com.bigcart.shopper.ui.settlement.SettlementContent
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.MembershipStatusDto
@@ -51,8 +53,10 @@ class ShopperScreenshotTest {
     @Test fun home_loading() = shot("home_loading") { ShopperMainContent(ShopperTab.Today, UiState.Loading, {}, {}, {}) }
     @Test fun home_error() = shot("home_error") { ShopperMainContent(ShopperTab.Today, UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
 
-    @Test fun tab_picking() = shot("tab_picking") { ShopperMainContent(ShopperTab.Picking, UiState.Success(homeData), {}, {}, {}) }
-    @Test fun tab_picking_empty() = shot("tab_picking_empty") { ShopperMainContent(ShopperTab.Picking, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
+    @Test fun tab_new() = shot("tab_new") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Success(homeData), {}, {}, {}, bell = ShopperBell(hasUnread = true)) }
+    @Test fun tab_new_loading() = shot("tab_new_loading") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Loading, {}, {}, {}) }
+    @Test fun tab_new_error() = shot("tab_new_error") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
+    @Test fun tab_new_empty() = shot("tab_new_empty") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
     @Test fun tab_delivery() = shot("tab_delivery") { ShopperMainContent(ShopperTab.Delivery, UiState.Success(homeData), {}, {}, {}) }
     @Test fun tab_delivery_empty() = shot("tab_delivery_empty") { ShopperMainContent(ShopperTab.Delivery, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
 
@@ -76,18 +80,20 @@ class ShopperScreenshotTest {
 
     /** 시안처럼 주문이 한 건일 때. */
     private fun only(vararg ids: Long) = UiState.Success(homeData.copy(myOrders = homeData.myOrders.filter { it.id in ids }))
-    @Test fun tab_picking_one() = shot("tab_picking_one") { ShopperMainContent(ShopperTab.Picking, only(1024), {}, {}, {}) }
+    @Test fun tab_delivery_shopping() = shot("tab_delivery_shopping") { ShopperMainContent(ShopperTab.Delivery, only(1024), {}, {}, {}) }
+    /** 막 수락해 매장으로 가는 주문. */
+    @Test fun tab_delivery_assigned() = shot("tab_delivery_assigned") { ShopperMainContent(ShopperTab.Delivery, only(1027), {}, {}, {}) }
     @Test fun tab_delivery_one() = shot("tab_delivery_one") { ShopperMainContent(ShopperTab.Delivery, only(1019), {}, {}, {}) }
 
     /** 상세를 못 받아도 목록 값으로 카드를 그린다. */
-    @Test fun tab_picking_noDetail() = shot("tab_picking_noDetail") {
-        ShopperMainContent(ShopperTab.Picking, UiState.Success(homeData.copy(details = emptyMap())), {}, {}, {})
+    @Test fun tab_delivery_noDetail() = shot("tab_delivery_noDetail") {
+        ShopperMainContent(ShopperTab.Delivery, UiState.Success(only(1024).data.copy(details = emptyMap())), {}, {}, {})
     }
 
     @Composable
-    private fun my(data: ShopperHomeData, membership: MembershipStatusDto? = MembershipStatusDto("APPROVED"), settlement: Boolean = false) =
+    private fun my(data: ShopperHomeData, membership: MembershipStatusDto? = MembershipStatusDto("APPROVED")) =
         ShopperMainContent(
-            ShopperTab.My, UiState.Success(data), {}, {}, {}, profile = FakeShopperData.profile, membership = membership, initialSettlementOpen = settlement,
+            ShopperTab.My, UiState.Success(data), {}, {}, {}, profile = FakeShopperData.profile, membership = membership,
         )
 
     @Test fun order_placed() = shot("order_placed") { ShopperOrderContent(order(1025), onBack = {}) }
@@ -112,9 +118,11 @@ class ShopperScreenshotTest {
     @Test fun picking_ready() = shot("picking_ready") { ShopperOrderContent(readyOrder, onBack = {}) }
     @Test fun picking_soldOutConfirm() = shot("picking_soldOutConfirm") { ShopperOrderContent(order(1024), onBack = {}, initialSoldOutConfirm = 3) }
 
-    @Test fun tab_my_settlement() = shot("tab_my_settlement") {
-        my(homeData, settlement = true)
-    }
+    private val done = homeData.myOrders.filter { it.status == OrderStatus.COMPLETED }
+    @Test fun settlement() = shot("settlement") { SettlementContent(UiState.Success(done), {}, {}, {}) }
+    @Test fun settlement_empty() = shot("settlement_empty") { SettlementContent(UiState.Success(emptyList()), {}, {}, {}) }
+    @Test fun settlement_loading() = shot("settlement_loading") { SettlementContent(UiState.Loading, {}, {}, {}) }
+    @Test fun settlement_error() = shot("settlement_error") { SettlementContent(UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
     @Test fun order_busy() = shot("order_busy") { ShopperOrderContent(order(1027), onBack = {}, busy = true) }
 
     // S02 매장 도착 안내(50m 앞) · 위치 권한 없음 · 1km 밖

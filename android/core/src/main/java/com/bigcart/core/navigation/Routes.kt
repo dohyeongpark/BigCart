@@ -47,7 +47,8 @@ sealed interface Route {
         val orderId: Long? = null,
         val imageUrl: String? = null,
     ) : Route
-    @Serializable data object Notifications : Route
+    /** 알림함. 쇼퍼도 같은 화면을 연다([shopper] = true 면 주문 알림이 쇼퍼 주문 화면으로 간다). */
+    @Serializable data class Notifications(val shopper: Boolean = false) : Route
     @Serializable data object AiShopping : Route
 
     // 쇼퍼 (ShopperHome·ShopperPending 은 위 공통 영역)
@@ -55,6 +56,8 @@ sealed interface Route {
     @Serializable data class ShopperOrder(val orderId: Long) : Route
     /** 피그마 receipt 흐름: 영수증 촬영·사진 모음 → 인식 결과(일치/불일치) → 결제 완료 처리. */
     @Serializable data class ShopperReceipt(val orderId: Long) : Route
+    /** 정산 내역(마이 탭): 완료한 주문 목록. */
+    @Serializable data object ShopperSettlement : Route
     /** 회원권 인증(카메라 전용, 뒷면 회원번호·이름 앱 사전 확인 → 사진·추출 글자 서버 제출 → 관리자 승인). */
     @Serializable data object ShopperMembership : Route
 }

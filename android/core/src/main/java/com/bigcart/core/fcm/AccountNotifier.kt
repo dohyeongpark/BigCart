@@ -19,6 +19,9 @@ import javax.inject.Singleton
 /** 알림을 눌러 앱을 열 때 바로 열 주문 번호(Long). app 의 MainActivity 가 읽어 로그인한 역할의 주문 화면으로 보낸다. */
 const val EXTRA_OPEN_ORDER = "com.bigcart.extra.OPEN_ORDER"
 
+/** 소분 구매 알림을 눌러 앱을 열 때 배달 과정을 열 방 번호(Long). */
+const val EXTRA_OPEN_SPLIT_ROOM = "com.bigcart.extra.OPEN_SPLIT_ROOM"
+
 /**
  * 상단바 알림을 띄우고 지운다. 계정이 바뀌는 순간 TokenStore 가 [clear] 를 불러 지금 계정의 알림만 남긴다.
  *
@@ -30,9 +33,10 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
 
     /**
      * @param unreadCount 앱 아이콘에 보일 안 읽은 알림 수. null 이면 합치지 않고 주문마다 따로 띄운다.
+     * @param roomId 소분 구매 방 번호. 있으면 알림을 눌렀을 때 주문 상세 대신 그 방의 배달 과정을 연다.
      * @param silent 소리 없이 띄운다. 방금 온 알림이 아닐 때 쓴다.
      */
-    fun show(title: String, body: String?, orderId: Long?, unreadCount: Int?, silent: Boolean = false) {
+    fun show(title: String, body: String?, orderId: Long?, unreadCount: Int?, silent: Boolean = false, roomId: Long? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -50,24 +54,34 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
             .setSmallIcon(android.R.drawable.ic_dialog_info) // TODO: 앱 아이콘으로 교체
             .setContentTitle(title)
             .setContentText(body)
-            .setContentIntent(openApp(orderId))
+            .setContentIntent(openApp(orderId, roomId))
             .setAutoCancel(true)
             .setNumber(unreadCount ?: 0)
             .build()
-        manager.notify(if (unreadCount != null) INBOX_ID else (orderId ?: 0L).toInt(), notification)
+        when {
+            unreadCount != null -> manager.notify(INBOX_ID, notification)
+            // 방 번호와 주문 번호가 같아도 서로 덮어쓰지 않게 소분 구매는 태그로 나눈다.
+            roomId != null -> manager.notify(TAG_SPLIT_ROOM, roomId.toInt(), notification)
+            else -> manager.notify((orderId ?: 0L).toInt(), notification)
+        }
     }
 
     /** 상단바 알림을 모두 지운다. 앱 아이콘 숫자도 함께 사라진다. */
     fun clear() = NotificationManagerCompat.from(context).cancelAll()
 
-    /** 알림을 누르면 앱을 열고, 주문 알림이면 그 주문 화면까지 간다. */
-    private fun openApp(orderId: Long?): PendingIntent? {
+    /** 알림을 누르면 앱을 열고, 소분 구매면 그 방의 배달 과정, 주문 알림이면 그 주문 화면까지 간다. */
+    private fun openApp(orderId: Long?, roomId: Long?): PendingIntent? {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             ?: return null
-        if (orderId != null) launch.putExtra(EXTRA_OPEN_ORDER, orderId)
+        // extra 만 다른 PendingIntent 는 같은 것으로 취급되므로, 소분 구매는 음수 번호를 써서 주문과 겹치지 않게 한다.
+        val requestCode = when {
+            roomId != null -> { launch.putExtra(EXTRA_OPEN_SPLIT_ROOM, roomId); -roomId.toInt() }
+            orderId != null -> { launch.putExtra(EXTRA_OPEN_ORDER, orderId); orderId.toInt() }
+            else -> 0
+        }
         return PendingIntent.getActivity(
-            context, (orderId ?: 0L).toInt(), launch,
+            context, requestCode, launch,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
@@ -75,6 +89,7 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
     private companion object {
         const val CHANNEL_ORDER = "order"
         const val CHANNEL_UNREAD = "unread"
+        const val TAG_SPLIT_ROOM = "splitRoom"
 
         /** 하나로 합친 알림의 id. 주문 번호와 쇼퍼 매장 도착 알림 id 는 양수라 겹치지 않는다. */
         const val INBOX_ID = -1

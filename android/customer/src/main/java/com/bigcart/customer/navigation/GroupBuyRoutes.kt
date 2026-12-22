@@ -11,6 +11,8 @@ sealed interface GroupBuyRoute {
     @Serializable data object SmallCart : GroupBuyRoute
     /** 소액 구매 주문서(결제). */
     @Serializable data object SmallCheckout : GroupBuyRoute
+    /** 접수된 소분 구매의 배달 과정(내 몫의 주문). 방 상세의 [배달 과정 보기]와 알림에서 연다. */
+    @Serializable data class SplitOrder(val roomId: Long) : GroupBuyRoute
 }
 
 /** CustomerHome 백스택 항목의 savedStateHandle 키: 소분 구매 탭에서 바로 열 방(수량 선택). 장바구니 "수량 변경" 용. */

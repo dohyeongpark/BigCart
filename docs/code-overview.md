@@ -338,7 +338,7 @@ flowchart LR
 | 파일 | 화면 / 역할 |
 |---|---|
 | `ui/common/ShopperUi.kt` | 표시 변환(`formatHm`, `formatKoreanTime`, `OrderStatus.shopperLabel`, `groupByZone`, `zoneTitle`, `withObjectParticle`(을/를)), `ShopperModeBadge`, `ShopperTopBar` |
-| `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 피킹(SHOPPING) / 배달(PAID·DELIVERING) / 마이. 정산 내역 시트(완료 주문 목록), 시스템 알림 설정 열기, 도움말(고객센터 번호 미정이라 안내 토스트) |
+| `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 새 배송(수락 전 주문) / 배달(ASSIGNED·SHOPPING·PAID·DELIVERING) / 마이. 정산 내역은 별도 화면(`ui/settlement/SettlementScreen.kt`), 탭마다 알림함 종 버튼, 시스템 알림 설정 열기, 도움말(고객센터 번호 미정이라 안내 토스트) |
 | `ui/main/ShopperTabs.kt` | 피킹(도착 안내, 품목 진행, 다음에 찾을 상품) · 배달(배송지, 문 앞 사진 인증 안내) · 마이(프로필, 회원권 상태, 최근 배달, 설정) 탭 내용. 목록 API 에 없는 값은 주문 상세로 채운다 |
 | `ui/home/ShopperHomeScreen.kt` | `ShopperHomeViewModel`(프로필·내 주문·수락 대기 주문 로드), "오늘 주문" 탭 본문: 인사 카드, 진행 중 주문, 새 주문 요청, 완료 주문. 공용 `OrderCard`, `StatusPill`, `EmptyLine` |
 | `ui/order/ShopperOrderScreen.kt` | `ShopperOrderActions`, `ShopperOrderViewModel`(`act {}`로 요청 중 버튼 막기·오류 토스트, 위치 확인 중 표시). 상태 카드, 기획서 ⑤ 품목별 장보기(구역별 묶음·진행 바·담음/품절 버튼), 품절 확인 시트(확인 전 서버 전송 없음), 읽기 전용 품목·금액·배송지 카드(고객 전화), 상태별 하단 버튼 |
