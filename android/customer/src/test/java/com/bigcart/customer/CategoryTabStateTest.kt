@@ -6,15 +6,10 @@ import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
-import com.bigcart.customer.data.cart.CartItemEntity
-import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.category.CategoryViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -36,7 +31,7 @@ class CategoryTabStateTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private val repo = Products()
-    private fun vm() = CategoryViewModel(repo, CartRepository(EmptyCart), StoreSelection())
+    private fun vm() = CategoryViewModel(repo, offlineCart(), StoreSelection())
 
     @Test fun `돌아와서 같은 카테고리를 다시 고르면 하위 카테고리와 목록을 그대로 둔다`() = runTest(dispatcher) {
         val vm = vm()
@@ -86,14 +81,5 @@ class CategoryTabStateTest {
             if (fail) return Result.failure(IllegalStateException("네트워크 오류"))
             return Result.success(PageResponse(listOf(ProductDto(1, "상품", category ?: "전체", 1_000)), page, 20, 1, true))
         }
-    }
-
-    private object EmptyCart : CartDao {
-        override fun observeAll(): Flow<List<CartItemEntity>> = flowOf(emptyList())
-        override suspend fun getAll() = emptyList<CartItemEntity>()
-        override suspend fun find(productId: Long): CartItemEntity? = null
-        override suspend fun upsert(item: CartItemEntity) = Unit
-        override suspend fun delete(productId: Long) = Unit
-        override suspend fun clear() = Unit
     }
 }
