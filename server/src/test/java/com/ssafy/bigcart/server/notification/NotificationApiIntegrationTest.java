@@ -115,6 +115,33 @@ class NotificationApiIntegrationTest {
     }
 
     @Test
+    void 쇼퍼가_주문을_수락하면_수락한_쇼퍼에게도_맡은_장보기를_알린다() {
+        jdbc.update("UPDATE users SET fcm_token = 'shopper-device' WHERE id = ?", SHOPPER);
+        readAll(SHOPPER, "SHOPPER");
+        long orderId = insertPlacedOrder();
+        jdbc.update("INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price) "
+                + "VALUES (?, 124, '둘째 상품', 3, 1000)", orderId);
+        String title = "주문 #" + orderId + " 장보기를 맡았어요";
+        String body = "코스트코 대구점 · 테스트 상품 외 1개 · 나에게 배정됐어요";
+
+        assertThat(mvc.post().uri("/api/shopper/orders/" + orderId + "/accept")
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatusOk();
+
+        // 알림함에도 남아 종 버튼에서 다시 볼 수 있다
+        assertThat(mvc.get().uri("/api/notifications").header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$[0].title").isEqualTo(title);
+                    json.assertThat().extractingPath("$[0].body").isEqualTo(body);
+                    json.assertThat().extractingPath("$[0].orderId").isEqualTo((int) orderId);
+                });
+        verify(fcmSender, timeout(2000)).send("shopper-device", Map.of(
+                "type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(orderId),
+                "title", title, "body", body,
+                "userId", String.valueOf(SHOPPER), "unreadCount", "1"));
+    }
+
+    @Test
     void 푸시의_안_읽은_알림_수는_받는_회원_것만_세고_모두_읽으면_다시_1부터_센다() {
         registerFcmToken(CUSTOMER, "CUSTOMER", "count-device");
         readAll(CUSTOMER, "CUSTOMER");

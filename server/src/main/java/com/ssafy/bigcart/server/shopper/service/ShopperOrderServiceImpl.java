@@ -142,7 +142,28 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             notificationService.notifyOrderStatus(order.getId(), OrderStatus.ASSIGNED);
         }
         notificationService.refreshAvailableOrders(orderId);
-        return detail(orderId);
+        ShopperOrderDetailDto accepted = detail(orderId);
+        notifyAccepted(user.id(), accepted);
+        return accepted;
+    }
+
+    /** 수락한 쇼퍼에게 어떤 장보기를 맡았는지 알린다. 소분 방은 주문이 여러 개여도 한 번만 알린다. */
+    private void notifyAccepted(long shopperId, ShopperOrderDetailDto order) {
+        ShopperSplitRoomDto room = order.splitRoom();
+        String title = room == null
+                ? "주문 #" + order.id() + " 장보기를 맡았어요"
+                : "소분 구매 장보기를 맡았어요";
+        String goods = room == null
+                ? itemsText(order.items())
+                : room.productName() + " · 배송지 " + room.orders().size() + "곳";
+        notificationService.notify(shopperId, NotificationType.STATUS_CHANGED, title,
+                order.storeName() + " · " + goods + " · 나에게 배정됐어요", order.id());
+    }
+
+    /** 첫 상품 이름과 나머지 품목 수. 예: "베이글 외 2개" */
+    private static String itemsText(List<ShopperOrderItemDto> items) {
+        String first = items.getFirst().name();
+        return items.size() == 1 ? first : first + " 외 " + (items.size() - 1) + "개";
     }
 
     @Override
