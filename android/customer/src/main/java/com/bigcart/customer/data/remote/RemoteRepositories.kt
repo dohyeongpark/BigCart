@@ -71,7 +71,7 @@ class RemoteAuthRepository @Inject constructor(
     private suspend fun showUnread() {
         val unread = apiCall { memberApi.getNotifications() }.getOrDefault(emptyList()).filterNot { it.read }
         val latest = unread.firstOrNull() ?: return // 서버가 최신순으로 준다
-        notifier.show(latest.title, latest.body, latest.orderId, unread.size, silent = true)
+        notifier.show(latest.title, latest.body, latest.orderId, unread.size, silent = true, roomId = latest.roomId)
     }
 
     override suspend fun logout(): Result<Unit> {

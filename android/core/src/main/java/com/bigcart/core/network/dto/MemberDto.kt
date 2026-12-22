@@ -37,6 +37,8 @@ data class NotificationDto(
     val orderId: Long? = null,
     val read: Boolean,
     val createdAt: String,
+    /** 소분 구매 알림이면 방 번호. TODO(B-서버): notification 에 room_id 추가. */
+    val roomId: Long? = null,
 )
 
 /** 서버 오류 응답 본문. 서버 ErrorResponseDto(code, message) 와 같은 모양이다. */

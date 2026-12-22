@@ -93,7 +93,13 @@ class NotificationViewModel @Inject constructor(private val members: MemberRepos
 
 /** 알림함. 주문 관련 알림을 누르면 주문 상세로 간다. */
 @Composable
-fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: NotificationViewModel = hiltViewModel()) {
+fun NotificationScreen(
+    onBack: () -> Unit,
+    onOrder: (Long) -> Unit,
+    vm: NotificationViewModel = hiltViewModel(),
+    /** 소분 구매 알림 → 그 방의 배달 과정. */
+    onSplitOrder: (Long) -> Unit = {},
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -109,7 +115,7 @@ fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: Notifica
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(d.data, key = { it.id }) { n ->
-                        NotificationCard(n, onClick = { n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) })
+                        NotificationCard(n, onClick = { n.roomId?.let(onSplitOrder) ?: n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) })
                     }
                 }
             }
@@ -119,7 +125,7 @@ fun NotificationScreen(onBack: () -> Unit, onOrder: (Long) -> Unit, vm: Notifica
 
 @Composable
 private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: () -> Unit) {
-    BcCard(Modifier.fillMaxWidth().clickable(enabled = n.orderId != null, onClick = onClick), background = if (n.read) BcColor.Background else BcColor.InfoSurface) {
+    BcCard(Modifier.fillMaxWidth().clickable(enabled = n.orderId != null || n.roomId != null, onClick = onClick), background = if (n.read) BcColor.Background else BcColor.InfoSurface) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(36.dp).background(BcColor.Background, CircleShape), contentAlignment = Alignment.Center) {
                 Text(if (n.type == "ITEM_STATUS_CHANGED") "📦" else "🛒")

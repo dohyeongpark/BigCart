@@ -21,6 +21,7 @@ import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.dto.Role
 import com.bigcart.customer.data.repository.AuthRepository
+import com.bigcart.customer.navigation.GroupBuyRoute
 import com.bigcart.customer.navigation.customerGraph
 import com.bigcart.customer.ui.auth.FindIdScreen
 import com.bigcart.customer.ui.auth.FindPasswordScreen
@@ -57,11 +58,14 @@ private fun NavHostController.resetTo(route: Route) = navigate(route) {
 
 /**
  * @param openOrder 알림(주문 푸시·매장 도착)을 눌러 들어왔을 때 열 주문. 고객 화면이나 승인된 쇼퍼 화면에 도착하면 그 역할의 주문 화면으로 보내고 [onOrderOpened] 를 부른다.
+ * @param openSplitRoom 소분 구매 알림을 눌러 들어왔을 때 배달 과정을 열 방(고객만). 처리하면 [onSplitRoomOpened] 를 부른다.
  */
 @Composable
 fun BigCartNavHost(
     openOrder: Long? = null,
     onOrderOpened: () -> Unit = {},
+    openSplitRoom: Long? = null,
+    onSplitRoomOpened: () -> Unit = {},
     session: SessionViewModel = hiltViewModel(),
 ) {
     val nav = rememberNavController()
@@ -78,8 +82,8 @@ fun BigCartNavHost(
 
     // 알림 → 그 주문 화면. 자동 로그인(Splash)이 끝나 고객 화면이나 승인된 쇼퍼 화면에 온 뒤에 연다.
     val current by nav.currentBackStackEntryAsState()
-    LaunchedEffect(openOrder, current) {
-        val id = openOrder ?: return@LaunchedEffect
+    LaunchedEffect(openOrder, openSplitRoom, current) {
+        if (openOrder == null && openSplitRoom == null) return@LaunchedEffect
         val here = current?.destination ?: return@LaunchedEffect
         val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class).any { here.hasRoute(it) } ||
             // 상품 상세는 고객과 함께 쓰는 화면이라 쇼퍼가 연 것인지 경로 값으로 가른다.
@@ -89,6 +93,16 @@ fun BigCartNavHost(
             Route.ShopperApply::class, Route.ShopperSignup::class, Route.ShopperPending::class, Route.ShopperMembership::class,
         ).any { here.hasRoute(it) }
         if (inAuthFlow) return@LaunchedEffect
+        if (openSplitRoom != null) {
+            onSplitRoomOpened()
+            // 소분 구매 배달 과정은 고객 화면이다. 쇼퍼로 로그인해 있으면 열지 않는다.
+            if (!inShopper) {
+                if (here.hasRoute(GroupBuyRoute.SplitOrder::class)) nav.popBackStack()
+                nav.navigate(GroupBuyRoute.SplitOrder(openSplitRoom))
+            }
+            return@LaunchedEffect
+        }
+        val id = openOrder ?: return@LaunchedEffect
         val target: Route = if (inShopper) Route.ShopperOrder(id) else Route.OrderDetail(id)
         onOrderOpened()
         // 다른 주문 화면이 열려 있으면 그 화면을 바꿔 끼운다(singleTop 은 앞 주문의 ViewModel 을 그대로 써서 주문이 안 바뀐다).

@@ -16,6 +16,7 @@ import com.bigcart.customer.ui.groupbuy.SmallCheckoutViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -50,7 +51,7 @@ class GroupBuyCreateTest {
     }
 
     @Test fun createsRoomFromApiStoreAndBundleProduct() = runTest(dispatcher) {
-        val vm = GroupBuyViewModel(FakeGroupBuyRepository(Products()), StoreSelection())
+        val vm = GroupBuyViewModel(FakeGroupBuyRepository(Products(), {}), StoreSelection(), offlineCart())
         advanceUntilIdle()
         assertEquals(listOf("코스트코 대구점", "코스트코 대구혁신도시점"), vm.state.value.stores.map { it.name })
 
@@ -88,7 +89,7 @@ class GroupBuyCreateTest {
 
     @Test fun showsErrorThenRetries() = runTest(dispatcher) {
         val api = Products(fail = true)
-        val vm = GroupBuyViewModel(FakeGroupBuyRepository(api), StoreSelection())
+        val vm = GroupBuyViewModel(FakeGroupBuyRepository(api, {}), StoreSelection(), offlineCart())
         advanceUntilIdle()
         vm.selectStore(vm.state.value.stores[0])
         vm.openPick()
@@ -102,8 +103,8 @@ class GroupBuyCreateTest {
     }
 
     @Test fun hostSetsQuantityThenDeletesRoom() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products())
-        val vm = GroupBuyViewModel(repo, StoreSelection())
+        val repo = FakeGroupBuyRepository(Products(), {})
+        val vm = GroupBuyViewModel(repo, StoreSelection(), offlineCart())
         advanceUntilIdle()
         val product = repo.products(1).getOrThrow().first { it.id == 37L }
         val id = repo.createRoom("요거트", vm.state.value.stores[0], listOf(product)).getOrThrow().id
@@ -137,7 +138,7 @@ class GroupBuyCreateTest {
 
     /** 500ml x 40 x 2팩은 80병이 아니라 2개로 나누고, 2개가 모이면 모집 완료다. */
     @Test fun roomFillsByTheNumberAfterTheLastX() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products())
+        val repo = FakeGroupBuyRepository(Products(), {})
         val water = ProductDto(5, "커클랜드 시그니춰먹는샘물 500ml x 40 x 2팩", "생수", 18_990)
             .toSplitProductOrNull(FakeGroupBuyData::unitPriceOf)!!
         assertEquals(9_500, water.unitPrice)
@@ -149,8 +150,29 @@ class GroupBuyCreateTest {
         assertEquals(19_000, repo.quote(id, 2).getOrThrow().itemsAmount)
     }
 
+    /** 장바구니 배지는 다른 탭과 같은 장바구니 수량이고, 다른 곳에서 담거나 빼면 함께 바뀐다. */
+    @Test fun cartBadgeFollowsTheSharedCart() = runTest(dispatcher) {
+        val repo = FakeGroupBuyRepository(Products(), {})
+        val cart = offlineCart()
+        val vm = GroupBuyViewModel(repo, StoreSelection(), cart)
+        backgroundScope.launch { vm.cartCount.collect {} }
+        advanceUntilIdle()
+        assertEquals(0, vm.cartCount.value)
+        cart.add(124, "농심 신라면 120g x 30개", 24_990)
+        cart.setQuantity(124, 3)
+        advanceUntilIdle()
+        assertEquals(3, vm.cartCount.value)
+        // 소액 구매에 담은 것은 다른 탭처럼 이 숫자에 들어가지 않는다.
+        repo.putSmallCart(1, 2).getOrThrow()
+        advanceUntilIdle()
+        assertEquals(3, vm.cartCount.value)
+        cart.remove(124)
+        advanceUntilIdle()
+        assertEquals(0, vm.cartCount.value)
+    }
+
     @Test fun participantChangesQuantityAfterOrder() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products())
+        val repo = FakeGroupBuyRepository(Products(), {})
         repo.putSmallCart(1, 1).getOrThrow()
         repo.placeSmallOrder().getOrThrow()
         assertEquals(5, repo.room(1).getOrThrow().collectedCount)
@@ -164,7 +186,7 @@ class GroupBuyCreateTest {
     }
 
     @Test fun paysSmallOrderWithoutChoosingTime() = runTest(dispatcher) {
-        val repo = FakeGroupBuyRepository(Products())
+        val repo = FakeGroupBuyRepository(Products(), {})
         repo.putSmallCart(1, 3).getOrThrow()
         val vm = SmallCheckoutViewModel(repo)
         advanceUntilIdle()

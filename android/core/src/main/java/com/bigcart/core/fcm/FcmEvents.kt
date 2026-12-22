@@ -21,12 +21,33 @@ data class FcmEvent(
     val userId: Long? = null,
     /** 받는 회원의 안 읽은 알림 수(이 알림 포함). 알림함에 저장하지 않는 푸시면 null. */
     val unreadCount: Int? = null,
+    /** 소분 구매 방 번호. 있으면 소분 구매 주문의 알림이고, 누르면 그 방의 배달 과정 화면을 연다. */
+    val roomId: Long? = null,
 ) {
     /**
      * 지금 로그인한 회원 앞으로 온 푸시인지. 로그아웃이나 토큰 등록이 서버에 닿지 못하면
      * 서버는 이 폰을 앞 계정의 것으로 알고 앞 계정의 푸시를 계속 보낸다.
      */
     fun isFor(session: Session): Boolean = userId == null || userId == memberIdOf(session.accessToken)
+}
+
+/**
+ * FCM data → 이벤트. 소분 구매도 일반 주문과 같은 type 을 쓰고 roomId 만 더 온다. 모르는 type 은 UNKNOWN.
+ * TODO(B-서버): 서버에 소분 구매가 생기면 참여자에게 roomId 를 함께 보낸다. TODO(명세 9장)
+ */
+fun fcmEventOf(data: Map<String, String>, fallbackTitle: String? = null, fallbackBody: String? = null) = FcmEvent(
+    type = FcmType.entries.firstOrNull { it.name == data["type"] } ?: FcmType.UNKNOWN,
+    orderId = data["orderId"]?.toLongOrNull(),
+    title = data["title"] ?: fallbackTitle,
+    body = data["body"] ?: fallbackBody,
+    userId = data["userId"]?.toLongOrNull(),
+    unreadCount = data["unreadCount"]?.toIntOrNull(),
+    roomId = data["roomId"]?.toLongOrNull(),
+)
+
+/** 받은 푸시를 처리하는 곳(열린 화면 재조회 + 알림 표시). 실제 FCM 과 가짜 저장소의 서버 흉내가 같은 길을 쓴다. */
+fun interface PushReceiver {
+    fun receive(event: FcmEvent)
 }
 
 /**

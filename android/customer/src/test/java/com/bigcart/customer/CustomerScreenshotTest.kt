@@ -249,6 +249,15 @@ class CustomerScreenshotTest {
         HomeViewModel(products, StoreSelection(), cart, Orders(), Members())
 
     /** 하단 탭 선택 모양(시안 update "01_소분구매_방목록"). */
+    private fun splitOrder(status: com.bigcart.core.model.OrderStatus) = com.bigcart.core.designsystem.UiState.Success(
+        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(ramenRoom.copy(collectedCount = 12, myQuantity = 8), 5000, "2026-12-22T14:00:00"), status) },
+    )
+    @Test fun splitOrder_placed() = shot("splitOrder_placed") {
+        com.bigcart.customer.ui.groupbuy.SplitOrderContent(splitOrder(com.bigcart.core.model.OrderStatus.PLACED), {}, {})
+    }
+    @Test fun splitOrder_delivering() = shot("splitOrder_delivering") {
+        com.bigcart.customer.ui.groupbuy.SplitOrderContent(splitOrder(com.bigcart.core.model.OrderStatus.DELIVERING), {}, {})
+    }
     @Test fun bottomNavigation_groupBuy() = shot("bottomNavigation_groupBuy") { WithTabs(CustomerTab.GroupBuy) {} }
 
     @Test fun home() = shot("home") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm()) } }

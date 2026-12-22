@@ -48,6 +48,7 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
+import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.ErrorBox
 import com.bigcart.core.designsystem.LoadingBox
@@ -57,6 +58,7 @@ import com.bigcart.core.designsystem.ProductCardList
 import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.customer.data.StoreSelection
+import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SplitProduct
@@ -70,6 +72,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -145,10 +148,13 @@ data class GroupBuyUiState(
 class GroupBuyViewModel @Inject constructor(
     private val repo: GroupBuyRepository,
     private val storeSelection: StoreSelection,
+    cart: CartRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(GroupBuyUiState())
     val state = _state.asStateFlow()
     val rooms = repo.rooms.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** 오른쪽 위 장바구니 배지. 홈·카테고리·마이 탭과 같은 장바구니 저장소를 봐서 어느 탭에서나 숫자가 같다. */
+    val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     init { loadStores() }
@@ -327,6 +333,8 @@ class GroupBuyViewModel @Inject constructor(
 /**
  * 하단 탭 "소분 구매".
  * @param onSmallCart 수량 선택의 [소액 구매에 담기] 뒤 장바구니(소액 구매 탭)를 연다.
+ * @param onCart 오른쪽 위 장바구니 아이콘. 다른 탭과 같은 장바구니를 연다.
+ * @param onSplitOrder 접수된 내 방의 [배달 과정 보기].
  * @param onExit 방 목록에서 뒤로 가기(홈 탭으로).
  * @param joinedRoomId 소액 주문서에서 결제한 방(참여 완료). 열고 나면 [onJoinedConsumed].
  * @param requestedRoomId 장바구니 [수량 변경] 처럼 밖에서 바로 열 방(수량 선택). 열고 나면 [onRoomConsumed].
@@ -334,14 +342,17 @@ class GroupBuyViewModel @Inject constructor(
 @Composable
 fun GroupBuyTab(
     onSmallCart: () -> Unit,
+    onCart: () -> Unit,
     onExit: () -> Unit = {},
     requestedRoomId: Long? = null,
     onRoomConsumed: () -> Unit = {},
     joinedRoomId: Long? = null,
     onJoinedConsumed: () -> Unit = {},
+    onSplitOrder: (Long) -> Unit = {},
     vm: GroupBuyViewModel = hiltViewModel(),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     val rooms by vm.rooms.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
@@ -380,7 +391,10 @@ fun GroupBuyTab(
             onAsk = vm::ask,
             onConfirmed = vm::confirmed,
             onPutSmallCart = { vm.putSmallCart(onSmallCart) },
+            onSplitOrder = onSplitOrder,
+            onCart = onCart,
         ),
+        cartCount = cartCount,
     )
 }
 
@@ -405,10 +419,12 @@ data class GroupBuyActions(
     val onEditQuantity: (SplitRoom) -> Unit = {},
     val onAsk: (GroupBuyConfirm?) -> Unit = {},
     val onConfirmed: () -> Unit = {},
+    val onSplitOrder: (Long) -> Unit = {},
+    val onCart: () -> Unit = {},
 )
 
 @Composable
-fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActions) {
+fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActions, cartCount: Int = 0) {
     val page = s.page
     val title = when (page) {
         GroupBuyPage.List -> "소분 구매"
@@ -431,7 +447,7 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
     val room = roomId?.let { id -> rooms.firstOrNull { it.id == id } }
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
-            DetailTopAppBar(title, a.onBack, titleColor = BcColor.Navy)
+            DetailTopAppBar(title, a.onBack, actions = { CartIconButton(cartCount, a.onCart) }, titleColor = BcColor.Navy)
             if (page == GroupBuyPage.Pick) PickProducts(s, a, Modifier.weight(1f))
             else Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
@@ -457,6 +473,8 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
                 is GroupBuyPage.Published -> BottomActionBar(BcSpace.lg) { BcButton("방 목록 보기", a.onShowList, wide) }
                 is GroupBuyPage.Detail -> if (room != null) BottomActionBar(BcSpace.lg) {
                     when {
+                        // 접수된 뒤에는 수량 수정·방 삭제 대신 일반 주문처럼 배달 과정을 본다.
+                        room.orderStatus != null -> BcButton("배달 과정 보기", { a.onSplitOrder(room.id) }, wide)
                         room.isMine -> Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                             BcButton(if (room.myQuantity == 0) "내 수량 설정" else "내 수량 수정", { a.onEditQuantity(room) }, wide, enabled = !s.busy)
                             if (room.isHost) BcButton("방 삭제", { a.onAsk(GroupBuyConfirm.DeleteRoom) }, wide, type = BcButtonType.Error, enabled = !s.busy)
@@ -640,7 +658,8 @@ private fun ColumnScope.MyRoomDetail(room: SplitRoom) {
         SplitInfoLine("내 소분 수량", "${room.myQuantity}개")
         SplitInfoLine("소분 단가", "${room.mainProduct.unitPrice.toWon()} / 개")
     }
-    if (room.isFull) SplitNotice("모집 완료", "새로 담을 수 있는 수량이 없어요. 내 수량은 줄일 수 있어요.")
+    if (room.orderStatus != null) SplitNotice("소분 구매가 접수됐어요", "지금 단계: ${room.orderStatus.label}")
+    else if (room.isFull) SplitNotice("모집 완료", "새로 담을 수 있는 수량이 없어요. 내 수량은 줄일 수 있어요.")
     OtherProducts(room)
 }
 
@@ -687,9 +706,13 @@ private fun ColumnScope.Missing() {
 
 private val previewRooms = listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom)
 
+@Preview(showBackground = true, heightDp = 800, name = "접수된 방 상세")
+@Composable
+private fun PlacedDetailPreview() = ManagePreview(placedRoom, GroupBuyPage.Detail(1))
+
 @Preview(showBackground = true, heightDp = 800, name = "01 방 목록")
 @Composable
-private fun RoomListPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiState(), previewRooms, GroupBuyActions()) }
+private fun RoomListPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiState(), previewRooms, GroupBuyActions(), cartCount = 2) }
 
 @Preview(showBackground = true, heightDp = 800, name = "02 매장 선택")
 @Composable
@@ -742,6 +765,7 @@ private fun PublishedPreview() = BigCartTheme {
 
 private val hostRoom = FakeGroupBuyData.ramenRoom.copy(id = 9, title = "라면과 간식 나눠요", collectedCount = 1, isHost = true, myQuantity = 1)
 private val joinedRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 5, myQuantity = 1)
+private val placedRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8, orderStatus = com.bigcart.core.model.OrderStatus.SHOPPING)
 private val fullRoom = FakeGroupBuyData.ramenRoom.copy(collectedCount = 12)
 
 @Composable
