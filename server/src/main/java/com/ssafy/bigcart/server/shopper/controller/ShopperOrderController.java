@@ -36,7 +36,8 @@ public class ShopperOrderController {
         this.service = service;
     }
 
-    @Operation(summary = "수락 대기 주문 (S01)", description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED")
+    @Operation(summary = "수락 대기 주문 (S01)",
+            description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED. 소분 주문은 다 찬 방만, 방마다 한 건만 준다")
     @GetMapping("/available")
     public List<ShopperOrderSummaryDto> getAvailableOrders(@LoginUser AuthUser user) {
         return service.getAvailableOrders(user);
@@ -56,7 +57,8 @@ public class ShopperOrderController {
     }
 
     @Operation(summary = "주문 수락 PLACED → ASSIGNED (S01)",
-            description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED, 다른 쇼퍼가 먼저 수락했으면 ORDER_ALREADY_ASSIGNED")
+            description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED, 다른 쇼퍼가 먼저 수락했으면 ORDER_ALREADY_ASSIGNED. "
+                    + "소분 주문이면 방의 주문을 모두 맡는다. 모집 중인 방이면 INVALID_STATUS")
     @PostMapping("/{orderId}/accept")
     public ShopperOrderDetailDto accept(@LoginUser AuthUser user, @PathVariable long orderId) {
         return service.accept(user, orderId);
@@ -76,7 +78,8 @@ public class ShopperOrderController {
         return service.pick(user, orderId, orderItemId);
     }
 
-    @Operation(summary = "품목 품절 (S03, O02, O03)", description = "환불액을 다시 계산하고, 전 품목 품절이면 주문을 자동 취소한다")
+    @Operation(summary = "품목 품절 (S03, O02, O03)",
+            description = "환불액을 다시 계산하고, 전 품목 품절이면 주문을 자동 취소한다. 소분 주문이면 방의 주문을 모두 취소한다")
     @PostMapping("/{orderId}/items/{orderItemId}/sold-out")
     public ShopperOrderDetailDto soldOut(@LoginUser AuthUser user, @PathVariable long orderId,
                                          @PathVariable long orderItemId) {
@@ -100,13 +103,15 @@ public class ShopperOrderController {
         return service.pay(user, orderId);
     }
 
-    @Operation(summary = "배송 출발 PAID → DELIVERING")
+    @Operation(summary = "배송 출발 PAID → DELIVERING",
+            description = "소분 주문이면 방의 주문이 모두 출발한다. splitRoom.orders 의 순서(매장에서 가까운 순)대로 배달한다")
     @PostMapping("/{orderId}/depart")
     public ShopperOrderDetailDto depart(@LoginUser AuthUser user, @PathVariable long orderId) {
         return service.depart(user, orderId);
     }
 
-    @Operation(summary = "문 앞 배달 완료 DELIVERING → COMPLETED", description = "multipart 파트 이름 photo")
+    @Operation(summary = "문 앞 배달 완료 DELIVERING → COMPLETED",
+            description = "multipart 파트 이름 photo. 소분 주문도 배송지마다 부르고, 마지막 배송지를 마치면 splitRoom.status 가 COMPLETED 다")
     @PostMapping(value = "/{orderId}/door-delivered", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ShopperOrderDetailDto doorDelivered(@LoginUser AuthUser user, @PathVariable long orderId,
                                                @RequestPart("photo") MultipartFile photo) {

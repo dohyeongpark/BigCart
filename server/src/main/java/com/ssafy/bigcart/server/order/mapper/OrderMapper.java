@@ -25,6 +25,9 @@ public interface OrderMapper {
     List<ProductDto> selectOrderableProducts(@Param("productIds") Collection<Long> productIds,
                                              @Param("excludedCategories") List<String> excludedCategories);
 
+    /** 상품 행을 id 순서로 공유 잠금한다. 외래 키가 거는 것과 같은 잠금을 주문 저장보다 먼저 건다. */
+    List<Long> lockProducts(@Param("productIds") Collection<Long> productIds);
+
     /** 저장 뒤 order.id 가 채워진다. 상태는 기본값 PLACED. */
     void insertOrder(OrderInsertDto order);
 

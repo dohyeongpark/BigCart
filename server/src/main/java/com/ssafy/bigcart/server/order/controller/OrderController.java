@@ -38,14 +38,16 @@ public class OrderController {
         return orderService.quote(user, request);
     }
 
-    @Operation(summary = "주문 생성 (모의 승인)", description = "배송지가 매장 반경 밖이면 OUT_OF_DELIVERY_RANGE")
+    @Operation(summary = "주문 생성 (모의 승인)",
+            description = "배송지가 매장 반경 밖이면 OUT_OF_DELIVERY_RANGE. deliveryDate 와 slotId(GET /api/delivery-slots)는 "
+                    + "둘 다 보내거나 둘 다 뺀다. 고를 수 없는 값이면 INVALID_INPUT, 마감된 시간대면 DELIVERY_SLOT_CLOSED")
     @PostMapping
     public CreateOrderResponseDto createOrder(@LoginUser AuthUser user,
                                               @Valid @RequestBody CreateOrderRequestDto request) {
         return orderService.createOrder(user, request);
     }
 
-    @Operation(summary = "내 주문 목록", description = "최근 주문부터")
+    @Operation(summary = "내 주문 목록", description = "최근 주문부터. 소분 주문이면 splitRoom 에 방 정보를 준다")
     @GetMapping
     public List<OrderSummaryDto> getMyOrders(@LoginUser AuthUser user) {
         return orderService.getMyOrders(user);
@@ -57,7 +59,7 @@ public class OrderController {
         return orderService.getOrder(user, orderId);
     }
 
-    @Operation(summary = "주문 취소", description = "접수(PLACED) 상태에서만. 그 외는 ORDER_NOT_CANCELABLE. 전액 환불")
+    @Operation(summary = "주문 취소", description = "접수(PLACED) 상태의 일반 주문만. 그 외의 상태와 소분 주문은 ORDER_NOT_CANCELABLE. 전액 환불")
     @PostMapping("/{orderId}/cancel")
     public OrderDetailDto cancel(@LoginUser AuthUser user, @PathVariable long orderId) {
         return orderService.cancel(user, orderId);

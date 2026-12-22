@@ -1,6 +1,7 @@
 package com.ssafy.bigcart.server.order.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /** orders INSERT 값. 저장 뒤 id 에 새 주문 번호가 채워진다. */
 public class OrderInsertDto {
@@ -8,10 +9,13 @@ public class OrderInsertDto {
     private Long id;
     private long customerId;
     private long storeId;
+    private Long splitRoomId;
     private String address;
     private double addressLat;
     private double addressLng;
     private String requestNote;
+    private LocalDate deliveryDate;
+    private String deliverySlot;
     private BigDecimal feeRate;
     private BigDecimal discountRate;
     private boolean surchargeApplied;
@@ -26,6 +30,8 @@ public class OrderInsertDto {
     public void setCustomerId(long customerId) { this.customerId = customerId; }
     public long getStoreId() { return storeId; }
     public void setStoreId(long storeId) { this.storeId = storeId; }
+    public Long getSplitRoomId() { return splitRoomId; }
+    public void setSplitRoomId(Long splitRoomId) { this.splitRoomId = splitRoomId; }
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
     public double getAddressLat() { return addressLat; }
@@ -34,6 +40,10 @@ public class OrderInsertDto {
     public void setAddressLng(double addressLng) { this.addressLng = addressLng; }
     public String getRequestNote() { return requestNote; }
     public void setRequestNote(String requestNote) { this.requestNote = requestNote; }
+    public LocalDate getDeliveryDate() { return deliveryDate; }
+    public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
+    public String getDeliverySlot() { return deliverySlot; }
+    public void setDeliverySlot(String deliverySlot) { this.deliverySlot = deliverySlot; }
     public BigDecimal getFeeRate() { return feeRate; }
     public void setFeeRate(BigDecimal feeRate) { this.feeRate = feeRate; }
     public BigDecimal getDiscountRate() { return discountRate; }

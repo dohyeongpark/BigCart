@@ -22,15 +22,15 @@ class PriceCalculatorTest {
 
     @Test
     void 시드_주문_1번과_금액이_같다() {
-        // 05_seed_order.sql 주문 #1: 86,970 + 8,697 + 3,500 = 99,167
+        // 05_seed_order.sql 주문 #1: 86,970 + 8,700 + 3,500 = 99,170
         PriceQuote quote = calculator.quote(
                 List.of(new PriceItem(24990, 1), new PriceItem(39990, 1), new PriceItem(21990, 1)),
                 BigDecimal.ZERO, 기본설정(false));
 
         assertThat(quote.itemAmount()).isEqualTo(86970);
-        assertThat(quote.fee()).isEqualTo(8697);
+        assertThat(quote.fee()).isEqualTo(8700);
         assertThat(quote.deliveryFee()).isEqualTo(3500);
-        assertThat(quote.approvedAmount()).isEqualTo(99167);
+        assertThat(quote.approvedAmount()).isEqualTo(99170);
     }
 
     @Test
@@ -44,11 +44,13 @@ class PriceCalculatorTest {
     }
 
     @Test
-    void 수수료의_원_미만은_버린다() {
-        // 12,345 × 0.10 = 1,234.5 → 1,234
-        assertThat(PriceCalculator.fee(12345, new BigDecimal("0.10"), BigDecimal.ZERO)).isEqualTo(1234);
-        // 10,001 × 0.10 × (1 − 0.15) = 850.085 → 850
-        assertThat(PriceCalculator.fee(10001, new BigDecimal("0.10"), new BigDecimal("0.15"))).isEqualTo(850);
+    void 수수료는_등급_할인을_적용한_뒤_100원_단위로_올린다() {
+        // 12,345 × 0.10 = 1,234.5 → 1,300
+        assertThat(PriceCalculator.fee(12345, new BigDecimal("0.10"), BigDecimal.ZERO)).isEqualTo(1300);
+        // 10,001 × 0.10 × (1 − 0.15) = 850.085 → 900. 먼저 올렸다면 1,100 × 0.85 = 935 → 1,000
+        assertThat(PriceCalculator.fee(10001, new BigDecimal("0.10"), new BigDecimal("0.15"))).isEqualTo(900);
+        // 12,000 × 0.10 = 1,200 은 이미 100원 단위라 그대로다
+        assertThat(PriceCalculator.fee(12000, new BigDecimal("0.10"), BigDecimal.ZERO)).isEqualTo(1200);
     }
 
     @Test

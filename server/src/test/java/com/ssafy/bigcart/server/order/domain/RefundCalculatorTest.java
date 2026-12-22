@@ -12,23 +12,23 @@ class RefundCalculatorTest {
 
     @Test
     void 일부_품절이면_품절_품목_금액만_환불한다() {
-        // 05_seed_order.sql 주문 #2: 승인 68,367, 계란 16,990 품절 → 최종 51,377
-        RefundResult result = calculator.calculate(68367, List.of(
+        // 05_seed_order.sql 주문 #2: 승인 68,370, 계란 16,990 품절 → 최종 51,380
+        RefundResult result = calculator.calculate(68370, List.of(
                 new RefundItem(21990, 1, false),
                 new RefundItem(19990, 1, false),
                 new RefundItem(16990, 1, true)));
 
         assertThat(result.refundAmount()).isEqualTo(16990);
-        assertThat(result.finalAmount()).isEqualTo(51377);
+        assertThat(result.finalAmount()).isEqualTo(51380);
         assertThat(result.allSoldOut()).isFalse();
     }
 
     @Test
     void 전_품목_품절이면_수수료와_배송비까지_전액_환불한다() {
-        RefundResult result = calculator.calculate(26589, List.of(
+        RefundResult result = calculator.calculate(26590, List.of(
                 new RefundItem(20990, 1, true), new RefundItem(1000, 2, true)));
 
-        assertThat(result.refundAmount()).isEqualTo(26589);
+        assertThat(result.refundAmount()).isEqualTo(26590);
         assertThat(result.finalAmount()).isZero();
         assertThat(result.allSoldOut()).isTrue();
     }

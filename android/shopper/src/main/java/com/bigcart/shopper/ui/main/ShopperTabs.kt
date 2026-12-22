@@ -310,7 +310,7 @@ private fun SplitDeliveryList(split: SplitDeliveryUi, tabs: @Composable () -> Un
     }
 
 /**
- * 소분 구매 방 하나: 상품 + 참여자별 배송지·수량·시간대.
+ * 소분 구매 방 하나: 상품 + 참여자별 배송지·수량.
  * 출발하면 서버가 매장에서 가까운 순으로 정한 차례대로 번호를 붙이고, 지금 배달할 한 곳만 인증할 수 있다.
  */
 @Composable
@@ -371,7 +371,7 @@ private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean)
             Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Navy)
             Text(stop.address, style = BcType.body14Regular, color = BcColor.NeutralText)
             Text(
-                "매장에서 ${formatDistance(stop.distanceFromStoreM.toDouble())} · ${stop.timeSlot} 배송",
+                "매장에서 ${formatDistance(stop.distanceFromStoreM.toDouble())}",
                 style = BcType.caption12, color = BcColor.NeutralText,
             )
         }

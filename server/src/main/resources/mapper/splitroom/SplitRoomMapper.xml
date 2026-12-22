@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.splitroom.mapper.SplitRoomMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다 -->
+    <resultMap id="productMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitProductRowDto">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="name" javaType="String"/>
+            <arg column="unit_desc" javaType="String"/>
+            <arg column="image" javaType="String"/>
+            <arg column="price" javaType="_int"/>
+            <arg column="share_unit_count" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="orderMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitOrderRowDto">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="customer_id" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="priceMap" type="com.ssafy.bigcart.server.order.domain.PriceQuote">
+        <constructor>
+            <arg column="item_amount" javaType="_int"/>
+            <arg column="fee" javaType="_int"/>
+            <arg column="delivery_fee" javaType="_int"/>
+            <arg column="approved_amount" javaType="_int"/>
+            <arg column="fee_rate" javaType="java.math.BigDecimal"/>
+            <arg column="discount_rate" javaType="java.math.BigDecimal"/>
+            <arg column="surcharge_applied" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="lockRoom" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomRowDto">
+        SELECT id, store_id, product_id, host_id, title, bundle_price, total_count, unit_price,
+               status, delivery_date, closes_at
+          FROM split_room
+         WHERE id = #{roomId}
+           FOR UPDATE
+    </select>
+
+    <update id="changeStatus">
+        UPDATE split_room
+           SET status = #{next}
+         WHERE id = #{roomId} AND status = #{expected}
+    </update>
+
+    <select id="selectProducts" resultMap="productMap">
+        SELECT id, name, unit_desc, image, price, share_unit_count
+          FROM product
+         WHERE share_unit_count IS NOT NULL
+         ORDER BY total_order_count DESC, id
+    </select>
+
+    <select id="selectProduct" resultMap="productMap">
+        SELECT id, name, unit_desc, image, price, share_unit_count
+          FROM product
+         WHERE id = #{productId} AND share_unit_count IS NOT NULL
+    </select>
+
+    <insert id="insertRoom" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO split_room (store_id, product_id, host_id, title, bundle_price, total_count, unit_price,
+                                delivery_date, closes_at)
+        VALUES (#{storeId}, #{productId}, #{hostId}, #{title}, #{bundlePrice}, #{totalCount}, #{unitPrice},
+                #{deliveryDate}, #{closesAt})
+    </insert>
+
+    <!-- 방 + 매장 이름 + 지금 상품 값 + 참여 현황. 소분 주문은 품목이 한 줄이라 조인해도 주문 수가 늘지 않는다.
+         쓰는 쪽은 WHERE 뒤에 GROUP BY r.id 를 붙인다 -->
+    <sql id="roomSelect">
+        SELECT r.id, r.store_id, r.product_id, r.host_id, r.title, r.bundle_price, r.total_count, r.unit_price,
+               r.status, r.delivery_date, r.closes_at,
+               s.name AS store_name, p.name AS product_name, p.unit_desc AS product_spec, p.image AS product_image,
+               COUNT(o.id) AS member_count,
+               COALESCE(SUM(oi.quantity), 0) AS collected_count,
+               MAX(CASE WHEN o.customer_id = #{userId} THEN o.id END) AS my_order_id,
+               MAX(CASE WHEN o.customer_id = #{userId} THEN oi.quantity END) AS my_quantity
+          FROM split_room r
+          JOIN store s ON s.id = r.store_id
+          JOIN product p ON p.id = r.product_id
+          LEFT JOIN orders o ON o.split_room_id = r.id AND o.status != 'CANCELED'
+          LEFT JOIN order_item oi ON oi.order_id = o.id
+    </sql>
+
+    <select id="selectRooms" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
+        <include refid="roomSelect"/>
+         WHERE (r.status = 'OPEN' AND r.closes_at > #{now})
+            OR (r.status = 'FULL' AND r.delivery_date >= DATE(#{now}))
+         GROUP BY r.id
+         ORDER BY r.status = 'FULL', r.id DESC
+    </select>
+
+    <select id="selectRoom" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
+        <include refid="roomSelect"/>
+         WHERE r.id = #{roomId}
+         GROUP BY r.id
+    </select>
+
+    <select id="selectPlacedOrders" resultMap="orderMap">
+        SELECT id, customer_id
+          FROM orders
+         WHERE split_room_id = #{roomId} AND status = 'PLACED'
+         ORDER BY id
+    </select>
+
+    <select id="selectOrderPrice" resultMap="priceMap">
+        SELECT item_amount, fee, delivery_fee, approved_amount, fee_rate, discount_rate, surcharge_applied
+          FROM orders
+         WHERE id = #{orderId}
+    </select>
+
+    <update id="updateQuantity">
+        UPDATE orders o
+          JOIN order_item oi ON oi.order_id = o.id
+           SET oi.quantity = #{quantity},
+               o.item_amount = #{price.itemAmount}, o.fee = #{price.fee}, o.approved_amount = #{price.approvedAmount}
+         WHERE o.id = #{orderId} AND o.status = 'PLACED'
+    </update>
+
+    <update id="cancelOrder">
+        UPDATE orders
+           SET status = 'CANCELED', cancel_reason = #{reason},
+               refund_amount = approved_amount, final_amount = 0, canceled_at = NOW()
+         WHERE id = #{orderId} AND status = 'PLACED' AND shopper_id IS NULL
+    </update>
+
+    <!-- FULL 은 배송이 끝나도 FULL 로 남는다. PLACED 주문이 있는 방만 골라 끝난 방을 매분 다시 잠그지 않는다 -->
+    <select id="selectAutoCancelCandidates" resultType="long">
+        SELECT r.id
+          FROM split_room r
+         WHERE (r.status = 'OPEN' AND r.closes_at &lt;= #{now})
+            OR (r.status = 'FULL' AND r.delivery_date &lt;= DATE(#{now})
+                AND EXISTS (SELECT 1 FROM orders o WHERE o.split_room_id = r.id AND o.status = 'PLACED'))
+         ORDER BY r.id
+    </select>
+</mapper>

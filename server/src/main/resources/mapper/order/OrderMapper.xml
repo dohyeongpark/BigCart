@@ -23,6 +23,22 @@
         </constructor>
     </resultMap>
 
+    <!-- 나머지 컬럼은 이름대로 채운다. split_room_id 가 NULL 인 일반 주문은 splitRoom 이 null 이 된다 -->
+    <resultMap id="orderMap" type="com.ssafy.bigcart.server.order.dto.OrderRowDto" autoMapping="true">
+        <id column="id" property="id"/>
+        <association property="splitRoom" notNullColumn="split_room_id"
+                     javaType="com.ssafy.bigcart.server.order.dto.OrderSplitRoomDto">
+            <constructor>
+                <arg column="split_room_id" javaType="_long"/>
+                <arg column="room_title" javaType="String"/>
+                <arg column="room_status" javaType="String"/>
+                <arg column="room_collected_count" javaType="_int"/>
+                <arg column="room_total_count" javaType="_int"/>
+                <arg column="room_closes_at" javaType="java.time.LocalDateTime"/>
+            </constructor>
+        </association>
+    </resultMap>
+
     <select id="selectStore" resultType="com.ssafy.bigcart.server.order.dto.OrderStoreRowDto">
         SELECT id, name, lat, lng, delivery_radius_km
           FROM store
@@ -40,11 +56,22 @@
         </if>
     </select>
 
+    <select id="lockProducts" resultType="java.lang.Long">
+        SELECT id
+          FROM product
+         WHERE id IN
+        <foreach collection="productIds" item="productId" open="(" separator="," close=")">#{productId}</foreach>
+         ORDER BY id
+           FOR SHARE
+    </select>
+
     <insert id="insertOrder" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO orders (customer_id, store_id, status, address, address_lat, address_lng, request_note,
+        INSERT INTO orders (customer_id, store_id, split_room_id, status, address, address_lat, address_lng,
+                            request_note, delivery_date, delivery_slot,
                             fee_rate, discount_rate, surcharge_applied,
                             item_amount, fee, delivery_fee, approved_amount)
-        VALUES (#{customerId}, #{storeId}, 'PLACED', #{address}, #{addressLat}, #{addressLng}, #{requestNote},
+        VALUES (#{customerId}, #{storeId}, #{splitRoomId}, 'PLACED', #{address}, #{addressLat}, #{addressLng},
+                #{requestNote}, #{deliveryDate}, #{deliverySlot},
                 #{feeRate}, #{discountRate}, #{surchargeApplied},
                 #{itemAmount}, #{fee}, #{deliveryFee}, #{approvedAmount})
     </insert>
@@ -59,26 +86,34 @@
         VALUES (#{orderId}, #{status}, #{changedBy})
     </insert>
 
-    <!-- 주문 + 매장 이름 + 담당 쇼퍼 + 품목 수 -->
+    <!-- 주문 + 매장 이름 + 담당 쇼퍼 + 품목 수 + 소분 방(모인 수량은 취소되지 않은 주문의 수량 합) -->
     <sql id="orderSelect">
         SELECT o.id, o.customer_id, o.shopper_id, o.status, o.address, o.request_note,
                o.item_amount, o.fee, o.delivery_fee, o.approved_amount, o.refund_amount, o.created_at,
                s.name AS store_name,
                sh.name AS shopper_name, sh.phone AS shopper_phone,
-               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count
+               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
+               o.delivery_date, o.delivery_slot, o.split_room_id,
+               r.title AS room_title, r.status AS room_status,
+               r.total_count AS room_total_count, r.closes_at AS room_closes_at,
+               (SELECT COALESCE(SUM(ri.quantity), 0)
+                  FROM orders ro
+                  JOIN order_item ri ON ri.order_id = ro.id
+                 WHERE ro.split_room_id = o.split_room_id AND ro.status != 'CANCELED') AS room_collected_count
           FROM orders o
           JOIN store s ON s.id = o.store_id
           LEFT JOIN users sh ON sh.id = o.shopper_id
+          LEFT JOIN split_room r ON r.id = o.split_room_id
     </sql>
 
-    <select id="selectOrdersByCustomer" resultType="com.ssafy.bigcart.server.order.dto.OrderRowDto">
+    <select id="selectOrdersByCustomer" resultMap="orderMap">
         <include refid="orderSelect"/>
          WHERE o.customer_id = #{customerId}
          ORDER BY o.created_at DESC, o.id DESC
     </select>
 
     <!-- FOR UPDATE 는 orders 행만 잠근다 -->
-    <select id="selectOrder" resultType="com.ssafy.bigcart.server.order.dto.OrderRowDto">
+    <select id="selectOrder" resultMap="orderMap">
         <include refid="orderSelect"/>
          WHERE o.id = #{orderId}
         <if test="forUpdate">FOR UPDATE OF o</if>

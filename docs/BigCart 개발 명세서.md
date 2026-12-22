@@ -214,7 +214,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 - 수수료율(10%), 배송비(3,500원), 할증 배송비(4,500원), 할증 적용 여부는 바뀔 수 있으므로 코드에 고정하지 않고 서버 설정값으로 둔다.
 - 결제는 모의 결제다. 주문 시 결제 예정 금액을 승인하고, 결제 완료(`PAID`)에서 최종 금액으로 확정하며 차액은 부분 환불으로 처리한다.
-- 수수료는 원 미만을 버린다.
+- 수수료는 등급 할인을 적용한 뒤 100원 단위로 올린다(SCRUM-102, 2026-12-22). 예: 1,234원 → 1,300원.
 - 일부 품절: 품절 품목 금액(단가 × 수량)만 환불한다. 수수료는 다시 계산하지 않는다.
 - 품목은 대기(PENDING)에서 담음·품절로 한 번만 처리하고 되돌리지 않는다.
 - 전 품목 품절: 주문을 자동 취소하고 수수료·배송비를 포함해 전액 환불한다.
@@ -232,6 +232,17 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 고객은 쇼퍼 배정 전(접수 상태)에만 주문을 취소할 수 있다. 그 뒤에는 취소 버튼을 숨긴다.
 - 화면 갱신은 FCM만 쓴다. 주문 상세 화면이 열려 있을 때 FCM 데이터 메시지를 받으면 다시 조회하고, 화면에 다시 들어올 때도 서버에서 새로 조회한다.
 
+### 소분 구매
+
+묶음 상품 하나를 여러 고객이 낱개로 나눠 산다. 자세한 규칙과 앱에 부탁할 것은 `docs/BigCart 소분 구매 서버 작업.md` 에 있다.
+
+- 고객이 매장 하나와 나눌 상품 하나를 골라 방을 만든다. `product.share_unit_count` 에 낱개 수가 있는 상품만 나눌 수 있다(36개).
+- 개당 가격은 묶음 가격 ÷ 낱개 수를 100원 단위로 올린 값이고, 방을 만든 때의 값으로 고정한다. 수수료와 배송비는 참여자마다 일반 주문과 같은 규칙으로 낸다.
+- 주문(모의 결제)하면 참여한다. 한 사람은 한 방에 주문을 하나만 가질 수 있다. 인원 제한은 없고, 주문 수량의 합이 낱개 수와 같아지면 방이 다 찬다.
+- 모집 중에는 수량을 고치거나 방에서 나갈 수 있고, 나가면 전액 환불한다. 방이 다 차면 둘 다 할 수 없다. 주문 취소 API 는 소분 주문을 언제나 거절한다.
+- 배송일은 방을 만든 날의 2일 뒤부터 처음 오는 토요일이고, 모집은 전날 밤 12시에 끝난다. 그때까지 안 찼거나, 다 찼지만 배송일 낮 12시까지 수락한 쇼퍼가 없으면 자동 취소하고 전액 환불한다.
+- 쇼퍼에게는 다 찬 방만 방마다 1건으로 보인다. 한 건을 수락하면 방의 주문을 모두 맡는다. 매장 도착·담음·품절·결제·배송 출발은 방 전체에, 문 앞 사진은 주문마다 적용된다. 배송지는 매장에서 가까운 순으로 보여 준다.
+
 ### 쇼퍼 (S01\~S04)
 
 - 쇼퍼 홈은 수락 대기 주문 목록(매장, 품목 수, 금액, 배송 지역)이다. 수락하면 `ASSIGNED`가 되고, 동시 수락은 조건부 업데이트(`WHERE status='PLACED'`)로 한 명만 성공시킨다. 실패한 쇼퍼에게는 "이미 배정된 주문이에요"를 보여준다.
@@ -246,7 +257,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 &#91;embedded content: 주문 상태 전이 · 6단계 + 취소\]
 
-고객 취소는 접수(`PLACED`) 상태에서만 된다. 품절은 품목 단위(`order_item.status`: 대기/담음/품절)로 처리되어 주문은 계속 진행되고, 모든 품목이 품절일 때만 주문이 자동 취소된다. 모든 전이는 서버에 저장된 뒤 고객에게 FCM 알림을 보낸다.
+고객 취소는 접수(`PLACED`) 상태에서만 된다. 소분 주문은 취소할 수 없고, 모집 중일 때 방에서 나갈 수 있다. 방이 차기를 기다리는 소분 주문도 `PLACED` 다. 품절은 품목 단위(`order_item.status`: 대기/담음/품절)로 처리되어 주문은 계속 진행되고, 모든 품목이 품절일 때만 주문이 자동 취소된다. 모든 전이는 서버에 저장된 뒤 고객에게 FCM 알림을 보낸다.
 
 ## 7. 추가·심화 기능
 
@@ -265,19 +276,20 @@ F21(Beacon 알림)은 사용하지 않는다.
 | 골드 | 10\~19 | 20% |
 | VIP | 20 이상 | 30% |
 
-배송 중 쇼퍼 위치 추적, 경로 API 기반 배송 거리, 폴링 갱신은 추후 과제다. 기획안 로드맵의 소분파티(공동 구매), 묶음 배정, 다른 창고형 매장 제휴, 품절 대체 추천은 이번 범위에서 제외한다.
+배송 중 쇼퍼 위치 추적, 경로 API 기반 배송 거리, 폴링 갱신은 추후 과제다. 기획안 로드맵의 소분파티(공동 구매)는 2026-12-22 에 소분 구매(5장)로 넣었다. 묶음 배정, 다른 창고형 매장 제휴, 품절 대체 추천은 이번 범위에서 제외한다.
 
 ## 8. 데이터 모델 (MySQL)
 
-기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림·찜·장바구니 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
+기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림·찜·장바구니·소분 방 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
 
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
 | user | id(PK), email(UNIQUE), password\_hash, name, nickname(UNIQUE, NULL 허용), phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상. 만료(EXPIRED)는 저장하지 않고 reviewed\_at + 1년으로 계산. 심사가 끝나면 사진 파일은 지우고 주소 값만 남김 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
-| product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
-| orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함(참고용) |
+| product | id(PK), name, category, zone, price, unit\_desc, unit\_price, share\_unit\_count, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용. share\_unit\_count는 소분 구매 때 묶음을 나누는 낱개 수이고, NULL이면 소분할 수 없는 상품 |
+| split\_room | id(PK), store\_id(FK), product\_id(FK), host\_id(FK), title, bundle\_price, total\_count, unit\_price, status(OPEN/FULL/CANCELED), delivery\_date, closes\_at, created\_at | 소분 방. 가격과 낱개 수는 방을 만든 때의 값. 모인 수량과 참여 인원은 저장하지 않고 취소되지 않은 orders 에서 센다 |
+| orders | id(PK), customer\_id, shopper\_id, store\_id, split\_room\_id(FK, 일반 주문은 NULL), status, address, address\_lat, address\_lng, request\_note, delivery\_date, delivery\_slot, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함(참고용) |
 | order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT), receipt\_price | 주문 시점 단가를 복사해 보관. receipt\_price는 기기가 읽은 영수증 줄 금액을 기록만 함(참고용, 못 읽은 품목·품절은 NULL, 대조는 기기) |
 | order\_status\_history | id(PK), order\_id, status, changed\_by, changed\_at | 6단계 진행 바 시각 표시 |
 | review | id(PK), user\_id, product\_id, order\_item\_id, rating, content, is\_seed, created\_at, updated\_at | is\_seed는 가상 후기 표시 |
@@ -333,21 +345,31 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
-| POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`) | F06 |
-| GET | /api/orders | 내 주문 목록. 주문마다 `totalAmount`(승인 금액 − 환불액, 취소면 0)·`refundAmount`(환불액, 없으면 0) | F07, F22 |
-| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null) | F08, O01, F10 |
-| POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만) | O04 |
-| GET | /api/shopper/orders/available | 수락 대기 주문. 각 주문에 매장 좌표 `storeLatitude`·`storeLongitude` 포함 | S01 |
+| GET | /api/delivery-slots | 오늘부터 2주 후까지의 배송 날짜와 시간대(고객). 요일 제한은 없고, 오늘은 고를 시간대가 남아 있을 때만 들어간다 `[{date, slots: [{id, startTime, endTime, closed}]}]`. `id` 는 `14-16`·`16-18`·`18-20`, 시작 2시간 전에 마감(`closed`) (앱 미연결) | F06 |
+| POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`). `deliveryDate`(yyyy-MM-dd)·`slotId` 는 함께 보내거나 둘 다 생략한다. 2주를 넘긴 날짜면 INVALID\_INPUT, 마감된 시간대면 DELIVERY\_SLOT\_CLOSED | F06 |
+| GET | /api/orders | 내 주문 목록. 주문마다 `totalAmount`(승인 금액 − 환불액, 취소면 0)·`refundAmount`(환불액, 없으면 0)·`deliveryDate`·`slotId`(소분 주문은 null)·`splitRoom`(`{roomId, title, status, collectedCount, totalCount, closesAt}`, 일반 주문은 null) | F07, F22 |
+| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null). `deliveryDate`·`slotId`·`splitRoom` 은 목록과 같다 | F08, O01, F10 |
+| POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만). 소분 주문은 언제나 ORDER\_NOT\_CANCELABLE | O04 |
+| GET | /api/split-rooms/products | 나눌 수 있는 상품 전체(고객) `[{id, name, spec, imageUrl, bundlePrice, bundleCount, unitPrice}]` (이 아래 split-rooms 는 모두 앱 미연결) | — |
+| GET | /api/split-rooms | 소분 방 목록(고객). 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 빠진다 | — |
+| GET | /api/split-rooms/{roomId} | 소분 방 상세(고객) `{id, title, status, store, product, memberCount, collectedCount, deliveryFee, deliveryDate, closesAt, isHost, myOrderId, myQuantity}`. 닫힌 방도 준다 | — |
+| POST | /api/split-rooms | 방 만들기 `{title, storeId, productId}` → 방. 제목은 30자까지, 비우면 "함께 나눠요". 나눌 수 없는 상품이면 INVALID\_INPUT | — |
+| DELETE | /api/split-rooms/{roomId} | 방 삭제 → 204. 방장만(아니면 FORBIDDEN), 모집 중이고 다른 참여자가 없을 때만. 방장의 주문은 전액 환불 | — |
+| POST | /api/split-rooms/{roomId}/quote | 수량별 금액 `{quantity, latitude?, longitude?}` → `{quantity, itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason}` | — |
+| POST | /api/split-rooms/{roomId}/orders | 참여(주문 + 모의 승인) `{quantity, address, latitude, longitude, requestNote?}` → `{orderId}`. 배송 시간대는 정하지 않는다 | — |
+| PATCH | /api/split-rooms/{roomId}/orders/me | 내 수량 수정 `{quantity}` → 방. 모집 중에만 | — |
+| DELETE | /api/split-rooms/{roomId}/orders/me | 방에서 나가기 → 204. 모집 중에만, 전액 환불 | — |
+| GET | /api/shopper/orders/available | 수락 대기 주문. 각 주문에 매장 좌표 `storeLatitude`·`storeLongitude`, `deliveryDate`·`slotId`(소분 주문은 null)·`splitRoom`(`{roomId, title, productName, status, bundlePrice, bundleCount, orders: [{orderId, customerName, quantity, address, distanceFromStoreM, status}]}`, 일반 주문은 null) 포함. `splitRoom.status` 는 방 전체의 주문 상태, `orders` 는 매장에서 가까운 순이다. 수락 전에는 `address` 가 동네까지만 나오고 `distanceFromStoreM` 은 null 이다. 소분 방은 다 찬 방만 방마다 1건 | S01 |
 | GET | /api/shopper/orders | 내가 맡은 주문 | S01 |
-| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세. 매장 좌표 `storeLatitude`·`storeLongitude`, 품목마다 `imageUrl` 포함(쇼퍼 동작 API 응답도 같은 모양) | S02, S03 |
-| POST | /api/shopper/orders/{orderId}/accept | 수락 → `ASSIGNED` | S01 |
+| GET | /api/shopper/orders/{orderId} | 쇼퍼용 주문 상세. 매장 좌표 `storeLatitude`·`storeLongitude`, 품목마다 `imageUrl`, 목록과 같은 `splitRoom` 포함(쇼퍼 동작 API 응답도 같은 모양) | S02, S03 |
+| POST | /api/shopper/orders/{orderId}/accept | 수락 → `ASSIGNED`. 소분 주문이면 수락·도착·담음·품절·결제·배송 출발이 방의 주문 전체에 적용된다 | S01 |
 | POST | /api/shopper/orders/{orderId}/arrive | \[장보기 시작\] + 좌표 → 반경 검증 후 `SHOPPING` | S02 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/pick | 품목 담음 | S03 |
 | POST | /api/shopper/orders/{orderId}/items/{orderItemId}/sold-out | 품목 품절 (차액 환불, 전 품목 품절 시 자동 취소) | S03, O02, O03 |
 | POST | /api/shopper/orders/{orderId}/receipt | JSON: 기기가 계산한 `matchedCount`(필수)·`recognizedTotal`(선택)·`itemPrices`(선택, `orderItemId`별 영수증 줄 금액, 담은 품목만) → 기록만 함(금액 검증 없음, 다시 보내면 덮어씀, 사진은 받지 않음) | S04, A03 |
 | POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
-| POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING` | O01 |
-| POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립 | O01, F14 |
+| POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING`. 소분 주문이면 방 전체가 출발한다 | O01 |
+| POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립. 소분 주문도 배송지마다 부른다 | O01, F14 |
 
 ### 오류 코드
 
@@ -369,6 +391,11 @@ F21(Beacon 알림)은 사용하지 않는다.
 | ORDER\_NOT\_CANCELABLE | 409 | 쇼퍼 배정 후 취소 요청 |
 | OUT\_OF\_DELIVERY\_RANGE | 400 | 문 앞 배송 거리(20km) 밖 |
 | INVALID\_STATUS | 409 | 허용되지 않는 상태 전이 |
+| DELIVERY\_SLOT\_CLOSED | 409 | 마감된 배송 시간대로 주문 (앱 추가 필요) |
+| SPLIT\_ROOM\_CLOSED | 409 | 모집이 끝난 소분 방에 금액 확인·참여·수량 수정·나가기·삭제 (앱 추가 필요) |
+| SPLIT\_QUANTITY\_EXCEEDED | 409 | 소분 방에 남은 수량보다 많이 고름 (앱 추가 필요) |
+| SPLIT\_ALREADY\_JOINED | 409 | 이미 참여한 소분 방에 또 주문 (앱 추가 필요) |
+| SPLIT\_ROOM\_HAS\_MEMBERS | 409 | 다른 참여자가 있는 소분 방을 삭제 (앱 추가 필요) |
 | ORDER\_ALREADY\_ASSIGNED | 409 | 다른 쇼퍼가 먼저 수락 (앱 추가 필요) |
 | NOT\_AT\_STORE | 400 | 매장 반경 밖에서 장보기 시작 요청 |
 | ITEMS\_PENDING | 409 | 처리하지 않은 품목이 남은 채 결제 요청 |

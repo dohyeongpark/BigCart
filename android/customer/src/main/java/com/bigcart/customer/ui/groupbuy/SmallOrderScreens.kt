@@ -1,8 +1,6 @@
 package com.bigcart.customer.ui.groupbuy
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,14 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -29,7 +25,6 @@ import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
-import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
@@ -42,7 +37,6 @@ import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SmallCheckoutInfo
-import com.bigcart.customer.data.groupbuy.SplitTimeSlot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +106,6 @@ fun ColumnScope.SmallCartBody(
 data class SmallCheckoutUiState(
     val item: SmallCartItem? = null,
     val info: SmallCheckoutInfo? = null,
-    val slotId: String? = null,
     val placing: Boolean = false,
     val placedOrderId: Long? = null,
     val error: String? = null,
@@ -133,18 +126,11 @@ class SmallCheckoutViewModel @Inject constructor(private val repo: GroupBuyRepos
             .onFailure { e -> _state.update { it.copy(error = e.message ?: "주문서를 불러오지 못했어요.") } }
     }
 
-    /** 마감 시간대는 고를 수 없다. */
-    fun selectSlot(slot: SplitTimeSlot) {
-        if (!slot.closed) _state.update { it.copy(slotId = slot.id) }
-    }
-
     fun place() {
-        val s = _state.value
-        val slot = s.slotId ?: return
-        if (s.placing) return
+        if (_state.value.placing) return
         _state.update { it.copy(placing = true) }
         viewModelScope.launch {
-            repo.placeSmallOrder(slot)
+            repo.placeSmallOrder()
                 .onSuccess { id -> _state.update { it.copy(placedOrderId = id) } }
                 .onFailure { e -> messages.tryEmit(e.message ?: "주문하지 못했어요.") }
             _state.update { it.copy(placing = false) }
@@ -152,7 +138,7 @@ class SmallCheckoutViewModel @Inject constructor(private val repo: GroupBuyRepos
     }
 }
 
-/** 08_소액주문서_시간선택전 / 09_16시선택 / 10_18시선택 / SmallCheckoutBagel… */
+/** 08_소액주문서 / SmallCheckoutBagel… 시안의 배송 시간 선택(09·10)은 넣지 않는다. 소분 주문은 배송일만 있다(2026-12-22 결정). */
 @Composable
 fun SmallCheckoutScreen(
     onBack: () -> Unit,
@@ -164,14 +150,13 @@ fun SmallCheckoutScreen(
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
     LaunchedEffect(s.placedOrderId) { if (s.placedOrderId != null) s.item?.let { onPlaced(it.room.id) } }
-    SmallCheckoutContent(s, onBack, vm::selectSlot, vm::place, vm::load)
+    SmallCheckoutContent(s, onBack, vm::place, vm::load)
 }
 
 @Composable
 fun SmallCheckoutContent(
     s: SmallCheckoutUiState,
     onBack: () -> Unit,
-    onSlot: (SplitTimeSlot) -> Unit,
     onPay: () -> Unit,
     onRetry: () -> Unit = {},
 ) {
@@ -189,8 +174,6 @@ fun SmallCheckoutContent(
                     verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
                 ) {
                     Text("${info.dateLabel} · 집으로 배달", style = BcType.body15Medium, color = BcColor.NeutralText)
-                    Text("배송 시간", style = BcType.title20, color = BcColor.Navy)
-                    info.slots.forEach { slot -> SlotRow(slot, slot.id == s.slotId) { onSlot(slot) } }
                     SplitCard {
                         Text("집으로 배달", style = BcType.title20, color = BcColor.Navy)
                         Text(info.address, style = BcType.body15Regular, color = BcColor.Text)
@@ -202,42 +185,14 @@ fun SmallCheckoutContent(
                     SplitQuoteCard(item.quote)
                 }
                 BottomActionBar {
-                    if (s.slotId == null) {
-                        SplitDisabledBar("배송 시간을 선택해 주세요")
-                    } else {
-                        BcButton(
-                            if (s.placing) "결제하는 중…" else "${item.quote.total.toWon()} 결제하기",
-                            onPay, Modifier.fillMaxWidth(), enabled = !s.placing,
-                        )
-                    }
+                    BcButton(
+                        if (s.placing) "결제하는 중…" else "${item.quote.total.toWon()} 결제하기",
+                        onPay, Modifier.fillMaxWidth(), enabled = !s.placing,
+                    )
                 }
             }
         }
     }
-}
-
-/** 시간대 한 줄. 고른 칸은 체크·파란 테두리, 마감은 회색 "· 마감". */
-@Composable
-private fun SlotRow(slot: SplitTimeSlot, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(BcRadius.card.dp)
-    Text(
-        when {
-            slot.closed -> "${slot.label} · 마감"
-            selected -> "✓ ${slot.label}"
-            else -> slot.label
-        },
-        style = BcType.body15Medium,
-        color = when {
-            slot.closed -> BcColor.NeutralText
-            selected -> BcColor.Primary
-            else -> BcColor.Navy
-        },
-        modifier = Modifier.fillMaxWidth().clip(shape)
-            .background(if (slot.closed) BcColor.Surface else if (selected) BcColor.InfoSurface else BcColor.Background)
-            .border(1.dp, if (selected) BcColor.Primary else if (slot.closed) BcColor.Surface else BcColor.Line, shape)
-            .clickable(enabled = !slot.closed, onClickLabel = "${slot.label} 고르기", onClick = onClick)
-            .padding(BcSpace.lg.dp),
-    )
 }
 
 // ---------------- 미리보기 ----------------
@@ -256,15 +211,8 @@ private fun SmallCartEmptyPreview() = BigCartTheme {
     Column(Modifier.fillMaxSize()) { SmallCartBody(null, {}, {}, {}) }
 }
 
-@Preview(showBackground = true, heightDp = 900, name = "08 시간 선택 전")
+@Preview(showBackground = true, heightDp = 900, name = "08 소액 주문서")
 @Composable
 private fun SmallCheckoutPreview() = BigCartTheme {
-    SmallCheckoutContent(SmallCheckoutUiState(previewItem, FakeGroupBuyData.checkoutInfo), {}, {}, {})
-}
-
-@Preview(showBackground = true, heightDp = 900, name = "09 16시 선택")
-@Composable
-private fun SmallCheckoutSelectedPreview() = BigCartTheme {
-    val info = FakeGroupBuyData.checkoutInfo
-    SmallCheckoutContent(SmallCheckoutUiState(previewItem, info, slotId = info.slots[1].id), {}, {}, {})
+    SmallCheckoutContent(SmallCheckoutUiState(previewItem, FakeGroupBuyData.checkoutInfo), {}, {})
 }

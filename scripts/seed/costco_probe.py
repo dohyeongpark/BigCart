@@ -14,7 +14,7 @@
 
 출력 (--out-dir, 기본 scripts/seed/raw/)
   costco_search_YYYYMMDD.json      검색 응답 원본. 이미 받은 검색은 다시 호출하지 않는다
-  products_draft_YYYYMMDD.csv      products.csv 와 같은 16열 + 검토용 열 (priority, keyword, candidate_rank)
+  products_draft_YYYYMMDD.csv      products.csv 와 같은 17열 + 검토용 열 (priority, keyword, candidate_rank)
   candidates_checked_YYYYMMDD.csv  후보 목록 사본. 온라인몰 확인 / 검색 건수 / 추천 수 를 채움
 
 예의 있는 호출
@@ -179,7 +179,7 @@ FOOD_CATEGORY_PREFIXES = ("cos_10.", "cos_12.")  # 식품, 건강보조식품 �
 # products.csv 와 같은 열 순서 (build_seed.py 가 이 열 이름으로 읽는다)
 CSV_COLUMNS = [
     "id", "include", "source_code", "name", "category", "zone",
-    "price", "unit_desc", "unit_price", "unit_basis", "tags",
+    "price", "unit_desc", "unit_price", "unit_basis", "share_unit_count", "tags",
     "image_url", "demo_review", "source_url", "collected_at", "note",
 ]
 REVIEW_COLUMNS = ["priority", "keyword", "candidate_rank"]  # 검토용. build_seed.py 는 무시
@@ -546,6 +546,7 @@ def to_draft_row(p, row, collected_at, rank, include, leaf=""):
         "unit_desc": unit_desc,
         "unit_price": to_int(ppu.get("value")) or "",
         "unit_basis": p.get("unitType") or "",
+        "share_unit_count": "",  # 소분할 수 있는 상품만 사람이 채운다
         "tags": make_tags(row),
         "image_url": absolute_url(images.get("product") or images.get("thumbnail")),
         "demo_review": "FALSE",

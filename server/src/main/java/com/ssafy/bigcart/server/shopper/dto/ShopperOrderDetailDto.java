@@ -1,5 +1,6 @@
 package com.ssafy.bigcart.server.shopper.dto;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,6 +19,9 @@ import java.util.List;
  * @param receiptTotal      기기가 읽은 영수증 합계(서버는 검증하지 않고 기록만). 없으면 null
  * @param storeLatitude     매장 위도. 앱이 매장 길 찾기·도착 알림에 쓴다. 도착 판정은 서버가 /arrive 에서 한다.
  * @param storeLongitude    매장 경도
+ * @param deliveryDate      배송 날짜. 고르지 않은 일반 주문은 null
+ * @param slotId            배송 시간대. 예: "14-16". 소분 주문과 고르지 않은 일반 주문은 null
+ * @param splitRoom         소분 방. 일반 주문은 null
  */
 public record ShopperOrderDetailDto(
         long id,
@@ -41,5 +45,8 @@ public record ShopperOrderDetailDto(
         Integer receiptMatchCount,
         Integer receiptTotal,
         double storeLatitude,
-        double storeLongitude) {
+        double storeLongitude,
+        LocalDate deliveryDate,
+        String slotId,
+        ShopperSplitRoomDto splitRoom) {
 }

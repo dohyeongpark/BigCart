@@ -12,6 +12,7 @@ import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.groupbuy.GroupBuyConfirm
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
 import com.bigcart.customer.ui.groupbuy.GroupBuyViewModel
+import com.bigcart.customer.ui.groupbuy.SmallCheckoutViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -151,7 +152,7 @@ class GroupBuyCreateTest {
     @Test fun participantChangesQuantityAfterOrder() = runTest(dispatcher) {
         val repo = FakeGroupBuyRepository(Products())
         repo.putSmallCart(1, 1).getOrThrow()
-        repo.placeSmallOrder("16-18").getOrThrow()
+        repo.placeSmallOrder().getOrThrow()
         assertEquals(5, repo.room(1).getOrThrow().collectedCount)
 
         // 라면 12개 중 다른 사람이 4개 → 나는 1~8개. 0개나 남의 방 삭제는 안 된다.
@@ -160,5 +161,19 @@ class GroupBuyCreateTest {
         assertTrue(repo.changeMyQuantity(1, 0).isFailure)
         assertTrue(repo.deleteRoom(1).isFailure)
         assertEquals(6, repo.changeMyQuantity(1, 2).getOrThrow().collectedCount)
+    }
+
+    @Test fun paysSmallOrderWithoutChoosingTime() = runTest(dispatcher) {
+        val repo = FakeGroupBuyRepository(Products())
+        repo.putSmallCart(1, 3).getOrThrow()
+        val vm = SmallCheckoutViewModel(repo)
+        advanceUntilIdle()
+
+        vm.place()
+        advanceUntilIdle()
+
+        assertNotNull(vm.state.value.placedOrderId)
+        assertEquals(3, repo.room(1).getOrThrow().myQuantity)
+        assertEquals(null, repo.smallCart.value)
     }
 }
