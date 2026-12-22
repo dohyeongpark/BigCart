@@ -1,5 +1,6 @@
 package com.ssafy.bigcart.server.shopper.dto;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -10,6 +11,9 @@ import java.time.LocalDateTime;
  * @param destination  배송지 주소 앞 두 단어(예: "대구광역시 북구")
  * @param storeLatitude  매장 위도. 앱이 매장까지 거리·도착 알림에 쓴다.
  * @param storeLongitude 매장 경도
+ * @param deliveryDate   배송 날짜. 고르지 않은 일반 주문은 null
+ * @param slotId         배송 시간대. 예: "14-16". 소분 주문과 고르지 않은 일반 주문은 null
+ * @param splitRoom      소분 방. 일반 주문은 null
  */
 public record ShopperOrderSummaryDto(
         long id,
@@ -21,5 +25,8 @@ public record ShopperOrderSummaryDto(
         LocalDateTime createdAt,
         String destination,
         double storeLatitude,
-        double storeLongitude) {
+        double storeLongitude,
+        LocalDate deliveryDate,
+        String slotId,
+        ShopperSplitRoomDto splitRoom) {
 }

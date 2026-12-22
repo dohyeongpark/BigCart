@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.shopper.mapper;
 
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -13,14 +14,22 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface ShopperOrderMapper {
 
-    /** 수락 대기(PLACED) 주문. 오래된 주문부터. */
+    /** 수락 대기(PLACED) 주문. 오래된 주문부터. 소분 주문은 다 찬 방만, 방마다 id 가 가장 작은 주문 하나만 준다. */
     List<ShopperOrderRowDto> selectAvailableOrders();
 
     /** 쇼퍼가 맡은 주문. 최근 주문부터. */
     List<ShopperOrderRowDto> selectOrdersByShopper(@Param("shopperId") long shopperId);
 
-    /** 주문 한 건. forUpdate 가 true 면 같은 트랜잭션이 끝날 때까지 이 주문 행을 잠근다. */
-    ShopperOrderRowDto selectOrder(@Param("orderId") long orderId, @Param("forUpdate") boolean forUpdate);
+    ShopperOrderRowDto selectOrder(@Param("orderId") long orderId);
+
+    /**
+     * 쇼퍼의 한 동작이 처리할 주문을 트랜잭션이 끝날 때까지 잠그고 읽는다.
+     * 일반 주문(splitRoomId 가 null)이면 그 주문 하나, 소분 주문이면 방의 취소되지 않은 주문 전부(id 순서)다.
+     */
+    List<ShopperOrderRowDto> lockOrders(@Param("orderId") long orderId, @Param("splitRoomId") Long splitRoomId);
+
+    /** 여러 소분 방의 주문. 나간 사람의 주문은 빼고, 쇼퍼가 맡은 뒤 품절로 취소된 주문은 남긴다. */
+    List<ShopperOrderRowDto> selectSplitRoomOrders(@Param("splitRoomIds") Collection<Long> splitRoomIds);
 
     List<ShopperOrderItemRowDto> selectItems(@Param("orderId") long orderId);
 

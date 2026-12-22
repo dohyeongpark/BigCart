@@ -1,9 +1,11 @@
 package com.ssafy.bigcart.server.shopper.dto;
 
+import com.ssafy.bigcart.server.splitroom.domain.SplitRoomStatus;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** 쇼퍼 API 가 읽는 주문 한 행(orders + 매장·고객 정보). */
+/** 쇼퍼 API 가 읽는 주문 한 행(orders + 매장·고객·소분 방 정보). */
 public class ShopperOrderRowDto {
 
     private long id;
@@ -20,6 +22,8 @@ public class ShopperOrderRowDto {
     private String customerNickname;
     private String customerPhone;
     private String address;
+    private BigDecimal addressLat;
+    private BigDecimal addressLng;
     private String requestNote;
     private int itemAmount;
     private int approvedAmount;
@@ -30,6 +34,17 @@ public class ShopperOrderRowDto {
     /** 기기가 주문과 일치로 본 품목 수(검증 없이 기록). */
     private Integer receiptMatchCount;
     private int itemCount;
+    /** 품목 수량의 합. 소분 주문은 품목이 하나라 그 사람이 받을 수량이다. */
+    private int totalQuantity;
+    private LocalDate deliveryDate;
+    private String deliverySlot;
+    /** 소분 방 id. 일반 주문은 null 이고, 아래 다섯 값도 비어 있다. */
+    private Long splitRoomId;
+    private SplitRoomStatus splitRoomStatus;
+    private String splitRoomTitle;
+    private String splitRoomProductName;
+    private int bundlePrice;
+    private int bundleCount;
     /** 상태 이력에서 SHOPPING 이 된 시각. */
     private LocalDateTime arrivedAt;
     private LocalDateTime paidAt;
@@ -60,6 +75,10 @@ public class ShopperOrderRowDto {
     public void setCustomerPhone(String customerPhone) { this.customerPhone = customerPhone; }
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
+    public BigDecimal getAddressLat() { return addressLat; }
+    public void setAddressLat(BigDecimal addressLat) { this.addressLat = addressLat; }
+    public BigDecimal getAddressLng() { return addressLng; }
+    public void setAddressLng(BigDecimal addressLng) { this.addressLng = addressLng; }
     public String getRequestNote() { return requestNote; }
     public void setRequestNote(String requestNote) { this.requestNote = requestNote; }
     public int getItemAmount() { return itemAmount; }
@@ -76,6 +95,24 @@ public class ShopperOrderRowDto {
     public void setReceiptMatchCount(Integer receiptMatchCount) { this.receiptMatchCount = receiptMatchCount; }
     public int getItemCount() { return itemCount; }
     public void setItemCount(int itemCount) { this.itemCount = itemCount; }
+    public int getTotalQuantity() { return totalQuantity; }
+    public void setTotalQuantity(int totalQuantity) { this.totalQuantity = totalQuantity; }
+    public LocalDate getDeliveryDate() { return deliveryDate; }
+    public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
+    public String getDeliverySlot() { return deliverySlot; }
+    public void setDeliverySlot(String deliverySlot) { this.deliverySlot = deliverySlot; }
+    public Long getSplitRoomId() { return splitRoomId; }
+    public void setSplitRoomId(Long splitRoomId) { this.splitRoomId = splitRoomId; }
+    public SplitRoomStatus getSplitRoomStatus() { return splitRoomStatus; }
+    public void setSplitRoomStatus(SplitRoomStatus splitRoomStatus) { this.splitRoomStatus = splitRoomStatus; }
+    public String getSplitRoomTitle() { return splitRoomTitle; }
+    public void setSplitRoomTitle(String splitRoomTitle) { this.splitRoomTitle = splitRoomTitle; }
+    public String getSplitRoomProductName() { return splitRoomProductName; }
+    public void setSplitRoomProductName(String splitRoomProductName) { this.splitRoomProductName = splitRoomProductName; }
+    public int getBundlePrice() { return bundlePrice; }
+    public void setBundlePrice(int bundlePrice) { this.bundlePrice = bundlePrice; }
+    public int getBundleCount() { return bundleCount; }
+    public void setBundleCount(int bundleCount) { this.bundleCount = bundleCount; }
     public LocalDateTime getArrivedAt() { return arrivedAt; }
     public void setArrivedAt(LocalDateTime arrivedAt) { this.arrivedAt = arrivedAt; }
     public LocalDateTime getPaidAt() { return paidAt; }

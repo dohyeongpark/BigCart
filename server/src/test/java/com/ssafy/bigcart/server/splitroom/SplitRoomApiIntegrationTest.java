@@ -24,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -436,6 +437,31 @@ class SplitRoomApiIntegrationTest {
 
         assertRefunded(orderId, "ROOM_NOT_FILLED", null);
         assertThat(notifications(orderId)).containsExactly("AUTO_CANCELED 주문이 취소됐어요");
+    }
+
+    @RepeatedTest(5)
+    void 쇼퍼의_수락과_자동_취소가_겹쳐도_방_전체가_둘_중_하나로만_끝난다() throws Exception {
+        long roomId = newRoom();
+        long first = joined(MINA, roomId, 10);
+        long second = joined(JUN, roomId, 20);
+        clock.set(LocalDateTime.of(2026, 12, 26, 12, 0));
+
+        boolean accepted = atOnce(roomId,
+                () -> mvc.post().uri("/api/shopper/orders/" + second + "/accept")
+                        .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER").exchange()
+                        .getResponse().getStatus() == 200,
+                () -> {
+                    service.autoCancel(roomId);
+                    return true;
+                }).getFirst();
+
+        assertThat(roomStatus(roomId)).isEqualTo(accepted ? "FULL" : "CANCELED");
+        assertThat(jdbc.queryForList("SELECT status FROM orders WHERE split_room_id = ?", String.class, roomId))
+                .hasSize(2).containsOnly(accepted ? "ASSIGNED" : "CANCELED");
+        if (!accepted) {
+            assertRefunded(first, "NO_SHOPPER", null);
+            assertRefunded(second, "NO_SHOPPER", null);
+        }
     }
 
     // ---- 자동 취소 ----
