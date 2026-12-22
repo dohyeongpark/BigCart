@@ -338,8 +338,8 @@ flowchart LR
 | 파일 | 화면 / 역할 |
 |---|---|
 | `ui/common/ShopperUi.kt` | 표시 변환(`formatHm`, `formatKoreanTime`, `OrderStatus.shopperLabel`, `groupByZone`, `zoneTitle`, `withObjectParticle`(을/를)), `ShopperModeBadge`, `ShopperTopBar` |
-| `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 새 배송(수락 전 주문) / 배달(ASSIGNED·SHOPPING·PAID·DELIVERING) / 마이. 정산 내역은 별도 화면(`ui/settlement/SettlementScreen.kt`), 탭마다 알림함 종 버튼, 시스템 알림 설정 열기, 도움말(고객센터 번호 미정이라 안내 토스트) |
-| `ui/main/ShopperTabs.kt` | 피킹(도착 안내, 품목 진행, 다음에 찾을 상품) · 배달(배송지, 문 앞 사진 인증 안내) · 마이(프로필, 회원권 상태, 최근 배달, 설정) 탭 내용. 목록 API 에 없는 값은 주문 상세로 채운다 |
+| `ui/main/ShopperMainScreen.kt` | 하단 탭 4개. 오늘 주문 / 새 배송(수락 전 주문) / 배달(ASSIGNED·SHOPPING·PAID·DELIVERING) / 마이. 정산 내역(`ui/settlement/SettlementScreen.kt`, 서버가 계산한 배달비)과 완료한 배달(`ui/completed/CompletedDeliveriesScreen.kt`)은 별도 화면, 탭마다 알림함 종 버튼, 시스템 알림 설정 열기, 도움말(고객센터 번호 미정이라 안내 토스트) |
+| `ui/main/ShopperTabs.kt` | 피킹(도착 안내, 품목 진행, 다음에 찾을 상품) · 배달(배송지, 문 앞 사진 인증 안내) · 마이(프로필, 회원권 상태, 완료한 배달, 설정) 탭 내용. 목록 API 에 없는 값은 주문 상세로 채운다 |
 | `ui/home/ShopperHomeScreen.kt` | `ShopperHomeViewModel`(프로필·내 주문·수락 대기 주문 로드), "오늘 주문" 탭 본문: 인사 카드, 진행 중 주문, 새 주문 요청, 완료 주문. 공용 `OrderCard`, `StatusPill`, `EmptyLine` |
 | `ui/order/ShopperOrderScreen.kt` | `ShopperOrderActions`, `ShopperOrderViewModel`(`act {}`로 요청 중 버튼 막기·오류 토스트, 위치 확인 중 표시). 상태 카드, 기획서 ⑤ 품목별 장보기(구역별 묶음·진행 바·담음/품절 버튼), 품절 확인 시트(확인 전 서버 전송 없음), 읽기 전용 품목·금액·배송지 카드(고객 전화), 상태별 하단 버튼 |
 | `ui/receipt/ReceiptScreen.kt` | 피그마 receipt 흐름. `ReceiptStep` = Capture → Gallery(Photo Picker 여러 장, 빼기/추가) → Queue(사진 모음) → Result(대조 결과, 금액 수정 시트) / MissingPart(일부 누락, 다시 찍기) → Paid(결제 완료, 배송 출발). `ReceiptViewModel`이 사진 모음 관리, 기기 OCR 인식과 주문 대조, 금액 수정(기기에서 다시 대조)을 맡는다. 결제할 때 숫자 3가지(일치 품목 수·품목별 금액·합계)를 서버에 저장하고(실패해도 결제는 진행) 결제·출발을 요청한다. 사진은 서버로 보내지 않는다 |
@@ -359,7 +359,7 @@ flowchart LR
 | 주문 | `POST api/orders/quote`, `POST api/orders`, `GET api/orders`, `GET api/orders/{orderId}`, `POST api/orders/{orderId}/cancel` |
 | 회원 | `GET api/members/me`, `PUT api/members/me/fcm-token`, `GET api/notifications` |
 | A01 | `GET api/catalog?version=` (304 지원) |
-| 쇼퍼 조회 | `GET api/shopper/orders/available`, `GET api/shopper/orders`, `GET api/shopper/orders/{orderId}` |
+| 쇼퍼 조회 | `GET api/shopper/orders/available`, `GET api/shopper/orders`, `GET api/shopper/orders/{orderId}`, `GET api/shopper/settlements` |
 | 쇼퍼 동작 | `POST api/shopper/orders/{orderId}/` + `accept`, `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart photo) |
 
 ---
@@ -389,7 +389,7 @@ flowchart LR
 코드에서 `TODO(`로 검색한다.
 
 - `TODO(명세 9장)`: API 경로·필드명·오류 코드를 명세서 9장과 대조 (현재 추정).
-- `TODO(B-서버)`: 쇼퍼 동작 API 서버 구현, 정산 API, 사진 업로드 한도. 서버가 열리면 `ShopperRepositoryModule`을 Remote로 교체.
+- `TODO(B-서버)`: 쇼퍼 동작 API 서버 구현, 사진 업로드 한도. 서버가 열리면 `ShopperRepositoryModule`을 Remote로 교체.
 - `TODO(A01)`: MediaPipe 의존성 추가·추론 연결, 프롬프트 원문 `docs/prompts/` 기록, 필요하면 임베딩 검색.
 - `TODO(F22)`: 재주문, 상품평, 길찾기.
 - 기타: 다크 테마, 선택 매장 DataStore 저장, 개인정보 처리방침 URL, 고객센터 번호, `FakeCatalogSeeder` 제거, 빈 파일 `ProductScreens.kt` 삭제.

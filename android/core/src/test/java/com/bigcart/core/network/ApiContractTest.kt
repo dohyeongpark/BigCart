@@ -12,6 +12,7 @@ import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
+import com.bigcart.core.network.dto.ShopperSettlementDto
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import kotlinx.serialization.builtins.ListSerializer
@@ -193,6 +194,23 @@ class ApiContractTest {
         assertEquals(15980, r.approvedAmount)
         assertEquals(listOf(OrderStatus.PLACED, OrderStatus.SHOPPING), r.history.map { it.status })
         assertNull(r.requestNote)
+    }
+
+    // 서버 ShopperSettlementDto (SCRUM-122)
+    @Test fun `shopper settlement`() {
+        val day = json.decodeFromString(
+            ShopperSettlementDto.serializer(),
+            """{"period":"DAY","startDate":"2026-12-19","endDate":"2026-12-19","deliveryCount":1,"totalAmount":3500,
+              "deliveries":[{"orderId":12,"storeName":"코스트코 대구점","completedAt":"2026-12-19T18:00:00","amount":3500}],"groups":[]}""",
+        )
+        assertEquals(12L, day.deliveries.single().orderId)
+        val month = json.decodeFromString(
+            ShopperSettlementDto.serializer(),
+            """{"period":"MONTH","startDate":"2026-12-01","endDate":"2026-12-31","deliveryCount":2,"totalAmount":7000,"deliveries":[],
+              "groups":[{"startDate":"2026-12-01","endDate":"2026-12-06","deliveryCount":2,"amount":7000}]}""",
+        )
+        assertEquals(7000, month.totalAmount)
+        assertEquals("2026-12-06", month.groups.single().endDate)
     }
 
     // 서버 OrderItemDto·ShopperOrderItemDto·CatalogItemDto.imageUrl (2026-12-18 master 반영)

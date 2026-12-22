@@ -255,6 +255,7 @@ stateDiagram-v2
 - 영수증 숫자는 기록만 하고 대조·금액 검증은 하지 않는다. 사진은 받지 않는다(2026-12-21). 기록한 금액은 참고용이라 결제·환불 계산에 쓰지 않는다. 쇼퍼 상세 응답에는 `receiptMatchCount`·`receiptTotal`, 품목별 `receiptPrice` 로 다시 내려준다.
 - 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 수락 전(`PLACED`) 상세는 승인된 쇼퍼도 볼 수 있고, 이때 고객 전화번호·요청 사항은 빼고 주소는 동네만 준다. 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
 - `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다.
+- **배달비 정산**: `GET /api/shopper/settlements?period=DAY|WEEK|MONTH` 는 내가 그 기간(한국 날짜, 완료 시각 기준)에 완료한(`COMPLETED`) 주문 한 건마다 3,500원으로 계산한다. 하루는 주문별, 1주일(월~일)은 날짜별, 한 달은 주별로 준다. 달의 첫 주와 마지막 주는 그 달의 날짜로 자르고, 배달이 없는 날과 주는 뺀다. 상품값과 대행 수수료는 넣지 않고, 고객이 할증 배송비를 냈어도 같은 금액이다. 소분 주문은 배송지마다 주문이 따로라 배송지 한 곳이 한 건이다. 조회할 때 계산하고 저장하지 않으며, 송금 기능은 없다(SCRUM-122).
 - **소분 주문**: 모집 중인 방의 주문은 목록에 없고 id 로 열거나 수락할 수도 없다. 다 찬 방은 목록에 1건(주문 id 가 가장 작은 것)만 보이고, 응답의 `splitRoom.orders` 에 방의 주문이 매장에서 가까운 순으로 모두 들어 있다. 수락 전에는 주소는 동네까지만, 거리는 null 로 준다. 수락·매장 도착·담음·품절·결제·배송 출발은 방의 주문 전체에 한 번에 적용되고, 영수증·문 앞 완료는 연 주문에만 적용된다. `splitRoom.status` 는 가장 덜 진행된 주문의 상태라서 모든 배송지를 마쳐야 `COMPLETED` 다. 품절이면 방의 주문을 모두 취소하고 방도 `CANCELED` 가 된다. 소분 주문은 상품 누적 주문 수를 올리지 않는다.
 
 ---
@@ -471,7 +472,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 |
 | 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | 고객 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
-| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}` | 쇼퍼 (목록은 승인 필요) |
+| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements` | 쇼퍼 (수락 대기 목록은 승인 필요) |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
 | 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 |
 
@@ -487,7 +488,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간대 마감, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
 | 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
-| 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
+| 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간대, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 

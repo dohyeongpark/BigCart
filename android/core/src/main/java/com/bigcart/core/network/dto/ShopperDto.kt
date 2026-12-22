@@ -98,6 +98,36 @@ data class ShopperOrderItemDto(
     val receiptPrice: Int? = null,
 )
 
+/** 정산 기간(한국 날짜). 하루 = 오늘, 1주일 = 이번 주 월~일, 한 달 = 이번 달 1일~말일. */
+@Serializable
+enum class SettlementPeriod { DAY, WEEK, MONTH }
+
+/**
+ * GET /api/shopper/settlements?period= 응답(서버 ShopperSettlementController, SCRUM-122).
+ * 쇼퍼는 상품값·대행 수수료를 뺀 배달비만 받고, 완료한 배달 한 건마다 같은 금액이다. 소분 구매는 배송지 한 곳이 한 건이다.
+ * 기간·금액·건수·묶음은 모두 서버 값이고 앱은 표시만 한다.
+ */
+@Serializable
+data class ShopperSettlementDto(
+    val period: SettlementPeriod,
+    /** yyyy-MM-dd. */
+    val startDate: String,
+    /** yyyy-MM-dd(이 날까지 포함). */
+    val endDate: String,
+    val deliveryCount: Int,
+    val totalAmount: Int,
+    /** 하루일 때 주문별 내역. 최근에 완료한 배달부터. */
+    val deliveries: List<ShopperSettlementDeliveryDto> = emptyList(),
+    /** 1주일은 날짜별, 한 달은 주별 내역. 최근부터, 배달이 있는 것만. */
+    val groups: List<ShopperSettlementGroupDto> = emptyList(),
+)
+
+@Serializable
+data class ShopperSettlementDeliveryDto(val orderId: Long, val storeName: String, val completedAt: String, val amount: Int)
+
+@Serializable
+data class ShopperSettlementGroupDto(val startDate: String, val endDate: String, val deliveryCount: Int, val amount: Int)
+
 /** POST .../arrive. 위치 권한이 없거나 위치를 못 얻으면 null 로 보내고 서버가 판단한다. */
 @Serializable
 data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = null)

@@ -192,7 +192,7 @@ class ShopperActionsTest {
         assertEquals(OrderStatus.ASSIGNED, data.myOrders.first { it.id == 1026L }.status)
     }
 
-    @Test fun `탭 화면은 진행 중인 주문과 최근 배달의 상세를 함께 받는다`() = runTest(dispatcher) {
+    @Test fun `탭 화면은 진행 중인 주문과 마지막 완료 배달의 상세를 함께 받는다`() = runTest(dispatcher) {
         val home = ShopperHomeViewModel(repo)
         home.load(); advanceUntilIdle()
         val data = (home.state.value as UiState.Success).data
@@ -201,7 +201,7 @@ class ShopperActionsTest {
         assertEquals(1012L, data.recentDelivery?.id)
     }
 
-    @Test fun `최근 배달 시각은 오늘이면 오늘, 아니면 날짜로 보인다`() {
+    @Test fun `완료한 배달 시각은 오늘이면 오늘, 아니면 날짜로 보인다`() {
         val iso = "2026-12-12T18:00:00"
         assertEquals("오늘 오후 6:00", formatDayTime(iso, LocalDate.of(2026, 12, 12)))
         assertEquals("12월 12일 오후 6:00", formatDayTime(iso, LocalDate.of(2026, 12, 13)))

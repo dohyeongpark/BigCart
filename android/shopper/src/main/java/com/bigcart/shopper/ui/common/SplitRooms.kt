@@ -16,6 +16,10 @@ internal fun List<ShopperOrderSummaryDto>.onePerSplitRoom(): List<ShopperOrderSu
     distinctBy { o -> o.splitRoom?.let { "room-${it.roomId}" } ?: "order-${o.id}" }
         .map { o -> o.splitRoom?.let { o.copy(status = it.status) } ?: o }
 
+/** 배달을 마친 일. 소분 방은 모든 배송지를 마쳐야 넣는다. */
+internal fun List<ShopperOrderSummaryDto>.completedDeliveries(): List<ShopperOrderSummaryDto> =
+    onePerSplitRoom().filter { it.status == OrderStatus.COMPLETED }
+
 /** 소분 주문의 화면 단계는 이 주문이 아니라 방 전체를 따른다(먼저 배달한 집이 있어도 방은 배달 중). */
 internal fun ShopperOrderDetailDto.withRoomStatus(): ShopperOrderDetailDto = splitRoom?.let { copy(status = it.status) } ?: this
 

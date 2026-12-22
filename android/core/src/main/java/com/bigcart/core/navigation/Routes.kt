@@ -56,8 +56,10 @@ sealed interface Route {
     @Serializable data class ShopperOrder(val orderId: Long) : Route
     /** 피그마 receipt 흐름: 영수증 촬영·사진 모음 → 인식 결과(일치/불일치) → 결제 완료 처리. */
     @Serializable data class ShopperReceipt(val orderId: Long) : Route
-    /** 정산 내역(마이 탭): 완료한 주문 목록. */
+    /** 정산 내역(마이 탭): 배달비 정산 합계와 배달별 금액. */
     @Serializable data object ShopperSettlement : Route
+    /** 완료한 배달(마이 탭): 배달을 마친 주문 목록. */
+    @Serializable data object ShopperCompletedDeliveries : Route
     /** 회원권 인증(카메라 전용, 뒷면 회원번호·이름 앱 사전 확인 → 사진·추출 글자 서버 제출 → 관리자 승인). */
     @Serializable data object ShopperMembership : Route
 }

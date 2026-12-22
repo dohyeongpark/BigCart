@@ -2,6 +2,7 @@ package com.ssafy.bigcart.server.shopper.mapper;
 
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -19,6 +20,10 @@ public interface ShopperOrderMapper {
 
     /** 쇼퍼가 맡은 주문. 최근 주문부터. */
     List<ShopperOrderRowDto> selectOrdersByShopper(@Param("shopperId") long shopperId);
+
+    /** 쇼퍼가 from 이상 to 미만에 배달을 완료한 주문. 최근에 완료한 주문부터(배달비 정산). */
+    List<ShopperOrderRowDto> selectCompletedOrders(@Param("shopperId") long shopperId,
+                                                   @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     ShopperOrderRowDto selectOrder(@Param("orderId") long orderId);
 

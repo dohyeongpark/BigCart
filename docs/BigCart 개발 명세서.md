@@ -370,6 +370,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
 | POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING`. 소분 주문이면 방 전체가 출발한다 | O01 |
 | POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립. 소분 주문도 배송지마다 부른다 | O01, F14 |
+| GET | /api/shopper/settlements?period= | 배달비 정산 내역. `period`: `DAY`(기본값, 오늘), `WEEK`(이번 주 월~일), `MONTH`(이번 달 1일~말일), 한국 날짜 기준. 완료한 배달 한 건마다 3,500원으로 기간(`startDate`·`endDate`), 건수 `deliveryCount`, 합계 `totalAmount` 를 준다. `DAY` 는 배달별 `deliveries`(`orderId`·`storeName`·`completedAt`·`amount`), `WEEK` 는 날짜별, `MONTH` 는 주별 `groups`(`startDate`·`endDate`·`deliveryCount`·`amount`). 상품값·대행 수수료는 넣지 않고, 소분 주문은 배송지 한 곳이 한 건 | SCRUM-122 |
 
 ### 오류 코드
 

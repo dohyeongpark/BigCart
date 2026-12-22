@@ -9,13 +9,18 @@ import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
+import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.core.network.dto.ShopperSettlementDeliveryDto
+import com.bigcart.core.network.dto.ShopperSettlementDto
+import com.bigcart.core.network.dto.ShopperSettlementGroupDto
 import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
 import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.repository.ShopperRepository
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -138,6 +143,42 @@ object FakeShopperData {
         destination = d.address, splitRoom = d.splitRoom,
     )
 
+    private const val SETTLEMENT_PER_DELIVERY = 3_500
+
+    /** 정산 화면 미리보기용 완료 배달(시안과 같은 날짜·건수). 오늘은 2026-12-19(토)로 본다. */
+    fun sampleSettlement(period: SettlementPeriod) = settlement(
+        listOf(
+            714L to "2026-12-19T18:00:00", 708L to "2026-12-19T13:20:00", 699L to "2026-12-18T15:10:00", 671L to "2026-12-16T11:30:00",
+            655L to "2026-12-14T17:40:00", 640L to "2026-12-12T12:00:00", 612L to "2026-12-08T16:00:00", 590L to "2026-12-03T14:00:00",
+        ).map { (id, at) -> ShopperSettlementDeliveryDto(id, STORE, at, SETTLEMENT_PER_DELIVERY) },
+        period, LocalDate.of(2026, 12, 19),
+    )
+
+    /** 서버 정산 흉내: 기간 안에 완료한 배달만 한 건마다 같은 배달비로 더하고 날짜나 주로 묶는다. */
+    fun settlement(completed: List<ShopperSettlementDeliveryDto>, period: SettlementPeriod, today: LocalDate): ShopperSettlementDto {
+        fun monday(d: LocalDate) = d.minusDays(d.dayOfWeek.value - 1L)
+        fun date(d: ShopperSettlementDeliveryDto) = LocalDateTime.parse(d.completedAt).toLocalDate()
+        val (start, end) = when (period) {
+            SettlementPeriod.DAY -> today to today
+            SettlementPeriod.WEEK -> monday(today) to monday(today).plusDays(6)
+            SettlementPeriod.MONTH -> today.withDayOfMonth(1) to today.withDayOfMonth(today.lengthOfMonth())
+        }
+        val inPeriod = completed.filter { date(it) in start..end }.sortedByDescending { it.completedAt }
+        val weekly = period == SettlementPeriod.MONTH
+        val groups = inPeriod.groupBy { if (weekly) monday(date(it)) else date(it) }.map { (first, list) ->
+            val last = if (weekly) first.plusDays(6) else first
+            ShopperSettlementGroupDto("${maxOf(first, start)}", "${minOf(last, end)}", list.size, list.sumOf { it.amount })
+        }
+        val daily = period == SettlementPeriod.DAY
+        return ShopperSettlementDto(
+            period, "$start", "$end", inPeriod.size, inPeriod.sumOf { it.amount },
+            deliveries = if (daily) inPeriod else emptyList(), groups = if (daily) emptyList() else groups,
+        )
+    }
+
+    fun settlementDelivery(d: ShopperOrderDetailDto) =
+        d.completedAt?.let { ShopperSettlementDeliveryDto(d.id, d.storeName, it, SETTLEMENT_PER_DELIVERY) }
+
     /** 소분 구매 주문(미리보기·테스트용). 방은 [FakeSplitDeliveryData] 의 라면 방과 같다. 배달 중이면 첫 집은 마쳤다. */
     fun splitOrder(status: OrderStatus, orderId: Long = 5001): ShopperOrderDetailDto {
         val d = FakeSplitDeliveryData.deliveries.first()
@@ -203,6 +244,12 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
     override suspend fun getOrder(orderId: Long): Result<ShopperOrderDetailDto> {
         delay(FAKE_DELAY)
         return orders[orderId]?.let { Result.success(it) } ?: notFound()
+    }
+
+    override suspend fun getSettlement(period: SettlementPeriod): Result<ShopperSettlementDto> {
+        delay(FAKE_DELAY)
+        val completed = orders.values.filter { it.id in mine && it.status == OrderStatus.COMPLETED }.mapNotNull(FakeShopperData::settlementDelivery)
+        return Result.success(FakeShopperData.settlement(completed, period, LocalDate.now()))
     }
 
     override suspend fun getProfile(): Result<MemberDto> {

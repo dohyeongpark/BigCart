@@ -486,7 +486,7 @@ internal fun ShopperMyTab(
     profile: MemberDto?,
     membership: MembershipStatusDto?,
     actions: ShopperMyActions,
-    onOrder: (Long) -> Unit,
+    onCompleted: () -> Unit,
     onSettlement: () -> Unit,
     bell: ShopperBell,
 ) {
@@ -500,7 +500,7 @@ internal fun ShopperMyTab(
             SectionHeader("쇼퍼 활동", Modifier.padding(top = BcSpace.sm.dp))
             BcCard(Modifier.fillMaxWidth()) {
                 Column {
-                    RecentDelivery(data, onOrder)
+                    CompletedDelivery(data, onCompleted)
                     // 시안에는 없지만 이미 있던 기능이라 남겨 둔다.
                     HorizontalDivider(color = BcColor.Line)
                     MenuRow(BcIcons.receipt, "정산 내역", onSettlement)
@@ -554,18 +554,19 @@ private fun ProfileCard(profile: MemberDto?, membership: MembershipStatusDto?) {
 }
 
 @Composable
-private fun RecentDelivery(data: ShopperHomeData?, onOrder: (Long) -> Unit) {
+private fun CompletedDelivery(data: ShopperHomeData?, onClick: () -> Unit) {
     val recent = data?.recentDelivery
     Column(
-        Modifier.fillMaxWidth().then(if (recent != null) Modifier.clickable { onOrder(recent.id) } else Modifier).padding(bottom = BcSpace.md.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(bottom = BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
             Icon(BcIcons.history, null, tint = BcColor.Primary, modifier = Modifier.size(20.dp))
-            Text("최근 배달", style = BcType.body14Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
+            Text("완료한 배달", style = BcType.body14Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
             recent?.let { data.details[it.id]?.completedAt }?.let {
                 Text(formatDayTime(it), style = BcType.caption12, color = BcColor.NeutralText)
             }
+            Icon(BcIcons.chevron, null, tint = BcColor.NeutralText, modifier = Modifier.size(20.dp))
         }
         if (recent == null) {
             Text("아직 완료한 배달이 없어요.", style = BcType.caption12, color = BcColor.NeutralText)

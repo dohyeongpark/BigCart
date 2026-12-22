@@ -7,6 +7,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.navigation.Route
+import com.bigcart.shopper.ui.completed.CompletedDeliveriesScreen
 import com.bigcart.shopper.ui.main.ShopperMainScreen
 import com.bigcart.shopper.ui.membership.MembershipVerifyScreen
 import com.bigcart.shopper.ui.order.ShopperOrderScreen
@@ -23,6 +24,11 @@ const val REQUESTED_SHOPPER_TAB = "requestedShopperTab"
 
 fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> Unit) {
     val back: () -> Unit = { navController.popBackStack() }
+    // 위에 쌓인 화면에서 쇼퍼 홈의 탭으로 돌아간다.
+    val openTab: (ShopperTab) -> Unit = { tab ->
+        runCatching { navController.getBackStackEntry(Route.ShopperHome).savedStateHandle[REQUESTED_SHOPPER_TAB] = tab.name }
+        navController.popBackStack(Route.ShopperHome, inclusive = false)
+    }
 
     composable<Route.ShopperPending> {
         ShopperPendingScreen(
@@ -46,12 +52,21 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
             onLogout = onLogout,
             onNotifications = { navController.navigate(Route.Notifications(shopper = true)) { launchSingleTop = true } },
             onSettlement = { navController.navigate(Route.ShopperSettlement) { launchSingleTop = true } },
+            onCompleted = { navController.navigate(Route.ShopperCompletedDeliveries) { launchSingleTop = true } },
             requestedTab = requested?.let { runCatching { ShopperTab.valueOf(it) }.getOrNull() },
             onTabConsumed = { entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null },
         )
     }
     composable<Route.ShopperSettlement> {
-        SettlementScreen(onBack = back, onOrder = { navController.navigate(Route.ShopperOrder(it)) { launchSingleTop = true } })
+        SettlementScreen(
+            onBack = back,
+            onOrder = { navController.navigate(Route.ShopperOrder(it)) { launchSingleTop = true } },
+            onNotifications = { navController.navigate(Route.Notifications(shopper = true)) { launchSingleTop = true } },
+            onTab = openTab,
+        )
+    }
+    composable<Route.ShopperCompletedDeliveries> {
+        CompletedDeliveriesScreen(onBack = back, onOrder = { navController.navigate(Route.ShopperOrder(it)) { launchSingleTop = true } })
     }
     composable<Route.ShopperOrder> {
         ShopperOrderScreen(
@@ -66,10 +81,7 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
         ReceiptScreen(
             onBack = back,
             onDeparted = back,
-            onDeliveryReady = {
-                runCatching { navController.getBackStackEntry(Route.ShopperHome).savedStateHandle[REQUESTED_SHOPPER_TAB] = ShopperTab.Delivery.name }
-                navController.popBackStack(Route.ShopperHome, inclusive = false)
-            },
+            onDeliveryReady = { openTab(ShopperTab.Delivery) },
         )
     }
 }
