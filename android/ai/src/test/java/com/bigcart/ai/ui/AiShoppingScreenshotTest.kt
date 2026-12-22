@@ -96,11 +96,11 @@ class AiShoppingScreenshotTest {
     }
 
     /** 시각 문구를 고정해 그린다(피그마 "오늘 오전 10:02"). */
-    private fun shotState(name: String, state: AiShoppingUiState, expanded: Boolean = false) = paparazzi.snapshot(name) {
+    private fun shotState(name: String, state: AiShoppingUiState, expanded: Boolean = false, cart: CartUi = CartUi()) = paparazzi.snapshot(name) {
         BigCartTheme {
             AiShoppingContent(
                 state = state, input = "", onInput = {}, onSend = {}, onToggle = {}, onGoCart = {}, onRetry = {}, onReset = {},
-                onBack = {}, timeLabel = "오늘 오전 10:02", initialCartExpanded = expanded,
+                onBack = {}, timeLabel = "오늘 오전 10:02", initialCartExpanded = expanded, cart = cart,
             )
         }
     }
@@ -148,12 +148,18 @@ class AiShoppingScreenshotTest {
         shotState("ai_cartState", v.state.value)
     }
 
-    /** 선택한 것만 담은 뒤 장바구니 바를 펼친 상태(피그마 aiCartOverlay). */
+    /** 홈에서 담은 상품까지 실제 장바구니가 보이고, 장바구니에 있는 후보만 "담음". 장바구니 바를 펼친 상태(피그마 aiCartOverlay). */
     @Test fun ai_cartExpanded() {
         val v = recommended()
-        v.state.value.candidates.take(3).forEach { v.toggle(it.productId) }
-        v.takeSelected()
-        shotState("ai_cartExpanded", v.state.value, expanded = true)
+        val lines = v.state.value.candidates.take(2).map { CartLine(it.productId, it.name, it.unitPrice, it.quantity) } +
+            CartLine(-1, "홈에서 담은 이름이 아주 길어서 한 줄에 다 들어가지 않는 상품", 9_900, 2)
+        shotState("ai_cartExpanded", v.state.value, expanded = true, cart = CartUi(lines, lines.sumOf { it.unitPrice * it.quantity }))
+    }
+
+    /** 많이 담아도 장바구니 제목과 합계가 화면 안에 남는다. */
+    @Test fun ai_cartExpandedMany() {
+        val lines = List(40) { CartLine(it.toLong(), "상품 $it", 1_000, 1) }
+        shotState("ai_cartExpandedMany", ready(vm()).state.value, expanded = true, cart = CartUi(lines, 40_000))
     }
 
     /** 예산이 커서 5개를 넘게 추천 → "N개 더 보기 ∨" 를 펼친 상태. */

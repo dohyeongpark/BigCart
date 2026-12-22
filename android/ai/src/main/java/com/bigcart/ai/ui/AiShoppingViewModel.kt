@@ -7,6 +7,7 @@ import com.bigcart.ai.harness.Candidate
 import com.bigcart.ai.harness.LlmEngine
 import com.bigcart.ai.harness.RecommendationSource
 import com.bigcart.ai.harness.ShoppingAgent
+import com.bigcart.core.designsystem.toWon
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,17 @@ import javax.inject.Inject
 
 data class ChatMessage(val fromUser: Boolean, val text: String)
 
+/** 장바구니에 담긴 상품 한 줄. [unitPrice] 는 표시용 단가. */
+data class CartLine(val productId: Long, val name: String, val unitPrice: Int, val quantity: Int)
+
+/** 회원의 실제 장바구니(호출하는 쪽이 준다). [amount] 는 서버 견적의 상품 금액이고, 받지 못했으면 null 이라 금액을 비운다. */
+data class CartUi(val lines: List<CartLine> = emptyList(), val amount: Int? = null, val updating: Boolean = false) {
+    /** 홈 장바구니 바와 같이 수량을 모두 더한 개수. */
+    val count: Int get() = lines.sumOf { it.quantity }
+    /** 화면에 쓸 금액. 비어 있으면 견적 없이도 0원이다. */
+    val amountText: String? get() = (if (lines.isEmpty()) 0 else amount)?.toWon()
+}
+
 data class AiShoppingUiState(
     val messages: List<ChatMessage> = emptyList(),
     val candidates: List<Candidate> = emptyList(),
@@ -26,9 +38,6 @@ data class AiShoppingUiState(
     val selectedIds: Set<Long> = emptySet(),
     /** 처음 [ShoppingAgent.VISIBLE_COUNT]개 아래를 펼쳤는지(∨/∧ 토글). */
     val expanded: Boolean = false,
-    /** 이번 화면에서 장바구니에 담은 후보(하단 바·시트 표시용). */
-    val addedIds: Set<Long> = emptySet(),
-    val addedCandidates: List<Candidate> = emptyList(),
     val source: RecommendationSource? = null,
     val isGenerating: Boolean = false,
     val isReady: Boolean = false,
@@ -49,9 +58,6 @@ data class AiShoppingUiState(
 ) {
     /** 체크한 후보의 카탈로그 가격 합(표시용 추정치, 출력 검증에서 덮어쓴 값). 주문 금액은 서버 quote 가 정한다. */
     val selectedTotal: Int get() = candidates.filter { it.productId in selectedIds }.sumOf { it.unitPrice * it.quantity }
-
-    /** 장바구니에 담은 후보 합(하단 바). */
-    val addedTotal: Int get() = addedCandidates.sumOf { it.unitPrice * it.quantity }
 
     /** 예산 대비 남은 금액(카탈로그 가격 기준 추정치). 예산이 없으면 null. */
     val budgetLeft: Int? get() = budget?.let { it - estimatedTotal }
@@ -187,21 +193,14 @@ class AiShoppingViewModel @Inject constructor(
 
     fun toggleExpanded() = _state.update { it.copy(expanded = !it.expanded) }
 
-    /** [모두 담기]: 접어 둔 것까지 이번 추천 전부. 담을 목록을 돌려주고, 담은 표시를 남긴다. */
-    fun takeAll(): List<Candidate> = markAdded(_state.value.candidates)
+    /** [모두 담기]: 접어 둔 것까지 이번 추천 전부. 담을 목록을 돌려주고 체크를 푼다. */
+    fun takeAll(): List<Candidate> = take(_state.value.candidates)
 
     /** [선택한 것만 담기]: 체크한 후보만. 체크가 없으면 빈 목록. */
-    fun takeSelected(): List<Candidate> = _state.value.let { s -> markAdded(s.candidates.filter { it.productId in s.selectedIds }) }
+    fun takeSelected(): List<Candidate> = _state.value.let { s -> take(s.candidates.filter { it.productId in s.selectedIds }) }
 
-    private fun markAdded(list: List<Candidate>): List<Candidate> {
-        if (list.isEmpty()) return list
-        _state.update { s ->
-            s.copy(
-                addedIds = s.addedIds + list.map { it.productId },
-                addedCandidates = s.addedCandidates + list,
-                selectedIds = emptySet(),
-            )
-        }
+    private fun take(list: List<Candidate>): List<Candidate> {
+        if (list.isNotEmpty()) _state.update { it.copy(selectedIds = emptySet()) }
         return list
     }
 
@@ -211,7 +210,7 @@ class AiShoppingViewModel @Inject constructor(
         _state.update {
             AiShoppingUiState(
                 isReady = it.isReady, offlineCatalog = it.offlineCatalog, catalogMissing = it.catalogMissing,
-                privacyNotice = it.privacyNotice, addedIds = it.addedIds, addedCandidates = it.addedCandidates,
+                privacyNotice = it.privacyNotice,
             )
         }
     }

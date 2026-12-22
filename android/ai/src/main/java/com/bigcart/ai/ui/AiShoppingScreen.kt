@@ -1,6 +1,8 @@
 package com.bigcart.ai.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +80,7 @@ private val CardShape = RoundedCornerShape(BcRadius.card.dp)
 /**
  * AI 장보기 화면 (피그마 aiShoppingScreen 외, 설계안 2-1c). 추천은 처음 5개만 보이고 "N개 더 보기 ∨" 로 펼친다.
  * 결과 아래 "장바구니에 담아드릴까요?" + [모두 담기]/[선택한 것만 담기] 로 로컬 장바구니에 넣는다([onAddToCart]).
- * 하단 "장바구니 확인" 바는 장바구니로 가서 확인만 한다([onGoCart]).
+ * 하단 "장바구니 확인" 바와 펼친 목록은 회원의 실제 장바구니([cart])를 보여 주고, 누르면 장바구니로 간다([onGoCart]).
  * 장바구니 저장은 호출하는 쪽(customer)이 한다. 대화 내용은 이 화면·기기 안에서만 쓰고 서버로 보내지 않는다.
  *
  * @param onBack 하단 탭에서 열 때는 null(뒤로 버튼 숨김).
@@ -89,6 +91,7 @@ fun AiShoppingScreen(
     onGoCart: () -> Unit,
     onBack: (() -> Unit)?,
     storeName: String = "매장",
+    cart: CartUi = CartUi(),
     viewModel: AiShoppingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,6 +100,7 @@ fun AiShoppingScreen(
 
     AiShoppingContent(
         state = state,
+        cart = cart,
         input = input,
         onInput = { if (it.length <= InputGuard.MAX_LENGTH) input = it },
         onSend = { text ->
@@ -138,6 +142,7 @@ fun AiShoppingContent(
     onReloadCatalog: () -> Unit = {},
     timeLabel: String = todayLabel(),
     initialCartExpanded: Boolean = false,
+    cart: CartUi = CartUi(),
 ) {
     var cartExpanded by rememberSaveable { mutableStateOf(initialCartExpanded) }
     val listState = rememberLazyListState()
@@ -183,9 +188,10 @@ fun AiShoppingContent(
                         }
                         state.candidates.isNotEmpty() -> {
                             item {
+                                val inCart = cart.lines.map { it.productId }.toSet()
                                 Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                                     state.visibleCandidates.forEach { c ->
-                                        CandidateRow(c, checked = c.productId in state.selectedIds, added = c.productId in state.addedIds) { onToggle(c.productId) }
+                                        CandidateRow(c, checked = c.productId in state.selectedIds, added = c.productId in inCart) { onToggle(c.productId) }
                                     }
                                     if (state.hiddenCount > 0) ExpandToggle(state.expanded, state.hiddenCount, onToggleExpanded)
                                     BudgetCard(state.estimatedTotal, state.budget, state.budgetUsagePercent, state.budgetLeft)
@@ -210,12 +216,13 @@ fun AiShoppingContent(
                 }
                 InputBar(value = input, onValueChange = onInput, enabled = state.isReady && !state.isGenerating, onSend = { onSend(input) })
             }
-            if (cartExpanded) CartSheet(state, Modifier.align(Alignment.BottomCenter))
+            if (cartExpanded) CartSheet(cart, Modifier.align(Alignment.BottomCenter))
         }
-        val count = state.addedIds.size
+        val count = cart.count
         FloatingCartBar(
             count = count,
-            amountText = state.addedTotal.toWon(),
+            amountText = cart.amountText,
+            updating = cart.updating,
             // 담기 버튼에서 이미 장바구니에 넣었으므로, 여기서는 장바구니 화면으로 가서 확인만 한다.
             onClick = { if (count > 0) onGoCart() else cartExpanded = !cartExpanded },
             title = "장바구니 확인",
@@ -319,7 +326,7 @@ private fun AiNotice(text: String) {
 
 /**
  * 피그마 AiCandidateRow: 테두리 카드 · 체크 원 · 파스텔 아이콘 · 이름/가격(+이유). 줄 전체를 눌러 체크한다(설계안 2-1c).
- * 이미 장바구니에 담은 후보는 "담음" 표시.
+ * 지금 장바구니에 있는 상품은 "담음" 표시.
  */
 @Composable
 private fun CandidateRow(c: Candidate, checked: Boolean, added: Boolean, onToggle: () -> Unit) {
@@ -450,10 +457,9 @@ private fun InputBar(value: String, onValueChange: (String) -> Unit, enabled: Bo
     }
 }
 
-/** 피그마 aiCartOverlay: 장바구니 바를 펼치면 담은 상품 · 수량 · 가격 · 상품 합계. */
+/** 피그마 aiCartOverlay: 장바구니 바를 펼치면 담은 상품 · 수량 · 가격 · 상품 합계(서버 견적). 많이 담았으면 목록만 스크롤한다. */
 @Composable
-private fun CartSheet(state: AiShoppingUiState, modifier: Modifier) {
-    val picked = state.addedCandidates
+private fun CartSheet(cart: CartUi, modifier: Modifier) {
     Column(
         modifier.fillMaxWidth()
             .shadow(16.dp, RoundedCornerShape(topStart = BcRadius.card.dp, topEnd = BcRadius.card.dp))
@@ -464,18 +470,25 @@ private fun CartSheet(state: AiShoppingUiState, modifier: Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("장바구니", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
-            Text("상품 합계", style = BcType.caption12, color = BcColor.Sub)
-            Spacer(Modifier.size(BcSpace.sm.dp))
-            Text(state.addedTotal.toWon(), style = BcType.title18, color = BcColor.Navy)
+            cart.amountText?.let { amount ->
+                Text("상품 합계", style = BcType.caption12, color = BcColor.Sub)
+                Spacer(Modifier.size(BcSpace.sm.dp))
+                Text(amount, style = BcType.title18, color = BcColor.Navy)
+            }
         }
-        if (picked.isEmpty()) {
+        if (cart.lines.isEmpty()) {
             Text("담은 상품이 없어요. 추천 아래 담기 버튼을 눌러 주세요.", style = BcType.body14Regular, color = BcColor.Sub)
         }
-        picked.forEach { c ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, style = BcType.body14Regular, color = BcColor.Text)
-                Text("  ${c.quantity}개", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.weight(1f))
-                Text((c.unitPrice * c.quantity).toWon(), style = BcType.body14Regular, color = BcColor.Text)
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+        ) {
+            cart.lines.forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                    Text(c.name, style = BcType.body14Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("${c.quantity}개", style = BcType.caption12, color = BcColor.Sub)
+                    Text((c.unitPrice * c.quantity).toWon(), style = BcType.body14Regular, color = BcColor.Text)
+                }
             }
         }
         Spacer(Modifier.height(BcSpace.lg.dp))

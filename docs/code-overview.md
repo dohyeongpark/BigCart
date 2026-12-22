@@ -261,7 +261,7 @@ flowchart TD
 | `ui/order/OrderScreens.kt` | `OrderListScreen`(주문내역 탭), `OrderDetailScreen`(기획서 ③ 실시간 주문 현황: 상태 배너 → 주문 번호·수령 방식 → `OrderStepper` → 품목 카드(배지) → 금액·환불액 → 하단 버튼). FCM 이벤트로 재조회, PLACED일 때만 취소 |
 | `ui/notification/NotificationScreen.kt` | 알림함. 목록을 받은 직후 서버에 모두 읽음을 알린다. 홈으로 돌아오면 빨간 점이 꺼진다. 알림마다 삭제 버튼이 있고, 서버가 NOT_FOUND 를 줘도 이미 지운 것으로 보고 목록에서 뺀다. 주문 알림을 누르면 주문 상세 |
 | `ui/mypage/MyPageScreen.kt` | 마이 탭: 마스킹된 이름, 주문내역·알림함·이용 매장 시트(매장 목록 + 20km 안내)·개인정보 처리 요약 시트·로그아웃 |
-| `ui/ai/AiShoppingRoute.kt` | `AiCartViewModel`: AI 후보 담기 버튼 → 장바구니에 바로 추가, 다시 누르면 AI가 담은 수량만큼 빼기(직접 더 담은 수량은 유지). 토스트 안내. ai 모듈의 `AiShoppingScreen`을 감쌈 |
+| `ui/ai/AiShoppingRoute.kt` | `AiCartViewModel`: AI 후보 담기 버튼 → 장바구니에 바로 추가(이미 있으면 수량 더하기), 토스트 안내. 하단 장바구니 바·목록에는 회원의 실제 장바구니와 서버 견적 금액을 넘긴다. ai 모듈의 `AiShoppingScreen`을 감쌈 |
 | `ui/common/Display.kt` | `orderCountText()`("누적 1,204개 주문"), `ItemStatus.badge()`, `OrderStatus.headline()`, 6단계 라벨 |
 
 ---
