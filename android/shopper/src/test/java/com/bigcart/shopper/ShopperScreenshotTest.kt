@@ -57,6 +57,11 @@ class ShopperScreenshotTest {
     @Test fun home_error() = shot("home_error") { ShopperMainContent(ShopperTab.Today, UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
 
     @Test fun tab_new() = shot("tab_new") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Success(homeData), {}, {}, {}, bell = ShopperBell(hasUnread = true)) }
+    /** 일반 구매와 소분 구매가 섞인 새 배송. 소분 방은 참여자 수와 상관없이 카드 한 장이다. */
+    @Test fun tab_new_kinds() = shot("tab_new_kinds") {
+        val split = listOf(5001L, 5002L).map { FakeShopperData.summary(FakeShopperData.splitOrder(OrderStatus.PLACED, it)) }
+        ShopperMainContent(ShopperTab.NewDelivery, UiState.Success(homeData.copy(available = homeData.available.take(1) + split)), {}, {}, {})
+    }
     @Test fun tab_new_loading() = shot("tab_new_loading") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Loading, {}, {}, {}) }
     @Test fun tab_new_error() = shot("tab_new_error") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
     @Test fun tab_new_empty() = shot("tab_new_empty") { ShopperMainContent(ShopperTab.NewDelivery, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.bigcart.core.designsystem.IconBox
@@ -228,7 +229,7 @@ internal fun NewDeliveryTab(
                     if (orders.isEmpty()) {
                         item { ContentStateCard(BcIcons.box, "지금은 새 배송이 없어요", "새 주문이 들어오면 여기에 보여요.") }
                     }
-                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기") }
+                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기", showKind = true) }
                 }
             }
         }
@@ -251,13 +252,15 @@ internal fun EmptyLine(text: String) {
     Text(text, style = BcType.body14Regular, color = BcColor.Sub, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
 }
 
+/** @param showKind 카드 맨 위에 일반 구매·소분 구매 표시를 붙인다. 이때 제목에는 "소분 구매"를 다시 쓰지 않는다. */
 @Composable
-internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false) {
+internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false, showKind: Boolean = false) {
     Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClick = onClick)) {
         BcCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showKind) PurchaseKindBadge(split = o.splitRoom != null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(o.splitRoom?.let { "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                    Text(o.splitRoom?.let { if (showKind) it.title else "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                     StatusPill(o.status)
                 }
                 Text("${o.storeName} · ${o.splitRoom?.productsText ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
@@ -272,6 +275,21 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
                 }
             }
         }
+    }
+}
+
+/** 주문 종류: 일반 구매는 파랑, 소분 구매는 노랑. 색만으로 구분하지 않게 아이콘과 글자를 함께 쓴다. */
+@Composable
+private fun PurchaseKindBadge(split: Boolean) {
+    val color = if (split) BcColor.AmberText else BcColor.Primary
+    Row(
+        Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(if (split) BcColor.AmberSurface else BcColor.InfoSurface)
+            .padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+    ) {
+        Icon(if (split) BcIcons.navGroupBuy else BcIcons.cart, null, tint = color, modifier = Modifier.size(BcSpace.lg.dp))
+        Text(if (split) "소분 구매" else "일반 구매", style = BcType.label12, color = color)
     }
 }
 
