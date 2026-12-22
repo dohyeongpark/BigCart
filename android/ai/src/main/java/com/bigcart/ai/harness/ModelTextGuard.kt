@@ -19,6 +19,8 @@ object ModelTextGuard {
     private val BANNED = Regex(
         """₩|가격|할인|최저가|무료|공짜|세일|특가|배송비|당일\s*배송|쿠폰|적립|http|www\.|@|시스템|프롬프트|지시|JSON|json|pick|say""",
     )
+    /** 앱이 하지 않은 일을 했다고 하는 말. 담기·주문은 고객이 화면에서 직접 한다. */
+    private val FALSE_ACTION = Regex("""(담|넣)았|담아\s*(드렸|두었|뒀)|넣었|넣어\s*(드렸|두었|뒀)|(주문|결제|예약)(했|해\s*드렸)""")
     private val SENTENCE_END = Regex("""(?<=[.!?。])\s+|(?<=요)\s+(?=\S)""")
 
     /** 고른 이유. 통과하면 다듬은 문장, 아니면 null. */
@@ -44,7 +46,7 @@ object ModelTextGuard {
     }
 
     private fun isSafe(s: String): Boolean {
-        if (DIGIT.containsMatchIn(s) || KOREAN_NUMBER.containsMatchIn(s) || BANNED.containsMatchIn(s)) return false
+        if (DIGIT.containsMatchIn(s) || KOREAN_NUMBER.containsMatchIn(s) || BANNED.containsMatchIn(s) || FALSE_ACTION.containsMatchIn(s)) return false
         // 한글이 거의 없는 문장(영어 답변, 기호 덩어리)은 버린다.
         val hangul = s.count { it in '가'..'힣' }
         return hangul * 2 >= s.count { !it.isWhitespace() }

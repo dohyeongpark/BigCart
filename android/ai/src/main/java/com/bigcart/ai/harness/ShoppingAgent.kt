@@ -1,13 +1,15 @@
 package com.bigcart.ai.harness
 
+import com.bigcart.ai.harness.ModelOutputParser.Intent
+import com.bigcart.ai.harness.ModelOutputParser.Understanding
 import com.bigcart.ai.harness.RuleBasedRecommender.SlotPool
 import com.bigcart.ai.harness.ShoppingPlanner.Kind
 import com.bigcart.ai.harness.ShoppingPlanner.Plan
 
 /**
- * A01 하네스(설계안 v0.5 "계획 → 검색 → 1회 선택"). 처리 순서:
- * (카탈로그 동기화는 호출 전에 끝남) → ① 입력 가드 → ② 장보기 계획(사전, 못 잡으면 LLM 1회)
- * → ③ 슬롯별 하이브리드 키워드 검색 → ④ 후보표 → LLM 1회 선택(번호·수량만) → ⑤ 출력 검증
+ * A01 하네스(v0.6 "의도 파악 → 검색 → 1회 선택"). 처리 순서:
+ * (카탈로그 동기화는 호출 전에 끝남) → ① 입력 가드 → ② LLM 1회로 의도·찾을 상품 정리(못 하면 규칙 사전)
+ * → 잡담·질문이면 검사한 답변으로 끝, 추천이면 ③ 슬롯별 하이브리드 키워드 검색 → ④ 후보표 → LLM 1회 선택 → ⑤ 출력 검증
  * → (화면에서) 사용자 확인 → 후속 요청("다른 거", "더 저렴하게", "다시 추천", "과일 추가") → ⑥ 실패 시 규칙 기반.
  *
  * 추천 개수: 0~5개(관련 상품이 없을 때만 0). 예산이 남으면 최대 15개까지 채우고, 화면은 처음 [VISIBLE_COUNT]개만 보여 준다.
@@ -35,10 +37,15 @@ class ShoppingAgent(
     private val shownIds = LinkedHashSet<Long>()
     private var lastBatch: Set<Long> = emptySet()
 
+    /** 최근 대화 (고객 말, 답). 모델이 "그거", "아까 거" 를 알아듣게 넣는다. */
+    private val turns = mutableListOf<Pair<String, String>>()
+
     enum class FollowUp { MORE, RETRY, CHEAPER, ADD }
 
     sealed interface Outcome {
         data class Rejected(val message: String) : Outcome
+        /** 상품 추천 없이 말로만 답함(잡담, 질문, 되묻기). 화면의 추천 목록은 그대로 둔다. */
+        data class Reply(val message: String) : Outcome
         data class Recommended(
             val candidates: List<Candidate>,
             val source: RecommendationSource,
@@ -52,6 +59,8 @@ class ShoppingAgent(
             val basis: List<String> = emptyList(),
             /** 모델이 쓴 한두 문장 답변(ModelTextGuard 통과분). 규칙 기반이거나 걸러졌으면 null → 화면은 하네스 문구. */
             val modelMessage: String? = null,
+            /** 질문에 대한 답("라면은 매장에 있어요."). 있으면 "N개를 골랐어요" 대신 이 문장을 쓴다. */
+            val answer: String? = null,
         ) : Outcome {
             /** 카탈로그 가격 기준 합계(A01 예산 비교·표시용). 주문 금액은 서버 quote 가 정답. */
             val estimatedTotal: Int get() = candidates.sumOf { it.unitPrice * it.quantity }
@@ -68,9 +77,148 @@ class ShoppingAgent(
         lastPlan = null
         shownIds.clear()
         lastBatch = emptySet()
+        turns.clear()
     }
 
     suspend fun run(request: String): Outcome {
+        val outcome = respond(request)
+        remember(request, outcome)
+        return outcome
+    }
+
+    /**
+     * 모델이 있으면 말뜻부터 모델이 읽는다(정해 둔 표현이 아니어도 된다). 모델이 없거나 형식을 계속 틀리면 규칙으로 읽는다.
+     * "다른 거", "더 저렴하게" 처럼 뜻이 분명한 짧은 후속 요청은 기다리지 않게 규칙으로 바로 처리한다.
+     */
+    private suspend fun respond(request: String): Outcome {
+        if (!isPlainFollowUp(request) && engine.isAvailable()) {
+            // 길이·주입 검사는 모델에 넣기 전에 한다. 장보기와 상관있는지는 모델이 문맥으로 판단한다(intent off).
+            val guarded = when (val g = guard.check(request, allowWithoutSignal = true)) {
+                is InputGuard.Result.Rejected -> return Outcome.Rejected(g.reason.message)
+                is InputGuard.Result.Accepted -> g
+            }
+            understand(guarded.text)?.let { return respondTo(it, guarded) }
+        }
+        return respondByRules(request)
+    }
+
+    private suspend fun understand(text: String): Understanding? {
+        val user = PromptBuilder.understandUser(text, turns.toList(), shownNow())
+        repeat(MAX_UNDERSTAND_TRIES) { i ->
+            val output = runCatching {
+                engine.generate(PromptBuilder.UNDERSTAND_SYSTEM, if (i == 0) user else user + PromptBuilder.FORMAT_REMINDER)
+            }.getOrElse { return null }
+            try {
+                return ModelOutputParser.parseUnderstanding(output)
+            } catch (e: ModelFormatException) {
+                // 한 번 더 묻고, 그래도 틀리면 규칙으로 간다.
+            }
+        }
+        return null
+    }
+
+    private suspend fun respondTo(u: Understanding, guarded: InputGuard.Result.Accepted): Outcome {
+        val text = guarded.text
+        val rule = planner.plan(text)
+        // 고객이 상품을 대고 "추천해줘" 라고 했거나 제철을 물었으면, 모델이 잡담으로 읽었어도 추천한다.
+        val asksClearly = rule.kind == Kind.SEASON || (!rule.isEmpty && ASK_CUE.containsMatchIn(text))
+        return when {
+            u.intent == Intent.OFF && !asksClearly -> Outcome.Rejected(InputGuard.Reason.OFF_TOPIC.message)
+            // 잡담으로 읽고도 찾을 상품을 적었으면("자취 시작했는데 뭐부터 사지") 되묻지 않고 추천한다.
+            u.intent == Intent.CHAT && !asksClearly && planner.fromWords(u.find, text).isEmpty -> Outcome.Reply(safeReply(u.say, text) ?: MSG_CHAT)
+            u.intent == Intent.QUESTION && !asksClearly -> answerQuestion(u, guarded)
+            else -> recommendFor(u, guarded, rule)
+        }
+    }
+
+    private suspend fun recommendFor(u: Understanding, guarded: InputGuard.Result.Accepted, rule: Plan): Outcome {
+        val text = guarded.text
+        val previous = lastPlan
+        // 고객이 추천해 달라고 한 상품이 매장에 없는데 모델이 비슷한 상품만 적었으면, 없다는 안내를 위해 그 상품도 넣는다.
+        val asked = if (ASK_CUE.containsMatchIn(text)) rule.substituted.map { it.first }.filter { it !in u.not } else emptyList()
+        val named = planner.fromWords((asked + u.find).distinct(), text)
+        val keepsPrevious = previous != null && named.isEmpty &&
+            (u.intent == Intent.MORE || u.intent == Intent.CHEAPER || rule.kind == Kind.EXCLUDE_ONLY)
+        val base = when {
+            // 제철은 오늘 날짜로 정하고, "딸기 같은 거" 는 딸기부터 보여 준다(모델은 날짜와 매장 상품을 모른다).
+            rule.kind == Kind.SEASON || rule.kind == Kind.SIMILAR -> rule
+            keepsPrevious -> previous!!
+            // "과자도 넣어줘" 는 앞 추천에 더하고, "새콤한 게 좋겠어" 는 모델이 새로 떠올린 상품으로 바꾼다.
+            u.intent == Intent.CHANGE && previous != null && (named.isEmpty || JOIN_CUE.containsMatchIn(text)) -> previous.copy(
+                slots = (named.slots + previous.slots).distinctBy { it.label },
+                missing = named.missing,
+                substituted = named.substituted,
+            )
+            !named.isEmpty -> named
+            else -> rule.copy(missing = named.missing)
+        }
+        if (base.isEmpty && base.missing.isEmpty()) return Outcome.Reply(safeReply(u.say, text) ?: MSG_ASK_BACK)
+
+        // 모델이 "두부는 있어" 의 뺄 것을 빠뜨리기도 해서 앞 추천에 있던 상품은 앱이 한 번 더 본다.
+        val owned = if (previous == null) emptyList() else {
+            OWNED.findAll(text).map { it.groupValues[1] }.filter { w -> previous.slots.any { it.label == w || w in it.queries } }.toList()
+        }
+        val not = (u.not.filter { it !in u.find } + owned).distinct()
+        val plan = base.copy(excludeIds = base.excludeIds + rule.excludeIds + planner.idsToExclude(not, text))
+        val cheaper = u.intent == Intent.CHEAPER
+        val more = u.intent == Intent.MORE || (keepsPrevious && !cheaper)
+        var constraints = sessionConstraints.mergedWith(guarded.constraints)
+        // 새 예산을 말하지 않았을 때만 줄인다("3만원으로 더 싸게" 는 3만원).
+        if (cheaper && guarded.constraints.budget == null) constraints = constraints.copy(budget = constraints.budget?.let { it * 8 / 10 })
+        val exclude = if (more) shownIds.toSet() else emptySet()
+        if (!more) shownIds.clear()
+        val hint = listOfNotNull(
+            hintOf(plan),
+            u.want?.let { "고객이 원하는 것: ${it.take(MAX_WANT)}." },
+            not.takeIf { it.isNotEmpty() }?.let { "고르지 않을 것: ${it.joinToString(", ")}." },
+        ).joinToString(" ").ifEmpty { null }
+        return recommend(text, plan, constraints, exclude, cheaper, more, hint)
+    }
+
+    /** 질문. 매장에 있는지와 가격은 카탈로그로 답하고, 나머지는 모델의 답을 검사해서 보여 준다. */
+    private fun answerQuestion(u: Understanding, guarded: InputGuard.Result.Accepted): Outcome {
+        val text = guarded.text
+        // 카탈로그에 성분 정보가 없다. 알레르기처럼 틀리면 위험한 질문에는 모델의 답을 쓰지 않는다.
+        if (LABEL_CUE.containsMatchIn(text)) return Outcome.Reply(MSG_CHECK_LABEL)
+        val named = planner.fromWords(u.find, text)
+        val constraints = sessionConstraints.mergedWith(guarded.constraints)
+        val shown = shownNow()
+        val aboutShown = shown.filter { item ->
+            val name = KoreanText.compact(item.name)
+            u.find.map(KoreanText::compact).any { it.isNotEmpty() && (it in name || name in it) }
+        }
+
+        if (PRICE_CUE.containsMatchIn(text)) {
+            val items = aboutShown.ifEmpty {
+                if (u.find.isEmpty()) shown else retrieve(named, Constraints(), emptySet(), cheaper = false).flatMap { it.items }
+            }.take(MAX_PRICE_LINES)
+            if (items.isNotEmpty()) {
+                return Outcome.Reply(items.joinToString("\n", "지금 매장 가격이에요.\n") { "· ${it.name} ${"%,d".format(it.price)}원" })
+            }
+        }
+        val asksStock = STOCK_CUE.containsMatchIn(text)
+        if (named.isEmpty || (!asksStock && aboutShown.isNotEmpty())) {
+            if (named.missing.isNotEmpty()) return Outcome.Reply(notices(named, hasItems = false).joinToString("\n") { "$it." })
+            // 있는지 물었는데 무엇인지 못 읽었으면 모델이 "있어요" 라고 답하게 두지 않는다.
+            return Outcome.Reply(if (asksStock && u.find.isNotEmpty()) MSG_ASK_BACK else safeReply(u.say, text) ?: MSG_CANNOT_ANSWER)
+        }
+
+        val pools = retrieve(named, constraints, emptySet(), cheaper = false)
+        val typed = KoreanText.compact(text)
+        val inStock = pools.map { it.slot.label }.filter { l -> KoreanText.compact(l) in typed && named.substituted.none { it.second == l } }
+        val answer = if (asksStock) {
+            inStock.takeIf { it.isNotEmpty() }?.let { "${KoreanText.topic(it.joinToString(", "))} 매장에 있어요." }
+        } else {
+            safeReply(u.say, text)
+        }
+        sessionConstraints = constraints
+        shownIds.clear()
+        val picks = RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = { reason(named, it) })
+        return finish(named, constraints, pools, picks, RecommendationSource.RULE_BASED, message = null, answer = answer)
+    }
+
+    /** 모델 없이 규칙으로 읽는 길(모델 파일이 없거나, 형식을 계속 틀리거나, 뜻이 분명한 짧은 후속 요청). */
+    private suspend fun respondByRules(request: String): Outcome {
         // "방어 같은 다른 거" 처럼 새 상품을 말하면 직전 추천의 "다른 거" 가 아니라 새 요청이다.
         val followUp = lastPlan?.let { last ->
             detectFollowUp(request)?.takeUnless { it in setOf(FollowUp.MORE, FollowUp.RETRY) && namesNewProduct(request, last) }
@@ -114,55 +262,124 @@ class ShoppingAgent(
                     p = previous.copy(excludeIds = previous.excludeIds + p.excludeIds)
                 } else {
                     shownIds.clear()
-                    if (p.isEmpty) p = planWithModel(guarded.text, p)
+                    // 사전에 없는 요청은 요청 단어로 넓게 검색한다.
+                    if (p.isEmpty) p = planner.fromLooseWords(KoreanText.tokenize(guarded.text).filter { it !in ShoppingDictionary.GENERIC_WORDS }, p)
                 }
                 p
             }
         }
-        sessionConstraints = constraints
+        return recommend(guarded.text, plan, constraints, exclude, cheaper, more = followUp == FollowUp.MORE, hint = hintOf(plan))
+    }
 
+    private suspend fun recommend(
+        text: String,
+        plan: Plan,
+        constraints: Constraints,
+        exclude: Set<Long>,
+        cheaper: Boolean,
+        more: Boolean,
+        hint: String?,
+    ): Outcome {
+        sessionConstraints = constraints
         // ③ 슬롯별 검색
         val pools = retrieve(plan, constraints, exclude + plan.excludeIds, cheaper)
         if (pools.isEmpty()) {
             lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
             return Outcome.Recommended(
                 candidates = emptyList(), source = RecommendationSource.RULE_BASED, constraints = constraints,
-                dropped = emptyList(), notices = if (followUp == FollowUp.MORE) emptyList() else notices(plan, hasItems = false),
-                emptyMessage = if (followUp == FollowUp.MORE || plan.kind == Kind.EXCLUDE_ONLY) MSG_NO_MORE else MSG_NOT_FOUND,
+                dropped = emptyList(), notices = if (more) emptyList() else notices(plan, hasItems = false),
+                emptyMessage = if (more || plan.kind == Kind.EXCLUDE_ONLY) MSG_NO_MORE else MSG_NOT_FOUND,
             )
         }
 
         // ④ 후보표 → 모델 선택(실패하면 규칙 기반)
         val rows = buildTable(pools)
         val reasonOf = { slot: Slot -> reason(plan, slot) }
-        val modelSelection = if (engine.isAvailable()) selectWithModel(guarded.text, constraints, rows, hintOf(plan), reasonOf) else null
-        val modelPicks = modelSelection?.picks
-        val first = modelPicks ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
+        val modelSelection = if (engine.isAvailable()) selectWithModel(text, constraints, rows, hint, reasonOf) else null
+        val picks = modelSelection?.picks
+            ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
         // 예산이 남으면 펼친 부분을 채운다(최대 15개).
         val extra = if (constraints.budget != null) {
-            RuleBasedRecommender.pick(pools, constraints.budget, OutputValidator.MAX_CANDIDATES, first, catalogById, reasonOf)
+            RuleBasedRecommender.pick(pools, constraints.budget, OutputValidator.MAX_CANDIDATES, picks, catalogById, reasonOf)
         } else {
             emptyList()
         }
+        return finish(
+            plan, constraints, pools, picks + extra,
+            source = if (modelSelection != null) RecommendationSource.MODEL else RecommendationSource.RULE_BASED,
+            // 매장에 없는 상품을 골랐다고 말하면("방어를 골랐어요") 버리고 하네스 문구를 쓴다.
+            message = modelSelection?.message?.takeUnless { m ->
+                !ABSENT_CUE.containsMatchIn(m) &&
+                    ((plan.missing + plan.substituted.map { it.first }).any { it in m } || namesAbsentGoods(m, text))
+            },
+        )
+    }
 
-        // ⑤ 출력 검증(카탈로그 값으로 덮어쓰기, 예산 초과분 제거)
-        val validated = OutputValidator.validate(first + extra, catalogById, constraints.budget)
+    /** ⑤ 출력 검증(카탈로그 값으로 덮어쓰기, 예산 초과분 제거) 뒤 세션에 남긴다. */
+    private fun finish(
+        plan: Plan,
+        constraints: Constraints,
+        pools: List<SlotPool>,
+        picks: List<RawCandidate>,
+        source: RecommendationSource,
+        message: String?,
+        answer: String? = null,
+    ): Outcome {
+        val validated = OutputValidator.validate(picks, catalogById, constraints.budget)
         lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
         shownIds += validated.candidates.map { it.productId }
         lastBatch = validated.candidates.map { it.productId }.toSet()
         return Outcome.Recommended(
             candidates = validated.candidates,
-            source = if (modelPicks != null) RecommendationSource.MODEL else RecommendationSource.RULE_BASED,
+            source = source,
             constraints = constraints,
             dropped = validated.dropped,
             notices = notices(plan, hasItems = validated.candidates.isNotEmpty()),
             emptyMessage = if (validated.candidates.isEmpty()) MSG_NOT_FOUND else null,
             basis = basisOf(pools, validated.candidates),
-            // 매장에 없는 상품을 골랐다고 말하면("방어를 골랐어요") 버리고 하네스 문구를 쓴다.
-            modelMessage = modelSelection?.message?.takeUnless { m ->
-                (plan.missing + plan.substituted.map { it.first }).any { it in m } && !Regex("비슷|대신|없").containsMatchIn(m)
-            },
+            modelMessage = message,
+            answer = answer,
         )
+    }
+
+    // ---- 대화 기억(기기 메모리에만) ----
+
+    private fun shownNow(): List<CatalogItem> = lastBatch.mapNotNull(catalogById::get).take(VISIBLE_COUNT)
+
+    /** 거절한 말(주입 시도 등)은 다음 요청의 문맥으로 넣지 않는다. */
+    private fun remember(request: String, outcome: Outcome) {
+        val reply = when (outcome) {
+            is Outcome.Rejected -> return
+            is Outcome.Reply -> outcome.message
+            is Outcome.Recommended ->
+                if (outcome.candidates.isEmpty()) "맞는 상품이 없다고 안내함"
+                else "추천함: " + outcome.candidates.take(3).joinToString(", ") { it.name.take(16) }
+        }
+        turns += request.trim().take(MAX_TURN_CHARS) to reply.replace('\n', ' ').take(MAX_TURN_CHARS)
+        while (turns.size > MAX_TURNS) turns.removeAt(0)
+    }
+
+    /** "다른 거 보여줘", "더 저렴하게", "과일 추가" 처럼 후속 표현 말고는 다른 뜻이 없는 말. "매운 거 더 줘" 는 모델이 읽는다. */
+    private fun isPlainFollowUp(text: String): Boolean {
+        if (lastPlan == null) return false
+        val followUp = detectFollowUp(text) ?: return false
+        val rest = KoreanText.rawTokens(FOLLOW_UP_CUES.fold(text) { t, cue -> t.replace(cue, " ") })
+            .filter { t -> t.length >= 2 && KoreanText.stems(t).none { it in ShoppingDictionary.GENERIC_WORDS } }
+        return if (followUp == FollowUp.ADD) rest.isNotEmpty() && productWords(rest.joinToString(" ")).size == rest.size else rest.isEmpty()
+    }
+
+    /** 모델이 쓴 답변 중 화면에 내도 되는 것만. */
+    private fun safeReply(say: String?, request: String): String? =
+        ModelTextGuard.message(say)?.takeUnless { !ABSENT_CUE.containsMatchIn(it) && namesAbsentGoods(it, request) }
+
+    /** 매장에 없는 상품을 말하는지. 고객이 먼저 말한 상품은 괜찮다. */
+    private fun namesAbsentGoods(message: String, request: String): Boolean {
+        val typed = KoreanText.compact(request)
+        return KoreanText.rawTokens(message).any { t ->
+            val stems = KoreanText.stems(t).filter { it.length >= 2 }
+            stems.none { retriever.exactMatches(it).isNotEmpty() || it in RelatedGoods.types || it in typed } &&
+                stems.any { RelatedGoods.knows(it) || it in ShoppingDictionary.COMMON_GOODS || it in ShoppingDictionary.substitutes }
+        }
     }
 
     /** 요청에 상품 단어가 있는지("김치", "새우", "김"). 상품 이름만 입력해도 거절하지 않기 위해 쓴다. */
@@ -252,8 +469,10 @@ class ShoppingAgent(
         val byNumber = rows.associateBy { it.number }
         val tableCatalog = rows.associate { it.item.id to it.item }
         val user = PromptBuilder.selectUser(request, constraints, rows, hint)
-        repeat(MAX_FORMAT_RETRIES) {
-            val output = runCatching { engine.generate(PromptBuilder.SELECT_SYSTEM, user) }.getOrElse { return null }
+        repeat(MAX_FORMAT_RETRIES) { i ->
+            val output = runCatching {
+                engine.generate(PromptBuilder.SELECT_SYSTEM, if (i == 0) user else user + PromptBuilder.FORMAT_REMINDER)
+            }.getOrElse { return null }
             val selection = try {
                 ModelOutputParser.parseSelection(output)
             } catch (e: ModelFormatException) {
@@ -263,7 +482,7 @@ class ShoppingAgent(
             val raw = selection.picks.mapNotNull { p ->
                 byNumber[p.number]?.let { row ->
                     val why = ModelTextGuard.reason(p.reason)
-                    RawCandidate(row.item.id, p.quantity, if (why != null) "${row.slot.label} · $why" else reasonOf(row.slot))
+                    RawCandidate(row.item.id, packs(p.quantity, row.item), if (why != null) "${row.slot.label} · $why" else reasonOf(row.slot))
                 }
             }
             val validated = OutputValidator.validate(raw, tableCatalog, constraints.budget).candidates.take(VISIBLE_COUNT)
@@ -276,20 +495,9 @@ class ShoppingAgent(
         return null
     }
 
-    /** 사전에 없는 요청: LLM 계획 1회. 모델이 없거나 실패하면 요청 단어로 넓게 검색한다. */
-    private suspend fun planWithModel(text: String, base: Plan): Plan {
-        if (engine.isAvailable()) {
-            val parsed = runCatching {
-                ModelOutputParser.parsePlan(engine.generate(PromptBuilder.PLAN_SYSTEM, PromptBuilder.planUser(text, retriever.categories)))
-            }.getOrNull()
-            if (parsed != null) {
-                val p = planner.fromModelPlan(parsed.first, parsed.second, base)
-                if (!p.isEmpty) return p
-            }
-        }
-        val words = KoreanText.tokenize(text).filter { it !in ShoppingDictionary.GENERIC_WORDS }
-        return planner.fromModelPlan(emptyList(), words, base)
-    }
+    /** 모델이 상품 이름의 낱개 수("x 12")를 수량으로 베껴 쓰면 한 묶음으로 본다. */
+    private fun packs(quantity: Int, item: CatalogItem): Int =
+        if (quantity > 1 && Regex("""\d+""").findAll(item.name + " " + item.unitDesc).any { it.value == quantity.toString() }) 1 else quantity
 
     companion object {
         const val VISIBLE_COUNT = 5
@@ -297,14 +505,36 @@ class ShoppingAgent(
         /** 모델에게 보여 줄 후보 수(10~20개). 많으면 느리고 작은 모델이 헷갈린다. */
         const val MAX_TABLE_ROWS = 20
         const val POOL_SIZE = 15
+        const val MAX_UNDERSTAND_TRIES = 2
+        /** 모델에 넣는 앞 대화 수와 한 줄 길이. 길면 느려진다. */
+        const val MAX_TURNS = 3
+        const val MAX_TURN_CHARS = 80
+        private const val MAX_WANT = 60
+        private const val MAX_PRICE_LINES = 3
         const val PRIVACY_NOTICE = "기기 안에서 처리돼요 · 대화 내용은 서버로 보내지 않아요"
         const val MSG_NOT_FOUND = "관련 상품을 찾지 못했어요"
         const val MSG_NO_MORE = "더 보여드릴 상품이 없어요"
+        const val MSG_CHAT = "네, 말씀해 주세요. 드시고 싶은 음식이나 필요한 상황을 알려 주시면 상품을 찾아볼게요."
+        const val MSG_ASK_BACK = "어떤 상품이 필요하신지 조금만 더 알려 주세요. 누구와 언제 드실지 말씀해 주셔도 좋아요."
+        const val MSG_CANNOT_ANSWER = "그건 제가 정확히 알기 어려워요. 찾으시는 상품이나 요리를 알려 주시면 골라 드릴게요."
+        const val MSG_CHECK_LABEL = "성분·알레르기·보관 기한은 제가 확인할 수 없어요. 상품 포장의 표시를 꼭 확인해 주세요."
+
+        private val ASK_CUE = Regex("""추천|골라|담아|찾아\s*줘""")
+        private val PRICE_CUE = Regex("""얼마(?!나)|가격|몇\s*원""")
+        private val STOCK_CUE = Regex("""(있어|있나|있니|있을까|파나|팔아|파니|팔까)\s*요?\s*[?.!]*\s*$""")
+        private val LABEL_CUE = Regex("""알레르기|알러지|성분|임신|임산부|수유|유통\s*기한|소비\s*기한|칼로리|영양\s*정보|원산지""")
+        private val JOIN_CUE = Regex("""추가|넣|담아|같이|함께|[가-힣]도(?![가-힣])""")
+        /** "두부는 (집에) 있어". 물음표가 있으면 매장에 있는지 묻는 말이다. */
+        private val OWNED = Regex("""([가-힣]+?)[은는]\s*(?:이미\s*|벌써\s*|집에\s*)*(?:있(?:어|음|으니|거든|는데)|질렸|질려)(?![^.,!]*\?)""")
+        private val ABSENT_CUE = Regex("비슷|대신|없")
 
         private val CHEAPER = Regex("""더\s*(저렴|싸|싼)|저렴하게|저렴한\s*(걸|거|것)|싸게|싼\s*(걸|거|것)""")
         private val RETRY = Regex("""다시\s*(추천|골라|해|뽑|찾)""")
         private val MORE = Regex("""다른\s*(거|것|걸|건|상품|제품|것도)|더\s*(보여|줘|추천|골라|있|없|찾)|^\s*(또|더)\s*$|^\s*또\b|더\s*보기""")
         private val ADD = Regex("""추가|더\s*넣|도\s*(담아|넣어|추가|줘|같이)""")
+
+        /** 앞의 표현을 지우고 남는 끝말("더 저렴" + "하게")까지 지운다. */
+        private val FOLLOW_UP_CUES = listOf(CHEAPER, RETRY, MORE, ADD, Regex("""(?<![가-힣])(하게|한|걸로|거로|것으로|해\s*줘|해\s*주세요|주세요)(?![가-힣])"""))
 
         /** 세션 안 후속 요청 판단. 순서: 더 저렴하게 → 다시 추천 → 다른 거/더 → 추가. */
         internal fun detectFollowUp(text: String): FollowUp? = when {

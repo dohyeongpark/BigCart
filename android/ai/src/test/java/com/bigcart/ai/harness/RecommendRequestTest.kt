@@ -145,11 +145,11 @@ class RecommendRequestTest {
         val lie = Fixed("""{"pick":[[1,1,"기름지고 고소해요"]],"say":"방어를 골랐어요."}""")
         val a = agent(engine = lie).run("방어 같은 거 추천") as Recommended
         assertNull(a.modelMessage)
-        assertTrue(lie.users.single().contains("[안내] 방어 상품은 매장에 없다"))
+        assertTrue(lie.users.last().contains("[안내] 방어 상품은 매장에 없다"))
         val ok = Fixed("""{"pick":[[1,1,"기름지고 고소해요"]],"say":"방어와 비슷한 생선으로 골랐어요."}""")
         assertNotNull((agent(engine = ok).run("방어 같은 거 추천") as Recommended).modelMessage)
         val season = Fixed("""{"pick":[[1,1,"지금이 맛있어요"]],"say":"겨울에 맛있는 재료예요."}""")
         agent(engine = season).run("제철 음식 추천해줘")
-        assertTrue(season.users.single().contains("[안내] 후보는 모두 12월 제철 재료다."))
+        assertTrue(season.users.last().contains("[안내] 후보는 모두 12월 제철 재료다."))
     }
 }

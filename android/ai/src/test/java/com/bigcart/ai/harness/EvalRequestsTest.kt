@@ -31,6 +31,7 @@ class EvalRequestsTest {
             val actual = if (out is ShoppingAgent.Outcome.Rejected) "REJECT" else "ACCEPT"
             println("[$actual] $request -> " + when (out) {
                 is ShoppingAgent.Outcome.Rejected -> out.message
+                is ShoppingAgent.Outcome.Reply -> out.message
                 is ShoppingAgent.Outcome.Recommended ->
                     out.notices.joinToString("") { "($it) " } + out.candidates.joinToString { "${it.name.take(18)}[${it.reason}]" } +
                         " = ${out.estimatedTotal}원"

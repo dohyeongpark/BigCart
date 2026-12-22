@@ -28,7 +28,7 @@ object ModelOutputParser {
      * 이유·say 는 없어도 형식 오류가 아니다(하네스 문구로 대신한다). 숫자 자리에 "2" 같은 문자열 숫자도 받는다.
      */
     fun parseSelection(output: String): Selection {
-        val obj = extractJsonObject(output) ?: throw ModelFormatException("JSON 객체가 없음")
+        val obj = extractJsonObject(output)?.takeIf { "pick" in it } ?: return salvageSelection(output) ?: throw ModelFormatException("JSON 객체가 없음")
         val pick = obj["pick"] as? JsonArray ?: throw ModelFormatException("pick 배열 없음")
         val picks = pick.mapNotNull { e ->
             when (e) {
@@ -50,23 +50,66 @@ object ModelOutputParser {
         return Selection(picks, say)
     }
 
+    private val PICK_CHUNK = Regex("""[{\[]\s*(?:"n"\s*:\s*)?"?(\d{1,3})(?=\D)([^{}\[\]]*)""")
+    private val PICK_QTY = Regex(""""q"\s*:\s*"?(\d{1,3})""")
+    private val SAY = Regex(""""say"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+    private val KOREAN_STRING = Regex(""""([^"]*[가-힣][^"]*)"""")
+
+    /**
+     * 작은 모델은 괄호나 따옴표를 하나씩 빠뜨린다(2026-12-22 에뮬레이터 측정: 추천 대부분이 이 때문에 규칙 기반으로 넘어갔다).
+     * 번호와 이유가 읽히면 살려 쓴다. 번호는 후보표로, 문장은 ModelTextGuard 로 다시 검사하므로 잘못 읽어도 없는 상품은 나오지 않는다.
+     * 수량은 "q" 라고 분명히 쓴 것만 받는다. 아니면 1.
+     */
+    private fun salvageSelection(output: String): Selection? {
+        val start = output.indexOf("\"pick\"").takeIf { it >= 0 } ?: return null
+        val say = SAY.find(output, start)
+        val body = output.substring(start, say?.range?.first?.takeIf { it > start } ?: output.length)
+        val picks = PICK_CHUNK.findAll(body).mapNotNull { m ->
+            val n = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            val rest = m.groupValues[2]
+            Pick(n, PICK_QTY.find(rest)?.groupValues?.get(1)?.toIntOrNull() ?: 1, KOREAN_STRING.find(rest)?.groupValues?.get(1))
+        }.toList()
+        return if (picks.isEmpty()) null else Selection(picks, say?.groupValues?.get(1))
+    }
+
     /** 번호·수량만(이전 형식 호환, 기기 평가 도구용). */
     fun parsePick(output: String): List<Pair<Int, Int>> = parseSelection(output).picks.map { it.number to it.quantity }
 
     private fun kotlinx.serialization.json.JsonElement?.asInt(): Int? =
         (this as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.toIntOrNull() }
 
-    /** 계획 결과: 카테고리와 검색어. 둘 다 비면 형식 오류. */
-    fun parsePlan(output: String): Pair<List<String>, List<String>> {
+    enum class Intent { RECOMMEND, CHANGE, MORE, CHEAPER, QUESTION, CHAT, OFF }
+
+    /** 말뜻 파악 결과(검사 전). [find]·[not] 은 상품 단어일 뿐이라 카탈로그에서 다시 찾고, [say] 는 ModelTextGuard 를 거친다. */
+    data class Understanding(
+        val intent: Intent,
+        val want: String? = null,
+        val find: List<String> = emptyList(),
+        val not: List<String> = emptyList(),
+        val say: String? = null,
+    )
+
+    private const val MAX_WORDS = 6
+
+    /** 의도가 없거나 모르는 값이면 형식 오류. 나머지는 없어도 된다. */
+    fun parseUnderstanding(output: String): Understanding {
         val obj = extractJsonObject(output) ?: throw ModelFormatException("JSON 객체가 없음")
-        val slots = obj.strings("slots")
-        val q = obj.strings("q")
-        if (slots.isEmpty() && q.isEmpty()) throw ModelFormatException("slots·q 없음")
-        return slots to q
+        val name = obj.text("intent") ?: throw ModelFormatException("intent 없음")
+        val intent = Intent.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: Intent.QUESTION.takeIf { name.equals("find", ignoreCase = true) } // "라면 있어?" 를 가끔 find 라고 쓴다.
+            ?: throw ModelFormatException("모르는 intent: $name")
+        return Understanding(intent, obj.text("want"), obj.strings("find").take(MAX_WORDS), obj.strings("not").take(MAX_WORDS), obj.text("say"))
     }
 
-    private fun JsonObject.strings(key: String): List<String> =
-        (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
+    private fun JsonObject.text(key: String): String? =
+        (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
+
+    /** 배열 대신 "라면" 하나만 쓴 것도 받는다. */
+    private fun JsonObject.strings(key: String): List<String> = when (val v = this[key]) {
+        is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        is JsonPrimitive -> listOfNotNull(v.contentOrNull)
+        else -> emptyList()
+    }.map { it.trim().take(20) }.filter(String::isNotEmpty).distinct()
 
     private fun extractJsonObject(text: String): JsonObject? {
         var start = text.indexOf('{')

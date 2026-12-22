@@ -12,6 +12,20 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
 
     private class Indexed(val item: CatalogItem) {
         val name = KoreanText.compact(item.name)
+        /** [name] 안에서 낱말이 시작하는 자리. */
+        private val wordStarts: List<Int> = item.name.split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotEmpty() }.let { ws ->
+            ws.runningFold(0) { at, w -> at + KoreanText.compact(w).length }
+        }
+
+        /** 이름에 [v] 가 있는지. 앞 낱말 끝과 뒤 낱말 앞이 우연히 이어진 것("순수 프리미엄" 의 "수프")은 아니다. */
+        fun hasWord(v: String): Boolean {
+            var at = name.indexOf(v)
+            while (at >= 0) {
+                if (at in wordStarts || wordStarts.none { it > at && it < at + v.length }) return true
+                at = name.indexOf(v, at + 1)
+            }
+            return false
+        }
         val keywords = item.keywords.map { KoreanText.compact(it) }
         val category = KoreanText.compact(item.category)
         val nameBigrams = KoreanText.bigrams(item.name)
@@ -39,7 +53,7 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
                 if (ix.keywords.any { it == v }) s = maxOf(s, 2.0)
                 if (ix.category == v) s = maxOf(s, 1.5)
             } else {
-                if (head) s = maxOf(s, 3.5) else if (ix.name.contains(v)) s = maxOf(s, 3.0)
+                if (head) s = maxOf(s, 3.5) else if (ix.hasWord(v) && !isBrandPiece(ix, v)) s = maxOf(s, 3.0)
                 if (ix.keywords.any { it == v || it.contains(v) }) s = maxOf(s, 2.0)
                 if (ix.category.contains(v)) s = maxOf(s, 1.5)
             }
@@ -51,6 +65,9 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
         }
         return best
     }
+
+    /** 두 글자가 생활용품 이름 가운데에 우연히 든 것("수프림소프트 화장지" 의 "수프"). */
+    private fun isBrandPiece(ix: Indexed, v: String) = v.length == 2 && ix.item.category == HOUSEHOLD
 
     private fun variants(term: String): List<String> {
         val c = KoreanText.compact(term)

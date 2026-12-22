@@ -96,10 +96,9 @@ class ShoppingPlannerTest {
         assertTrue(p.missing.isEmpty())
     }
 
-    @Test fun `모델 계획은 실제 카테고리만 남긴다`() {
-        val base = planner.plan("좋은 거 추천해줘")
-        val p = planner.fromModelPlan(listOf("정육", "가전", "채소"), listOf("쌈"), base)
-        assertEquals(listOf("정육", "채소", "쌈"), p.slots.map { it.label })
-        assertFalse(p.isEmpty)
+    @Test fun `모델이 적은 분류 이름도 그 분류로 찾고, 모르는 말은 뺀다`() {
+        val p = planner.fromWords(listOf("정육", "가전", "채소"), "")
+        assertEquals(listOf("정육", "채소"), p.slots.map { it.label })
+        assertTrue(p.missing.isEmpty())
     }
 }

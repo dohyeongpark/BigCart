@@ -6,7 +6,7 @@ package com.bigcart.ai.harness
  * 판단 순서: 제외("~빼고") → 유사("~비슷한", "~같은 거") → 제철 → 어울림("~랑 어울리는", "~안주") → 상황 사전 → 상품 직접.
  * - 사용자가 쓴 상품 단어는 USER 슬롯. 카탈로그에 없으면 [Plan.missing] 에 넣어 "없어요" 안내.
  * - 사전이 붙인 슬롯은 EXPANDED. 카탈로그에 없으면 검색 단계에서 조용히 빠진다.
- * - 슬롯이 하나도 없으면 [Plan.isEmpty] → 하네스가 LLM 계획 1회를 시도한다.
+ * - 모델이 있으면 모델이 정리한 상품 단어를 [fromWords] 로 바꿔 먼저 쓴다. 이 규칙은 제철·"~같은 거"·제외, 그리고 모델이 없을 때 쓴다.
  */
 class ShoppingPlanner(
     private val retriever: ProductRetriever,
@@ -257,21 +257,95 @@ class ShoppingPlanner(
         else Slot(word, SlotOrigin.USER, queries = listOf(word), weight = 10)
     }
 
-    private fun isSituation(word: String) = ShoppingDictionary.occasions.any { !it.dish && it.triggers.containsMatchIn(word) && retriever.nameMatches(word).isEmpty() }
+    /**
+     * 모델이 정리한 상품 단어를 슬롯으로 바꾼다(2026-12-22). 모델은 매장 상품을 모르므로 카탈로그에서 다시 찾는다.
+     * 없는 단어는 대체 상품, 비슷한 상품 묶음, 상황 사전 순으로 넓힌다.
+     * "없어요" 안내는 고객이 직접 쓴 단어만 하고, 모델이 떠올린 단어는 조용히 뺀다.
+     */
+    fun fromWords(words: List<String>, request: String): Plan {
+        val typed = KoreanText.compact(request)
+        val slots = mutableListOf<Slot>()
+        val missing = mutableListOf<String>()
+        val substituted = mutableListOf<Pair<String, String>>()
+        val fallback = mutableListOf<Slot>()
+        words.forEach { raw ->
+            val tokens = KoreanText.rawTokens(raw).map(::knownStem).filter { !isGeneric(it) }
+            if (tokens.isEmpty()) return@forEach
+            val word = tokens.joinToString(" ")
+            // "매운 라면" 은 둘 다 맞는 상품을 찾고, 없으면 중심어인 뒤 단어("라면")부터 찾는다.
+            val both = if (tokens.size > 1) tokens.map { t -> retriever.exactMatches(t).map { it.id }.toSet() }.reduce { a, b -> a intersect b } else emptySet()
+            if (both.isNotEmpty()) {
+                val others = tokens.flatMap { retriever.exactMatches(it) }.map { it.id }.toSet() - both
+                slots += Slot(word, SlotOrigin.USER, queries = tokens, weight = 10, excludeIds = others)
+                return@forEach
+            }
+            val candidates = (listOf(KoreanText.compact(word)) + tokens.reversed()).distinct()
+            val found = candidates.firstOrNull(::inStore)
+            if (found != null) {
+                slots += directSlot(found)
+                return@forEach
+            }
+            val asked = candidates.firstOrNull { insteadOf(it) != null }
+            if (asked != null) {
+                val (label, instead) = insteadOf(asked)!!
+                // 고객이 말한 상품만 비슷한 것으로 바꾼다. 모델이 떠올린 상품까지 바꾸면 "국물용 멸치" 대신 갈치·연어가 나온다.
+                if (asked in typed) {
+                    slots += instead
+                    substituted += asked to label
+                } else {
+                    fallback += instead
+                }
+                return@forEach
+            }
+            val occasion = ShoppingDictionary.occasions.firstOrNull { !it.generic && it.triggers.containsMatchIn(raw) }
+            if (occasion != null) slots += occasion.slots.map { it.toSlot() }
+            else if (KoreanText.compact(word) in typed) missing += word
+        }
+        if (slots.isEmpty()) slots += fallback
+        return Plan(
+            kind = if (slots.isEmpty()) Kind.NONE else Kind.DIRECT, title = null, slots = slots.distinctBy { it.label },
+            missing = missing.distinct(), substituted = substituted.distinct(),
+        )
+    }
 
     /**
-     * LLM 계획 결과를 슬롯으로 바꾼다. 카테고리는 실제 카탈로그에 있는 것만 남기고, 검색어는 모든 슬롯의 점수에 쓴다.
-     * 카테고리가 하나도 맞지 않으면 검색어마다 슬롯을 만든다.
+     * 모델이 "뺄 것" 으로 정리한 단어에 맞는 상품. 상품으로 읽히지 않는 말("너무 단 것")은 빈 집합이고 선택 단계의 안내로만 쓴다.
+     * "닭가슴살은 질렸어" 를 모델이 앞에서 추천한 상품 이름 전체로 적으면, 고객이 말한 낱말("닭가슴살") 기준으로 모두 뺀다.
      */
-    fun fromModelPlan(categories: List<String>, queries: List<String>, base: Plan): Plan {
-        val valid = categories.filter { it in retriever.categories }.distinct().take(MAX_MODEL_SLOTS)
-        val q = queries.map { it.take(20) }.filter { it.isNotBlank() }.distinct().take(MAX_MODEL_SLOTS)
-        val slots = if (valid.isNotEmpty()) {
-            valid.map { c -> Slot(c, SlotOrigin.EXPANDED, categories = setOf(c), weight = 1) } +
-                q.map { Slot(it, SlotOrigin.EXPANDED, queries = listOf(it), weight = 1) }
-        } else {
-            q.map { Slot(it, SlotOrigin.EXPANDED, queries = listOf(it), weight = 1) }
-        }
+    fun idsToExclude(words: List<String>, request: String): Set<Long> {
+        val typed = KoreanText.compact(request)
+        return words.flatMap { w ->
+            val tokens = KoreanText.rawTokens(w).map(::knownStem).filter { !isGeneric(it) && inStore(it) }
+            val said = tokens.filter { it in typed }
+            when {
+                said.isNotEmpty() -> said.flatMap(::idsOf)
+                tokens.isEmpty() -> emptyList()
+                else -> tokens.map { idsOf(it).toSet() }.reduce { a, b -> a intersect b }
+            }
+        }.toSet()
+    }
+
+    private fun knownStem(token: String) = KoreanText.stems(token).firstOrNull { inStore(it) || insteadOf(it) != null } ?: token
+
+    private fun inStore(w: String): Boolean = RelatedGoods.types[w]?.let { itemsOf(it).isNotEmpty() } == true ||
+        ((w.length >= 2 || w in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.exactMatches(w).isNotEmpty())
+
+    /** 매장에 없는 상품 대신 찾을 칸: (안내에 쓸 이름, 칸들). 없으면 null. */
+    private fun insteadOf(word: String): Pair<String, List<Slot>>? {
+        val substitute = ShoppingDictionary.substitutes[word]
+        val family = RelatedGoods.familyOf(word)
+        val label = substitute?.label ?: family?.label ?: return null
+        val slots = (substitute?.let(::listOf) ?: family!!.slots).filter { itemsOf(it).isNotEmpty() }
+            .map { Slot(it.label, SlotOrigin.USER, it.categories, it.queries, it.weight) }
+        return if (slots.isEmpty()) null else label to slots
+    }
+
+    private fun isSituation(word: String) = ShoppingDictionary.occasions.any { !it.dish && it.triggers.containsMatchIn(word) && retriever.nameMatches(word).isEmpty() }
+
+    /** 사전에도 없고 모델도 못 쓸 때: 요청 단어마다 넓게 검색하는 슬롯. */
+    fun fromLooseWords(words: List<String>, base: Plan): Plan {
+        val slots = words.map { it.take(20) }.filter { it.isNotBlank() }.distinct().take(MAX_LOOSE_SLOTS)
+            .map { Slot(it, SlotOrigin.EXPANDED, queries = listOf(it), weight = 1) }
         return base.copy(kind = if (slots.isEmpty()) Kind.NONE else Kind.OCCASION, slots = base.slots + slots.distinctBy { it.label })
     }
 
@@ -293,7 +367,7 @@ class ShoppingPlanner(
     private fun isGeneric(word: String) = word in ShoppingDictionary.GENERIC_WORDS
 
     companion object {
-        const val MAX_MODEL_SLOTS = 6
+        const val MAX_LOOSE_SLOTS = 6
         /** "ㅇㅇ 추천" 에 맞는 상품이 이보다 적으면 비슷한 상품 묶음으로 넓힌다. */
         const val MIN_DIRECT = 3
 

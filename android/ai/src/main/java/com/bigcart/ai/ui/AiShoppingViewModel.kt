@@ -130,6 +130,11 @@ class AiShoppingViewModel @Inject constructor(
                         messages = s.messages + ChatMessage(false, outcome.message),
                         isGenerating = false,
                     )
+                    // 말로만 답한 경우. 앞에서 추천한 목록은 그대로 두어 이어서 담을 수 있다.
+                    is ShoppingAgent.Outcome.Reply -> s.copy(
+                        messages = s.messages + ChatMessage(false, outcome.message),
+                        isGenerating = false,
+                    )
                     is ShoppingAgent.Outcome.Recommended -> {
                         val replies = outcome.notices.map { ChatMessage(false, it) } + ChatMessage(
                             false,
@@ -166,6 +171,7 @@ class AiShoppingViewModel @Inject constructor(
      * 오프라인(저장된 카탈로그): "기기에 저장된 매장 상품에서 N개를 골랐어요."
      */
     private fun recommendMessage(o: ShoppingAgent.Outcome.Recommended): String {
+        o.answer?.let { return it }
         val people = o.constraints.people ?: 1
         val days = o.constraints.days
         val period = when (days) { null -> null; 7 -> "일주일"; else -> "${days}일" }

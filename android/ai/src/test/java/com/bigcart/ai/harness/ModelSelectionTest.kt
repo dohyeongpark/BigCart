@@ -17,6 +17,8 @@ class ModelSelectionTest {
         val systems = mutableListOf<String>()
         override suspend fun isAvailable() = true
         override suspend fun generate(system: String, user: String): String {
+            // 이 테스트는 선택 단계만 본다. 의도 파악은 형식 오류로 돌려보내 규칙 계획을 쓰게 한다(IntentChatTest 가 따로 확인).
+            if (system == PromptBuilder.UNDERSTAND_SYSTEM) return ""
             systems += system; users += user
             return outputs.getOrElse(users.size - 1) { "" }
         }

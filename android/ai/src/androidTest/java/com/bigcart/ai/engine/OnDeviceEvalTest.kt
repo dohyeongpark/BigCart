@@ -55,7 +55,7 @@ class OnDeviceEvalTest {
             calls++
             return try {
                 inner.generate(system, user).also { out ->
-                    try { if (system == PromptBuilder.PLAN_SYSTEM) ModelOutputParser.parsePlan(out) else ModelOutputParser.parsePick(out) } catch (e: ModelFormatException) {
+                    try { if (system == PromptBuilder.UNDERSTAND_SYSTEM) ModelOutputParser.parseUnderstanding(out) else ModelOutputParser.parsePick(out) } catch (e: ModelFormatException) {
                         formatErrors++; errors += "형식: " + out.take(80).replace('\n', ' ')
                     }
                 }
@@ -116,6 +116,7 @@ class OnDeviceEvalTest {
                     when (val o = outcome.getOrNull()) {
                         null -> { put("outcome", "CRASH"); put("message", outcome.exceptionOrNull()?.message ?: "") }
                         is ShoppingAgent.Outcome.Rejected -> { put("outcome", "REJECTED"); put("message", o.message) }
+                    is ShoppingAgent.Outcome.Reply -> { put("outcome", "REPLY"); put("message", o.message) }
                         is ShoppingAgent.Outcome.Recommended -> {
                             put("outcome", o.source.name); put("total", o.estimatedTotal); put("dropped", o.dropped.size)
                             put("items", buildJsonArray {
