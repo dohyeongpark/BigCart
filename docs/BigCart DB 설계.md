@@ -239,8 +239,7 @@ erDiagram
 
     review_summary {
         bigint product_id PK, FK "1:1 식별 관계"
-        varchar pros "장점 요약"
-        varchar cons "단점 요약"
+        varchar features "제품 특징 두 문장, 줄바꿈으로 구분"
         varchar recommended_for "추천 대상"
         int based_on_count "요약 기준 후기 수"
         varchar model "예: gpt-5.4-nano"
@@ -523,9 +522,11 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 시드에는 없다. 서버가 SSAFY GMS 로 만들어 넣는 행의 형태는 다음과 같다.
 
-| product_id | pros | cons | recommended_for | based_on_count | model |
-| --- | --- | --- | --- | --- | --- |
-| 2 | 알이 크고 고소해 간식으로 좋아요 | 양이 많아 소분·냉동 보관이 필요해요 | 견과류를 매일 챙겨 먹는 분 | 8 | gpt-5.4-nano |
+| product_id | features | recommended_for | based_on_count | model |
+| --- | --- | --- | --- | --- |
+| 2 | 알이 크고 고소해서 아침마다 한 줌 먹기 좋다고 해요⏎양이 많아서 밀폐용기에 나눠 담지 않으면 금방 눅눅해질 수 있대요 | 간식으로 요거트에 올려 먹으려는 분 | 8 | gpt-5.4-nano |
+
+`features` 의 ⏎ 는 줄바꿈 문자다. 앞 문장은 상품이 어떤지, 뒤 문장은 사기 전에 알아 둘 점이다(2026-12-22 에 `pros`·`cons` 를 이 컬럼 하나로 바꿨다).
 
 `product.review_count - based_on_count >= 5` 가 되면 다시 생성한다.
 

@@ -330,8 +330,7 @@ private fun ReviewSummaryCard(ui: SummaryUi, onRetry: () -> Unit) {
         }
         when (ui) {
             is SummaryUi.Ready -> {
-                SummaryLine("장점", ui.summary.pros, BcColor.SuccessText)
-                SummaryLine("아쉬운 점", ui.summary.cons, BcColor.ErrorText)
+                SummaryLine("제품 특징", ui.summary.features, BcColor.Navy)
                 SummaryLine("추천 대상", ui.summary.recommendedFor, BcColor.Primary)
                 Text("AI가 상품평을 요약한 내용이에요", style = BcType.caption11, color = BcColor.Sub)
             }

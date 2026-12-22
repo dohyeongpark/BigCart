@@ -36,8 +36,7 @@ public class ReviewSummaryServiceImpl implements ReviewSummaryService {
             requestGeneration(productId);
         }
         return cached == null ? null
-                : new ReviewSummaryDto(cached.getPros(), cached.getCons(), cached.getRecommendedFor(),
-                        cached.getBasedOnCount());
+                : new ReviewSummaryDto(cached.getFeatures(), cached.getRecommendedFor(), cached.getBasedOnCount());
     }
 
     /**

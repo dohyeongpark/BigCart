@@ -8,11 +8,11 @@ import java.util.List;
 public interface ReviewSummaryClient {
 
     /**
-     * 후기 목록을 3줄로 요약한다.
+     * 상품의 후기 목록을 제품 특징과 추천 대상으로 요약한다.
      *
      * @throws ReviewSummaryException 키가 없거나, 호출·응답 파싱에 실패했을 때
      */
-    GeneratedSummaryDto summarize(List<ReviewInputDto> reviews);
+    GeneratedSummaryDto summarize(String productName, List<ReviewInputDto> reviews);
 
     /** review_summary.model 에 남길 모델 이름. */
     String modelName();

@@ -162,8 +162,7 @@ class CustomerScreenshotTest {
                     rating = 4.7, reviewCount = 312, orderCount = p.orderCount, storeName = "코스트코 대구점",
                     unitPriceLabel = if (p.id == 1L) "개당 749원" else null,
                     reviewSummary = ReviewSummaryDto(
-                        pros = "쫄깃하고 크기가 커서 하나로도 든든해요",
-                        cons = "혼자 먹기엔 많아서 냉동 보관이 필요해요",
+                        features = "쫄깃하고 크기가 커서 하나만 먹어도 든든하다고 해요\n혼자 먹기엔 양이 많아서 냉동해 두고 구워 먹는대요",
                         recommendedFor = "아침을 간단히 해결하고 싶은 분",
                         analyzedCount = 312,
                     ),

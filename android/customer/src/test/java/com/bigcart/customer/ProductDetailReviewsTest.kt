@@ -66,9 +66,9 @@ internal class DetailReviews(
     override suspend fun deleteReview(reviewId: Long) = Result.success(Unit)
 }
 
+/** 서버가 보내는 한 문장은 50자까지다. 한 줄을 넘는 문장이 글 칸 안에서 줄이 바뀌는지도 PNG 로 본다. */
 private val EGG_SUMMARY = ReviewSummaryDto(
-    pros = "노른자가 진하고 신선해서 계란찜이나 프라이가 잘 돼요",
-    cons = "한 번에 개수가 많아 매일 챙겨 먹어야 해요",
+    features = "노른자가 진하고 신선해서 계란찜이나 프라이로 해 먹으면 부드럽고 고소하다고 해요\n한 판에 개수가 많아서 유통기한 안에 먹으려면 매일 두세 개씩 챙겨 먹어야 한대요",
     recommendedFor = "아침에 계란을 자주 먹으려는 분",
     analyzedCount = 7,
 )

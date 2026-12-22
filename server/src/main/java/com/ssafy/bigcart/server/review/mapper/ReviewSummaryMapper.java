@@ -16,6 +16,9 @@ public interface ReviewSummaryMapper {
     /** 상품의 현재 후기 수. */
     int countReviews(@Param("productId") long productId);
 
+    /** 모델에 알려 줄 상품 이름. */
+    String selectProductName(@Param("productId") long productId);
+
     /** 최근 후기 limit 개의 평점과 본문. */
     List<ReviewInputDto> selectRecentReviews(@Param("productId") long productId, @Param("limit") int limit);
 
