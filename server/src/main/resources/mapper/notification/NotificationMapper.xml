@@ -31,6 +31,10 @@
         SELECT fcm_token FROM users WHERE id = #{userId}
     </select>
 
+    <select id="findCustomerDevices" resultType="com.ssafy.bigcart.server.notification.dto.PushDeviceDto">
+        SELECT id AS user_id, fcm_token FROM users WHERE role = 'CUSTOMER' AND fcm_token IS NOT NULL ORDER BY id
+    </select>
+
     <select id="findCustomerIdByOrderId" resultType="long">
         SELECT customer_id FROM orders WHERE id = #{orderId}
     </select>

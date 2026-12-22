@@ -39,4 +39,11 @@ public interface NotificationService {
      * 품목 하나 담을 때마다 알림함이 쌓이지 않게 할 때 쓴다.
      */
     void refreshOrder(long orderId, NotificationType type);
+
+    /**
+     * 소분 방이 바뀌었음을 모든 고객의 폰에 화면 갱신용 FCM 으로 알린다.
+     * 방 목록과 방 상세는 어느 고객에게나 같은 방을 보여 줘서 참여자만 골라 보내지 않는다.
+     * 제목이 없어 앱이 알림을 띄우지 않고, 알림함에도 남기지 않는다. 보통 우선순위로 보내 잠든 폰은 깨우지 않는다.
+     */
+    void refreshSplitRooms(long roomId);
 }

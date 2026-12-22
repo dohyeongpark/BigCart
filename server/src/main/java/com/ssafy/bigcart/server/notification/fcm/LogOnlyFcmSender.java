@@ -13,4 +13,9 @@ public class LogOnlyFcmSender implements FcmSender {
     public void send(String deviceToken, Map<String, String> data) {
         log.info("FCM 키가 없어 발송을 건너뜀: {}", data);
     }
+
+    @Override
+    public void sendSilent(String deviceToken, Map<String, String> data) {
+        log.info("FCM 키가 없어 화면 갱신 신호 발송을 건너뜀: {}", data);
+    }
 }

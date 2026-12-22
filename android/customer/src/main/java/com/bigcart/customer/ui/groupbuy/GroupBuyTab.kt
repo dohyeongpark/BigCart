@@ -38,7 +38,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
@@ -75,9 +77,12 @@ import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.groupbuy.SplitRoomItem
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.ui.auth.userMessage
+import com.bigcart.customer.ui.order.OrderDetailViewModel
 import com.bigcart.customer.ui.order.checkoutDateLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -186,19 +191,46 @@ class GroupBuyViewModel @Inject constructor(
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private var quoteJob: Job? = null
+    /** 방 목록을 다시 받아 달라는 요청. 받는 사이 여러 번 요청해도 끝난 뒤 한 번만 더 받는다. */
+    private val roomsRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
         loadStores()
+        // 방 목록은 여기서만 하나씩 받는다. 함께 받으면 먼저 보낸 요청의 예전 목록이 늦게 와서 새 목록을 덮어쓸 수 있다.
+        viewModelScope.launch {
+            for (request in roomsRequests) {
+                val error = repo.refreshRooms().exceptionOrNull()?.userMessage()
+                _state.update { it.copy(roomsError = error) }
+            }
+        }
         // 방이 다 차거나 취소되면 주문 알림이 온다. 어느 방인지는 알림에 없어 목록을 다시 받는다.
         viewModelScope.launch { FcmEventBus.events.collect { refreshRooms() } }
         // 수량을 고르는 사이 다른 사람이 참여해 남은 수량이 줄거나 모집이 끝날 수 있다. 내 요청으로 바뀐 것은 그 요청이 끝난 뒤 처리한다.
         viewModelScope.launch { repo.rooms.collect { if (!_state.value.busy) followRoom() } }
     }
 
-    /** 방 목록을 다시 받는다. 이미 보여 준 목록이 있으면 실패해도 그대로 둔다. */
+    /** 방 목록을 다시 받게 요청한다. 이미 보여 준 목록이 있으면 실패해도 그대로 둔다. */
     fun refreshRooms() {
+        roomsRequests.trySend(Unit)
+    }
+
+    /** 오류 화면의 [다시 시도]. 누른 것이 보이게 불러오는 중으로 바꾼다. 저절로 다시 받을 때는 오류 화면이 깜빡이지 않게 그대로 둔다. */
+    fun retryRooms() {
         _state.update { it.copy(roomsError = null) }
-        viewModelScope.launch { repo.refreshRooms().onFailure { e -> _state.update { it.copy(roomsError = e.userMessage()) } } }
+        refreshRooms()
+    }
+
+    /**
+     * 탭이 보이는 동안 다른 폰에서 바뀐 방을 따라간다. 방이 바뀌었다는 FCM 신호가 오면 바로,
+     * 신호가 늦거나 오지 않아도 주문 상세처럼 10초마다 다시 받는다. 화면이 가려지면 호출한 쪽이 취소한다.
+     * 목록 응답에 방마다 상품과 내 수량이 들어 있어 방 상세와 수량 화면도 함께 바뀐다.
+     */
+    suspend fun refreshWhileVisible() = coroutineScope {
+        launch { FcmEventBus.splitRoomChanges.collect { refreshRooms() } }
+        while (true) {
+            delay(OrderDetailViewModel.POLL_INTERVAL_MS)
+            refreshRooms()
+        }
     }
 
     fun loadStores() {
@@ -310,7 +342,11 @@ class GroupBuyViewModel @Inject constructor(
     /** 수량을 고르는 화면을 지금 방 상태에 맞춘다. 모집이 끝났으면 방 상세로 가고, 아니면 [fitQuantities]. 바꾼 것이 있으면 true. */
     private fun followRoom(): Boolean {
         val roomId = _state.value.page.quantityRoomId ?: return false
-        val room = repo.rooms.value?.firstOrNull { it.id == roomId } ?: return false
+        val room = repo.rooms.value?.firstOrNull { it.id == roomId }
+        if (room == null) {
+            ask(null) // 방이 없어졌으면 화면이 "방을 찾을 수 없어요"로 바뀐다. 수정할 방이 없는 확인 창도 닫는다.
+            return false
+        }
         if (room.isRecruiting()) return fitQuantities()
         showClosed(roomId)
         return true
@@ -327,6 +363,7 @@ class GroupBuyViewModel @Inject constructor(
     /**
      * 고른 수량이 고를 수 있는 수량보다 많으면 최대 수량으로 낮추고 한 번만 알린다. 낮췄으면 true.
      * 넘친 수량을 그대로 두면 수량을 바꿀 때마다 서버가 거절해 같은 안내가 반복된다.
+     * 수정 확인 창이 떠 있었으면 닫는다. 창의 수량이 저절로 바뀌면 확인한 것과 다른 수량으로 수정될 수 있다.
      */
     private fun fitQuantities(): Boolean {
         val s = _state.value
@@ -338,7 +375,7 @@ class GroupBuyViewModel @Inject constructor(
         val over = repo.rooms.value?.firstOrNull { it.id == roomId }?.items.orEmpty().filter { (s.quantities[it.product.id] ?: 0) > max(it) }
         if (over.isEmpty()) return false
         val quantities = (s.quantities + over.associate { it.product.id to max(it) }).filterValues { it > 0 }
-        _state.update { it.copy(quantities = quantities, quote = it.quote.takeIf { quantities.isNotEmpty() }) }
+        _state.update { it.copy(quantities = quantities, quote = it.quote.takeIf { quantities.isNotEmpty() }, confirm = null) }
         val only = over.singleOrNull()
         messages.tryEmit(
             when {
@@ -426,6 +463,8 @@ class GroupBuyViewModel @Inject constructor(
                 GroupBuyConfirm.EditQuantity -> repo.changeMyQuantity(roomId, s.quantities).onSuccess { go(GroupBuyPage.Detail(roomId)) }
                 GroupBuyConfirm.DeleteRoom -> repo.deleteRoom(roomId).onSuccess { go(GroupBuyPage.List) }
                 GroupBuyConfirm.Leave -> repo.leave(roomId)
+            }.onSuccess {
+                refreshRooms() // 바꾸기 전에 받기 시작한 목록이 늦게 와도, 바꾼 뒤에 받은 목록이 마지막에 남는다.
             }.onFailure { e ->
                 if (confirm == GroupBuyConfirm.EditQuantity) quantityFailed(roomId, s.quantities, e) else messages.tryEmit(e.userMessage())
                 // 그사이 방이 다 찼거나 닫혔을 수 있어 버튼을 맞춘다.
@@ -487,6 +526,11 @@ fun GroupBuyTab(
     val rooms by vm.rooms.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshRooms() } // 탭을 다시 열거나 앱으로 돌아오면 다시 받는다.
+    // 화면이 보이는 동안만 다른 폰에서 바뀐 방을 따라간다. 다른 탭·백그라운드로 가면 멈추고 돌아오면 다시 시작한다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(vm, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.refreshWhileVisible() }
+    }
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
     LaunchedEffect(listRequested) {
         if (listRequested) {
@@ -524,7 +568,7 @@ fun GroupBuyTab(
             onSearch = vm::search,
             onPickProduct = vm::pickProduct,
             onRemoveProduct = vm::removeProduct,
-            onRetryRooms = vm::refreshRooms,
+            onRetryRooms = vm::retryRooms,
             onCreateRoom = vm::create,
             onShowList = vm::showList,
             onPickQuantity = { vm.openQuantity(it) },

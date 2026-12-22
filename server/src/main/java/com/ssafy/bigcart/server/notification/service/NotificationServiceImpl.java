@@ -2,11 +2,11 @@ package com.ssafy.bigcart.server.notification.service;
 
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
-import com.ssafy.bigcart.server.membership.dto.ShopperDeviceDto;
 import com.ssafy.bigcart.server.membership.mapper.MembershipMapper;
 import com.ssafy.bigcart.server.notification.domain.NotificationType;
 import com.ssafy.bigcart.server.notification.dto.NotificationDto;
 import com.ssafy.bigcart.server.notification.dto.NotificationResponseDto;
+import com.ssafy.bigcart.server.notification.dto.PushDeviceDto;
 import com.ssafy.bigcart.server.notification.fcm.FcmConfig;
 import com.ssafy.bigcart.server.notification.fcm.FcmSender;
 import com.ssafy.bigcart.server.notification.mapper.NotificationMapper;
@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -29,6 +30,8 @@ public class NotificationServiceImpl implements NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationServiceImpl.class);
     private static final int INBOX_LIMIT = 50;
+    /** 소분 방 갱신 신호의 type. 알림함에 저장하지 않아 NotificationType(notification.type 의 값)에 넣지 않는다. */
+    private static final String SPLIT_ROOM_CHANGED = "SPLIT_ROOM_CHANGED";
 
     private final NotificationMapper mapper;
     private final MembershipMapper membershipMapper;
@@ -79,7 +82,7 @@ public class NotificationServiceImpl implements NotificationService {
         data.put("body", body);
         // 방금 저장한 알림까지 센 수. 앱이 아이콘 숫자로 쓴다.
         data.put("unreadCount", String.valueOf(mapper.countUnread(userId)));
-        sendAfterCommit(userId, mapper.findFcmToken(userId), data);
+        sendAfterCommit(userId, mapper.findFcmToken(userId), data, fcmSender::send);
     }
 
     @Override
@@ -96,7 +99,7 @@ public class NotificationServiceImpl implements NotificationService {
     public void refreshOrder(long orderId, NotificationType type) {
         Long customerId = mapper.findCustomerIdByOrderId(orderId);
         if (customerId != null) {
-            sendAfterCommit(customerId, mapper.findFcmToken(customerId), data(type, orderId));
+            sendAfterCommit(customerId, mapper.findFcmToken(customerId), data(type, orderId), fcmSender::send);
         }
     }
 
@@ -105,17 +108,28 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, String> data = data(NotificationType.STATUS_CHANGED, orderId);
         data.put("title", "새 주문이 들어왔어요");
         data.put("body", storeName + " · 상품 " + itemCount + "개 · 먼저 수락한 쇼퍼가 맡아요.");
-        sendToApprovedShoppers(data);
+        sendToAll(membershipMapper.selectApprovedShopperDevices(), data, fcmSender::send);
     }
 
     @Override
     public void refreshAvailableOrders(long orderId) {
-        sendToApprovedShoppers(data(NotificationType.STATUS_CHANGED, orderId));
+        sendToAll(membershipMapper.selectApprovedShopperDevices(), data(NotificationType.STATUS_CHANGED, orderId),
+                fcmSender::send);
     }
 
-    private void sendToApprovedShoppers(Map<String, String> data) {
-        for (ShopperDeviceDto device : membershipMapper.selectApprovedShopperDevices()) {
-            sendAfterCommit(device.userId(), device.fcmToken(), data);
+    @Override
+    public void refreshSplitRooms(long roomId) {
+        // 방이 한 번 바뀔 때마다 로그인한 고객 수만큼 FCM 을 보낸다. 계정이 몇 개뿐인 시험 서버라 괜찮다.
+        // 고객이 많은 서비스라면 FCM 토픽이나 별도 푸시 채널로 한 번만 보내야 한다.
+        sendToAll(mapper.findCustomerDevices(),
+                Map.of("type", SPLIT_ROOM_CHANGED, "roomId", String.valueOf(roomId)),
+                fcmSender::sendSilent);
+    }
+
+    private void sendToAll(List<PushDeviceDto> devices, Map<String, String> data,
+                           BiConsumer<String, Map<String, String>> sender) {
+        for (PushDeviceDto device : devices) {
+            sendAfterCommit(device.userId(), device.fcmToken(), data, sender);
         }
     }
 
@@ -145,13 +159,14 @@ public class NotificationServiceImpl implements NotificationService {
      * 커밋된 뒤에만 보낸다. 트랜잭션 밖에서 부르면 바로 보낸다.
      * 받는 회원 번호를 함께 보내, 한 폰에서 계정을 바꿨을 때 앱이 앞 계정의 푸시를 걸러낼 수 있게 한다.
      */
-    private void sendAfterCommit(long userId, String token, Map<String, String> data) {
+    private void sendAfterCommit(long userId, String token, Map<String, String> data,
+                                 BiConsumer<String, Map<String, String>> sender) {
         if (token == null || token.isBlank()) {
             return;
         }
         Map<String, String> message = new HashMap<>(data);
         message.put("userId", String.valueOf(userId));
-        Runnable task = () -> executor.execute(() -> sendWithRetry(token, message));
+        Runnable task = () -> executor.execute(() -> sendWithRetry(token, message, sender));
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -165,10 +180,11 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     /** 명세: FCM 은 실패하면 1회 재시도한다. */
-    private void sendWithRetry(String token, Map<String, String> data) {
+    private void sendWithRetry(String token, Map<String, String> data,
+                               BiConsumer<String, Map<String, String>> sender) {
         for (int attempt = 1; attempt <= 2; attempt++) {
             try {
-                fcmSender.send(token, data);
+                sender.accept(token, data);
                 return;
             } catch (RuntimeException e) {
                 log.warn("FCM 발송 실패({}회째): {}", attempt, e.getMessage());

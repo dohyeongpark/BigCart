@@ -38,10 +38,19 @@ public class HttpV1FcmSender implements FcmSender {
 
     @Override
     public void send(String deviceToken, Map<String, String> data) {
+        post(deviceToken, data, "high");
+    }
+
+    @Override
+    public void sendSilent(String deviceToken, Map<String, String> data) {
+        post(deviceToken, data, "normal");
+    }
+
+    private void post(String deviceToken, Map<String, String> data, String priority) {
         Map<String, Object> body = Map.of("message", Map.of(
                 "token", deviceToken,
                 "data", data,
-                "android", Map.of("priority", "high")));
+                "android", Map.of("priority", priority)));
         restClient.post()
                 .uri(sendUrl)
                 .header("Authorization", "Bearer " + accessToken())

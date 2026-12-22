@@ -1,6 +1,7 @@
 package com.ssafy.bigcart.server.notification.mapper;
 
 import com.ssafy.bigcart.server.notification.dto.NotificationDto;
+import com.ssafy.bigcart.server.notification.dto.PushDeviceDto;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -24,6 +25,9 @@ public interface NotificationMapper {
 
     /** 받을 사람의 FCM 토큰. 로그아웃했거나 등록 전이면 null. */
     String findFcmToken(@Param("userId") long userId);
+
+    /** 모든 고객과 그 FCM 토큰. 토큰이 없는 고객은 뺀다. */
+    List<PushDeviceDto> findCustomerDevices();
 
     /** 주문의 고객 id. 주문이 없으면 null. */
     Long findCustomerIdByOrderId(@Param("orderId") long orderId);

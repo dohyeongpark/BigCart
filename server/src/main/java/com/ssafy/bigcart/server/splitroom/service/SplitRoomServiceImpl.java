@@ -142,6 +142,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         room.setClosesAt(SplitRoomSchedule.closesAt(deliveryDate));
         mapper.insertRoom(room);
         products.forEach(product -> mapper.insertRoomProduct(room.getId(), product));
+        notificationService.refreshSplitRooms(room.getId());
         return toDto(user, loadRoom(user, room.getId()));
     }
 
@@ -172,6 +173,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (room.isJoined()) {
             cancelMyOrder(user, room, OrderCancelReason.ROOM_DELETED);
         }
+        notificationService.refreshSplitRooms(roomId);
     }
 
     // ---- 참여 · 수량 수정 · 나가기 ----
@@ -190,6 +192,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
                 lines, request.address(), request.latitude(), request.longitude(),
                 request.requestNote(), room.getDeliveryDate(), null, roomId));
         fillIfComplete(loadRoom(user, roomId));
+        notificationService.refreshSplitRooms(roomId);
         return new CreateOrderResponseDto(orderId);
     }
 
@@ -211,6 +214,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
             orderMapper.insertItem(orderId, line.productId(), line.productName(), line.quantity(), line.unitPrice());
         }
         fillIfComplete(loadRoom(user, roomId));
+        notificationService.refreshSplitRooms(roomId);
         return toDto(user, loadRoom(user, roomId));
     }
 
@@ -221,6 +225,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         requireRecruiting(room);
         requireJoined(room);
         cancelMyOrder(user, room, OrderCancelReason.ROOM_LEFT);
+        notificationService.refreshSplitRooms(roomId);
     }
 
     // ---- 자동 취소 ----
@@ -247,6 +252,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (reason == OrderCancelReason.NO_SHOPPER) {
             notificationService.refreshAvailableOrders(orders.getFirst().id());
         }
+        notificationService.refreshSplitRooms(roomId);
     }
 
     private static String autoCancelMessage(OrderCancelReason reason) {

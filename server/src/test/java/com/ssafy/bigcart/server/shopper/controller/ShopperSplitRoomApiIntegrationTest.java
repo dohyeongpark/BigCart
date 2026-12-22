@@ -1,11 +1,14 @@
 package com.ssafy.bigcart.server.shopper.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.verify;
 
 import com.jayway.jsonpath.JsonPath;
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import com.ssafy.bigcart.server.TestClock;
 import com.ssafy.bigcart.server.TestClockConfig;
+import com.ssafy.bigcart.server.notification.fcm.FcmSender;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -35,6 +38,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -76,6 +80,9 @@ class ShopperSplitRoomApiIntegrationTest {
 
     @Autowired
     MySQLContainer mysql;
+
+    @MockitoBean
+    FcmSender fcmSender;
 
     /** 모집 마감 전으로 멈춘다. 1분마다 도는 자동 취소가 테스트의 방을 건드리지 않는다. */
     @BeforeEach
@@ -425,6 +432,8 @@ class ShopperSplitRoomApiIntegrationTest {
         long ramenOnly = insertOrder(room, Map.of(PRODUCT, 18));
         long tunaOnly = insertOrder(room, Map.of(TUNA, 6));
         long both = insertOrder(room, Map.of(PRODUCT, 12, TUNA, 4));
+        long tunaCustomer = jdbc.queryForObject("SELECT customer_id FROM orders WHERE id = ?", Long.class, tunaOnly);
+        jdbc.update("UPDATE users SET fcm_token = 'tuna-device' WHERE id = ?", tunaCustomer);
         // 품절로 취소될 주문을 연 채로 끝까지 처리한다
         startShopping(ramenOnly);
         long ramen = shopItemId(ramenOnly, PRODUCT);
@@ -442,6 +451,9 @@ class ShopperSplitRoomApiIntegrationTest {
 
         assertThat(statuses(List.of(ramenOnly, tunaOnly, both))).containsExactly("CANCELED", "SHOPPING", "SHOPPING");
         assertThat(roomStatus(room)).isEqualTo("FULL");
+        // 방은 그대로여도 인원과 모인 수량이 줄어, 다른 고객의 화면도 다시 불러오게 한다
+        verify(fcmSender, after(500).times(1)).sendSilent("tuna-device", Map.of("type", "SPLIT_ROOM_CHANGED",
+                "roomId", String.valueOf(room), "userId", String.valueOf(tunaCustomer)));
         // 라면 18개 16,200 + 수수료 1,700 + 배달비 3,500 전액
         assertThat(jdbc.queryForMap("SELECT cancel_reason, refund_amount FROM orders WHERE id = ?", ramenOnly))
                 .containsEntry("cancel_reason", "ALL_SOLD_OUT").containsEntry("refund_amount", 21400);

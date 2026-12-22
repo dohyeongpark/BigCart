@@ -231,11 +231,15 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                                 + won(itemRefund) + "원을 환불해 드려요.", order.getId());
             }
         }
-        // 남은 주문이 하나도 없으면 방도 닫는다.
         Long splitRoomId = orders.getFirst().getSplitRoomId();
-        if (splitRoomId != null && canceled == orders.size()
-                && splitRoomMapper.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED) == 0) {
-            throw new BusinessException(ErrorCode.INVALID_STATUS);
+        if (splitRoomId != null && canceled > 0) {
+            // 남은 주문이 하나도 없으면 방도 닫는다.
+            if (canceled == orders.size()
+                    && splitRoomMapper.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED) == 0) {
+                throw new BusinessException(ErrorCode.INVALID_STATUS);
+            }
+            // 일부만 취소돼도 방의 인원과 모인 수량이 줄어든다.
+            notificationService.refreshSplitRooms(splitRoomId);
         }
         return detail(orderId);
     }
