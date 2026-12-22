@@ -40,6 +40,7 @@ Android 앱의 성능 개선, 구조 변경, 기술 선택 근거를 수치로 �
 | 12-21 | [상품 찾기와 매장 고르기](2026-12-21-product-browse-and-store.md) | SCRUM-89, 90, 92, 97, 104 | `8755c57` `5070762` `a65328b` `2ab8bbb` `1fa4c32` `702d22d` `3c05fc7` `0647597` `3df937c` |
 | 12-21 | [장바구니와 주문서](2026-12-21-cart-and-checkout.md) | SCRUM-88, 94, 96, 102 | `cc5304f` `2d5ae83` `65bf02a` `e83ffe8` `c9da716` `1daeeca` `ec9df8b` `8fca7ec` |
 | 12-22 | [홈과 소분 구매 탭의 장바구니 아이콘](2026-12-22-cart-icon-home-group-buy.md) | 기록 없음 | `854ac39` |
+| 12-22 | [주문서 테스트 2개가 실패한 원인](2026-12-22-checkout-test-failure.md) | 기록 없음 | `1daeeca`(원인) |
 
 ### 주문 알림
 
@@ -102,4 +103,4 @@ Android 앱의 성능 개선, 구조 변경, 기술 선택 근거를 수치로 �
 | ai | 151 | 0 |
 | 합계 | 614 | 2 |
 
-실패한 2개는 `CheckoutViewModelTest` 에 있다. 원인은 [장바구니와 주문서](2026-12-21-cart-and-checkout.md#확인)에 적었다.
+실패한 2개는 `CheckoutViewModelTest` 에 있다. 원인은 [주문서 테스트 2개가 실패한 원인](2026-12-22-checkout-test-failure.md)에 적었다.
