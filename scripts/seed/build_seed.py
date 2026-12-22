@@ -13,6 +13,8 @@
 - 03 은 total_order_count, rating_avg, review_count 를 0 으로 넣고,
   04 가 후기를 넣은 뒤 rating_avg, review_count 를 후기에서 다시 계산한다.
 - demo_review=TRUE 인 상품은 후기가 5개 이상이어야 한다 (A02 요약 기준).
+- share_unit_count 는 소분 구매 때 묶음을 나누는 낱개 수(예: 120g x 30개 → 30). 라면·생수처럼 낱개로 나눌 수 있는
+  상품만 사람이 채우고, 비어 있으면 소분할 수 없는 상품이다.
 - 06 은 두 상세 테이블을 비우고 다시 넣으므로 여러 번 실행해도 결과가 같다. 운영 DB 에도 그대로 실행한다.
 
 사용: python3 scripts/seed/build_seed.py [--check]   # --check: 파일을 쓰지 않고 검증만
@@ -46,6 +48,7 @@ REVIEW_CONTENT_MAX = 1000
 LIMITS = {"name": 100, "category": 30, "zone": 30, "unit_desc": 50,
           "unit_basis": 20, "image_url": 500, "tags": 500}
 ZONES = {"상온", "냉장", "냉동"}
+SHARE_UNIT_MIN = 2  # 01_schema.sql 의 ck_product_share_unit 과 같은 값
 BATCH = 50  # INSERT 한 문장에 넣을 행 수
 NOTICE_NAME_MAX = 100  # 01_schema.sql 의 product_notice.name 길이
 TEXT_MAX_BYTES = 65535  # MySQL TEXT 최대 바이트
@@ -133,6 +136,9 @@ def validate(rows):
             errors.append(f"{where}: price '{r['price']}' 가 양의 정수가 아님")
         if clean(r["unit_price"]) and not clean(r["unit_price"]).isdigit():
             errors.append(f"{where}: unit_price '{r['unit_price']}' 가 정수가 아님")
+        share = clean(r["share_unit_count"])
+        if share and (not share.isdigit() or int(share) < SHARE_UNIT_MIN):
+            errors.append(f"{where}: share_unit_count '{share}' 는 비워 두거나 {SHARE_UNIT_MIN} 이상의 정수여야 함")
         for col, limit in LIMITS.items():
             if len(clean(r[col])) > limit:
                 errors.append(f"{where}: {col} 길이 {len(clean(r[col]))} > {limit}")
@@ -153,6 +159,7 @@ def product_values(r):
         sql_str(clean(r["unit_desc"])),
         sql_int(unit_price),
         sql_str(unit_basis),
+        sql_int(clean(r["share_unit_count"])),
         sql_str(clean(r["image_url"])),
         sql_str(norm_tags(r["tags"])),
     ]) + ")"
@@ -172,7 +179,7 @@ def build_product_sql(rows):
         "SET NAMES utf8mb4;",
         "",
     ]
-    cols = "(id, name, category, zone, price, unit_desc, unit_price, unit_basis, image, tags)"
+    cols = "(id, name, category, zone, price, unit_desc, unit_price, unit_basis, share_unit_count, image, tags)"
     for i in range(0, len(included), BATCH):
         chunk = included[i:i + BATCH]
         lines.append(f"INSERT INTO product {cols} VALUES")

@@ -275,7 +275,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | user | id(PK), email(UNIQUE), password\_hash, name, nickname(UNIQUE, NULL 허용), phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상. 만료(EXPIRED)는 저장하지 않고 reviewed\_at + 1년으로 계산. 심사가 끝나면 사진 파일은 지우고 주소 값만 남김 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
-| product | id(PK), name, category, zone, price, unit\_desc, unit\_price, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
+| product | id(PK), name, category, zone, price, unit\_desc, unit\_price, share\_unit\_count, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용 |
 | orders | id(PK), customer\_id, shopper\_id, store\_id, status, address, address\_lat, address\_lng, request\_note, item\_amount, fee, delivery\_fee, refund\_amount, final\_amount, receipt\_total, receipt\_match\_count, delivery\_photo\_url, created\_at | 금액은 원 단위 정수, receipt\_total·receipt\_match\_count는 기기가 계산한 값을 기록만 함(참고용) |
 | order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT), receipt\_price | 주문 시점 단가를 복사해 보관. receipt\_price는 기기가 읽은 영수증 줄 금액을 기록만 함(참고용, 못 읽은 품목·품절은 NULL, 대조는 기기) |
 | order\_status\_history | id(PK), order\_id, status, changed\_by, changed\_at | 6단계 진행 바 시각 표시 |

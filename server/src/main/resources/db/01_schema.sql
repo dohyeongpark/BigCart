@@ -93,6 +93,7 @@ CREATE TABLE product (
   unit_desc         VARCHAR(50)  NOT NULL COMMENT '포장 용량. 예: 1.13kg, 500ml x 40',
   unit_price        INT          NULL     COMMENT 'unit_basis 당 가격',
   unit_basis        VARCHAR(20)  NULL     COMMENT '단위 가격 기준. 예: 100g, 1L, 1ea',
+  share_unit_count  INT          NULL     COMMENT '소분 구매 때 묶음을 나누는 낱개 수. 예: 120g x 30개 → 30. NULL 이면 소분할 수 없는 상품',
   image             VARCHAR(500) NULL,
   tags              VARCHAR(500) NULL     COMMENT '온디바이스 검색용 태그 (쉼표로 구분)',
   total_order_count INT          NOT NULL DEFAULT 0,
@@ -105,7 +106,8 @@ CREATE TABLE product (
   KEY idx_product_popular (total_order_count),
   CONSTRAINT ck_product_price  CHECK (price > 0),
   CONSTRAINT ck_product_counts CHECK (total_order_count >= 0 AND review_count >= 0),
-  CONSTRAINT ck_product_rating CHECK (rating_avg BETWEEN 0 AND 5)
+  CONSTRAINT ck_product_rating CHECK (rating_avg BETWEEN 0 AND 5),
+  CONSTRAINT ck_product_share_unit CHECK (share_unit_count IS NULL OR share_unit_count >= 2)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
