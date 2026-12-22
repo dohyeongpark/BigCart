@@ -184,7 +184,8 @@ fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
     val soldOut = order.items.filter { it.status == ItemStatus.SOLD_OUT }
     return ReceiptCheck(
         lines = lines.map { l ->
-            val qty = if (order.splitRoom != null) 1 else order.items.firstOrNull { it.orderItemId == l.orderItemId }?.quantity ?: 1
+            // 영수증에 찍힌 개수를 보여 준다. 못 읽었을 때만 주문 수량.
+            val qty = l.recognizedQuantity ?: if (order.splitRoom != null) 1 else order.items.firstOrNull { it.orderItemId == l.orderItemId }?.quantity ?: 1
             ReceiptLine(l.name, l.recognizedAmount ?: 0, l.orderAmount, l.matched, l.orderItemId, found = l.found, quantity = qty)
         },
         // TODO: ReceiptMatcher 가 같은 품목을 두 번 읽었을 때 duplicate 줄을 만들어 주면 시안 ReceiptDuplicate 가 실제로 뜬다(지금은 미리보기 데이터만).

@@ -1,5 +1,8 @@
 package com.bigcart.shopper.receipt
 
+import kotlin.math.abs
+import kotlin.math.tan
+
 /*
  * A03 영수증 대조(기기, 순수 Kotlin). 명세 4장 A03 ③-3·5:
  *  OCR 글자 조각을 줄로 묶고 → 품목·수량·금액 줄과 합계 줄을 찾아 → 주문 품목과 이름 유사도·수량으로 대조한다.
@@ -16,7 +19,10 @@ data class OcrFragment(
     val bottom: Int,
     /** 엔진이 주는 인식 신뢰도(0~1). 모르면 null. 사진 품질(흐림) 판단에 쓴다. */
     val confidence: Float? = null,
+    /** 글줄 기울기(도). 오른쪽이 내려가면 양수. 모르면 null. 기울여 찍은 사진의 줄 묶기에 쓴다. */
+    val angle: Float? = null,
 ) {
+    val centerX: Int get() = (left + right) / 2
     val centerY: Int get() = (top + bottom) / 2
     val height: Int get() = bottom - top
 }
@@ -92,20 +98,65 @@ object ReceiptMatcher {
         return ReceiptMatch(lines, receipt.total, receipt.takeIf { rowsByPhoto.any { it.isNotEmpty() } })
     }
 
-    /** 조각을 세로 중심이 가까운 것끼리 한 줄로 묶고, 줄 안에서는 왼쪽부터 잇는다. */
+    /**
+     * 조각을 같은 글줄끼리 묶고, 줄 안에서는 왼쪽부터 잇는다. 줄은 위에서 아래 순서다.
+     *
+     * 손으로 찍은 영수증은 몇 도만 기울어도 오른쪽 끝 금액이 왼쪽 상품명보다 한 줄 아래에 온다.
+     * 그래서 그 높이 근처의 기울기([slopeAt])만큼 되돌린 세로 위치로 비교한다.
+     * 가로로 겹치는 조각은 위아래 줄이므로 같은 줄로 묶지 않는다.
+     */
     fun groupRows(fragments: List<OcrFragment>): List<OcrRow> {
-        val rows = mutableListOf<MutableList<OcrFragment>>()
-        fragments.filter { it.text.isNotBlank() }.sortedBy { it.centerY }.forEach { f ->
-            val row = rows.lastOrNull()
-            val rowCenter = row?.let { r -> r.sumOf { it.centerY } / r.size }
-            val rowHeight = row?.maxOf { it.height } ?: 0
-            if (row != null && rowCenter != null && kotlin.math.abs(f.centerY - rowCenter) <= maxOf(f.height, rowHeight) / 2) row += f
-            else rows += mutableListOf(f)
+        val frags = fragments.filter { it.text.isNotBlank() }
+        if (frags.isEmpty()) return emptyList()
+        val originX = frags.minOf { it.left }
+        val placed = frags.map { f ->
+            val slope = slopeAt(f.centerY, frags)
+            Placed(f, slope, f.centerY - slope * (f.centerX - originX), textHeight(f, slope))
+        }.sortedBy { it.y }
+
+        val rows = mutableListOf<MutableList<Placed>>()
+        placed.forEach { p ->
+            val row = rows.takeLast(ROW_LOOKBACK)
+                .filter { r -> r.none { overlapsX(it.frag, p.frag) } }
+                .map { r -> r to r.minByOrNull { abs(it.frag.centerX - p.frag.centerX) }!! }
+                .map { (r, near) -> Triple(r, near, rowGap(near, p)) }
+                .filter { (_, near, gap) -> gap <= maxOf(near.height, p.height) / 2 }
+                .minByOrNull { it.third }?.first
+            if (row != null) row += p else rows += mutableListOf(p)
         }
-        return rows.map { r ->
-            OcrRow(r.sortedBy { it.left }.joinToString(" ") { it.text.trim() }, r.minOf { it.top }, r.maxOf { it.bottom })
+        return rows.sortedBy { r -> r.sumOf { it.y } / r.size }.map { r ->
+            OcrRow(r.sortedBy { it.frag.left }.joinToString(" ") { it.frag.text.trim() }, r.minOf { it.frag.top }, r.maxOf { it.frag.bottom })
         }
     }
+
+    /** 줄 묶기용 조각. [y] 는 기울기를 되돌린 세로 중심, [height] 는 기울어져 늘어난 만큼을 뺀 글자 높이. */
+    private class Placed(val frag: OcrFragment, val slope: Double, val y: Double, val height: Double)
+
+    /** 두 조각이 같은 글줄이라고 할 때 남는 세로 차이. */
+    private fun rowGap(a: Placed, b: Placed): Double =
+        abs(b.frag.centerY - a.frag.centerY - (a.slope + b.slope) / 2 * (b.frag.centerX - a.frag.centerX))
+
+    /**
+     * 높이 [y] 근처의 글줄 기울기(오른쪽으로 1px 갈 때 내려가는 px). 비스듬히 찍으면 위와 아래의 기울기가 달라서 가까운 조각을 더 본다.
+     * 짧은 조각의 각도는 부정확해서 가로 길이로 무게를 준 중앙값을 쓴다. 엔진이 각도를 안 주면 0.
+     */
+    private fun slopeAt(y: Int, fragments: List<OcrFragment>): Double {
+        val angled = fragments.mapNotNull { f ->
+            val angle = f.angle?.takeIf { abs(it) <= MAX_TILT_DEGREES } ?: return@mapNotNull null
+            val distance = (f.centerY - y).toDouble() / (f.height * SLOPE_WINDOW_LINES).coerceAtLeast(1)
+            tan(Math.toRadians(angle.toDouble())) to (f.right - f.left) / (1 + distance * distance)
+        }.sortedBy { it.first }
+        val half = angled.sumOf { it.second } / 2
+        var sum = 0.0
+        return angled.firstOrNull { sum += it.second; sum >= half }?.first ?: 0.0
+    }
+
+    private fun textHeight(f: OcrFragment, slope: Double): Double =
+        (f.height - abs(slope) * (f.right - f.left)).coerceAtLeast(f.height * MIN_TEXT_HEIGHT_RATIO)
+
+    /** 좁은 쪽 조각의 절반 넘게 가로로 겹치는가. */
+    private fun overlapsX(a: OcrFragment, b: OcrFragment): Boolean =
+        minOf(a.right, b.right) - maxOf(a.left, b.left) > minOf(a.right - a.left, b.right - b.left) / 2
 
     /**
      * 이어 찍은 사진은 한 줄 정도 겹친다. 다음 사진 첫머리(3줄 이내)에서 앞 사진 끝 3줄과 같은 글자인 줄은 뺀다.
@@ -160,6 +211,12 @@ object ReceiptMatcher {
     private fun toInt(t: String) = t.filter(Char::isDigit).toIntOrNull() ?: 0
 
     private const val OVERLAP_ROWS = 3
+    /** 새 조각을 붙여 볼 최근 줄 수. */
+    private const val ROW_LOOKBACK = 4
+    /** 이보다 크게 기운 각도는 세로로 찍힌 글자나 잘못 읽은 값으로 보고 쓰지 않는다. */
+    private const val MAX_TILT_DEGREES = 30f
+    private const val SLOPE_WINDOW_LINES = 5
+    private const val MIN_TEXT_HEIGHT_RATIO = 0.4
     private const val MIN_AMOUNT = 100
     private const val MAX_PLAIN_AMOUNT_DIGITS = 5
 }

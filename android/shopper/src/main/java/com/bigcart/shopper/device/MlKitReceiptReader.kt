@@ -32,7 +32,7 @@ class MlKitReceiptReader @Inject constructor() : ReceiptReader {
         }
         return text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             val b = line.boundingBox ?: return@mapNotNull null
-            OcrFragment(line.text, b.left, b.top, b.right, b.bottom, confidence = line.confidence.takeIf { it > 0f })
+            OcrFragment(line.text, b.left, b.top, b.right, b.bottom, confidence = line.confidence.takeIf { it > 0f }, angle = line.angle)
         }
     }
 
