@@ -65,7 +65,7 @@ class OrderDeliveryApiIntegrationTest {
     // ---- 배송 날짜와 시간대 ----
 
     @Test
-    void 배송_날짜는_오늘부터_2주_후까지이고_시작이_2시간도_안_남은_시간대는_마감이다() {
+    void 배송_날짜는_오늘부터_2주_후까지이고_시작이_3시간도_안_남은_시간대는_마감이다() {
         clock.set(TODAY.atTime(13, 0));
         List<Object> dates = TODAY.datesUntil(LocalDate.of(2027, 1, 6)).<Object>map(LocalDate::toString).toList();
 
@@ -143,12 +143,12 @@ class OrderDeliveryApiIntegrationTest {
     void 화면을_열어_둔_사이_마감된_시간대는_DELIVERY_SLOT_CLOSED다() {
         String lastSlotToday = "\"deliveryDate\":\"2026-12-22\",\"slotId\":\"18-20\"";
 
-        clock.set(TODAY.atTime(15, 59));
+        clock.set(TODAY.atTime(14, 59));
         assertThat(order(lastSlotToday)).hasStatusOk();
         assertSlotClosed(order("\"deliveryDate\":\"2026-12-22\",\"slotId\":\"16-18\""));
 
-        // 16시가 지나면 오늘은 고를 수 있는 날짜에서 빠지지만, 날짜 오류가 아니라 마감으로 답한다
-        clock.set(TODAY.atTime(16, 1));
+        // 15시가 지나면 오늘은 고를 수 있는 날짜에서 빠지지만, 날짜 오류가 아니라 마감으로 답한다
+        clock.set(TODAY.atTime(15, 1));
         assertSlotClosed(order(lastSlotToday));
         clock.set(TODAY.plusDays(1).atTime(9, 0));
         assertSlotClosed(order(lastSlotToday));

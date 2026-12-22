@@ -66,14 +66,20 @@ data class CheckoutSlot(val date: LocalDate, val start: LocalTime) {
     val id: String get() = "%02d-%02d".format(Locale.ROOT, start.hour, end.hour)
 }
 
-/** 준비 시간([PREPARE_HOURS]) 안에 시작하는 시간대는 마감. */
-internal fun CheckoutSlot.isClosed(now: LocalDateTime): Boolean = startAt.isBefore(now.plusHours(PREPARE_HOURS))
+/** 주문한 시각부터 이만큼 지난 뒤에 시작하는 시간대만 고를 수 있다(2026-12-22 결정). 서버 DeliveryWindow.PREPARE_TIME 과 같다. */
+internal const val ORDER_LEAD_HOURS = 3L
+
+/** 시작까지 [ORDER_LEAD_HOURS] 보다 적게 남은 시간대는 마감. 정확히 3시간 남았으면 고를 수 있다. */
+internal fun CheckoutSlot.isClosed(now: LocalDateTime): Boolean = startAt.isBefore(now.plusHours(ORDER_LEAD_HOURS))
 
 internal fun checkoutSlots(date: LocalDate): List<CheckoutSlot> = CHECKOUT_SLOT_STARTS.map { CheckoutSlot(date, it) }
 
 /** 고를 수 있는 배송 날짜: 오늘부터 2주 후까지. 오늘은 마감되지 않은 시간대가 남아 있을 때만 넣는다. */
 internal fun deliveryDates(now: LocalDateTime): List<LocalDate> =
     (0..DELIVERY_RANGE_DAYS).map { now.toLocalDate().plusDays(it) }.filter { date -> checkoutSlots(date).any { !it.isClosed(now) } }
+
+/** 오늘 시간대가 모두 마감됐을 때 달력에 보여 주는 안내. */
+internal const val TODAY_CLOSED = "오늘 배송은 마감됐어요. 내일부터 고를 수 있어요."
 
 /** 달력 줄(월~일). 그 달 1일부터 말일까지 모두 넣고, 앞뒤 달 자리는 null(빈칸)이다. */
 internal fun calendarWeeks(month: YearMonth): List<List<LocalDate?>> {
@@ -179,6 +185,7 @@ internal fun CheckoutCalendar(
                     }
                 }
             }
+            if (dates.first() > now.toLocalDate()) Text(TODAY_CLOSED, style = BcType.body14Medium, color = BcColor.Text)
             Text("파란 칸의 날짜를 고를 수 있어요. ${checkoutDateLabel(dates.last())}까지예요.", style = BcType.body14Regular, color = BcColor.Sub)
         }
     }

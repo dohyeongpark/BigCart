@@ -139,7 +139,7 @@ class CheckoutViewModelTest {
         val date = deliveryDates(vm.now()).first()
         vm.selectDate(date)
         vm.selectSlot(checkoutSlots(date).first { !it.isClosed(vm.now()) })
-        vm.clock = clockAt("14:01")
+        vm.clock = clockAt("13:01")
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
         assertNull(orders.created)
         assertEquals(DELIVERY_TIME_PASSED, vm.state.value.error)

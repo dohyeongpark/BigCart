@@ -5,7 +5,9 @@ import app.cash.paparazzi.Paparazzi
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.customer.ui.order.CheckoutCalendar
 import com.bigcart.customer.ui.order.calendarWeeks
+import com.bigcart.customer.ui.order.checkoutSlots
 import com.bigcart.customer.ui.order.deliveryDates
+import com.bigcart.customer.ui.order.isClosed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,10 +30,20 @@ class CheckoutCalendarTest {
     }
 
     @Test fun `오늘 시간대가 모두 마감이면 내일부터 고른다`() {
-        assertEquals(LocalDate.of(2026, 12, 22), deliveryDates(now.withHour(16)).first())
-        val late = deliveryDates(now.withHour(16).withMinute(1))
+        assertEquals(LocalDate.of(2026, 12, 22), deliveryDates(now.withHour(15)).first())
+        val late = deliveryDates(now.withHour(15).withMinute(1))
         assertEquals(LocalDate.of(2026, 12, 23), late.first())
         assertEquals(LocalDate.of(2027, 1, 5), late.last())
+    }
+
+    @Test fun `주문 시각부터 3시간 뒤에 시작하는 시간대만 고른다`() {
+        val today = checkoutSlots(now.toLocalDate())
+        fun openAt(hour: Int, minute: Int) = today.filter { !it.isClosed(now.withHour(hour).withMinute(minute)) }.map { it.id }
+        assertEquals(listOf("14-16", "16-18", "18-20"), openAt(11, 0))
+        assertEquals(listOf("16-18", "18-20"), openAt(11, 1))
+        assertEquals(listOf("18-20"), openAt(13, 1))
+        assertEquals(listOf("18-20"), openAt(15, 0))
+        assertEquals(emptyList<String>(), openAt(15, 1))
     }
 
     @Test fun `달력에는 한 달 전체가 나오고 앞뒤 달 날짜는 없다`() {
@@ -45,6 +57,10 @@ class CheckoutCalendarTest {
 
     @Test fun calendar_this_month() = paparazzi.snapshot("calendar_this_month") {
         BigCartTheme { CheckoutCalendar(now, LocalDate.of(2026, 12, 24), {}, {}) }
+    }
+
+    @Test fun calendar_today_closed() = paparazzi.snapshot("calendar_today_closed") {
+        BigCartTheme { CheckoutCalendar(now.withHour(16), null, {}, {}) }
     }
 
     @Test fun calendar_next_month() = paparazzi.snapshot("calendar_next_month") {

@@ -13,11 +13,11 @@ class DeliveryScheduleTest {
     static final LocalDate LAST = LocalDate.of(2027, 1, 5);
 
     @Test
-    void 시간대는_시작_2시간_전까지_고를_수_있다() {
+    void 시간대는_시작_3시간_전까지_고를_수_있다() {
         DeliveryWindow window = new DeliveryWindow(TODAY, DeliverySlot.FROM_14);
 
-        assertThat(window.isClosed(TODAY.atTime(12, 0))).isFalse();
-        assertThat(window.isClosed(TODAY.atTime(12, 0, 1))).isTrue();
+        assertThat(window.isClosed(TODAY.atTime(11, 0))).isFalse();
+        assertThat(window.isClosed(TODAY.atTime(11, 0, 1))).isTrue();
         assertThat(window.isClosed(TODAY.minusDays(1).atTime(23, 59))).isFalse();
     }
 
@@ -30,14 +30,14 @@ class DeliveryScheduleTest {
 
     @Test
     void 오늘은_마지막_시간대가_마감되면_날짜에서_빠진다() {
-        // 마지막 시간대는 18시에 시작하므로 16시까지 고를 수 있다
-        assertThat(DeliverySchedule.openDates(TODAY.atTime(16, 0))).startsWith(TODAY).endsWith(LAST);
-        assertThat(DeliverySchedule.openDates(TODAY.atTime(16, 1))).startsWith(TODAY.plusDays(1)).endsWith(LAST);
+        // 마지막 시간대는 18시에 시작하므로 15시까지 고를 수 있다
+        assertThat(DeliverySchedule.openDates(TODAY.atTime(15, 0))).startsWith(TODAY).endsWith(LAST);
+        assertThat(DeliverySchedule.openDates(TODAY.atTime(15, 1))).startsWith(TODAY.plusDays(1)).endsWith(LAST);
     }
 
     @Test
     void 배송_날짜는_2주_후까지이고_시간대가_모두_마감된_오늘과_지난_날짜도_맞다() {
-        LocalDateTime allClosed = TODAY.atTime(16, 1);
+        LocalDateTime allClosed = TODAY.atTime(15, 1);
 
         assertThat(DeliverySchedule.isDeliveryDate(TODAY, allClosed)).isTrue();
         assertThat(DeliverySchedule.isDeliveryDate(TODAY.minusDays(1), allClosed)).isTrue();

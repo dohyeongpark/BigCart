@@ -346,7 +346,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
-| GET | /api/delivery-slots | 오늘부터 2주 후까지의 배송 날짜와 시간대(고객). 요일 제한은 없고, 오늘은 고를 시간대가 남아 있을 때만 들어간다 `[{date, slots: [{id, startTime, endTime, closed}]}]`. `id` 는 `14-16`·`16-18`·`18-20`, 시작 2시간 전에 마감(`closed`) (앱 미연결) | F06 |
+| GET | /api/delivery-slots | 오늘부터 2주 후까지의 배송 날짜와 시간대(고객). 요일 제한은 없고, 오늘은 고를 시간대가 남아 있을 때만 들어간다 `[{date, slots: [{id, startTime, endTime, closed}]}]`. `id` 는 `14-16`·`16-18`·`18-20`, 시작 3시간 전에 마감(`closed`) (앱 미연결) | F06 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`). `deliveryDate`(yyyy-MM-dd)·`slotId` 는 함께 보내거나 둘 다 생략한다. 2주를 넘긴 날짜면 INVALID\_INPUT, 마감된 시간대면 DELIVERY\_SLOT\_CLOSED | F06 |
 | GET | /api/orders | 내 주문 목록. 주문마다 `totalAmount`(승인 금액 − 환불액, 취소면 0)·`refundAmount`(환불액, 없으면 0)·`deliveryDate`·`slotId`(소분 주문은 null)·`splitRoom`(`{roomId, title, status, collectedCount, totalCount, closesAt}`, 일반 주문은 null) | F07, F22 |
 | GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null). `deliveryDate`·`slotId`·`splitRoom` 은 목록과 같다 | F08, O01, F10 |
