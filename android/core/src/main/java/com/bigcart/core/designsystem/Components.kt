@@ -333,7 +333,10 @@ enum class ShopperTab(val label: String, val icon: ImageVector) {
 @Composable
 private fun BottomNavItem(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Column(
-        modifier.height(62.dp).clickable(onClick = onClick),
+        // 하단 탭은 눌러도 리플(물결) 효과를 보이지 않는다. 선택 표시는 아이콘 배경과 색으로만 한다.
+        modifier.height(62.dp).clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick,
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterVertically),
     ) {
