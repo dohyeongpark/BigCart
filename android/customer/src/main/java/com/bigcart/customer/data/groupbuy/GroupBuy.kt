@@ -76,15 +76,11 @@ data class SmallCartItem(
     val quote: SplitQuote,
 )
 
-/** 소액 주문서의 배송 시간대. [closed] 면 마감(선택 불가). */
-data class SplitTimeSlot(val id: String, val label: String, val closed: Boolean)
-
 /** 소액 주문서에 보여 줄 배송 정보. */
 data class SmallCheckoutInfo(
     /** "12월 19일 (토)" */
     val dateLabel: String,
     val address: String,
-    val slots: List<SplitTimeSlot>,
 )
 
 /**
@@ -116,5 +112,5 @@ interface GroupBuyRepository {
 
     suspend fun smallCheckoutInfo(): Result<SmallCheckoutInfo>
     /** 소액 주문 결제. 성공하면 소액 장바구니를 비우고 주문 번호를 돌려준다. */
-    suspend fun placeSmallOrder(slotId: String): Result<Long>
+    suspend fun placeSmallOrder(): Result<Long>
 }

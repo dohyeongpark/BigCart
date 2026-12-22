@@ -7,7 +7,6 @@ import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
 import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.groupbuy.SplitStore
-import com.bigcart.customer.data.groupbuy.SplitTimeSlot
 import com.bigcart.customer.data.groupbuy.toSplitProductOrNull
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.category.getAllProducts
@@ -20,7 +19,7 @@ import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 소분 구매 가짜 데이터(처음부터 열려 있는 방·배송 시간대). 매장과 나눌 상품은 상품 API 에서 온다. */
+/** 소분 구매 가짜 데이터(처음부터 열려 있는 방). 매장과 나눌 상품은 상품 API 에서 온다. */
 object FakeGroupBuyData {
     const val DELIVERY_FEE_PER_MEMBER = 3_500
 
@@ -53,11 +52,6 @@ object FakeGroupBuyData {
     val checkoutInfo = SmallCheckoutInfo(
         dateLabel = "12월 19일 (토)",
         address = "대구 북구 예시로 24 · 302호",
-        slots = listOf(
-            SplitTimeSlot("14-16", "14:00–16:00", closed = true),
-            SplitTimeSlot("16-18", "16:00–18:00", closed = false),
-            SplitTimeSlot("18-20", "18:00–20:00", closed = false),
-        ),
     )
 }
 
@@ -130,10 +124,8 @@ class FakeGroupBuyRepository @Inject constructor(private val productRepo: Produc
 
     override suspend fun smallCheckoutInfo(): Result<SmallCheckoutInfo> = Result.success(FakeGroupBuyData.checkoutInfo)
 
-    override suspend fun placeSmallOrder(slotId: String): Result<Long> = runCatching {
+    override suspend fun placeSmallOrder(): Result<Long> = runCatching {
         val item = _smallCart.value ?: throw IllegalStateException("담은 소액 구매 상품이 없어요.")
-        val slot = FakeGroupBuyData.checkoutInfo.slots.first { it.id == slotId }
-        check(!slot.closed) { "마감된 시간대예요." }
         delay(300)
         setMyQuantity(item.room.id, item.quote.quantity)
         _smallCart.value = null

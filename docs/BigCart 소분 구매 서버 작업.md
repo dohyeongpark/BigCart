@@ -220,12 +220,8 @@ ALTER TABLE orders
     - 배송 출발은 `POST /api/shopper/orders/{orderId}/depart` 를 방의 아무 주문 id 로 한 번만 부른다.
     - 문 앞 사진은 `POST /api/shopper/orders/{orderId}/door-delivered` 를 배송지마다 부른다. 마지막 배송지를 마치면 `splitRoom.status` 가 `COMPLETED` 다.
     - 두 동작의 응답에 있는 `splitRoom` 이 바뀐 방이다.
-    - 앱의 `stops` 는 `splitRoom.orders`, `delivered` 는 그 주문의 `status` 가 `COMPLETED` 인지다. `storeName` 은 주문에 있다. `timeSlot` 은 없앤다(11번). 나머지는 이름이 같다.
-11. 소분 주문 화면에서 배송 시간대를 없앤다. 서버는 소분 주문의 시간대를 받지 않는다. 앱이 `slotId` 를 보내도 오류 없이 무시한다. 일반 주문서의 날짜와 시간대 선택은 그대로 둔다.
-    - 소액 주문서(`SmallOrderScreens.kt`): "배송 시간" 제목, 시간대 목록(`SlotRow`), "배송 시간을 선택해 주세요" 안내를 없애고 결제 버튼을 바로 보여 준다. 맨 위 날짜 문구는 방의 `deliveryDate` 로 만든다.
-    - 고객 앱 자료형(`GroupBuy.kt`): `SplitTimeSlot`, `SmallCheckoutInfo.slots`, `placeSmallOrder` 의 `slotId` 를 없앤다.
-    - 쇼퍼 앱 배송지 줄(`ShopperTabs.kt` 의 `SplitStopRow`): "매장에서 1.0km · 16:00–18:00 배송"에서 거리만 남기고 `SplitDeliveryStop.timeSlot` 을 없앤다.
-    - 두 앱의 가짜 저장소(`FakeGroupBuyRepository.kt`, `FakeSplitDeliveryRepository.kt`), 테스트(`GroupBuyCreateTest.kt`), 미리보기와 화면 PNG 도 같이 고친다.
+    - 앱의 `stops` 는 `splitRoom.orders`, `delivered` 는 그 주문의 `status` 가 `COMPLETED` 인지다. `storeName` 은 주문에 있다. 나머지는 이름이 같다.
+11. 소액 주문서 맨 위의 날짜 문구(`SmallCheckoutInfo.dateLabel`)를 방의 `deliveryDate` 로 만든다. 배송 시간 선택과 문구는 2026-12-22 에 두 앱에서 없앴다. 예전 앱이 `slotId` 를 보내도 서버는 오류 없이 무시한다.
 
 ## 7. 이번에 하지 않는 것
 

@@ -16,9 +16,9 @@ import kotlin.math.roundToInt
 /** 소분 구매 배달 가짜 데이터. 방 이름·상품은 고객 앱 가짜 방(FakeGroupBuyData)과 같고, 참여자는 가상이다. */
 object FakeSplitDeliveryData {
     /** 서버가 계산해 줄 거리를 흉내 낸다. 좌표는 가상 주소의 동네 근처 값. */
-    private fun stop(orderId: Long, store: String, name: String, address: String, quantity: Int, slot: String, lat: Double, lng: Double, delivered: Boolean = false): SplitDeliveryStop {
+    private fun stop(orderId: Long, store: String, name: String, address: String, quantity: Int, lat: Double, lng: Double, delivered: Boolean = false): SplitDeliveryStop {
         val s = checkNotNull(StoreLocations.find(store))
-        return SplitDeliveryStop(orderId, name, address, quantity, slot, distanceMeters(s.latitude, s.longitude, lat, lng).roundToInt(), delivered)
+        return SplitDeliveryStop(orderId, name, address, quantity, distanceMeters(s.latitude, s.longitude, lat, lng).roundToInt(), delivered)
     }
 
     /** 서버 흉내: 출발하면 매장에서 가까운 배송지부터 차례를 정한다. */
@@ -32,17 +32,17 @@ object FakeSplitDeliveryData {
             roomId = 1, title = "라면 한 봉지도 좋아요", storeName = DAEGU, productName = "매운라면 250 × 12",
             status = OrderStatus.PAID,
             stops = listOf(
-                stop(5001, DAEGU, "정○○", "대구 북구 침산동 ○○아파트 101동", 5, "16:00–18:00", 35.8890, 128.5880),
-                stop(5002, DAEGU, "한○○", "대구 북구 ○○로 24, 302호", 4, "16:00–18:00", 35.9000, 128.6100),
-                stop(5003, DAEGU, "오○○", "대구 중구 동인동 ○○오피스텔 805호", 3, "18:00–20:00", 35.8690, 128.6060),
+                stop(5001, DAEGU, "정○○", "대구 북구 침산동 ○○아파트 101동", 5, 35.8890, 128.5880),
+                stop(5002, DAEGU, "한○○", "대구 북구 ○○로 24, 302호", 4, 35.9000, 128.6100),
+                stop(5003, DAEGU, "오○○", "대구 중구 동인동 ○○오피스텔 805호", 3, 35.8690, 128.6060),
             ),
         ),
         SplitDelivery(
             roomId = 2, title = "그릭요거트 같이 나눠요", storeName = INNOVATION, productName = "무가당 그릭요거트 400g x 6",
             status = OrderStatus.DELIVERING,
             stops = listOf(
-                stop(5005, INNOVATION, "최○○", "대구 동구 신서동 ○○빌라 2층", 2, "16:00–18:00", 35.8720, 128.7250, delivered = true),
-                stop(5004, INNOVATION, "윤○○", "대구 동구 ○○로 5, 3층", 4, "16:00–18:00", 35.8850, 128.6900),
+                stop(5005, INNOVATION, "최○○", "대구 동구 신서동 ○○빌라 2층", 2, 35.8720, 128.7250, delivered = true),
+                stop(5004, INNOVATION, "윤○○", "대구 동구 ○○로 5, 3층", 4, 35.8850, 128.6900),
             ),
         ),
     )

@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 sealed interface GroupBuyRoute {
     /** 장바구니를 "소액 구매" 탭으로 연다(수량 선택의 "소액 구매에 담기" 뒤). */
     @Serializable data object SmallCart : GroupBuyRoute
-    /** 소액 구매 주문서(배송 시간 선택 → 결제). */
+    /** 소액 구매 주문서(결제). */
     @Serializable data object SmallCheckout : GroupBuyRoute
 }
 

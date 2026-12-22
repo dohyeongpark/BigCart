@@ -4,7 +4,7 @@ import com.bigcart.core.model.OrderStatus
 
 /*
  * 배달 탭 "소분 구매"에 보여 줄 모델. 고객 앱의 소분 구매 방(여러 사람이 묶음 상품을 나눠 사는 방) 하나가 배달 묶음 하나이고,
- * 참여자마다 배송지·배송 시간대·수량이 다르다.
+ * 참여자마다 배송지·수량이 다르다.
  * TODO(B-서버): 소분 구매 배달 목록·배송 출발·문 앞 사진 인증 API 가 아직 없다. 경로·필드는 TODO(명세 9장).
  */
 
@@ -30,8 +30,6 @@ data class SplitDeliveryStop(
     val address: String,
     /** 이 참여자에게 나눠 줄 개수. */
     val quantity: Int,
-    /** 참여자가 소액 구매 주문서에서 고른 배송 시간대. */
-    val timeSlot: String,
     /** 매장에서 배송지까지 직선 거리(m, 서버 계산). */
     val distanceFromStoreM: Int,
     /** 문 앞 사진 인증을 마쳤다. */
