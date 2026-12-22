@@ -17,9 +17,9 @@ import java.util.Objects;
  * 결제 예정 금액 = 상품 금액 + 대행 수수료 + 배송비
  * </pre>
  *
- * 반올림 규칙: 금액은 원 단위 정수다. 대행 수수료는 BigDecimal 로 정확히 곱한 뒤
- * 원 미만을 버린다(RoundingMode.DOWN). 고객에게 불리하지 않은 쪽으로 정했다.
- * 예) 상품 금액 12,345원 × 0.10 = 1,234.5원 → 1,234원
+ * 반올림 규칙: 금액은 원 단위 정수다. 대행 수수료는 BigDecimal 로 등급 할인까지 정확히 곱한 뒤
+ * 100원 단위로 올린다(SCRUM-102).
+ * 예) 상품 금액 12,345원 × 0.10 = 1,234.5원 → 1,300원
  */
 public class PriceCalculator {
 
@@ -67,12 +67,12 @@ public class PriceCalculator {
         return (int) sum;
     }
 
-    /** 대행 수수료 = 상품 금액 × 수수료율 × (1 − 할인율), 원 미만 버림. */
+    /** 대행 수수료 = 상품 금액 × 수수료율 × (1 − 할인율), 100원 단위로 올림. */
     static int fee(int itemAmount, BigDecimal feeRate, BigDecimal discountRate) {
         return BigDecimal.valueOf(itemAmount)
                 .multiply(feeRate)
                 .multiply(BigDecimal.ONE.subtract(discountRate))
-                .setScale(0, RoundingMode.DOWN)
+                .setScale(-2, RoundingMode.UP)
                 .intValueExact();
     }
 }

@@ -49,14 +49,14 @@ class OrderApiIntegrationTest {
 
     @Test
     void 견적과_주문_금액이_같고_주문이_PLACED로_저장된다() throws Exception {
-        // 상품 24,990×2 + 21,990 = 71,970, 수수료 7,197, 배송비 3,500 → 82,667
+        // 상품 24,990×2 + 21,990 = 71,970, 수수료 7,197 → 7,200, 배송비 3,500 → 82,670
         assertThat(postJson(CUSTOMER, "/api/orders/quote",
                 "{\"storeId\":1,\"receiveType\":\"DELIVERY\"," + ITEMS + "," + NEAR + "}"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.itemsAmount").isEqualTo(71970);
-                    json.assertThat().extractingPath("$.serviceFee").isEqualTo(7197);
+                    json.assertThat().extractingPath("$.serviceFee").isEqualTo(7200);
                     json.assertThat().extractingPath("$.deliveryFee").isEqualTo(3500);
-                    json.assertThat().extractingPath("$.totalAmount").isEqualTo(82667);
+                    json.assertThat().extractingPath("$.totalAmount").isEqualTo(82670);
                     json.assertThat().extractingPath("$.deliveryAvailable").isEqualTo(true);
                 });
 
@@ -65,7 +65,7 @@ class OrderApiIntegrationTest {
         Map<String, Object> order = jdbc.queryForMap(
                 "SELECT status, approved_amount, request_note FROM orders WHERE id = ?", orderId);
         assertThat(order.get("status")).isEqualTo("PLACED");
-        assertThat(order.get("approved_amount")).isEqualTo(82667);
+        assertThat(order.get("approved_amount")).isEqualTo(82670);
         assertThat(order.get("request_note")).isEqualTo("벨 눌러 주세요");
         assertThat(get(CUSTOMER, "/api/orders/" + orderId))
                 .hasStatusOk().bodyJson().satisfies(json -> {
@@ -75,7 +75,7 @@ class OrderApiIntegrationTest {
                     // 시드 상품 124(신라면)의 사진 주소를 그대로 준다
                     json.assertThat().extractingPath("$.items[0].imageUrl").isEqualTo(
                             "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg");
-                    json.assertThat().extractingPath("$.totalAmount").isEqualTo(82667);
+                    json.assertThat().extractingPath("$.totalAmount").isEqualTo(82670);
                     json.assertThat().extractingPath("$.history[0].status").isEqualTo("PLACED");
                 });
     }
@@ -86,7 +86,7 @@ class OrderApiIntegrationTest {
         assertThat(post(CUSTOMER, "/api/orders/" + placed + "/cancel"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.status").isEqualTo("CANCELED");
-                    json.assertThat().extractingPath("$.refundAmount").isEqualTo(82667);
+                    json.assertThat().extractingPath("$.refundAmount").isEqualTo(82670);
                     json.assertThat().extractingPath("$.totalAmount").isEqualTo(0);
                 });
 
@@ -107,7 +107,7 @@ class OrderApiIntegrationTest {
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath(row + ".status").asArray().containsExactly("CANCELED");
                     json.assertThat().extractingPath(row + ".totalAmount").asArray().containsExactly(0);
-                    json.assertThat().extractingPath(row + ".refundAmount").asArray().containsExactly(82667);
+                    json.assertThat().extractingPath(row + ".refundAmount").asArray().containsExactly(82670);
                 });
     }
 
@@ -125,13 +125,13 @@ class OrderApiIntegrationTest {
 
     @Test
     void 실버_등급이면_대행_수수료를_10퍼센트_할인하고_주문에_할인율을_남긴다() throws Exception {
-        // Stamp 3개 = 실버. 수수료 71,970 × 10% × 0.9 = 6,477.3 → 6,477, 결제 예정 71,970 + 6,477 + 3,500 = 81,947
+        // Stamp 3개 = 실버. 수수료 71,970 × 10% × 0.9 = 6,477.3 → 6,500, 결제 예정 71,970 + 6,500 + 3,500 = 81,970
         jdbc.update("UPDATE users SET stamp_count = 3 WHERE id = ?", OTHER_CUSTOMER);
         try {
             assertThat(postJson(OTHER_CUSTOMER, "/api/orders/quote", "{\"storeId\":1," + ITEMS + "," + NEAR + "}"))
                     .hasStatusOk().bodyJson().satisfies(json -> {
-                        json.assertThat().extractingPath("$.serviceFee").isEqualTo(6477);
-                        json.assertThat().extractingPath("$.totalAmount").isEqualTo(81947);
+                        json.assertThat().extractingPath("$.serviceFee").isEqualTo(6500);
+                        json.assertThat().extractingPath("$.totalAmount").isEqualTo(81970);
                         json.assertThat().extractingPath("$.grade").isEqualTo("SILVER");
                         json.assertThat().extractingPath("$.feeDiscountPercent").isEqualTo(10);
                     });
@@ -142,7 +142,7 @@ class OrderApiIntegrationTest {
             long orderId = Long.parseLong(created.getResponse().getContentAsString().replaceAll("\\D+", ""));
             Map<String, Object> order = jdbc.queryForMap(
                     "SELECT approved_amount, discount_rate FROM orders WHERE id = ?", orderId);
-            assertThat(order.get("approved_amount")).isEqualTo(81947);
+            assertThat(order.get("approved_amount")).isEqualTo(81970);
             assertThat((BigDecimal) order.get("discount_rate")).isEqualByComparingTo("0.10");
         } finally {
             jdbc.update("UPDATE users SET stamp_count = 0 WHERE id = ?", OTHER_CUSTOMER);

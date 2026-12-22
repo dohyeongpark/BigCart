@@ -340,7 +340,7 @@ erDiagram
 
 ```
 item_amount     = Σ(unit_price × quantity)
-fee             = item_amount × fee_rate × (1 − discount_rate)
+fee             = item_amount × fee_rate × (1 − discount_rate)   ← 100원 단위로 올림
 delivery_fee    = 3,500 (surcharge_on 이면 4,500)
 approved_amount = item_amount + fee + delivery_fee        ← 주문 시 모의 승인
 refund_amount   = 품절 품목 금액 합 (전 품목 품절·고객 취소면 approved_amount 전액)
@@ -438,9 +438,9 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | id | status | item_amount | fee | delivery_fee | approved_amount | refund_amount | final_amount | cancel_reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | COMPLETED | 86970 | 8697 | 3500 | 99167 | 0 | 99167 | |
-| 2 | COMPLETED | 58970 | 5897 | 3500 | 68367 | 16990 | 51377 | |
-| 3 | CANCELED | 20990 | 2099 | 3500 | 26589 | 26589 | 0 | CUSTOMER |
+| 1 | COMPLETED | 86970 | 8700 | 3500 | 99170 | 0 | 99170 | |
+| 2 | COMPLETED | 58970 | 5900 | 3500 | 68370 | 16990 | 51380 | |
+| 3 | CANCELED | 20990 | 2100 | 3500 | 26590 | 26590 | 0 | CUSTOMER |
 
 - #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남).
 - #2: 계란이 품절돼 16,990원을 환불했다 (아래 품목 표).
@@ -499,7 +499,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | id | user_id | type | title | body | order_id |
 | --- | --- | --- | --- | --- | --- |
 | 2 | 2 | ITEM_SOLD_OUT | 품절된 상품이 있어요 | 한스팜 자연을품은동물복지란20ea x 2 상품이 품절돼 16,990원을 환불해 드려요. | 2 |
-| 4 | 2 | STATUS_CHANGED | 주문이 취소됐어요 | 요청하신 주문이 취소돼 26,589원 전액 환불돼요. | 3 |
+| 4 | 2 | STATUS_CHANGED | 주문이 취소됐어요 | 요청하신 주문이 취소돼 26,590원 전액 환불돼요. | 3 |
 
 ## 7. SQL 파일과 시드 데이터 고치는 법
 
