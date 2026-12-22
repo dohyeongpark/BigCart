@@ -188,6 +188,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 닉네임은 앞뒤 공백을 뺀 2~20자이고 비속어가 없어야 하며 다른 회원과 겹칠 수 없다. 정하지 않으면 후기 작성자는 가린 이름(예: "김○○")으로 보인다.
 - 닉네임은 가입한 뒤에도 정하거나 바꿀 수 있고, 지울 수는 없다. 가입·변경·닉네임 확인은 같은 글자 수·비속어 규칙을 쓴다. 이미 저장된 닉네임은 다시 검사하지 않는다.
 - 비속어는 서버의 단어 목록(`server/src/main/resources/nickname/`)으로 찾는다. 대소문자와 사이에 넣은 숫자·기호·공백은 무시하고 비교하며, 우연히 글자가 겹치는 평범한 말은 허용 목록에 둔다.
+- 프로필 사진은 고객과 쇼퍼 모두 올리고, 바꾸고, 지울 수 있다. JPG·PNG·WebP 10MB 이하만 받는다. 후기를 보는 누구에게나 작성자 사진이 보이므로 사진 주소는 로그인 없이 열린다. 바꾸거나 지우면 서버가 옛 사진 파일을 지운다.
 - 이메일 입력이 끝나면 중복을 확인하고, 중복이면 입력란 아래에 "이미 가입된 이메일이에요"를 표시한다.
 - 로그인은 고객·쇼퍼 공용이다. 서버가 JWT와 `role`을 돌려주고, 앱은 토큰을 DataStore에 저장해 재실행 시 역할별 홈으로 바로 이동한다. 로그아웃하면 토큰을 지우고 서버의 FCM 토큰을 해제한다.
 - 한 폰에서 계정을 바꿔도 상단바 알림과 앱 아이콘 숫자는 지금 로그인한 계정 것만 보인다. 로그아웃하거나 로그인이 만료되면 모두 지우고, 고객이 로그인하면 안 읽은 알림 수를 소리 없이 다시 띄운다. 알림함을 열면 사라진다.
@@ -286,7 +287,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
-| user | id(PK), email(UNIQUE), password\_hash, name, nickname(UNIQUE, NULL 허용), phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
+| user | id(PK), email(UNIQUE), password\_hash, name, nickname(UNIQUE, NULL 허용), profile\_image\_url(NULL 허용), phone, role(CUSTOMER/SHOPPER/ADMIN), stamp\_count, fcm\_token, created\_at | 비밀번호는 BCrypt |
 | shopper\_membership | id(PK), user\_id(FK), card\_image\_url, status(PENDING/APPROVED/REJECTED), reject\_reason, reviewed\_at | 관리자 웹 승인 대상. 만료(EXPIRED)는 저장하지 않고 reviewed\_at + 1년으로 계산. 심사가 끝나면 사진 파일은 지우고 주소 값만 남김 |
 | store | id(PK), name, address, lat, lng, tel, arrive\_radius\_m, delivery\_radius\_km | 대구점·대구혁신도시점 2건, 배송 반경 20km |
 | product | id(PK), name, category, zone, price, unit\_desc, unit\_price, share\_unit\_count, image, tags, total\_order\_count, rating\_avg, review\_count | 두 매장 공통(store\_id 없음), zone은 쇼퍼 화면 구역 묶음용. share\_unit\_count는 소분 구매 때 묶음을 나누는 낱개 수이고, NULL이면 소분할 수 없는 상품 |
@@ -320,8 +321,10 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/auth/login | 로그인 (JWT, role 반환) | F04 |
 | POST | /api/auth/logout | 로그아웃 (FCM 토큰 해제) | F05 |
 | POST | /api/auth/find-email, /password-reset/code, /password-reset/verify, /password-reset | 아이디 찾기·비밀번호 재설정 (TODO: 범위 확정 전) | — |
-| GET | /api/members/me | 내 정보(`nickname` 은 없으면 null) + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
+| GET | /api/members/me | 내 정보(`nickname`·`profileImageUrl` 은 없으면 null) + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
 | PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED | F07 |
+| PUT | /api/members/me/profile-image | 프로필 사진 올리기·바꾸기(multipart `image`) → 200, 내 정보와 같은 응답. `profileImageUrl` 은 `/uploads/profile/파일명` 이고 앱이 서버 주소를 앞에 붙인다. 바꾸면 주소도 바뀐다. 비었거나 JPG·PNG·WebP 가 아니거나 10MB 를 넘으면 INVALID\_INPUT (앱 미연결) | F07 |
+| DELETE | /api/members/me/profile-image | 프로필 사진 지우기 → 204. 사진이 없어도 204 (앱 미연결) | F07 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 (같은 토큰을 가진 다른 계정의 토큰은 해제) | F17 |
 | GET | /api/notifications | 알림함 목록(최신 50개). 알림마다 `read` 는 읽음 여부 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND | F17 |
@@ -344,7 +347,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304). 상품마다 사진 주소 `imageUrl`(없으면 null) | A01 |
 | GET | /api/products/{productId} | 상품 상세 + AI 요약. 상품 설명 `description`(코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 `\n`, 없으면 null)과 상품정보제공 고시 `notices`(`[{name, value}]`, 코스트코 몰 표시 순서, 없으면 `[]`) (앱 미연결) | F09, A02 |
-| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) | F11 |
+| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). `authorProfileImageUrl` 은 작성자 프로필 사진 주소, 없으면 null(상품 상세의 `reviews` 도 같다). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) | F11 |
 | POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 | F10 |
 | PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |

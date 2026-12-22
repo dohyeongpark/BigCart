@@ -104,6 +104,7 @@ erDiagram
         varchar password_hash "NOT NULL, BCrypt"
         varchar name "NOT NULL"
         varchar nickname UK "NULL, 앞뒤 공백을 뺀 2~20자"
+        varchar profile_image_url "NULL, 프로필 사진"
         varchar phone "NOT NULL"
         varchar role "CHECK: CUSTOMER|SHOPPER|ADMIN"
         int stamp_count "DEFAULT 0 (집계 캐시)"
