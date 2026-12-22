@@ -1,6 +1,6 @@
 # BigCart 서버 구조
 
-> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다. 이어서 SCRUM-75·76 과 SCRUM-70·73·77·78·79(`925d49b`)에서 바뀐 동작을 반영했다. 2026-12-21 에 찜 목록(11장)을, 2026-12-22 에 장바구니(12장)와 배송지 목록(19장)을 더했다.
+> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다. 이어서 SCRUM-75·76 과 SCRUM-70·73·77·78·79(`925d49b`)에서 바뀐 동작을 반영했다. 2026-12-21 에 찜 목록(11장)을, 2026-12-22 에 장바구니(12장)와 배송지 목록(19장), 소분 구매(6.2)를 더했다.
 > 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, API 요청·응답 필드와 오류 코드 원문은 `docs/BigCart 개발 명세서.md` 9장, 앱 구조는 `docs/code-overview.md` 를 본다.
 
 ## 목차
@@ -31,7 +31,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 52개(로그인 필요 39개) + 관리자 웹 8개, 테이블 17개, 매퍼 XML 14개, Java 약 6천 줄, 테스트 26개 클래스 168개.
+- **규모**: 앱 API 62개(로그인 필요 49개) + 관리자 웹 8개, 테이블 18개, 매퍼 XML 15개, Java 약 8,500줄, 테스트 33개 클래스 243개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -85,9 +85,9 @@ server/
 
 코드 전체에 반복되는 규칙이다.
 
-1. **금액과 상태는 서버만 정한다.** 견적(`POST /api/orders/quote`)과 주문(`POST /api/orders`)은 같은 계산(`OrderServiceImpl.price`)을 거치고, 앱이 보낸 금액은 받지 않는다. 주문할 때 상품 이름·단가·수수료율·할인율·할증 여부를 주문 행에 복사해 두므로 나중에 가격이나 설정이 바뀌어도 주문 금액은 그대로다.
+1. **금액과 상태는 서버만 정한다.** 견적(`POST /api/orders/quote`)과 주문(`POST /api/orders`)은 같은 계산(`OrderPlacer.price`)을 거치고, 소분 주문도 이 계산을 쓴다. 앱이 보낸 금액은 받지 않는다. 주문할 때 상품 이름·단가·수수료율·할인율·할증 여부를 주문 행에 복사해 두므로 나중에 가격이나 설정이 바뀌어도 주문 금액은 그대로다.
 2. **규칙은 순수 Java 클래스에 둔다.** 상태 전이(`OrderStateMachine`), 금액(`PriceCalculator`), 환불(`RefundCalculator`), 배달 거리(`DeliveryRangeChecker`), 등급(`StampGrade`), 닉네임 검사(`Nickname`)는 Spring·DB 없이 단위 테스트한다. 서비스는 그 결과를 DB 와 알림에 반영한다.
-3. **상태 변경은 두 겹으로 막는다.** 쇼퍼 동작은 주문 행을 `SELECT … FOR UPDATE OF o` 로 잠그고, 상태를 바꾸는 UPDATE 에는 `WHERE status = 이전 상태` 조건을 붙인다. 바뀐 행이 0이면 `INVALID_STATUS`(수락 경쟁이면 `ORDER_ALREADY_ASSIGNED`)로 거부한다.
+3. **상태 변경은 두 겹으로 막는다.** 쇼퍼 동작은 주문 행을 `SELECT … FOR UPDATE OF o` 로 잠그고, 상태를 바꾸는 UPDATE 에는 `WHERE status = 이전 상태` 조건을 붙인다. 바뀐 행이 0이면 `INVALID_STATUS`(수락 경쟁이면 `ORDER_ALREADY_ASSIGNED`)로 거부한다. 소분 주문이면 주문보다 방 행을 먼저 잠근다(6.2).
 4. **상태가 바뀔 때마다 `order_status_history` 에 한 줄을 남긴다.**
 5. **알림은 커밋 뒤에만 보낸다.** 알림함 행은 같은 트랜잭션에 쓰고, FCM 은 커밋이 끝난 뒤 별도 스레드에서 보낸다. 롤백되면 FCM 도 나가지 않는다.
 6. **오류 응답은 한 가지 모양이다.** 서비스는 `BusinessException(ErrorCode)` 만 던지고 응답은 항상 `{"code": …, "message": …}` 다. 코드 이름은 앱 `ApiErrorCode`(`android/core` 의 `network/ApiResult.kt`)와 1:1 로 맞춘다.
@@ -104,8 +104,8 @@ server/
 | 패키지 | 주요 클래스 | 하는 일 |
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role` | JWT 발급·검증, `@LoginUser` 로 로그인 사용자 주입, 역할 검사 |
-| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`) 제공, BCrypt, Swagger |
-| `global/error` | `ErrorCode`(22개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
+| `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
+| `global/error` | `ErrorCode`(28개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·이메일당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관). 비밀번호는 UTF-8 72바이트 이하 |
 | `member` | `MemberServiceImpl`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
 | `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
@@ -114,7 +114,8 @@ server/
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryGenerator`, `GmsReviewSummaryClient` | 후기 쓰기·고치기·지우기, A02 요약 |
-| `order` | `OrderServiceImpl`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 상태 전이·금액·환불·배달 거리 규칙 |
+| `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간대, 상태 전이·금액·환불·배달 거리 규칙. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다 |
+| `splitroom` | `SplitRoomServiceImpl`, `SplitRoomAutoCancelScheduler`, `domain` 아래 규칙 클래스 | 소분 방 만들기·목록·상세·삭제, 참여·수량 수정·나가기, 1분마다 자동 취소 |
 | `shopper` | `ShopperOrderServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명 |
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
 | `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
@@ -213,6 +214,26 @@ stateDiagram-v2
 
 등급(`StampGrade`, 수령 완료 주문 1건에 Stamp 1개): WELCOME 0~2개 0% · SILVER 3~9개 10% · GOLD 10~19개 20% · VIP 20개 이상 30%. 할인은 대행 수수료에만 붙는다. 구간과 할인율은 `TODO(명세 11장)` 로 확정 전이다.
 
+### 6.2 소분 구매
+
+묶음 상품 하나를 여러 고객이 낱개로 나눠 산다. 규칙 전체는 `docs/BigCart 소분 구매 서버 작업.md` 1장에 있다. 주문 상태는 새로 만들지 않았고, 방 상태(`split_room.status`)만 따로 있다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN: 방 만들기
+    OPEN --> FULL: 주문 수량의 합 = 낱개 수
+    OPEN --> CANCELED: 방장이 삭제, 마감(금요일 밤 12시)까지 안 참
+    FULL --> CANCELED: 배송일 낮 12시까지 수락 없음, 품절
+    FULL --> [*]: 배송이 끝나도 FULL
+```
+
+- **참여**: 방에 주문하면 참여다. 주문은 `orders.split_room_id` 로 방과 이어지고, 품목은 방의 상품 한 줄(수량 = 낱개 수, 단가 = 방의 개당 가격)이다. 금액 계산과 저장은 일반 주문과 같은 `OrderPlacer` 가 한다.
+- **수량**: 모인 수량과 인원은 저장하지 않는다. 방 행을 잠근 상태에서 취소되지 않은 주문을 센다.
+- **잠그는 순서**: 방이나 방의 주문을 바꾸는 요청은 고객·쇼퍼·자동 취소 모두 `SplitRoomMapper.lockRoom` 을 가장 먼저 부른다. 그다음은 주문, 상품, 고객 순서다. 트랜잭션은 `READ_COMMITTED` 다. MySQL 기본값은 첫 조회 시점을 계속 보여 줘서, 잠그기 전에 조회가 하나라도 있으면 기다리는 동안 바뀐 주문과 품목을 못 본다.
+- **자동 취소**: `SplitRoomAutoCancelScheduler` 가 매분 닫을 방을 찾아 방마다 따로 트랜잭션을 열고, 잠근 뒤 조건을 다시 확인한다. 두 번 돌아도 결과가 같다.
+- **시각**: 배송일과 마감은 `Clock` 빈으로 판단한다. 테스트는 `TestClock` 으로 날짜를 멈춘다.
+- **배송 날짜와 시간대**: 소분 주문은 방의 배송일만 있고 시간대를 정하지 않는다(`delivery_slot` 은 NULL). 일반 주문은 오늘부터 2주 후까지의 날짜와 시간대를 고른다. 요일 제한은 없다(`GET /api/delivery-slots`, `DeliverySchedule`). 앱이 보내기 전까지 일반 주문의 `delivery_date`·`delivery_slot` 은 NULL 이다.
+
 ---
 
 ## 7. 쇼퍼 진행 단계
@@ -234,6 +255,7 @@ stateDiagram-v2
 - 영수증 숫자는 기록만 하고 대조·금액 검증은 하지 않는다. 사진은 받지 않는다(2026-12-21). 기록한 금액은 참고용이라 결제·환불 계산에 쓰지 않는다. 쇼퍼 상세 응답에는 `receiptMatchCount`·`receiptTotal`, 품목별 `receiptPrice` 로 다시 내려준다.
 - 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 수락 전(`PLACED`) 상세는 승인된 쇼퍼도 볼 수 있고, 이때 고객 전화번호·요청 사항은 빼고 주소는 동네만 준다. 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
 - `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다.
+- **소분 주문**: 모집 중인 방의 주문은 목록에 없고 id 로 열거나 수락할 수도 없다. 다 찬 방은 목록에 1건(주문 id 가 가장 작은 것)만 보이고, 응답의 `splitRoom.orders` 에 방의 주문이 매장에서 가까운 순으로 모두 들어 있다. 수락 전에는 주소는 동네까지만, 거리는 null 로 준다. 수락·매장 도착·담음·품절·결제·배송 출발은 방의 주문 전체에 한 번에 적용되고, 영수증·문 앞 완료는 연 주문에만 적용된다. `splitRoom.status` 는 가장 덜 진행된 주문의 상태라서 모든 배송지를 마쳐야 `COMPLETED` 다. 품절이면 방의 주문을 모두 취소하고 방도 `CANCELED` 가 된다. 소분 주문은 상품 누적 주문 수를 올리지 않는다.
 
 ---
 
@@ -256,7 +278,7 @@ sequenceDiagram
 ```
 
 - 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼는 회원권 심사 결과(알림함 + FCM)와 새 주문(FCM 만)을 받는다.
-- 새 주문(`notifyNewOrder`)은 회원권 승인이 유효하고 FCM 토큰이 있는 쇼퍼 모두에게 간다. 수락·고객 취소로 주문이 목록에서 빠지면 같은 쇼퍼들에게 제목 없는 FCM 을 보내 목록만 다시 불러오게 한다(`refreshAvailableOrders`).
+- 새 주문(`notifyNewOrder`)은 회원권 승인이 유효하고 FCM 토큰이 있는 쇼퍼 모두에게 간다. 소분 주문은 만들 때가 아니라 방이 다 찰 때 한 번 간다. 수락·고객 취소·자동 취소로 주문이 목록에서 빠지면 같은 쇼퍼들에게 제목 없는 FCM 을 보내 목록만 다시 불러오게 한다(`refreshAvailableOrders`).
 - FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
 - 담음(`pick`)은 알림함에 남기지 않고 FCM 만 보낸다(`refreshOrder`).
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. `read` 는 `notification.read_at` 이 있으면 `true` 다.
@@ -387,7 +409,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
 | `product_description` | 상품 설명(코스트코 몰 설명에서 배송 안내를 뺀 글자). 설명이 있는 상품만 1줄 |
 | `product_notice` | 상품정보제공 고시 항목. 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 줄 |
-| `orders` | 주문: 상태, 배송지와 좌표, 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증 숫자(일치 품목 수·합계), 문 앞 사진 |
+| `orders` | 주문: 상태, 소분 방 번호(일반 주문은 NULL), 배송지와 좌표, 배송 날짜와 시간대(소분 주문은 시간대가 NULL), 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증 숫자(일치 품목 수·합계), 문 앞 사진 |
+| `split_room` | 소분 방: 매장, 상품, 방장, 제목, 방을 만든 때의 묶음 가격·낱개 수·개당 가격, 상태, 배송일, 모집 마감 |
 | `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태, 영수증 줄 금액(`receipt_price`) |
 | `order_status_history` | 상태 변경 기록(누가, 언제) |
 | `review` | 후기. 주문 품목당 1개(`uk_review_order_item`), 시드 후기는 `is_seed` |
@@ -399,7 +422,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `user_address` | 고객별 배송지. 최대 10개, 기본 배송지는 하나(`uk_user_address_default`) |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 11개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 13개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(뒤의 넷은 새 서버를 배포하기 전에 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 8). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
 
 ---
@@ -438,7 +462,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - |
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 |
 | A01 | `GET /api/catalog?version=` (최신이면 304) | - |
-| 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | 고객 |
+| 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 |
+| 소분 구매 | `GET /api/split-rooms/products`, `GET·POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` (앱 미연결) | 고객 |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (읽음·지우기는 본인 알림만) | 로그인 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` (찜하기·풀기는 여러 번 불러도 결과가 같다) | 고객 |
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 |
@@ -452,19 +477,22 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 배송지 목록을 더한 뒤 기준 26개 클래스 168개 모두 통과(로컬 Windows, 테스트 실행 시간 합계 약 150초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 소분 구매를 더한 뒤 기준 33개 클래스 243개 모두 통과(로컬 Windows, 약 200초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
 | 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
+| 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간대 마감, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
 | 단위 | `GmsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
 | 통합 | `AuthApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
+| 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간대, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, GMS 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다.
 - 통합 테스트의 로그인 사용자는 개발용 헤더(`X-User-Id`, `X-User-Role`)로 넣는다.
+- 날짜에 따라 결과가 바뀌는 테스트는 `TestClockConfig` 로 시계를 2026-12-22(화) 10시에 멈춘다.
 
 ---
 
@@ -473,6 +501,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 코드에서 `TODO` 로 검색한다 (2026-12-19 기준).
 
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
+- 앱이 주문에 배송 날짜와 시간대를 보내기 시작하면 필수로 바꾸기 (`CreateOrderRequestDto`, 2026-12-22 추가).
+- 앱 `ApiErrorCode` 에 `DELIVERY_SLOT_CLOSED` 와 소분 구매 코드 4개 추가를 요청하기 (`ErrorCode`, 2026-12-22 추가).
 - 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
 - 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
 - FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-86). 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다.
