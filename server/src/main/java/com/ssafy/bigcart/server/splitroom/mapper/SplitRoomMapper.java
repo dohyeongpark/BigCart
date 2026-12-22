@@ -58,4 +58,7 @@ public interface SplitRoomMapper {
 
     /** 전액 환불하고 취소한다. PLACED 이고 쇼퍼가 없을 때만 바뀐다. */
     int cancelOrder(@Param("orderId") long orderId, @Param("reason") OrderCancelReason reason);
+
+    /** 자동 취소를 확인할 방. 취소할지는 방을 잠근 뒤 SplitRoomSchedule 이 정한다. */
+    List<Long> selectAutoCancelCandidates(@Param("now") LocalDateTime now);
 }

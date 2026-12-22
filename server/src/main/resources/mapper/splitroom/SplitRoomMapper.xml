@@ -125,4 +125,14 @@
                refund_amount = approved_amount, final_amount = 0, canceled_at = NOW()
          WHERE id = #{orderId} AND status = 'PLACED' AND shopper_id IS NULL
     </update>
+
+    <!-- FULL 은 배송이 끝나도 FULL 로 남는다. PLACED 주문이 있는 방만 골라 끝난 방을 매분 다시 잠그지 않는다 -->
+    <select id="selectAutoCancelCandidates" resultType="long">
+        SELECT r.id
+          FROM split_room r
+         WHERE (r.status = 'OPEN' AND r.closes_at &lt;= #{now})
+            OR (r.status = 'FULL' AND r.delivery_date &lt;= DATE(#{now})
+                AND EXISTS (SELECT 1 FROM orders o WHERE o.split_room_id = r.id AND o.status = 'PLACED'))
+         ORDER BY r.id
+    </select>
 </mapper>

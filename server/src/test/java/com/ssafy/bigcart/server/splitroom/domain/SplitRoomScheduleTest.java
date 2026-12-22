@@ -2,8 +2,10 @@ package com.ssafy.bigcart.server.splitroom.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ssafy.bigcart.server.order.domain.OrderCancelReason;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -34,5 +36,20 @@ class SplitRoomScheduleTest {
         assertThat(SplitRoomSchedule.isRecruiting(SplitRoomStatus.OPEN, CLOSES_AT, CLOSES_AT)).isFalse();
         assertThat(SplitRoomSchedule.isRecruiting(SplitRoomStatus.FULL, CLOSES_AT, lastSecond)).isFalse();
         assertThat(SplitRoomSchedule.isRecruiting(SplitRoomStatus.CANCELED, CLOSES_AT, lastSecond)).isFalse();
+    }
+
+    @Test
+    void 안_찬_방은_모집_마감에_다_찬_방은_배송일_낮_12시에_자동_취소할_때가_된다() {
+        assertThat(reasonAt(SplitRoomStatus.OPEN, CLOSES_AT.minusSeconds(1))).isEmpty();
+        assertThat(reasonAt(SplitRoomStatus.OPEN, CLOSES_AT)).contains(OrderCancelReason.ROOM_NOT_FILLED);
+
+        assertThat(reasonAt(SplitRoomStatus.FULL, SATURDAY.atTime(11, 59, 59))).isEmpty();
+        assertThat(reasonAt(SplitRoomStatus.FULL, SATURDAY.atTime(12, 0))).contains(OrderCancelReason.NO_SHOPPER);
+
+        assertThat(reasonAt(SplitRoomStatus.CANCELED, SATURDAY.plusDays(1).atStartOfDay())).isEmpty();
+    }
+
+    private static Optional<OrderCancelReason> reasonAt(SplitRoomStatus status, LocalDateTime now) {
+        return SplitRoomSchedule.autoCancelReason(status, CLOSES_AT, SATURDAY, now);
     }
 }

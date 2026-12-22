@@ -12,6 +12,8 @@ import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import com.ssafy.bigcart.server.TestClock;
 import com.ssafy.bigcart.server.TestClockConfig;
 import com.ssafy.bigcart.server.notification.fcm.FcmSender;
+import com.ssafy.bigcart.server.splitroom.service.SplitRoomAutoCancelScheduler;
+import com.ssafy.bigcart.server.splitroom.service.SplitRoomService;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -40,9 +42,10 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 소분 방 API 통합 테스트 (실제 MySQL).
+ * 소분 방 API 와 자동 취소 통합 테스트 (실제 MySQL).
  * 시드: 고객 101~103 은 모두 웰컴 등급, 쇼퍼 3 은 승인됨. 상품 124 = 신라면 24,990원 30개 → 개당 900원.
  * 시계는 테스트마다 2026-12-22(화) 10시에서 시작한다. 그날 만든 방은 12-26(토)에 배송한다.
+ * 매분 도는 자동 취소도 같은 시계를 보므로, 마감 뒤로 옮긴 시계에서는 테스트보다 먼저 취소할 수 있다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -76,6 +79,12 @@ class SplitRoomApiIntegrationTest {
 
     @Autowired
     TransactionTemplate tx;
+
+    @Autowired
+    SplitRoomService service;
+
+    @Autowired
+    SplitRoomAutoCancelScheduler scheduler;
 
     @MockitoBean
     FcmSender fcmSender;
@@ -413,6 +422,101 @@ class SplitRoomApiIntegrationTest {
         assertThat(roomStatus(roomId)).isEqualTo("OPEN");
     }
 
+    @Test
+    void 자동_취소를_동시에_불러도_환불과_이력은_한_번만_남는다() throws Exception {
+        long roomId = newRoom();
+        long orderId = joined(MINA, roomId, 3);
+        clock.set(LocalDateTime.of(2026, 12, 26, 0, 0));
+        Callable<Boolean> autoCancel = () -> {
+            service.autoCancel(roomId);
+            return true;
+        };
+
+        atOnce(roomId, autoCancel, autoCancel);
+
+        assertRefunded(orderId, "ROOM_NOT_FILLED", null);
+        assertThat(notifications(orderId)).containsExactly("AUTO_CANCELED 주문이 취소됐어요");
+    }
+
+    // ---- 자동 취소 ----
+
+    @Test
+    void 마감까지_안_찬_방은_주문을_모두_전액_환불하고_두_번_돌아도_결과가_같다() {
+        long roomId = newRoom();
+        long emptyRoom = newRoom();
+        long first = joined(MINA, roomId, 20);
+        long second = joined(JUN, roomId, 9);
+        clock.set(LocalDateTime.of(2026, 12, 25, 23, 59, 59));
+        scheduler.cancelOverdueRooms();
+        assertThat(roomStatus(roomId)).isEqualTo("OPEN");
+
+        clock.set(LocalDateTime.of(2026, 12, 26, 0, 0));
+        scheduler.cancelOverdueRooms();
+        scheduler.cancelOverdueRooms();
+
+        assertThat(roomStatus(roomId)).isEqualTo("CANCELED");
+        assertThat(roomStatus(emptyRoom)).isEqualTo("CANCELED");
+        for (long orderId : List.of(first, second)) {
+            assertRefunded(orderId, "ROOM_NOT_FILLED", null);
+            assertThat(notifications(orderId)).containsExactly("AUTO_CANCELED 주문이 취소됐어요");
+        }
+        assertThat(jdbc.queryForObject("SELECT body FROM notification WHERE order_id = ?", String.class, first))
+                .contains("마감까지", "전액 환불");
+    }
+
+    @Test
+    void 다_찬_방은_배송일_낮_12시까지_수락이_없을_때만_취소된다() {
+        long waiting = newRoom();
+        long first = joined(MINA, waiting, 10);
+        long second = joined(JUN, waiting, 20);
+        long accepted = newRoom();
+        long acceptedOrder = joined(MINA, accepted, 30);
+        jdbc.update("UPDATE orders SET status = 'ASSIGNED', shopper_id = ? WHERE id = ?", SHOPPER, acceptedOrder);
+        clock.set(LocalDateTime.of(2026, 12, 26, 11, 59, 59));
+        scheduler.cancelOverdueRooms();
+        assertThat(roomStatus(waiting)).isEqualTo("FULL");
+
+        clock.set(LocalDateTime.of(2026, 12, 26, 12, 0));
+        scheduler.cancelOverdueRooms();
+        scheduler.cancelOverdueRooms();
+        // 목록에서 고른 뒤 잠그는 사이에 쇼퍼가 수락한 경우와 같다
+        service.autoCancel(accepted);
+
+        assertThat(roomStatus(waiting)).isEqualTo("CANCELED");
+        assertRefunded(first, "NO_SHOPPER", null);
+        assertRefunded(second, "NO_SHOPPER", null);
+        assertThat(jdbc.queryForObject("SELECT body FROM notification WHERE order_id = ? AND type = 'AUTO_CANCELED'",
+                String.class, second)).contains("쇼퍼가 없어", "전액 환불");
+        // 제목이 없는 메시지라 쇼퍼 앱은 새 주문 목록만 다시 불러온다
+        verify(fcmSender, timeout(2000)).send("shopper-device",
+                Map.of("type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(first)));
+        assertThat(roomStatus(accepted)).isEqualTo("FULL");
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, acceptedOrder))
+                .isEqualTo("ASSIGNED");
+    }
+
+    @Test
+    void 방_하나를_취소하지_못해도_그_방만_그대로_두고_나머지는_취소한다() {
+        long broken = newRoom();
+        long untouched = joined(MINA, broken, 3);
+        long brokenOrder = joined(JUN, broken, 3);
+        // 쇼퍼가 있는데 PLACED 인 주문은 취소할 수 없다. 실제로는 생기지 않는 값으로 실패를 만든다
+        jdbc.update("UPDATE orders SET shopper_id = ? WHERE id = ?", SHOPPER, brokenOrder);
+        long next = newRoom();
+        long nextOrder = joined(MINA, next, 3);
+        clock.set(LocalDateTime.of(2026, 12, 26, 0, 0));
+        try {
+            scheduler.cancelOverdueRooms();
+
+            assertRefunded(nextOrder, "ROOM_NOT_FILLED", null);
+            assertThat(roomStatus(broken)).isEqualTo("OPEN");
+            assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, untouched))
+                    .isEqualTo("PLACED");
+        } finally {
+            jdbc.update("UPDATE orders SET shopper_id = NULL WHERE id = ?", brokenOrder);
+        }
+    }
+
     // ---- 확인 ----
 
     private static void assertError(MvcTestResult result, HttpStatus status, String code) {
@@ -427,7 +531,7 @@ class SplitRoomApiIntegrationTest {
         }
     }
 
-    /** 전액 환불되고 취소 이력이 한 번만 남았는지. */
+    /** 전액 환불되고 취소 이력이 한 번만 남았는지. changedBy 가 null 이면 시스템이 취소한 것이다. */
     private void assertRefunded(long orderId, String reason, Long changedBy) {
         Map<String, Object> order = jdbc.queryForMap("SELECT * FROM orders WHERE id = ?", orderId);
         assertThat(order).containsEntry("status", "CANCELED").containsEntry("cancel_reason", reason)

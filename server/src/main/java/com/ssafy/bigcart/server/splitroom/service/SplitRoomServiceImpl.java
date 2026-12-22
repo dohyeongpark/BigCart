@@ -37,6 +37,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -196,6 +197,39 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         cancelMyOrder(user, room, OrderCancelReason.ROOM_LEFT);
     }
 
+    // ---- 자동 취소 ----
+
+    @Override
+    public void autoCancel(long roomId) {
+        SplitRoomRowDto room = mapper.lockRoom(roomId);
+        Optional<OrderCancelReason> due = SplitRoomSchedule.autoCancelReason(
+                room.getStatus(), room.getClosesAt(), room.getDeliveryDate(), LocalDateTime.now(clock));
+        if (due.isEmpty()) {
+            return;
+        }
+        OrderCancelReason reason = due.get();
+        List<SplitOrderRowDto> orders = mapper.selectPlacedOrders(roomId);
+        if (reason == OrderCancelReason.NO_SHOPPER && orders.isEmpty()) {
+            return; // 쇼퍼가 이미 맡았다
+        }
+        changeStatus(room, SplitRoomStatus.CANCELED);
+        for (SplitOrderRowDto order : orders) {
+            cancelOrder(order.id(), reason, null);
+            notificationService.notify(order.customerId(), NotificationType.AUTO_CANCELED, "주문이 취소됐어요",
+                    autoCancelMessage(reason), order.id());
+        }
+        if (reason == OrderCancelReason.NO_SHOPPER) {
+            notificationService.refreshAvailableOrders(orders.getFirst().id());
+        }
+    }
+
+    private static String autoCancelMessage(OrderCancelReason reason) {
+        String why = reason == OrderCancelReason.NO_SHOPPER
+                ? "배송일 낮 12시까지 수락한 쇼퍼가 없어 소분 주문이 취소됐어요"
+                : "마감까지 수량이 다 모이지 않아 소분 주문이 취소됐어요";
+        return why + " · 전액 환불돼요";
+    }
+
     // ---- 공통 확인 ----
 
     /** 방을 잠근 뒤 참여 현황을 읽는다. 순서를 바꾸면 기다리는 동안 앞사람이 넣은 주문을 못 센다. */
@@ -272,7 +306,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         notificationService.notifyOrderStatus(room.getMyOrderId(), OrderStatus.CANCELED);
     }
 
-    /** 전액 환불하고 이력을 남긴다. */
+    /** 전액 환불하고 이력을 남긴다. changedBy 가 null 이면 자동 취소다. */
     private void cancelOrder(long orderId, OrderCancelReason reason, Long changedBy) {
         if (mapper.cancelOrder(orderId, reason) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);

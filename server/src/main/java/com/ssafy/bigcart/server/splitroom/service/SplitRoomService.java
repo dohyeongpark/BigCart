@@ -11,7 +11,7 @@ import com.ssafy.bigcart.server.splitroom.dto.SplitRoomDto;
 import java.util.List;
 
 /**
- * 소분 구매 방. 모든 메서드는 고객(CUSTOMER)만 부를 수 있다.
+ * 소분 구매 방. autoCancel 을 뺀 모든 메서드는 고객(CUSTOMER)만 부를 수 있다.
  * 없는 방이면 NOT_FOUND, 모집이 끝난 방을 바꾸거나 금액을 물으면 SPLIT_ROOM_CLOSED.
  */
 public interface SplitRoomService {
@@ -41,4 +41,10 @@ public interface SplitRoomService {
 
     /** 내 주문을 취소하고 전액 환불한다. 참여하지 않았으면 NOT_FOUND. */
     void leave(AuthUser user, long roomId);
+
+    /**
+     * 취소할 때가 된 방이면 방을 닫고 남은 주문을 모두 전액 환불한다. 아니면 아무것도 바꾸지 않는다.
+     * SplitRoomAutoCancelScheduler 가 부른다. 여러 번 불러도 결과가 같다.
+     */
+    void autoCancel(long roomId);
 }
