@@ -28,5 +28,6 @@
 | [영수증 OCR 앱 적용](2026-12-17-receipt-ocr-app.md) | SCRUM-43, 45 | `d4a0a52` `200b7b0` |
 | [하네스: 한 번 고르기](2026-12-21-a01-plan-retrieve-select.md) | SCRUM-18, 19, 82 | `5d55817` `68ab2be` `654287d` `beabadd` `89c967e` `17a8efc` |
 | [모델이 쓴 이유 검사](2026-12-21-a01-model-reason-guard.md) | SCRUM-18 | `c35ea99` |
+| [추천 요청 넓히기: 상품 이름, 같은 거, 제철](2026-12-22-a01-recommend-similar-season.md) | SCRUM-18 | `63049d8` |
 
 모델별 측정은 [온디바이스 최종 요약](2026-12-17-ondevice-ai-final-summary.md)에서 찾는다. AI 기능을 고치면 배경, 변경 전/후, 이유, 확인, 포기한 것을 새 문서에 적고 이 표에 한 줄을 더한다. 측정하지 않은 값은 "측정 안 함"으로 적는다.
