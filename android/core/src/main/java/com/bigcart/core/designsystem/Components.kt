@@ -570,7 +570,9 @@ fun AddCartButton(added: Boolean, onClick: () -> Unit, modifier: Modifier = Modi
 
 /**
  * 피그마 ItemRow: 품목마다 테두리 카드. 품절도 이름은 그대로 두고 배지로만 알린다.
+ * 상품명은 규격까지 봐야 물건을 고를 수 있어서 자르지 않고 줄을 바꿔 끝까지 보여 준다.
  * [actions] 는 쇼퍼 장보기의 "담음 / 품절" 버튼처럼 카드 아래쪽에 붙는 영역.
+ * [onClick] 은 사진·이름 줄에만 걸어 [actions] 버튼 옆을 잘못 눌러도 화면이 넘어가지 않게 한다.
  */
 @Composable
 fun ItemRow(
@@ -582,16 +584,20 @@ fun ItemRow(
     trailing: (@Composable () -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
     imageUrl: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val thumb = if (badge == BadgeState.OutOfStock) art.copy(background = BcColor.ErrorSurface) else art
     Column(
         modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+        Row(
+            if (onClick != null) Modifier.clip(ThumbShape).clickable(onClickLabel = "상품 상세 보기", onClick = onClick) else Modifier,
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+        ) {
             ProductThumb(thumb, Modifier.size(48.dp), iconSize = 18, imageUrl = imageUrl)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = BcType.body15Regular, color = BcColor.Text)
                 Text(detail, style = BcType.caption12, color = BcColor.Sub)
             }
             when {
@@ -878,12 +884,14 @@ fun BcTextField(
     suffix: String? = null,
     isError: Boolean = false,
     supportingText: String? = null,
+    /** false 면 긴 값이 가려지지 않게 줄을 바꿔 보여 준다. */
+    singleLine: Boolean = true,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, style = BcType.body14Regular) },
-        singleLine = true,
+        singleLine = singleLine,
         textStyle = BcType.body15Regular,
         shape = RoundedCornerShape(BcRadius.button.dp),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,

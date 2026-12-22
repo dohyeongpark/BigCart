@@ -225,7 +225,7 @@ private fun NextItemCard(item: ShopperOrderItemDto, orderId: Long?, onClick: () 
             Column(Modifier.weight(1f)) {
                 Text(
                     if (item.quantity > 1) "${item.name} · ${item.quantity}개" else item.name,
-                    style = BcType.body14Medium, color = BcColor.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = BcType.body14Medium, color = BcColor.Text,
                 )
                 Text(
                     listOfNotNull(orderId?.let { "주문 #$it" }, item.zone).joinToString(" · "),

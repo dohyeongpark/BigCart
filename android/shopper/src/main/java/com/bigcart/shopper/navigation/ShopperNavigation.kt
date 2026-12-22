@@ -51,6 +51,8 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
         ShopperOrderScreen(
             onBack = back,
             onOpenReceipt = { navController.navigate(Route.ShopperReceipt(it)) },
+            // 상품 상세 화면은 고객 그래프(customerGraph)에 있고 같은 NavHost 라 경로만으로 연다.
+            onProduct = { navController.navigate(Route.ProductDetail(it, shopper = true)) { launchSingleTop = true } },
         )
     }
     composable<Route.ShopperReceipt> {

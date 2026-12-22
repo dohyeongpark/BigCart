@@ -24,7 +24,8 @@ sealed interface Route {
     // 고객
     @Serializable data object CustomerHome : Route
     @Serializable data class ProductList(val category: String? = null) : Route
-    @Serializable data class ProductDetail(val productId: Long) : Route
+    /** 상품 상세. 쇼퍼도 주문 품목에서 같은 화면을 연다([shopper] = true 면 찜·장바구니 담기를 숨긴다). */
+    @Serializable data class ProductDetail(val productId: Long, val shopper: Boolean = false) : Route
     @Serializable data object Cart : Route
     @Serializable data object Checkout : Route
     @Serializable data object OrderList : Route

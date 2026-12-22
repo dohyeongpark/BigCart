@@ -310,6 +310,12 @@ class CustomerScreenshotTest {
         shot("productDetail") { ProductDetailScreen({}, vm) }
     }
 
+    /** 쇼퍼가 주문 품목에서 연 상품 상세: 찜·장바구니 담기가 없다. */
+    @Test fun productDetail_shopper() {
+        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L, "shopper" to true)), Products(), DetailReviews(), cartRepo(emptyList()))
+        shot("productDetail_shopper") { ProductDetailScreen({}, vm) }
+    }
+
     @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection(), Products())) }
     @Test fun cart_partial() = shot("cart_partial") {
         CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L)) }, Orders(), StoreSelection(), Products()))

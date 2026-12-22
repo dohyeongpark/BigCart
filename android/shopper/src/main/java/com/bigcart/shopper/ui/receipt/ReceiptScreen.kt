@@ -960,7 +960,7 @@ private fun LineFormSheet(line: ReceiptLine?, actions: ReceiptActions, busy: Boo
     val cancel = if (line == null) actions.onCancelAdd else actions.onCancelEdit
     BcBottomSheet(onDismiss = cancel) {
         Text(if (line == null) "상품 추가" else "상품 정보 수정", style = BcType.title20, color = BcColor.Navy)
-        BcTextField(name, { name = it.take(MAX_NAME_LENGTH) }, label = "상품명")
+        BcTextField(name, { name = it.replace("\n", "").take(MAX_NAME_LENGTH) }, label = "상품명", singleLine = false)
         BcTextField(qty, { v -> qty = v.filter { it.isDigit() }.take(MAX_QTY_DIGITS) }, label = "수량", keyboardType = KeyboardType.Number)
         BcTextField(unit, { v -> unit = v.filter { it.isDigit() }.take(MAX_AMOUNT_DIGITS) }, label = "개당 가격", keyboardType = KeyboardType.Number, suffix = "원")
         Row(
