@@ -32,6 +32,7 @@
 | 12-21 | [하네스: 한 번 고르기](2026-12-21-a01-plan-retrieve-select.md) | SCRUM-18, 19, 82 | `5d55817` `68ab2be` `654287d` `beabadd` `89c967e` `17a8efc` |
 | 12-21 | [모델이 쓴 이유 검사](2026-12-21-a01-model-reason-guard.md) | SCRUM-18 | `c35ea99` |
 | 12-22 | [추천 요청 넓히기: 상품 이름, 같은 거, 제철](2026-12-22-a01-recommend-similar-season.md) | SCRUM-18 | `63049d8` |
+| 12-22 | [모델이 말뜻부터 읽는 대화](2026-12-22-a01-intent-first-chat.md) | SCRUM-18 | `d4068ab` |
 
 ### 영수증과 회원권 OCR
 
