@@ -1,10 +1,10 @@
 package com.bigcart.core.network.api
 
+import com.bigcart.core.network.dto.ChangeSplitItemsRequest
 import com.bigcart.core.network.dto.CreateOrderResponse
 import com.bigcart.core.network.dto.CreateSplitRoomRequest
 import com.bigcart.core.network.dto.JoinSplitRoomRequest
 import com.bigcart.core.network.dto.SplitProductDto
-import com.bigcart.core.network.dto.SplitQuantityRequest
 import com.bigcart.core.network.dto.SplitQuoteRequest
 import com.bigcart.core.network.dto.SplitQuoteResponse
 import com.bigcart.core.network.dto.SplitRoomDto
@@ -44,7 +44,7 @@ interface SplitRoomApi {
     suspend fun join(@Path("roomId") roomId: Long, @Body body: JoinSplitRoomRequest): CreateOrderResponse
 
     @PATCH("api/split-rooms/{roomId}/orders/me")
-    suspend fun changeQuantity(@Path("roomId") roomId: Long, @Body body: SplitQuantityRequest): SplitRoomDto
+    suspend fun changeItems(@Path("roomId") roomId: Long, @Body body: ChangeSplitItemsRequest): SplitRoomDto
 
     /** 나가기. 내 주문을 취소하고 전액 환불한다. */
     @DELETE("api/split-rooms/{roomId}/orders/me")

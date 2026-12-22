@@ -2,6 +2,8 @@ package com.ssafy.bigcart.server.shopper.mapper;
 
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderItemRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomItemRowDto;
+import com.ssafy.bigcart.server.shopper.dto.ShopperSplitRoomProductRowDto;
 import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -32,6 +34,18 @@ public interface ShopperOrderMapper {
     List<ShopperOrderRowDto> selectSplitRoomOrders(@Param("splitRoomIds") Collection<Long> splitRoomIds);
 
     List<ShopperOrderItemRowDto> selectItems(@Param("orderId") long orderId);
+
+    /**
+     * 소분 방에서 장 볼 품목. 상품마다 한 줄이고 수량은 묶음 1개, 가격은 묶음 가격이다.
+     * id 는 그 상품을 고른 주문 중 한 곳의 품목 id 다. 방의 같은 상품은 늘 함께 바뀌어 상태가 모두 같다.
+     */
+    List<ShopperOrderItemRowDto> selectSplitRoomItems(@Param("splitRoomId") long splitRoomId);
+
+    /** 여러 소분 방이 나누는 상품. */
+    List<ShopperSplitRoomProductRowDto> selectSplitRoomProducts(@Param("splitRoomIds") Collection<Long> splitRoomIds);
+
+    /** 여러 소분 방의 주문마다 나눠 줄 상품. 품절된 상품은 뺀다. */
+    List<ShopperSplitRoomItemRowDto> selectSplitRoomOrderItems(@Param("splitRoomIds") Collection<Long> splitRoomIds);
 
     /** 수락. PLACED 이고 아직 쇼퍼가 없을 때만 바뀐다(동시 수락은 한 명만 성공). */
     int assignShopper(@Param("orderId") long orderId, @Param("shopperId") long shopperId);
@@ -64,8 +78,7 @@ public interface ShopperOrderMapper {
                              @Param("receiptTotal") Integer receiptTotal);
 
     /** 품목의 영수증 금액을 덮어쓴다. null 이면 비운다. */
-    int updateItemReceiptPrice(@Param("orderId") long orderId, @Param("itemId") long itemId,
-                               @Param("receiptPrice") Integer receiptPrice);
+    int updateItemReceiptPrice(@Param("itemId") long itemId, @Param("receiptPrice") Integer receiptPrice);
 
     /** 상태 이력. changedBy 가 null 이면 시스템(자동 취소). */
     void insertStatusHistory(@Param("orderId") long orderId, @Param("status") String status,

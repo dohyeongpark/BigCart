@@ -44,8 +44,8 @@ class SmallCheckoutTest {
     private class Server(private val fake: FakeGroupBuyRepository) : GroupBuyRepository by fake {
         var placed: Pair<String, LatLng>? = null
         var failWith: ApiErrorCode? = null
-        override suspend fun quote(roomId: Long, quantity: Int, at: LatLng?): Result<SplitQuote> =
-            fake.quote(roomId, quantity, at).map { if (at != null && at.latitude > 37) it.copy(deliveryAvailable = false) else it }
+        override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, at: LatLng?): Result<SplitQuote> =
+            fake.quote(roomId, quantities, at).map { if (at != null && at.latitude > 37) it.copy(deliveryAvailable = false) else it }
         override suspend fun placeSmallOrder(address: String, at: LatLng): Result<Long> {
             failWith?.let { return Result.failure(ApiException(it)) }
             placed = address to at
@@ -53,10 +53,11 @@ class SmallCheckoutTest {
         }
     }
 
+    private val ramen3 = mapOf(FakeGroupBuyData.ramen.id to 3)
     private val server = Server(FakeGroupBuyRepository(FakeProductRepository(), {}))
 
     private suspend fun TestScope.vm(vararg saved: AddressDto): SmallCheckoutViewModel {
-        server.putSmallCart(1, 3).getOrThrow()
+        server.putSmallCart(1, ramen3).getOrThrow()
         return SmallCheckoutViewModel(server, Addresses(*saved)) { address ->
             when {
                 address.startsWith("서울") -> LatLng(37.5, 127.0)
@@ -69,7 +70,7 @@ class SmallCheckoutTest {
     @Test fun `기본 배송지로 바로 결제할 수 있고 시간은 고르지 않는다`() = runTest(dispatcher) {
         val vm = vm(home, far)
         assertEquals(1L, vm.state.value.selected?.id)
-        assertEquals(FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, 3), vm.state.value.quote)
+        assertEquals(FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, ramen3), vm.state.value.quote)
         vm.place(); vm.place()
         advanceUntilIdle()
         assertNotNull(vm.state.value.placedOrderId)

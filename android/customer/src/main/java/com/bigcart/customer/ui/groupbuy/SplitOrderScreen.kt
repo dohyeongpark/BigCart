@@ -119,7 +119,7 @@ fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: (
     }
 }
 
-private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8), 5000, "2026-12-22T14:00:00")
+private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.withMine(FakeGroupBuyData.ramenRoom, mapOf(FakeGroupBuyData.ramen.id to 8)), 5000, "2026-12-22T14:00:00")
 
 @Preview(showBackground = true, heightDp = 800, name = "소분 구매 접수")
 @Composable

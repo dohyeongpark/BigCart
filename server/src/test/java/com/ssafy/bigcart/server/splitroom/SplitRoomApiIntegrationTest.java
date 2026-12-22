@@ -17,6 +17,7 @@ import com.ssafy.bigcart.server.splitroom.service.SplitRoomService;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -44,7 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 소분 방 API 와 자동 취소 통합 테스트 (실제 MySQL).
- * 시드: 고객 101~103 은 모두 웰컴 등급, 쇼퍼 3 은 승인됨. 상품 124 = 신라면 24,990원 30개 → 개당 900원.
+ * 시드: 고객 101~103 은 모두 웰컴 등급, 쇼퍼 3 은 승인됨.
+ * 상품 124 = 신라면 24,990원 30개 → 개당 900원, 상품 134 = 참치 10개 → 개당 2,400원.
  * 시계는 테스트마다 2026-12-22(화) 10시에서 시작한다. 그날 만든 방은 12-26(토)에 배송한다.
  * 매분 도는 자동 취소도 같은 시계를 보므로, 마감 뒤로 옮긴 시계에서는 테스트보다 먼저 취소할 수 있다.
  */
@@ -58,6 +60,7 @@ class SplitRoomApiIntegrationTest {
     static final long JUN = 103;
     static final long SHOPPER = 3;
     static final long RAMEN = 124;
+    static final long TUNA = 134;
     static final long SALMON = 190;
     /** 대구점에서 약 1.3km 떨어진 배송지 */
     static final String NEAR = "\"address\":\"대구광역시 북구 복현로 100\",\"latitude\":35.8945,\"longitude\":128.6205";
@@ -130,12 +133,14 @@ class SplitRoomApiIntegrationTest {
         String room = """
                 {"id": %d, "title": "라면 한 봉지도 좋아요", "status": "OPEN",
                  "store": {"id": 1, "name": "코스트코 대구점"},
-                 "product": {"id": 124, "name": "농심 신라면 120g x 30개", "spec": "120g x 30개",
-                             "imageUrl": "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg",
-                             "bundlePrice": 24990, "bundleCount": 30, "unitPrice": 900},
-                 "memberCount": 0, "collectedCount": 0, "deliveryFee": 3500,
+                 "products": [{"product": {
+                                   "id": 124, "name": "농심 신라면 120g x 30개", "spec": "120g x 30개",
+                                   "imageUrl": "https://www.costco.co.kr/medias/sys_master/images/he9/h9a/9867844190238.jpg",
+                                   "bundlePrice": 24990, "bundleCount": 30, "unitPrice": 900},
+                               "collectedCount": 0, "myQuantity": 0}],
+                 "memberCount": 0, "deliveryFee": 3500,
                  "deliveryDate": "2026-12-26", "closesAt": "2026-12-26T00:00:00",
-                 "isHost": true, "myOrderId": null, "myQuantity": null}""".formatted(roomId);
+                 "isHost": true, "myOrderId": null}""".formatted(roomId);
         assertThat(created).bodyJson().isStrictlyEqualTo(room);
         assertThat(getRoom(HOST, roomId)).hasStatusOk().bodyJson().isStrictlyEqualTo(room);
         assertThat(getRoom(MINA, roomId)).hasStatusOk().bodyJson().extractingPath("$.isHost").isEqualTo(false);
@@ -161,7 +166,7 @@ class SplitRoomApiIntegrationTest {
     void 나눌_수_없는_상품이나_없는_매장으로는_방을_못_만들고_쇼퍼는_쓸_수_없다() {
         assertError(createRoom(HOST, "연어 나눠요", SALMON), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
         assertError(createRoom(HOST, "없는 상품", 999999), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
-        assertError(send(HttpMethod.POST, HOST, "/api/split-rooms", "{\"storeId\":99,\"productId\":124}"),
+        assertError(send(HttpMethod.POST, HOST, "/api/split-rooms", "{\"storeId\":99,\"productIds\":[124]}"),
                 HttpStatus.NOT_FOUND, "NOT_FOUND");
         assertError(mvc.get().uri("/api/split-rooms").header("X-User-Id", SHOPPER)
                 .header("X-User-Role", "SHOPPER").exchange(), HttpStatus.FORBIDDEN, "FORBIDDEN");
@@ -173,8 +178,8 @@ class SplitRoomApiIntegrationTest {
         jdbc.update("UPDATE product SET price = 45000 WHERE id = ?", RAMEN);
         try {
             assertThat(getRoom(MINA, roomId)).hasStatusOk().bodyJson().satisfies(json -> {
-                json.assertThat().extractingPath("$.product.bundlePrice").isEqualTo(24990);
-                json.assertThat().extractingPath("$.product.unitPrice").isEqualTo(900);
+                json.assertThat().extractingPath("$.products[0].product.bundlePrice").isEqualTo(24990);
+                json.assertThat().extractingPath("$.products[0].product.unitPrice").isEqualTo(900);
             });
             assertThat(quote(MINA, roomId, 3, "")).hasStatusOk().bodyJson()
                     .extractingPath("$.itemsAmount").isEqualTo(2700);
@@ -202,7 +207,7 @@ class SplitRoomApiIntegrationTest {
             json.assertThat().extractingPath("$[*].id").asArray()
                     .containsSubsequence((int) newer, (int) older, (int) full)
                     .doesNotContain((int) deleted, (int) expired, (int) delivered);
-            json.assertThat().extractingPath("$[?(@.id == " + full + ")].myQuantity").asArray().containsExactly(30);
+            json.assertThat().extractingPath("$[?(@.id == " + full + ")].products[0].myQuantity").asArray().containsExactly(30);
         });
         assertThat(getRoom(MINA, deleted)).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("CANCELED");
         assertError(getRoom(MINA, 999999), HttpStatus.NOT_FOUND, "NOT_FOUND");
@@ -225,6 +230,114 @@ class SplitRoomApiIntegrationTest {
         assertError(deleteRoom(HOST, roomId), HttpStatus.CONFLICT, "SPLIT_ROOM_CLOSED");
     }
 
+    // ---- 상품이 여러 개인 방 ----
+
+    @Test
+    void 방에_상품을_5개까지_담고_고른_순서대로_보여_준다() {
+        assertThat(createRoom(HOST, "같이 사요", TUNA, RAMEN)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.products[*].product.id").asArray().containsExactly(134, 124);
+            json.assertThat().extractingPath("$.products[*].product.unitPrice").asArray().containsExactly(2400, 900);
+        });
+
+        List<Long> splittable = jdbc.queryForList(
+                "SELECT id FROM product WHERE share_unit_count IS NOT NULL ORDER BY id LIMIT 6", Long.class);
+        assertThat(createRoom(HOST, "다섯 개", ids(splittable.subList(0, 5)))).hasStatusOk();
+        assertError(createRoom(HOST, "여섯 개", ids(splittable)), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertError(createRoom(HOST, "없음"), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertError(createRoom(HOST, "같은 상품", RAMEN, RAMEN), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        int before = roomCount();
+        assertError(createRoom(HOST, "연어도", RAMEN, SALMON), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertThat(roomCount()).isEqualTo(before);
+    }
+
+    @Test
+    void 참여자는_원하는_상품만_골라_한_번에_주문하고_상품마다_남은_수량을_센다() {
+        long roomId = newRoom(RAMEN, TUNA);
+        joinedWith(HOST, roomId, item(TUNA, 7));
+
+        // 900 × 3 + 2,400 × 2 = 7,500, 수수료 750 → 800, 배달비는 상품 수와 상관없이 한 번
+        String both = item(TUNA, 2) + "," + item(RAMEN, 3);
+        assertThat(quoteItems(MINA, roomId, both, "")).hasStatusOk().bodyJson().isStrictlyEqualTo("""
+                {"items": [{"productId": 124, "quantity": 3, "unitPrice": 900, "amount": 2700},
+                           {"productId": 134, "quantity": 2, "unitPrice": 2400, "amount": 4800}],
+                 "itemsAmount": 7500, "serviceFee": 800, "deliveryFee": 3500, "totalAmount": 11800,
+                 "deliveryAvailable": true, "deliveryUnavailableReason": null}""");
+        long orderId = joinedWith(MINA, roomId, both);
+
+        assertThat(orderItems(orderId)).containsExactly("124 x3", "134 x2");
+        assertThat(jdbc.queryForObject("SELECT approved_amount FROM orders WHERE id = ?", Integer.class, orderId))
+                .isEqualTo(11800);
+        assertThat(getRoom(MINA, roomId)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.memberCount").isEqualTo(2);
+            json.assertThat().extractingPath("$.products[*].collectedCount").asArray().containsExactly(3, 9);
+            json.assertThat().extractingPath("$.products[*].myQuantity").asArray().containsExactly(3, 2);
+        });
+        // 라면은 27개 남았어도 참치는 1개뿐이다
+        assertError(joinItems(JUN, roomId, item(RAMEN, 1) + "," + item(TUNA, 2)),
+                HttpStatus.CONFLICT, "SPLIT_QUANTITY_EXCEEDED");
+        assertError(joinItems(JUN, roomId, ""), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertError(joinItems(JUN, roomId, item(354, 1)), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertError(joinItems(JUN, roomId, item(RAMEN, 1) + "," + item(RAMEN, 1)),
+                HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertThat(getRoom(MINA, roomId)).hasStatusOk().bodyJson().extractingPath("$.memberCount").isEqualTo(2);
+    }
+
+    @Test
+    void 상품을_더하거나_빼서_고치면_품목과_금액이_함께_바뀐다() {
+        long roomId = newRoom(RAMEN, TUNA);
+        long orderId = joinedWith(MINA, roomId, item(RAMEN, 3));
+
+        assertThat(changeItems(MINA, roomId, item(RAMEN, 1) + "," + item(TUNA, 4))).hasStatusOk().bodyJson()
+                .extractingPath("$.products[*].myQuantity").asArray().containsExactly(1, 4);
+        assertThat(orderItems(orderId)).containsExactly("124 x1", "134 x4");
+
+        assertThat(changeItems(MINA, roomId, item(TUNA, 10))).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.products[*].collectedCount").asArray().containsExactly(0, 10);
+            json.assertThat().extractingPath("$.status").isEqualTo("OPEN");
+        });
+        assertThat(orderItems(orderId)).containsExactly("134 x10");
+        // 2,400 × 10 = 24,000, 수수료 2,400, 배달비 3,500
+        assertThat(jdbc.queryForMap("SELECT item_amount, fee, approved_amount FROM orders WHERE id = ?", orderId))
+                .containsEntry("item_amount", 24000).containsEntry("fee", 2400).containsEntry("approved_amount", 29900);
+
+        assertError(changeItems(MINA, roomId, item(TUNA, 11)), HttpStatus.CONFLICT, "SPLIT_QUANTITY_EXCEEDED");
+        assertError(changeItems(MINA, roomId, ""), HttpStatus.BAD_REQUEST, "INVALID_INPUT");
+        assertThat(orderItems(orderId)).containsExactly("134 x10");
+    }
+
+    @Test
+    void 모든_상품이_다_차야_모집이_끝나고_하나만_차면_계속_모집한다() {
+        long roomId = newRoom(RAMEN, TUNA);
+        long first = joinedWith(MINA, roomId, item(RAMEN, 30));
+        assertThat(roomStatus(roomId)).isEqualTo("OPEN");
+        assertThat(leave(MINA, roomId)).hasStatus(HttpStatus.NO_CONTENT);
+        assertRefunded(first, "ROOM_LEFT", MINA);
+        long second = joinedWith(MINA, roomId, item(RAMEN, 30));
+
+        long last = joinedWith(JUN, roomId, item(TUNA, 10));
+
+        assertThat(roomStatus(roomId)).isEqualTo("FULL");
+        verify(fcmSender, timeout(2000)).send(eq("shopper-device"), argThat(data ->
+                String.valueOf(second).equals(data.get("orderId")) && data.containsKey("body")
+                        && data.get("body").contains("코스트코 대구점 · 상품 2개")));
+        assertThat(notifications(last)).containsExactly("STATUS_CHANGED 소분 방이 다 찼어요");
+        assertClosed(roomId);
+    }
+
+    @Test
+    void 마감까지_한_상품이라도_안_차면_다_찬_상품만_산_사람도_전액_환불한다() {
+        long roomId = newRoom(RAMEN, TUNA);
+        long ramenOrder = joinedWith(MINA, roomId, item(RAMEN, 30));
+        long tunaOrder = joinedWith(JUN, roomId, item(TUNA, 9));
+
+        clock.set(LocalDateTime.of(2026, 12, 26, 0, 0));
+        scheduler.cancelOverdueRooms();
+
+        assertThat(roomStatus(roomId)).isEqualTo("CANCELED");
+        assertRefunded(ramenOrder, "ROOM_NOT_FILLED", null);
+        assertRefunded(tunaOrder, "ROOM_NOT_FILLED", null);
+    }
+
     // ---- 참여 · 수량 수정 · 나가기 ----
 
     @Test
@@ -233,7 +346,8 @@ class SplitRoomApiIntegrationTest {
 
         // 상품 900 × 3 = 2,700, 수수료 270 → 300, 배달비 3,500 → 6,500
         assertThat(quote(MINA, roomId, 3, "," + NEAR)).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                {"quantity": 3, "itemsAmount": 2700, "serviceFee": 300, "deliveryFee": 3500, "totalAmount": 6500,
+                {"items": [{"productId": 124, "quantity": 3, "unitPrice": 900, "amount": 2700}],
+                 "itemsAmount": 2700, "serviceFee": 300, "deliveryFee": 3500, "totalAmount": 6500,
                  "deliveryAvailable": true, "deliveryUnavailableReason": null}""");
         long orderId = joined(MINA, roomId, 3);
 
@@ -250,9 +364,9 @@ class SplitRoomApiIntegrationTest {
                 .containsEntry("quantity", 3).containsEntry("unit_price", 900);
         assertThat(getRoom(MINA, roomId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.memberCount").isEqualTo(1);
-            json.assertThat().extractingPath("$.collectedCount").isEqualTo(3);
+            json.assertThat().extractingPath("$.products[0].collectedCount").isEqualTo(3);
             json.assertThat().extractingPath("$.myOrderId").isEqualTo((int) orderId);
-            json.assertThat().extractingPath("$.myQuantity").isEqualTo(3);
+            json.assertThat().extractingPath("$.products[0].myQuantity").isEqualTo(3);
         });
         assertThat(getRoom(JUN, roomId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.memberCount").isEqualTo(1);
@@ -315,8 +429,8 @@ class SplitRoomApiIntegrationTest {
                     .extractingPath("$.deliveryFee").isEqualTo(4500);
 
             assertThat(changeQuantity(MINA, roomId, 20)).hasStatusOk().bodyJson().satisfies(json -> {
-                json.assertThat().extractingPath("$.myQuantity").isEqualTo(20);
-                json.assertThat().extractingPath("$.collectedCount").isEqualTo(25);
+                json.assertThat().extractingPath("$.products[0].myQuantity").isEqualTo(20);
+                json.assertThat().extractingPath("$.products[0].collectedCount").isEqualTo(25);
                 json.assertThat().extractingPath("$.status").isEqualTo("OPEN");
             });
         } finally {
@@ -349,7 +463,7 @@ class SplitRoomApiIntegrationTest {
         long second = joined(MINA, roomId, 4);
         assertThat(getRoom(MINA, roomId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.memberCount").isEqualTo(2);
-            json.assertThat().extractingPath("$.collectedCount").isEqualTo(6);
+            json.assertThat().extractingPath("$.products[0].collectedCount").isEqualTo(6);
             json.assertThat().extractingPath("$.myOrderId").isEqualTo((int) second);
         });
     }
@@ -627,10 +741,35 @@ class SplitRoomApiIntegrationTest {
         }
     }
 
-    private long newRoom() {
-        MvcTestResult created = createRoom(HOST, "라면 나눠요", RAMEN);
+    private long newRoom(long... productIds) {
+        MvcTestResult created = createRoom(HOST, "라면 나눠요", productIds.length == 0 ? new long[] {RAMEN} : productIds);
         assertThat(created).hasStatusOk();
         return idOf(created, "$.id");
+    }
+
+    private int roomCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM split_room", Integer.class);
+    }
+
+    /** 주문의 품목을 "상품 x수량" 으로, 저장한 순서대로. */
+    private List<String> orderItems(long orderId) {
+        return jdbc.queryForList("SELECT CONCAT(product_id, ' x', quantity) FROM order_item WHERE order_id = ? ORDER BY id",
+                String.class, orderId);
+    }
+
+    private static long[] ids(List<Long> productIds) {
+        return productIds.stream().mapToLong(Long::longValue).toArray();
+    }
+
+    /** 요청의 items 한 줄. */
+    private static String item(long productId, int quantity) {
+        return "{\"productId\":" + productId + ",\"quantity\":" + quantity + "}";
+    }
+
+    private long joinedWith(long userId, long roomId, String items) {
+        MvcTestResult result = joinItems(userId, roomId, items);
+        assertThat(result).hasStatusOk();
+        return idOf(result, "$.orderId");
     }
 
     private long joined(long userId, long roomId, int quantity) {
@@ -644,9 +783,9 @@ class SplitRoomApiIntegrationTest {
         return JsonPath.<Number>read(body, path).longValue();
     }
 
-    private MvcTestResult createRoom(long userId, String title, long productId) {
+    private MvcTestResult createRoom(long userId, String title, long... productIds) {
         return send(HttpMethod.POST, userId, "/api/split-rooms",
-                "{\"title\":\"" + title + "\",\"storeId\":1,\"productId\":" + productId + "}");
+                "{\"title\":\"" + title + "\",\"storeId\":1,\"productIds\":" + Arrays.toString(productIds) + "}");
     }
 
     private MvcTestResult getRoom(long userId, long roomId) {
@@ -657,23 +796,40 @@ class SplitRoomApiIntegrationTest {
         return send(HttpMethod.DELETE, userId, "/api/split-rooms/" + roomId, null);
     }
 
+    /** 라면 quantity 개의 금액. */
     private MvcTestResult quote(long userId, long roomId, int quantity, String destination) {
+        return quoteItems(userId, roomId, item(RAMEN, quantity), destination);
+    }
+
+    private MvcTestResult quoteItems(long userId, long roomId, String items, String destination) {
         return send(HttpMethod.POST, userId, "/api/split-rooms/" + roomId + "/quote",
-                "{\"quantity\":" + quantity + destination + "}");
+                "{\"items\":[" + items + "]" + destination + "}");
     }
 
     private MvcTestResult join(long userId, long roomId, int quantity) {
-        return join(userId, roomId, quantity, NEAR);
+        return join(userId, roomId, item(RAMEN, quantity), NEAR);
     }
 
     private MvcTestResult join(long userId, long roomId, int quantity, String destination) {
+        return join(userId, roomId, item(RAMEN, quantity), destination);
+    }
+
+    private MvcTestResult joinItems(long userId, long roomId, String items) {
+        return join(userId, roomId, items, NEAR);
+    }
+
+    private MvcTestResult join(long userId, long roomId, String items, String destination) {
         return send(HttpMethod.POST, userId, "/api/split-rooms/" + roomId + "/orders",
-                "{\"quantity\":" + quantity + "," + destination + ",\"requestNote\":\"벨 눌러 주세요\"}");
+                "{\"items\":[" + items + "]," + destination + ",\"requestNote\":\"벨 눌러 주세요\"}");
     }
 
     private MvcTestResult changeQuantity(long userId, long roomId, int quantity) {
+        return changeItems(userId, roomId, item(RAMEN, quantity));
+    }
+
+    private MvcTestResult changeItems(long userId, long roomId, String items) {
         return send(HttpMethod.PATCH, userId, "/api/split-rooms/" + roomId + "/orders/me",
-                "{\"quantity\":" + quantity + "}");
+                "{\"items\":[" + items + "]}");
     }
 
     private MvcTestResult leave(long userId, long roomId) {

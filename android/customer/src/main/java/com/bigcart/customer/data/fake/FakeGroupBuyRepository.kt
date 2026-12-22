@@ -12,7 +12,10 @@ import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.groupbuy.SplitQuoteItem
 import com.bigcart.customer.data.groupbuy.SplitRoom
+import com.bigcart.customer.data.groupbuy.SplitRoomItem
+import com.bigcart.customer.data.groupbuy.MAX_SPLIT_PRODUCTS
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.data.groupbuy.toSplitProductOrNull
 import com.bigcart.customer.data.location.LatLng
@@ -22,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,14 +54,31 @@ object FakeGroupBuyData {
     val yogurt = product(9002, "무가당 그릭요거트", "400g x 6", 21_990, 6)
     val products = listOf(ramen, yogurt)
 
-    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, ramen, 4, DELIVERY_FEE_PER_MEMBER, deliveryDate = LocalDate.of(2026, 12, 26))
-    val yogurtRoom = SplitRoom(2, "그릭요거트 같이 나눠요", costcoInnovation, yogurt, 3, DELIVERY_FEE_PER_MEMBER, deliveryDate = LocalDate.of(2026, 12, 26))
+    val ramenRoom = SplitRoom(1, "라면 한 봉지도 좋아요", costco, listOf(SplitRoomItem(ramen, 4)), DELIVERY_FEE_PER_MEMBER, deliveryDate = LocalDate.of(2026, 12, 26))
+    val yogurtRoom = SplitRoom(2, "그릭요거트 같이 나눠요", costcoInnovation, listOf(SplitRoomItem(yogurt, 3)), DELIVERY_FEE_PER_MEMBER, deliveryDate = LocalDate.of(2026, 12, 26))
+    /** 상품이 두 개인 방. */
+    val duoRoom = SplitRoom(
+        3, "라면이랑 요거트 나눠요", costco, listOf(SplitRoomItem(ramen, 5), SplitRoomItem(yogurt, 2)), DELIVERY_FEE_PER_MEMBER,
+        deliveryDate = LocalDate.of(2026, 12, 26),
+    )
 
-    fun quote(room: SplitRoom, quantity: Int): SplitQuote {
-        val items = room.mainProduct.unitPrice * quantity
+    /** [quantities] 를 상품 id → 내 수량으로 고친 방. 모인 수량도 내가 바꾼 만큼 달라진다. */
+    fun withMine(room: SplitRoom, quantities: Map<Long, Int>): SplitRoom {
+        val items = room.items.map {
+            val mine = quantities[it.product.id] ?: 0
+            it.copy(collectedCount = it.collectedCount - it.myQuantity + mine, myQuantity = mine)
+        }
+        return room.copy(items = items, status = if (items.all { it.remainingCount == 0 }) SplitRoomStatus.FULL else SplitRoomStatus.OPEN)
+    }
+
+    fun quote(room: SplitRoom, quantities: Map<Long, Int>): SplitQuote {
+        val lines = room.items.mapNotNull { item ->
+            quantities[item.product.id]?.let { SplitQuoteItem(item.product.id, it, item.product.unitPrice, item.product.unitPrice * it) }
+        }
+        val items = lines.sumOf { it.amount }
         val fee = fakeServiceFee(items)
         return SplitQuote(
-            quantity = quantity, itemsAmount = items, serviceFee = fee, deliveryFee = room.deliveryFeePerMember,
+            items = lines, itemsAmount = items, serviceFee = fee, deliveryFee = room.deliveryFeePerMember,
             members = 1, total = items + fee + room.deliveryFeePerMember,
         )
     }
@@ -87,11 +106,10 @@ object FakeGroupBuyData {
 
     /** 내 몫의 주문. 금액은 [quote] 값 그대로. */
     fun order(room: SplitRoom, orderId: Long, createdAt: String, address: String = ADDRESS): OrderDetailDto {
-        val q = quote(room, room.myQuantity)
-        val p = room.mainProduct
+        val q = quote(room, room.myQuantities)
         return OrderDetailDto(
             id = orderId, storeName = room.store.name, status = OrderStatus.PLACED,
-            items = listOf(OrderItemDto(p.id, p.fullName, room.myQuantity, p.unitPrice, ItemStatus.PENDING, imageUrl = p.imageUrl)),
+            items = room.linesOf(q).map { (p, line) -> OrderItemDto(p.id, p.fullName, line.quantity, line.unitPrice, ItemStatus.PENDING, imageUrl = p.imageUrl) },
             itemsAmount = q.itemsAmount, serviceFee = q.serviceFee, deliveryFee = q.deliveryFee, totalAmount = q.total,
             address = address, createdAt = createdAt,
         )
@@ -113,8 +131,8 @@ class FakeGroupBuyRepository @Inject constructor(
     internal var serverScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val orders = ConcurrentHashMap<Long, OrderDetailDto>()
 
-    private val _rooms = MutableStateFlow(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom))
-    override val rooms: Flow<List<SplitRoom>> = _rooms.asStateFlow()
+    private val _rooms = MutableStateFlow(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom, FakeGroupBuyData.duoRoom))
+    override val rooms: StateFlow<List<SplitRoom>> = _rooms.asStateFlow()
 
     private val _smallCart = MutableStateFlow<SmallCartItem?>(null)
     override val smallCart: StateFlow<SmallCartItem?> = _smallCart.asStateFlow()
@@ -136,9 +154,10 @@ class FakeGroupBuyRepository @Inject constructor(
         productRepo.getAllProducts(FakeGroupBuyData.costco.id, category = null, sort = null)
             .map { list -> list.mapNotNull { it.toSplitProductOrNull(FakeGroupBuyData::unitPriceOf) } }
 
-    override suspend fun createRoom(title: String, store: SplitStore, product: SplitProduct): Result<SplitRoom> = runCatching {
+    override suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom> = runCatching {
+        require(products.size in 1..MAX_SPLIT_PRODUCTS) { "상품은 ${MAX_SPLIT_PRODUCTS}개까지 담을 수 있어요." }
         delay(300)
-        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, product, 0, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER, isHost = true)
+        val room = SplitRoom(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, products.map { SplitRoomItem(it) }, FakeGroupBuyData.DELIVERY_FEE_PER_MEMBER, isHost = true)
         _rooms.update { listOf(room) + it }
         room
     }
@@ -146,17 +165,17 @@ class FakeGroupBuyRepository @Inject constructor(
     override suspend fun deleteRoom(roomId: Long): Result<Unit> = runCatching {
         check(find(roomId).isHost) { "내가 만든 방만 삭제할 수 있어요." }
         checkOpen(find(roomId))
-        check(find(roomId).run { collectedCount == myQuantity }) { "다른 참여자가 있어 방을 지울 수 없어요." }
+        check(find(roomId).items.all { it.collectedCount == it.myQuantity }) { "다른 참여자가 있어 방을 지울 수 없어요." }
         delay(300)
         _rooms.update { rooms -> rooms.filterNot { it.id == roomId } }
     }
 
-    override suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom> = runCatching {
+    override suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>): Result<SplitRoom> = runCatching {
         check(find(roomId).isJoined) { "참여하지 않은 방이에요." }
-        checkQuantity(find(roomId), quantity)
+        checkQuantities(find(roomId), quantities)
         checkOpen(find(roomId))
         delay(300)
-        setMyQuantity(roomId, quantity)
+        setMyQuantities(roomId, quantities)
         find(roomId)
     }
 
@@ -164,24 +183,26 @@ class FakeGroupBuyRepository @Inject constructor(
         check(find(roomId).isJoined) { "참여하지 않은 방이에요." }
         checkOpen(find(roomId))
         delay(300)
-        setMyQuantity(roomId, 0)
+        setMyQuantities(roomId, emptyMap())
     }
 
-    private fun checkQuantity(room: SplitRoom, quantity: Int) =
-        require(quantity in 1..room.maxMyQuantity) { "고를 수 있는 수량은 ${room.maxMyQuantity}개까지예요." }
+    private fun checkQuantities(room: SplitRoom, quantities: Map<Long, Int>) {
+        require(quantities.isNotEmpty()) { "상품을 한 개 이상 골라 주세요." }
+        quantities.forEach { (productId, quantity) ->
+            val item = requireNotNull(room.items.firstOrNull { it.product.id == productId }) { "이 방에 없는 상품이에요." }
+            require(quantity in 1..item.maxMyQuantity) { "고를 수 있는 수량은 ${item.maxMyQuantity}개까지예요." }
+        }
+    }
 
     private fun checkOpen(room: SplitRoom) = check(!room.isFull) { "모집이 끝난 방이에요." }
 
     private fun updateRoom(roomId: Long, change: (SplitRoom) -> SplitRoom) =
         _rooms.update { rooms -> rooms.map { if (it.id == roomId) change(it) else it } }
 
-    /** 내 수량을 바꾸면 바뀐 만큼 모인 수량도 달라진다. 다 모이면 모집을 끝내고 잠시 뒤 접수한다. */
-    private fun setMyQuantity(roomId: Long, quantity: Int) {
+    /** 모든 상품이 다 모이면 모집을 끝내고 잠시 뒤 접수한다. */
+    private fun setMyQuantities(roomId: Long, quantities: Map<Long, Int>) {
         checkOpen(find(roomId))
-        updateRoom(roomId) { r ->
-            val collected = r.collectedCount - r.myQuantity + quantity
-            r.copy(collectedCount = collected, myQuantity = quantity, status = if (collected == r.totalCount) SplitRoomStatus.FULL else SplitRoomStatus.OPEN)
-        }
+        updateRoom(roomId) { FakeGroupBuyData.withMine(it, quantities) }
         if (find(roomId).isFull) serverScope.launch { runOrder(roomId) }
     }
 
@@ -205,13 +226,13 @@ class FakeGroupBuyRepository @Inject constructor(
     override suspend fun splitOrder(roomId: Long): Result<OrderDetailDto> =
         runCatching { orders[roomId] ?: throw NoSuchElementException("아직 접수되지 않은 소분 구매예요.") }
 
-    override suspend fun quote(roomId: Long, quantity: Int, at: LatLng?): Result<SplitQuote> = runCatching {
+    override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, at: LatLng?): Result<SplitQuote> = runCatching {
         val room = find(roomId)
-        checkQuantity(room, quantity)
-        FakeGroupBuyData.quote(room, quantity)
+        checkQuantities(room, quantities)
+        FakeGroupBuyData.quote(room, quantities)
     }
 
-    override suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem> = quote(roomId, quantity).map { q ->
+    override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>): Result<SmallCartItem> = quote(roomId, quantities).map { q ->
         SmallCartItem(find(roomId), q).also { _smallCart.value = it }
     }
 
@@ -221,7 +242,7 @@ class FakeGroupBuyRepository @Inject constructor(
         val item = _smallCart.value ?: throw IllegalStateException("담은 소액 구매 상품이 없어요.")
         delay(300)
         placedAddress = address
-        setMyQuantity(item.room.id, item.quote.quantity)
+        setMyQuantities(item.room.id, item.quote.quantities)
         _smallCart.value = null
         nextOrderId++
     }

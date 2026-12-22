@@ -79,9 +79,9 @@ fun SplitInfoLine(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 묶음 수량이 다 모인 방에만 보이는 초록 글자. */
+/** 묶음 수량이 다 모인 방에만 보이는 초록 글자. 방은 아직 모집 중인데 상품 하나만 다 모였으면 [text] 를 바꿔 쓴다. */
 @Composable
-fun SplitFullLabel() = Text("모집 완료", style = BcType.label14, color = BcColor.SuccessText)
+fun SplitFullLabel(text: String = "모집 완료") = Text(text, style = BcType.label14, color = BcColor.SuccessText)
 
 /** 모인 수량 진행 바. 피그마: 파란 바 + 회색 트랙. */
 @Composable
@@ -120,12 +120,12 @@ fun SplitQuoteCard(quote: SplitQuote, modifier: Modifier = Modifier) = SplitCard
     SplitLine("예상 합계", quote.total.toWon(), valueColor = BcColor.Primary)
 }
 
-/** 피그마 SplitQuantity: "수량"  [−] n [+]. [max] 에 닿으면 + 비활성화, 1 이면 − 비활성화. */
+/** 피그마 SplitQuantity: "수량"  [−] n [+]. [min]·[max] 에 닿으면 그쪽 버튼이 비활성화된다. */
 @Composable
-fun SplitQuantityStepper(quantity: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SplitQuantityStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("수량", style = BcType.label14, color = BcColor.Navy, modifier = Modifier.weight(1f))
-        StepButton("−", enabled = quantity > 1) { onChange(quantity - 1) }
+        StepButton("−", enabled = quantity > min) { onChange(quantity - 1) }
         Text(quantity.toString(), style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.width(44.dp))
         StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
     }

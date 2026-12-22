@@ -38,6 +38,7 @@ import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.location.AddressLocator
 import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.data.repository.AddressRepository
@@ -105,9 +106,11 @@ fun ColumnScope.SmallCartBody(
         }
         Text("집으로 배달", style = BcType.label14, color = BcColor.Primary)
         SplitCard {
-            Text(item.room.mainProduct.fullName, style = BcType.title20, color = BcColor.Navy)
             Text(item.room.store.name, style = BcType.body14Regular, color = BcColor.Sub)
-            SplitLine("${item.room.mainProduct.unitPrice.toWon()} × ${item.quote.quantity}개", item.quote.itemsAmount.toWon())
+            item.room.linesOf(item.quote).forEach { (product, line) ->
+                Text(product.fullName, style = BcType.title20, color = BcColor.Navy)
+                SplitLine("${line.unitPrice.toWon()} × ${line.quantity}개", line.amount.toWon())
+            }
             BcButton("수량 변경", { onChangeQuantity(item.room.id) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
         }
         SplitQuoteCard(item.quote)
@@ -190,7 +193,7 @@ class SmallCheckoutViewModel @Inject constructor(
                 _state.update { it.copy(error = ADDRESS_NOT_FOUND) }
                 return@launch
             }
-            repo.quote(item.room.id, item.quote.quantity, point)
+            repo.quote(item.room.id, item.quote.quantities, point)
                 .onSuccess { q -> _state.update { it.copy(point = point, quote = q) } }
                 .onFailure { e -> _state.update { it.copy(error = e.userMessage()) } }
         }
@@ -296,8 +299,10 @@ fun SmallCheckoutContent(
                 style = BcType.caption12, color = BcColor.ErrorText,
             )
             SplitCard {
-                SplitLine(item.room.mainProduct.name, "${quote.quantity}개")
-                SplitLine("소분 단가", item.room.mainProduct.unitPrice.toWon())
+                item.room.linesOf(quote).forEach { (product, line) ->
+                    SplitLine(product.name, "${line.quantity}개")
+                    SplitLine("소분 단가", line.unitPrice.toWon())
+                }
             }
             SplitQuoteCard(quote)
             SplitNotice("수량이 다 모이면 주문을 접수해요", "모집이 끝날 때까지 다 모이지 않으면 자동으로 취소되고 전액 환불돼요.")
@@ -320,7 +325,21 @@ fun SmallCheckoutContent(
 // ---------------- 미리보기 ----------------
 
 private val previewAddress = SavedAddress(1, "집", "41585", "대구 북구 예시로 24", "302호", isDefault = true)
-private val previewItem get() = SmallCartItem(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, 1))
+private fun previewCart(room: SplitRoom, vararg quantities: Pair<Long, Int>) = SmallCartItem(room, FakeGroupBuyData.quote(room, mapOf(*quantities)))
+private val previewItem get() = previewCart(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.ramen.id to 1)
+private val previewDuo get() = previewCart(FakeGroupBuyData.duoRoom, FakeGroupBuyData.ramen.id to 2, FakeGroupBuyData.yogurt.id to 1)
+
+@Preview(showBackground = true, heightDp = 800, name = "소액 구매 · 상품 2종")
+@Composable
+private fun SmallCartDuoPreview() = BigCartTheme {
+    Column(Modifier.fillMaxSize()) { SmallCartBody(previewDuo, {}, {}, {}) }
+}
+
+@Preview(showBackground = true, heightDp = 900, name = "소액 주문서 · 상품 2종")
+@Composable
+private fun SmallCheckoutDuoPreview() = BigCartTheme {
+    SmallCheckoutContent(SmallCheckoutUiState(previewDuo, selected = previewAddress, quote = previewDuo.quote), {}, {})
+}
 
 @Preview(showBackground = true, heightDp = 700, name = "06 소액 구매 라면 1개")
 @Composable

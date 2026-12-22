@@ -178,7 +178,7 @@ class OrderDeliveryApiIntegrationTest {
         insertSplitOrder(insertRoom(), SECOND_CUSTOMER, 12, "PLACED");
 
         Map<String, Object> room = Map.of("roomId", (int) roomId, "title", "라면 한 봉지도 좋아요", "status", "OPEN",
-                "collectedCount", 9, "totalCount", 30, "closesAt", "2026-12-26T00:00:00");
+                "collectedCount", 9, "totalCount", 40, "closesAt", "2026-12-26T00:00:00");
         assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.splitRoom").isEqualTo(room);
             json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
@@ -201,11 +201,15 @@ class OrderDeliveryApiIntegrationTest {
     // ---- 도우미 ----
 
     private long insertRoom() {
-        return insert("""
-                INSERT INTO split_room (store_id, product_id, host_id, title, bundle_price, total_count, unit_price,
-                                        status, delivery_date, closes_at)
-                VALUES (1, 124, ?, '라면 한 봉지도 좋아요', 24990, 30, 900, 'OPEN', '2026-12-26', '2026-12-26 00:00:00')
+        long roomId = insert("""
+                INSERT INTO split_room (store_id, host_id, title, status, delivery_date, closes_at)
+                VALUES (1, ?, '라면 한 봉지도 좋아요', 'OPEN', '2026-12-26', '2026-12-26 00:00:00')
                 """, CUSTOMER);
+        jdbc.update("""
+                INSERT INTO split_room_product (split_room_id, product_id, bundle_price, bundle_count, unit_price)
+                VALUES (?, 124, 24990, 30, 900), (?, 134, 23990, 10, 2400)
+                """, roomId, roomId);
+        return roomId;
     }
 
     private long insertSplitOrder(long roomId, long customerId, int quantity, String status) {

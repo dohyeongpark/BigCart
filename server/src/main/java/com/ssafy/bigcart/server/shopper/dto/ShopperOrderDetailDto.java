@@ -13,8 +13,10 @@ import java.util.List;
  * @param lockerName  항상 null(보관함 없음). TODO: 앱에서 필드를 지우면 함께 제거
  * @param requestNote 고객 요청 사항(orders.request_note)
  * @param arrivedAt   장보기 시작(SHOPPING) 시각. 상태 이력에서 읽는다.
- * @param itemsAmount 주문 당시 상품 금액(orders.item_amount)
- * @param paidAmount  결제 완료 후 최종 결제 금액(orders.final_amount). 결제 전에는 null
+ * @param items       장 볼 상품. 소분 주문이면 방 전체에서 살 묶음(수량 1, 가격은 묶음 가격)이라 이 사람이 고르지 않은 상품도 있다
+ * @param itemsAmount 주문 당시 상품 금액(orders.item_amount). 소분 주문이면 방의 묶음 가격 합
+ * @param refundAmount 품절로 뺀 금액. 소분 주문이면 품절된 묶음 가격 합
+ * @param paidAmount  결제 완료 후 최종 결제 금액(orders.final_amount). 소분 주문이면 산 묶음 가격 합. 결제 전에는 null
  * @param receiptMatchCount 기기가 주문과 일치로 본 품목 수(서버는 검증하지 않고 기록만). 영수증 요약을 안 보냈으면 null
  * @param receiptTotal      기기가 읽은 영수증 합계(서버는 검증하지 않고 기록만). 없으면 null
  * @param storeLatitude     매장 위도. 앱이 매장 길 찾기·도착 알림에 쓴다. 도착 판정은 서버가 /arrive 에서 한다.

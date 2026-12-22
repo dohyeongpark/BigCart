@@ -3,6 +3,11 @@ package com.bigcart.shopper
 import androidx.compose.runtime.Composable
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.bigcart.core.network.dto.ShopperOrderItemDto
+import com.bigcart.core.network.dto.ShopperSplitRoomDto
+import com.bigcart.core.network.dto.ShopperSplitRoomItemDto
+import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
+import com.bigcart.core.network.dto.ShopperSplitRoomProductDto
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.shopper.data.fake.FakeShopperData
@@ -67,6 +72,7 @@ class ShopperScreenshotTest {
         splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries.take(1).map(FakeSplitDeliveryData::departed)))
     }
     @Test fun tab_delivery_split_second() = shot("tab_delivery_split_second") { splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries.drop(1))) }
+    @Test fun tab_delivery_split_duo() = shot("tab_delivery_split_duo") { splitDelivery(UiState.Success(listOf(FakeSplitDeliveryData.duo))) }
     @Test fun tab_delivery_split_empty() = shot("tab_delivery_split_empty") { splitDelivery(UiState.Success(emptyList())) }
     @Test fun tab_delivery_split_loading() = shot("tab_delivery_split_loading") { splitDelivery(UiState.Loading) }
     @Test fun tab_delivery_split_error() = shot("tab_delivery_split_error") { splitDelivery(UiState.Error("네트워크 연결을 확인해 주세요.")) }
@@ -93,6 +99,28 @@ class ShopperScreenshotTest {
     @Test fun order_placed() = shot("order_placed") { ShopperOrderContent(order(1025), onBack = {}) }
     @Test fun order_assigned() = shot("order_assigned") { ShopperOrderContent(order(1027), onBack = {}) }
     @Test fun order_shopping() = shot("order_shopping") { ShopperOrderContent(order(1024), onBack = {}) }
+    /** 상품이 두 개인 소분 구매 방의 장보기. */
+    private val splitShopping get() = order(1024).let { o ->
+        val ramen = ShopperSplitRoomItemDto(9001, "매운라면 250 × 12", 12)
+        val yogurt = ShopperSplitRoomItemDto(9002, "무가당 그릭요거트 400g x 6", 2)
+        o.copy(
+            items = listOf(
+                ShopperOrderItemDto(1, 9001, ramen.productName, 1, 25_000, "가공식품 구역", ItemStatus.PENDING),
+                ShopperOrderItemDto(2, 9002, yogurt.productName, 1, 21_990, "유제품 구역", ItemStatus.PENDING),
+            ),
+            itemsAmount = 46_990,
+            splitRoom = ShopperSplitRoomDto(
+                3, "라면이랑 요거트 나눠요", OrderStatus.SHOPPING,
+                listOf(ShopperSplitRoomProductDto(9001, ramen.productName, 25_000, 12), ShopperSplitRoomProductDto(9002, yogurt.productName, 21_990, 6)),
+                listOf(
+                    ShopperSplitRoomOrderDto(5006, "정○○", listOf(ramen, yogurt), "대구 북구 침산동 ○○아파트 101동", 900, OrderStatus.SHOPPING),
+                    ShopperSplitRoomOrderDto(5007, "한○○", listOf(yogurt.copy(quantity = 4)), "대구 북구 ○○로 24, 302호", 2_400, OrderStatus.SHOPPING),
+                ),
+            ),
+        )
+    }
+    @Test fun order_split_duo() = shot("order_split_duo") { ShopperOrderContent(splitShopping, onBack = {}) }
+    @Test fun order_split_duo_soldOut() = shot("order_split_duo_soldOut") { ShopperOrderContent(splitShopping, onBack = {}, initialSoldOutConfirm = 2) }
     @Test fun order_paid() = shot("order_paid") { ShopperOrderContent(order(1021), onBack = {}) }
     @Test fun order_delivering_door() = shot("order_delivering_door") { ShopperOrderContent(order(1018), onBack = {}) }
     @Test fun order_completed() = shot("order_completed") { ShopperOrderContent(order(1012), onBack = {}) }

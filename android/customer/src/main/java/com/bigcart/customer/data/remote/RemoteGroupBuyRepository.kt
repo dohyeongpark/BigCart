@@ -8,11 +8,12 @@ import com.bigcart.core.network.api.OrderApi
 import com.bigcart.core.network.api.ProductApi
 import com.bigcart.core.network.api.SplitRoomApi
 import com.bigcart.core.network.apiCall
+import com.bigcart.core.network.dto.ChangeSplitItemsRequest
 import com.bigcart.core.network.dto.CreateSplitRoomRequest
 import com.bigcart.core.network.dto.JoinSplitRoomRequest
 import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.SplitItemRequest
 import com.bigcart.core.network.dto.SplitProductDto
-import com.bigcart.core.network.dto.SplitQuantityRequest
 import com.bigcart.core.network.dto.SplitQuoteRequest
 import com.bigcart.core.network.dto.SplitQuoteResponse
 import com.bigcart.core.network.dto.SplitRoomDto
@@ -22,7 +23,9 @@ import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.groupbuy.SplitQuoteItem
 import com.bigcart.customer.data.groupbuy.SplitRoom
+import com.bigcart.customer.data.groupbuy.SplitRoomItem
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.data.location.LatLng
 import kotlinx.coroutines.CoroutineScope
@@ -95,23 +98,23 @@ class RemoteGroupBuyRepository internal constructor(
 
     override suspend fun products() = apiCall { api.getProducts().map { it.toSplitProduct() } }
 
-    override suspend fun createRoom(title: String, store: SplitStore, product: SplitProduct) =
-        apiCall { api.createRoom(CreateSplitRoomRequest(title, store.id, product.id)).toSplitRoom() }
+    override suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>) =
+        apiCall { api.createRoom(CreateSplitRoomRequest(title, store.id, products.map { it.id })).toSplitRoom() }
             .onSuccess { room -> changes.incrementAndGet(); _rooms.update { listOf(room) + it } }
 
     override suspend fun deleteRoom(roomId: Long) =
         apiCall { api.deleteRoom(roomId) }.onSuccess { changes.incrementAndGet(); _rooms.update { rooms -> rooms.filterNot { it.id == roomId } } }
 
-    override suspend fun changeMyQuantity(roomId: Long, quantity: Int) =
-        apiCall { api.changeQuantity(roomId, SplitQuantityRequest(quantity)).toSplitRoom() }.onSuccess { refresh() }
+    override suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>) =
+        apiCall { api.changeItems(roomId, ChangeSplitItemsRequest(quantities.toItems())).toSplitRoom() }.onSuccess { refresh() }
 
     override suspend fun leave(roomId: Long) = apiCall { api.leave(roomId) }.onSuccess { refresh() }
 
-    override suspend fun quote(roomId: Long, quantity: Int, at: LatLng?) =
-        apiCall { api.quote(roomId, SplitQuoteRequest(quantity, at?.latitude, at?.longitude)).toSplitQuote() }
+    override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, at: LatLng?) =
+        apiCall { api.quote(roomId, SplitQuoteRequest(quantities.toItems(), at?.latitude, at?.longitude)).toSplitQuote() }
 
-    override suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem> {
-        val quote = quote(roomId, quantity).getOrElse { return Result.failure(it) }
+    override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>): Result<SmallCartItem> {
+        val quote = quote(roomId, quantities).getOrElse { return Result.failure(it) }
         val room = _rooms.value.firstOrNull { it.id == roomId } ?: return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
         return Result.success(SmallCartItem(room, quote).also { _smallCart.value = it })
     }
@@ -119,7 +122,7 @@ class RemoteGroupBuyRepository internal constructor(
     override suspend fun placeSmallOrder(address: String, at: LatLng): Result<Long> {
         val item = _smallCart.value ?: return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
         return apiCall {
-            api.join(item.room.id, JoinSplitRoomRequest(item.quote.quantity, address, at.latitude, at.longitude)).orderId
+            api.join(item.room.id, JoinSplitRoomRequest(item.quote.quantities.toItems(), address, at.latitude, at.longitude)).orderId
         }.onSuccess { orderId ->
             myOrderIds[item.room.id] = orderId
             _smallCart.value = null
@@ -135,16 +138,19 @@ class RemoteGroupBuyRepository internal constructor(
     }
 }
 
+private fun Map<Long, Int>.toItems() = map { (productId, quantity) -> SplitItemRequest(productId, quantity) }
+
 private fun SplitProductDto.toSplitProduct() =
     SplitProduct(id, name, spec, bundlePrice, bundleCount, unitPrice, imageUrl = imageUrl)
 
 private fun SplitRoomDto.toSplitRoom(orderStatus: OrderStatus? = null) = SplitRoom(
-    id = id, title = title, store = SplitStore(store.id, store.name), mainProduct = product.toSplitProduct(),
-    collectedCount = collectedCount, deliveryFeePerMember = deliveryFee, status = status, deliveryDate = LocalDate.parse(deliveryDate),
-    isHost = isHost, myQuantity = myQuantity ?: 0, orderStatus = orderStatus,
+    id = id, title = title, store = SplitStore(store.id, store.name),
+    items = products.map { SplitRoomItem(it.product.toSplitProduct(), it.collectedCount, it.myQuantity) },
+    deliveryFeePerMember = deliveryFee, status = status, deliveryDate = LocalDate.parse(deliveryDate),
+    isHost = isHost, orderStatus = orderStatus,
 )
 
 private fun SplitQuoteResponse.toSplitQuote() = SplitQuote(
-    quantity, itemsAmount, serviceFee, deliveryFee, members = 1, total = totalAmount,
+    items.map { SplitQuoteItem(it.productId, it.quantity, it.unitPrice, it.amount) }, itemsAmount, serviceFee, deliveryFee, members = 1, total = totalAmount,
     deliveryAvailable = deliveryAvailable, deliveryUnavailableReason = deliveryUnavailableReason,
 )

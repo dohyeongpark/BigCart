@@ -23,12 +23,15 @@ import com.ssafy.bigcart.server.splitroom.domain.SplitRoomSchedule;
 import com.ssafy.bigcart.server.splitroom.domain.SplitRoomStatus;
 import com.ssafy.bigcart.server.splitroom.dto.CreateSplitRoomRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.JoinSplitRoomRequestDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitItemRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitOrderRowDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitProductDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitProductRowDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteItemDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteResponseDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitRoomDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitRoomProductRowDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitRoomRowDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto;
 import com.ssafy.bigcart.server.splitroom.mapper.SplitRoomMapper;
@@ -36,8 +39,14 @@ import com.ssafy.bigcart.server.stamp.service.StampService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,39 +85,43 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         return mapper.selectProducts().stream().map(SplitProductRowDto::toDto).toList();
     }
 
+    /** 방과 상품을 따로 읽는 조회는 같은 시점으로 읽는다. 시점이 다르면 참여 인원과 모인 수량이 어긋난다. */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<SplitRoomDto> getRooms(AuthUser user) {
         user.requireRole(Role.CUSTOMER);
         int deliveryFee = placer.loadSettings().appliedDeliveryFee();
-        return mapper.selectRooms(user.id(), LocalDateTime.now(clock)).stream()
+        return withProducts(user, mapper.selectRooms(user.id(), LocalDateTime.now(clock))).stream()
                 .map(room -> SplitRoomDto.of(room, user.id(), deliveryFee))
                 .toList();
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SplitRoomDto getRoom(AuthUser user, long roomId) {
         user.requireRole(Role.CUSTOMER);
         return toDto(user, loadRoom(user, roomId));
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SplitQuoteResponseDto quote(AuthUser user, long roomId, SplitQuoteRequestDto request) {
         user.requireRole(Role.CUSTOMER);
         SplitRoomViewRowDto room = loadRoom(user, roomId);
         requireRecruiting(room);
-        requireSelectable(room, request.quantity());
+        List<OrderLine> lines = orderLines(room, request.items());
         PriceQuote price = room.isJoined()
-                ? repriced(room, request.quantity())
-                : placer.price(List.of(orderLine(room, request.quantity())), stampService.gradeOf(user.id()));
+                ? repriced(room, lines)
+                : placer.price(lines, stampService.gradeOf(user.id()));
 
         DeliveryAvailability delivery = request.latitude() == null || request.longitude() == null
                 ? null
                 : placer.checkDelivery(placer.loadStore(room.getStoreId()), request.latitude(), request.longitude());
         boolean available = delivery == null || delivery.available();
-        return new SplitQuoteResponseDto(request.quantity(), price.itemAmount(), price.fee(), price.deliveryFee(),
+        List<SplitQuoteItemDto> items = lines.stream()
+                .map(l -> new SplitQuoteItemDto(l.productId(), l.quantity(), l.unitPrice(), l.unitPrice() * l.quantity()))
+                .toList();
+        return new SplitQuoteResponseDto(items, price.itemAmount(), price.fee(), price.deliveryFee(),
                 price.approvedAmount(), available, available ? null : delivery.reason());
     }
 
@@ -118,24 +131,30 @@ public class SplitRoomServiceImpl implements SplitRoomService {
     public SplitRoomDto createRoom(AuthUser user, CreateSplitRoomRequestDto request) {
         user.requireRole(Role.CUSTOMER);
         OrderStoreRowDto store = placer.loadStore(request.storeId());
-        SplitProductRowDto product = mapper.selectProduct(request.productId());
-        if (product == null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "나눌 수 없는 상품이에요. 다른 상품을 골라 주세요.");
-        }
+        List<SplitProductRowDto> products = loadProducts(request.productIds());
         LocalDate deliveryDate = SplitRoomSchedule.deliveryDate(LocalDate.now(clock));
 
         SplitRoomRowDto room = new SplitRoomRowDto();
         room.setStoreId(store.getId());
-        room.setProductId(product.id());
         room.setHostId(user.id());
         room.setTitle(request.title() == null || request.title().isBlank() ? DEFAULT_TITLE : request.title().trim());
-        room.setBundlePrice(product.bundlePrice());
-        room.setTotalCount(product.bundleCount());
-        room.setUnitPrice(product.unitPrice());
         room.setDeliveryDate(deliveryDate);
         room.setClosesAt(SplitRoomSchedule.closesAt(deliveryDate));
         mapper.insertRoom(room);
+        products.forEach(product -> mapper.insertRoomProduct(room.getId(), product));
         return toDto(user, loadRoom(user, room.getId()));
+    }
+
+    private List<SplitProductRowDto> loadProducts(List<Long> productIds) {
+        if (new HashSet<>(productIds).size() < productIds.size()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "같은 상품을 두 번 골랐어요.");
+        }
+        List<SplitProductRowDto> products = productIds.stream()
+                .map(mapper::selectProduct).filter(Objects::nonNull).toList();
+        if (products.size() < productIds.size()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "나눌 수 없는 상품이에요. 다른 상품을 골라 주세요.");
+        }
+        return products;
     }
 
     @Override
@@ -165,26 +184,33 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (room.isJoined()) {
             throw new BusinessException(ErrorCode.SPLIT_ALREADY_JOINED);
         }
-        requireSelectable(room, request.quantity());
+        List<OrderLine> lines = orderLines(room, request.items());
 
         long orderId = placer.place(new NewOrderDto(user.id(), placer.loadStore(room.getStoreId()),
-                List.of(orderLine(room, request.quantity())), request.address(), request.latitude(),
-                request.longitude(), request.requestNote(), room.getDeliveryDate(), null, roomId));
-        fillIfComplete(room, request.quantity());
+                lines, request.address(), request.latitude(), request.longitude(),
+                request.requestNote(), room.getDeliveryDate(), null, roomId));
+        fillIfComplete(loadRoom(user, roomId));
         return new CreateOrderResponseDto(orderId);
     }
 
     @Override
-    public SplitRoomDto changeQuantity(AuthUser user, long roomId, int quantity) {
+    public SplitRoomDto changeItems(AuthUser user, long roomId, List<SplitItemRequestDto> items) {
         user.requireRole(Role.CUSTOMER);
         SplitRoomViewRowDto room = lockRoom(user, roomId);
         requireRecruiting(room);
         requireJoined(room);
-        requireSelectable(room, quantity);
-        if (mapper.updateQuantity(room.getMyOrderId(), quantity, repriced(room, quantity)) == 0) {
+        List<OrderLine> lines = orderLines(room, items);
+        long orderId = room.getMyOrderId();
+        if (mapper.updateOrderPrice(orderId, repriced(room, lines)) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
-        fillIfComplete(room, quantity);
+        mapper.deleteOrderItems(orderId);
+        // 품목을 넣으면 외래 키가 상품을 잠근다. 배달 완료(doorDelivered)와 엇갈리지 않게 먼저 id 순서로 잠근다.
+        orderMapper.lockProducts(lines.stream().map(OrderLine::productId).toList());
+        for (OrderLine line : lines) {
+            orderMapper.insertItem(orderId, line.productId(), line.productName(), line.quantity(), line.unitPrice());
+        }
+        fillIfComplete(loadRoom(user, roomId));
         return toDto(user, loadRoom(user, roomId));
     }
 
@@ -243,7 +269,18 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (room == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "방을 찾을 수 없어요.");
         }
-        return room;
+        return withProducts(user, List.of(room)).getFirst();
+    }
+
+    private List<SplitRoomViewRowDto> withProducts(AuthUser user, List<SplitRoomViewRowDto> rooms) {
+        if (rooms.isEmpty()) {
+            return rooms;
+        }
+        Map<Long, List<SplitRoomProductRowDto>> products = mapper
+                .selectRoomProducts(rooms.stream().map(SplitRoomViewRowDto::getId).toList(), user.id()).stream()
+                .collect(Collectors.groupingBy(SplitRoomProductRowDto::splitRoomId));
+        rooms.forEach(room -> room.setProducts(products.get(room.getId())));
+        return rooms;
     }
 
     private void requireRecruiting(SplitRoomRowDto room) {
@@ -258,37 +295,52 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         }
     }
 
-    private static void requireSelectable(SplitRoomViewRowDto room, int quantity) {
-        if (quantity > room.selectableCount()) {
-            throw new BusinessException(ErrorCode.SPLIT_QUANTITY_EXCEEDED);
-        }
-    }
-
     // ---- 금액 ----
 
-    private static OrderLine orderLine(SplitRoomViewRowDto room, int quantity) {
-        return new OrderLine(room.getProductId(), room.getProductName(), room.getUnitPrice(), quantity);
+    /** 고른 상품을 방의 상품 순서와 가격으로 주문 줄로 바꾼다. 방에 없는 상품, 두 번 고른 상품, 넘치는 수량은 거절한다. */
+    private static List<OrderLine> orderLines(SplitRoomViewRowDto room, List<SplitItemRequestDto> items) {
+        Map<Long, Integer> quantities = new HashMap<>();
+        for (SplitItemRequestDto item : items) {
+            if (quantities.put(item.productId(), item.quantity()) != null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "같은 상품을 두 번 골랐어요.");
+            }
+        }
+        List<OrderLine> lines = new ArrayList<>();
+        for (SplitRoomProductRowDto product : room.getProducts()) {
+            Integer quantity = quantities.remove(product.productId());
+            if (quantity == null) {
+                continue;
+            }
+            if (quantity > product.selectableCount()) {
+                throw new BusinessException(ErrorCode.SPLIT_QUANTITY_EXCEEDED);
+            }
+            lines.add(new OrderLine(product.productId(), product.name(), product.unitPrice(), quantity));
+        }
+        if (!quantities.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "이 방에서 나누지 않는 상품이에요.");
+        }
+        return lines;
     }
 
     /** 내 주문을 이 수량으로 바꾼 금액. 그사이 설정이나 등급이 바뀌었어도 주문에 저장된 비율과 배달비로 계산한다. */
-    private PriceQuote repriced(SplitRoomViewRowDto room, int quantity) {
+    private PriceQuote repriced(SplitRoomViewRowDto room, List<OrderLine> lines) {
         PriceQuote saved = mapper.selectOrderPrice(room.getMyOrderId());
         PriceSettings settings = new PriceSettings(
                 saved.feeRate(), saved.deliveryFee(), saved.deliveryFee(), saved.surchargeApplied());
-        return priceCalculator.quote(List.of(new PriceItem(room.getUnitPrice(), quantity)),
-                saved.discountRate(), settings);
+        List<PriceItem> items = lines.stream().map(l -> new PriceItem(l.unitPrice(), l.quantity())).toList();
+        return priceCalculator.quote(items, saved.discountRate(), settings);
     }
 
     // ---- 상태 변경 ----
 
-    /** 내가 quantity 개를 골라 낱개 수가 딱 맞게 모였으면 모집을 끝내고, 쇼퍼에게 한 번, 참여자 모두에게 알린다. */
-    private void fillIfComplete(SplitRoomViewRowDto room, int quantity) {
-        if (quantity < room.selectableCount()) {
+    /** 모든 상품이 딱 맞게 모였으면 모집을 끝내고, 쇼퍼에게 한 번, 참여자 모두에게 알린다. room 은 주문을 저장한 뒤 다시 읽은 값이다. */
+    private void fillIfComplete(SplitRoomViewRowDto room) {
+        if (!room.isFilled()) {
             return;
         }
         changeStatus(room, SplitRoomStatus.FULL);
         List<SplitOrderRowDto> orders = mapper.selectPlacedOrders(room.getId());
-        notificationService.notifyNewOrder(orders.getFirst().id(), room.getStoreName(), 1);
+        notificationService.notifyNewOrder(orders.getFirst().id(), room.getStoreName(), room.getProducts().size());
         for (SplitOrderRowDto order : orders) {
             notificationService.notify(order.customerId(), NotificationType.STATUS_CHANGED, "소분 방이 다 찼어요",
                     "'" + room.getTitle() + "' 방의 수량이 모두 모였어요. 쇼퍼가 주문을 수락하면 알려 드릴게요.", order.id());

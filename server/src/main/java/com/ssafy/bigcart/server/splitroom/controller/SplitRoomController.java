@@ -3,10 +3,10 @@ package com.ssafy.bigcart.server.splitroom.controller;
 import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.LoginUser;
 import com.ssafy.bigcart.server.order.dto.CreateOrderResponseDto;
+import com.ssafy.bigcart.server.splitroom.dto.ChangeSplitItemsRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.CreateSplitRoomRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.JoinSplitRoomRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitProductDto;
-import com.ssafy.bigcart.server.splitroom.dto.SplitQuantityRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteResponseDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitRoomDto;
@@ -57,7 +57,7 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "방 만들기",
-            description = "title 은 30자까지, 비우면 \"함께 나눠요\". 배송일은 만든 날의 2일 뒤부터 처음 오는 토요일. "
+            description = "title 은 30자까지, 비우면 \"함께 나눠요\". 상품은 서로 다른 1~5개. 배송일은 만든 날의 2일 뒤부터 처음 오는 토요일. "
                     + "나눌 수 없는 상품이면 400 INVALID_INPUT, 없는 매장이면 404 NOT_FOUND")
     @PostMapping
     public SplitRoomDto createRoom(@LoginUser AuthUser user, @Valid @RequestBody CreateSplitRoomRequestDto request) {
@@ -74,7 +74,7 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "수량별 금액",
-            description = "이미 참여했으면 quantity 는 바꿀 최종 수량이고, 금액도 수량 수정과 같다. "
+            description = "이미 참여했으면 items 는 바꿀 최종 수량이고, 금액도 수량 수정과 같다. "
                     + "모집이 끝났으면 409 SPLIT_ROOM_CLOSED, 남은 수량보다 많으면 409 SPLIT_QUANTITY_EXCEEDED. "
                     + "배송지가 매장 반경 밖이면 오류 대신 deliveryAvailable=false 와 사유를 준다")
     @PostMapping("/{roomId}/quote")
@@ -84,7 +84,7 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "참여 (모의 승인)",
-            description = "배송 시간대는 받지 않는다. 모집이 끝났으면 409 SPLIT_ROOM_CLOSED, 이미 참여했으면 "
+            description = "배송 시간대는 받지 않는다. 방의 상품 중 사고 싶은 것만 items 에 넣는다. 모집이 끝났으면 409 SPLIT_ROOM_CLOSED, 이미 참여했으면 "
                     + "409 SPLIT_ALREADY_JOINED, 남은 수량보다 많으면 409 SPLIT_QUANTITY_EXCEEDED, "
                     + "배송지가 매장 반경 밖이면 400 OUT_OF_DELIVERY_RANGE")
     @PostMapping("/{roomId}/orders")
@@ -94,12 +94,12 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "내 수량 수정",
-            description = "quantity 는 최종 수량. 주문할 때의 수수료율·할인율·배달비로 다시 계산한다. "
+            description = "items 는 최종 수량이고 뺀 상품은 사지 않는다. 주문할 때의 수수료율·할인율·배달비로 다시 계산한다. "
                     + "참여하지 않은 방이면 404 NOT_FOUND")
     @PatchMapping("/{roomId}/orders/me")
-    public SplitRoomDto changeQuantity(@LoginUser AuthUser user, @PathVariable long roomId,
-                                       @Valid @RequestBody SplitQuantityRequestDto request) {
-        return splitRoomService.changeQuantity(user, roomId, request.quantity());
+    public SplitRoomDto changeItems(@LoginUser AuthUser user, @PathVariable long roomId,
+                                       @Valid @RequestBody ChangeSplitItemsRequestDto request) {
+        return splitRoomService.changeItems(user, roomId, request.items());
     }
 
     @Operation(summary = "나가기",

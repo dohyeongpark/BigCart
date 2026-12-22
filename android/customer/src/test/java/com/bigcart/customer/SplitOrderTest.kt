@@ -42,11 +42,12 @@ class SplitOrderTest {
         override suspend fun getProduct(productId: Long): Result<ProductDetailDto> = error("쓰지 않음")
     }
 
+    private fun ramen(quantity: Int) = mapOf(FakeGroupBuyData.ramen.id to quantity)
     private val pushed = mutableListOf<FcmEvent>()
     private fun TestScope.repo() = FakeGroupBuyRepository(NoProducts, { pushed += it }).also { it.serverScope = backgroundScope }
 
     private suspend fun FakeGroupBuyRepository.join(quantity: Int) {
-        putSmallCart(1, quantity).getOrThrow()
+        putSmallCart(1, ramen(quantity)).getOrThrow()
         placeSmallOrder("대구", LatLng(35.9, 128.6)).getOrThrow()
     }
 
@@ -62,7 +63,7 @@ class SplitOrderTest {
         assertEquals(1L, pushed.single().roomId)
         assertEquals(OrderStatus.PLACED, repo.room(1).getOrThrow().orderStatus)
         // 접수된 뒤에는 수량을 바꿀 수 없다.
-        assertTrue(repo.changeMyQuantity(1, 2).isFailure)
+        assertTrue(repo.changeMyQuantity(1, ramen(2)).isFailure)
 
         val vm = SplitOrderViewModel(1, repo)
         vm.load(); runCurrent()
@@ -74,7 +75,7 @@ class SplitOrderTest {
             assertEquals(OrderStatus.COMPLETED, it.status)
             assertEquals(ItemStatus.PICKED, it.items.single().status)
             assertEquals(8, it.items.single().quantity)
-            assertEquals(repo.quote(1, 8).getOrThrow().total, it.totalAmount)
+            assertEquals(repo.quote(1, ramen(8)).getOrThrow().total, it.totalAmount)
         }
         repeat(3) { step() }
         assertEquals(6, pushed.size)
@@ -92,8 +93,8 @@ class SplitOrderTest {
     @Test fun fullRoomCannotBeReducedAndIsPlacedOnce() = runTest(dispatcher) {
         val repo = repo()
         repo.join(5)
-        repo.changeMyQuantity(1, 8).getOrThrow()
-        assertTrue(repo.changeMyQuantity(1, 5).isFailure)
+        repo.changeMyQuantity(1, ramen(8)).getOrThrow()
+        assertTrue(repo.changeMyQuantity(1, ramen(5)).isFailure)
         repeat(8) { step() }
         assertEquals(6, pushed.size)
     }

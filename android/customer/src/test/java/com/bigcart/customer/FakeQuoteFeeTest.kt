@@ -38,7 +38,7 @@ class FakeQuoteFeeTest {
 
     @Test fun `소분 구매도 같은 수수료를 더한다`() {
         // 매운라면 2,100원 × 3개 = 6,300원 → 수수료 630원 → 700원, 배달비 3,500원
-        val q = FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, 3)
+        val q = FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, mapOf(FakeGroupBuyData.ramen.id to 3))
         assertEquals(6_300, q.itemsAmount)
         assertEquals(700, q.serviceFee)
         assertEquals(10_500, q.total)

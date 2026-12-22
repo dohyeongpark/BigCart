@@ -35,6 +35,15 @@ import com.bigcart.core.network.dto.ReviewSummaryDto
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.customer.data.fake.FakeGroupBuyData
+import com.bigcart.customer.data.groupbuy.SmallCartItem
+import com.bigcart.customer.ui.groupbuy.CreateForm
+import com.bigcart.customer.ui.groupbuy.GroupBuyActions
+import com.bigcart.customer.ui.groupbuy.GroupBuyContent
+import com.bigcart.customer.ui.groupbuy.GroupBuyPage
+import com.bigcart.customer.ui.groupbuy.GroupBuyUiState
+import com.bigcart.customer.ui.groupbuy.SmallCheckoutContent
+import com.bigcart.customer.ui.groupbuy.SmallCheckoutUiState
 import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartItemEntity
@@ -250,8 +259,27 @@ class CustomerScreenshotTest {
 
     /** 하단 탭 선택 모양(시안 update "01_소분구매_방목록"). */
     private fun splitOrder(status: com.bigcart.core.model.OrderStatus) = com.bigcart.core.designsystem.UiState.Success(
-        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(ramenRoom.copy(collectedCount = 12, myQuantity = 8), 5000, "2026-12-22T14:00:00"), status) },
+        com.bigcart.customer.data.fake.FakeGroupBuyData.run { advance(order(withMine(ramenRoom, mapOf(ramen.id to 8)), 5000, "2026-12-22T14:00:00"), status) },
     )
+    /** 상품이 두 개인 방(3번)의 화면들. */
+    private fun duo(name: String, page: GroupBuyPage, joined: Boolean = false, form: CreateForm = CreateForm()) = shot("groupBuy_duo_$name") {
+        val picked = mapOf(FakeGroupBuyData.ramen.id to 2, FakeGroupBuyData.yogurt.id to 1)
+        val room = if (joined) FakeGroupBuyData.withMine(FakeGroupBuyData.duoRoom, picked) else FakeGroupBuyData.duoRoom
+        GroupBuyContent(
+            GroupBuyUiState(page = page, form = form, quantities = picked, quote = FakeGroupBuyData.quote(room, picked)), listOf(room), GroupBuyActions(),
+        )
+    }
+    @Test fun groupBuy_duo_list() = duo("list", GroupBuyPage.List)
+    @Test fun groupBuy_duo_create() = duo("create", GroupBuyPage.Create, form = CreateForm("라면과 간식 나눠요", FakeGroupBuyData.costco, FakeGroupBuyData.products))
+    @Test fun groupBuy_duo_detail() = duo("detail", GroupBuyPage.Detail(3))
+    @Test fun groupBuy_duo_joined() = duo("joined", GroupBuyPage.Detail(3), joined = true)
+    @Test fun groupBuy_duo_quantity() = duo("quantity", GroupBuyPage.Quantity(3))
+    @Test fun groupBuy_duo_edit() = duo("edit", GroupBuyPage.EditQuantity(3), joined = true)
+    @Test fun smallCheckout_duo() = shot("smallCheckout_duo") {
+        val room = FakeGroupBuyData.duoRoom
+        val quote = FakeGroupBuyData.quote(room, mapOf(FakeGroupBuyData.ramen.id to 2, FakeGroupBuyData.yogurt.id to 1))
+        SmallCheckoutContent(SmallCheckoutUiState(SmallCartItem(room, quote), quote = quote), {}, {})
+    }
     @Test fun splitOrder_placed() = shot("splitOrder_placed") {
         com.bigcart.customer.ui.groupbuy.SplitOrderContent(splitOrder(com.bigcart.core.model.OrderStatus.PLACED), {}, {})
     }

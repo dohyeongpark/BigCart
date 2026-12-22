@@ -33,18 +33,14 @@ public class ShopperOrderRowDto {
     private Integer receiptTotal;
     /** 기기가 주문과 일치로 본 품목 수(검증 없이 기록). */
     private Integer receiptMatchCount;
+    /** 장 볼 상품 수. 소분 주문이면 방이 나누는 상품 수다. */
     private int itemCount;
-    /** 품목 수량의 합. 소분 주문은 품목이 하나라 그 사람이 받을 수량이다. */
-    private int totalQuantity;
     private LocalDate deliveryDate;
     private String deliverySlot;
-    /** 소분 방 id. 일반 주문은 null 이고, 아래 다섯 값도 비어 있다. */
+    /** 소분 방 id. 일반 주문은 null 이고, 아래 두 값도 비어 있다. */
     private Long splitRoomId;
     private SplitRoomStatus splitRoomStatus;
     private String splitRoomTitle;
-    private String splitRoomProductName;
-    private int bundlePrice;
-    private int bundleCount;
     /** 상태 이력에서 SHOPPING 이 된 시각. */
     private LocalDateTime arrivedAt;
     private LocalDateTime paidAt;
@@ -95,8 +91,6 @@ public class ShopperOrderRowDto {
     public void setReceiptMatchCount(Integer receiptMatchCount) { this.receiptMatchCount = receiptMatchCount; }
     public int getItemCount() { return itemCount; }
     public void setItemCount(int itemCount) { this.itemCount = itemCount; }
-    public int getTotalQuantity() { return totalQuantity; }
-    public void setTotalQuantity(int totalQuantity) { this.totalQuantity = totalQuantity; }
     public LocalDate getDeliveryDate() { return deliveryDate; }
     public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
     public String getDeliverySlot() { return deliverySlot; }
@@ -107,12 +101,6 @@ public class ShopperOrderRowDto {
     public void setSplitRoomStatus(SplitRoomStatus splitRoomStatus) { this.splitRoomStatus = splitRoomStatus; }
     public String getSplitRoomTitle() { return splitRoomTitle; }
     public void setSplitRoomTitle(String splitRoomTitle) { this.splitRoomTitle = splitRoomTitle; }
-    public String getSplitRoomProductName() { return splitRoomProductName; }
-    public void setSplitRoomProductName(String splitRoomProductName) { this.splitRoomProductName = splitRoomProductName; }
-    public int getBundlePrice() { return bundlePrice; }
-    public void setBundlePrice(int bundlePrice) { this.bundlePrice = bundlePrice; }
-    public int getBundleCount() { return bundleCount; }
-    public void setBundleCount(int bundleCount) { this.bundleCount = bundleCount; }
     public LocalDateTime getArrivedAt() { return arrivedAt; }
     public void setArrivedAt(LocalDateTime arrivedAt) { this.arrivedAt = arrivedAt; }
     public LocalDateTime getPaidAt() { return paidAt; }

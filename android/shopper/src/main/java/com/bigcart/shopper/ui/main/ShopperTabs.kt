@@ -325,7 +325,7 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
         enabled = split.busyRoomId == null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-            Text(d.productName, style = BcType.body14Medium, color = BcColor.Navy)
+            d.products.forEach { Text(it, style = BcType.body14Medium, color = BcColor.Navy) }
             Text(
                 "${d.storeName} · " + if (delivering) "${d.stops.count { it.delivered }} / ${d.stops.size}곳 배달" else "배송지 ${d.stops.size}곳",
                 style = BcType.caption12, color = BcColor.NeutralText,
@@ -337,7 +337,7 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
         ) {
             d.stops.forEachIndexed { i, stop ->
                 if (i > 0) HorizontalDivider(color = BcColor.Line)
-                SplitStopRow(stop, order = (i + 1).takeIf { delivering }, current = stop == current)
+                SplitStopRow(stop, order = (i + 1).takeIf { delivering }, current = stop == current, showItems = d.products.size > 1)
             }
         }
         if (current != null) {
@@ -351,9 +351,9 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
     }
 }
 
-/** @param order 배송 차례. 출발 전이면 null 이고 번호 대신 위치 아이콘을 그린다. */
+/** @param order 배송 차례. 출발 전이면 null 이고 번호 대신 위치 아이콘을 그린다. @param showItems 상품이 여러 개인 방이면 무엇을 몇 개 줄지 적는다. */
 @Composable
-private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean) {
+private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean, showItems: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
         when {
             stop.delivered -> Icon(BcIcons.checkCircle, "배달 완료", tint = BcColor.SuccessText, modifier = Modifier.size(24.dp))
@@ -364,7 +364,8 @@ private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean)
             ) { Text("$order", style = BcType.label12, color = if (current) BcColor.OnPrimary else BcColor.Primary) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-            Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Navy)
+            Text("${stop.customerName} 님 · ${stop.items.sumOf { it.quantity }}개", style = BcType.body14Medium, color = BcColor.Navy)
+            if (showItems) stop.items.forEach { Text("${it.productName} · ${it.quantity}개", style = BcType.body14Regular, color = BcColor.Primary) }
             Text(stop.address, style = BcType.body14Regular, color = BcColor.NeutralText)
             stop.distanceFromStoreM?.let {
                 Text("매장에서 ${formatDistance(it.toDouble())}", style = BcType.caption12, color = BcColor.NeutralText)

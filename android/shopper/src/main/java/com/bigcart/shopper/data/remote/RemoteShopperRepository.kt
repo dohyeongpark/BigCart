@@ -22,27 +22,27 @@ class RemoteShopperRepository @Inject constructor(
 ) : ShopperRepository {
     override suspend fun getAvailableOrders() = apiCall { api.getAvailableOrders().oneRowPerRoom() }
     override suspend fun getMyOrders() = apiCall { api.getMyOrders().oneRowPerRoom() }
-    override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId).asWholeBundle() }
+    override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId).asRoomOrder() }
     override suspend fun getProfile() = apiCall { memberApi.getMe() }
 
-    override suspend fun accept(orderId: Long) = apiCall { api.accept(orderId).asWholeBundle() }
+    override suspend fun accept(orderId: Long) = apiCall { api.accept(orderId).asRoomOrder() }
     override suspend fun arrive(orderId: Long, latitude: Double?, longitude: Double?) =
-        apiCall { api.arrive(orderId, ArriveRequest(latitude, longitude)).asWholeBundle() }
-    override suspend fun pick(orderId: Long, orderItemId: Long) = apiCall { api.pick(orderId, orderItemId).asWholeBundle() }
-    override suspend fun soldOut(orderId: Long, orderItemId: Long) = apiCall { api.soldOut(orderId, orderItemId).asWholeBundle() }
+        apiCall { api.arrive(orderId, ArriveRequest(latitude, longitude)).asRoomOrder() }
+    override suspend fun pick(orderId: Long, orderItemId: Long) = apiCall { api.pick(orderId, orderItemId).asRoomOrder() }
+    override suspend fun soldOut(orderId: Long, orderItemId: Long) = apiCall { api.soldOut(orderId, orderItemId).asRoomOrder() }
 
     override suspend fun saveReceiptSummary(orderId: Long, summary: ReceiptSummaryRequest) =
-        apiCall { api.saveReceiptSummary(orderId, summary).asWholeBundle() }
-    override suspend fun pay(orderId: Long) = apiCall { api.pay(orderId).asWholeBundle() }
+        apiCall { api.saveReceiptSummary(orderId, summary).asRoomOrder() }
+    override suspend fun pay(orderId: Long) = apiCall { api.pay(orderId).asRoomOrder() }
 
     override suspend fun getMembershipStatus() = apiCall { api.getMembershipStatus() }
     override suspend fun submitMembership(photo: ByteArray) = apiCall {
         api.submitMembership(jpegPart("image", "membership.jpg", photo))
     }
 
-    override suspend fun depart(orderId: Long) = apiCall { api.depart(orderId).asWholeBundle() }
+    override suspend fun depart(orderId: Long) = apiCall { api.depart(orderId).asRoomOrder() }
     override suspend fun doorDelivered(orderId: Long, photo: ByteArray) =
-        apiCall { api.doorDelivered(orderId, jpegPart("photo", "door.jpg", photo)).asWholeBundle() }
+        apiCall { api.doorDelivered(orderId, jpegPart("photo", "door.jpg", photo)).asRoomOrder() }
 
     private fun jpegPart(name: String, fileName: String, bytes: ByteArray) =
         MultipartBody.Part.createFormData(name, fileName, bytes.toRequestBody("image/jpeg".toMediaType()))

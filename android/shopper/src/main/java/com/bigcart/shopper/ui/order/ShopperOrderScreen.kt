@@ -314,7 +314,7 @@ fun ShopperOrderContent(
                 }
                 // 소분 구매는 나눌 수량을 장보는 중에도 확인할 수 있게 늘 보여 준다.
                 val split = o.splitRoom
-                if (split != null) SplitShareCard(split)
+                if (split != null) { if (o.status != OrderStatus.CANCELED) SplitShareCard(split) }
                 else if (o.status != OrderStatus.SHOPPING) DestinationCard(o, actions.onCallCustomer, actions.onDirectionsToCustomer)
                 Spacer(Modifier.height(BcSpace.lg.dp))
             }
@@ -460,7 +460,11 @@ private fun SoldOutConfirmSheet(item: ShopperOrderItemDto, split: ShopperSplitRo
         }
         Text("${withObjectParticle(item.name)} 주문에서 제외해요.", style = BcType.body14Regular, color = BcColor.Text)
         Text(
-            split?.let { "참여자 ${it.orders.size}명의 주문을 모두 취소하고 결제 금액을 전부 환불해요." }
+            split?.let { room ->
+                val buyers = room.orders.count { o -> o.items.any { it.productId == item.productId } }
+                if (room.products.size == 1) "참여자 ${room.orders.size}명의 주문을 모두 취소하고 결제 금액을 전부 환불해요."
+                else "이 상품을 고른 참여자 ${buyers}명에게 상품 금액을 환불해요. 이 상품만 고른 주문은 취소되고 전부 환불돼요."
+            }
                 ?: "고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.",
             style = BcType.caption12, color = BcColor.Sub)
         BcButton("품절 처리", onConfirm, Modifier.fillMaxWidth())
@@ -506,20 +510,28 @@ private fun AmountBox(o: ShopperOrderDetailDto) {
     }
 }
 
-/** 소분 구매: 묶음 하나를 사서 누구에게 몇 개씩 나누는지. */
+/** 소분 구매: 묶음을 사서 누구에게 무엇을 몇 개씩 나누는지. */
 @Composable
 private fun SplitShareCard(room: ShopperSplitRoomDto) {
     BcCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
             Text("소분 구매 · ${room.title}", style = BcType.label12, color = BcColor.Primary)
-            Text("1묶음을 사서 ${room.bundleCount}개를 나눠 담아요", style = BcType.body15Medium, color = BcColor.Navy)
+            val single = room.products.singleOrNull()
+            if (single != null) Text("1묶음을 사서 ${single.bundleCount}개를 나눠 담아요", style = BcType.body15Medium, color = BcColor.Navy)
+            else {
+                Text("상품마다 1묶음을 사서 나눠 담아요", style = BcType.body15Medium, color = BcColor.Navy)
+                room.products.forEach { Text("${it.productName} · ${it.bundleCount}개로 나누기", style = BcType.caption12, color = BcColor.Sub) }
+            }
             room.orders.forEach {
                 Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("${it.customerName} 님", style = BcType.body14Medium, color = BcColor.Text)
                         Text(it.address, style = BcType.caption12, color = BcColor.Sub)
+                        if (single == null) it.items.forEach { item ->
+                            Text("${item.productName} · ${item.quantity}개", style = BcType.body14Regular, color = BcColor.Primary)
+                        }
                     }
-                    Text("${it.quantity}개", style = BcType.body14Medium, color = BcColor.Primary)
+                    Text("${it.items.sumOf { item -> item.quantity }}개", style = BcType.body14Medium, color = BcColor.Primary)
                 }
             }
         }
