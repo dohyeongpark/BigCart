@@ -323,3 +323,25 @@ CREATE TABLE cart_item (
   CONSTRAINT fk_cart_item_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE,
   CONSTRAINT ck_cart_item_qty     CHECK (quantity BETWEEN 1 AND 999)
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 17. 회원별 배송지 목록. 한 회원에 최대 10개이고 개수는 서버가 막는다.
+--     uk_user_address_default 는 기본 배송지 행만 user_id 를 넣어서, 기본 배송지가 한 회원에 둘이 되는 것을 막는다.
+--     주문에는 이 표를 연결하지 않고 주소를 orders.address 에 복사한다(배송지를 고쳐도 지난 주문은 그대로).
+-- ---------------------------------------------------------------------
+CREATE TABLE user_address (
+  id              BIGINT       NOT NULL AUTO_INCREMENT,
+  user_id         BIGINT       NOT NULL,
+  label           VARCHAR(20)  NOT NULL COMMENT '배송지 이름. 예: 집, 직장',
+  zonecode        CHAR(5)      NOT NULL COMMENT '우편번호',
+  road_address    VARCHAR(150) NOT NULL,
+  detail          VARCHAR(100) NOT NULL DEFAULT '' COMMENT '상세 주소. 없으면 빈 문자열',
+  recipient_name  VARCHAR(50)  NULL     COMMENT '받는 사람. NULL 이면 입력하지 않음',
+  recipient_phone VARCHAR(20)  NULL,
+  is_default      BOOLEAN      NOT NULL DEFAULT FALSE,
+  created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_user_address_user (user_id),
+  UNIQUE KEY uk_user_address_default ((IF(is_default, user_id, NULL))),
+  CONSTRAINT fk_user_address_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
