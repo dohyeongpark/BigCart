@@ -314,12 +314,12 @@ F21(Beacon 알림)은 사용하지 않는다.
 | --- | --- | --- | --- |
 | POST | /api/auth/signup | 회원가입 `{email, password, name, phone, role, nickname}`. `role` 을 생략하면 CUSTOMER, `nickname` 은 선택(앞뒤 공백을 뺀 2~20자, 비속어 불가) | F02 |
 | GET | /api/auth/email-check?email= | 이메일 중복 확인 | F03 |
-| GET | /api/auth/nickname-check?nickname= | 닉네임 확인(글자 수·비속어·중복) `{available}`. 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 이미 쓰는 닉네임이면 `available` 이 false (앱 미연결) | F02 |
+| GET | /api/auth/nickname-check?nickname= | 닉네임 확인(글자 수·비속어·중복) `{available}`. 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 이미 쓰는 닉네임이면 `available` 이 false | F02 |
 | POST | /api/auth/login | 로그인 (JWT, role 반환) | F04 |
 | POST | /api/auth/logout | 로그아웃 (FCM 토큰 해제) | F05 |
 | POST | /api/auth/find-email, /password-reset/code, /password-reset/verify, /password-reset | 아이디 찾기·비밀번호 재설정 (TODO: 범위 확정 전) | — |
 | GET | /api/members/me | 내 정보(`nickname` 은 없으면 null) + `stampCount`·`grade`·`feeDiscountPercent`·`stampsToNextGrade`(VIP면 null) + 최근 주문 | F07, F14 |
-| PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED (앱 미연결) | F07 |
+| PUT | /api/members/me/nickname | 닉네임 변경 `{nickname}` → 204. 비었거나 2~20자가 아니면 INVALID\_INPUT, 비속어가 있으면 NICKNAME\_NOT\_ALLOWED, 다른 회원이 쓰면 NICKNAME\_DUPLICATED | F07 |
 | PUT | /api/members/me/fcm-token | FCM 토큰 등록 (같은 토큰을 가진 다른 계정의 토큰은 해제) | F17 |
 | GET | /api/notifications | 알림함 목록(최신 50개). 알림마다 `read` 는 읽음 여부 | F17 |
 | DELETE | /api/notifications/{id} | 알림 삭제 → 204. 본인 알림만 지운다. 없는 알림과 남의 알림을 나누지 않고 둘 다 NOT\_FOUND | F17 |
@@ -342,9 +342,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/products?storeId=&category=&keyword=&page=&size= | 상품 목록 (두 매장 공통). 인기 상품 조회 방식은 TODO | F01 |
 | GET | /api/catalog?version= | 온디바이스용 카탈로그 스냅샷(버전이 같으면 304). 상품마다 사진 주소 `imageUrl`(없으면 null) | A01 |
 | GET | /api/products/{productId} | 상품 상세 + AI 요약. 상품 설명 `description`(코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 `\n`, 없으면 null)과 상품정보제공 고시 `notices`(`[{name, value}]`, 코스트코 몰 표시 순서, 없으면 `[]`) (앱 미연결) | F09, A02 |
-| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) (앱 미연결) | F11 |
-| POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 (앱 미연결) | F10 |
-| PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 (앱 미연결) | F12, F13 |
+| GET | /api/products/{id}/reviews?sort=&page=&size= | 후기 목록(로그인 불필요). 작성자 `authorNickname` 은 닉네임, 없으면 가린 이름("김○○"). sort: `LATEST`(최신순, 기본)·`HIGHEST`(별점 높은 순)·`LOWEST`(별점 낮은 순) | F11 |
+| POST | /api/products/{id}/reviews | 후기 등록 `{orderItemId, rating(1~5), content(1000자 이하)}`. 수령 완료(주문 `COMPLETED`·품목 `PICKED`)한 내 품목만, 품목당 하나 | F10 |
+| PUT / DELETE | /api/reviews/{reviewId} | 후기 수정 `{rating, content}`·삭제(본인만, 남의 후기는 FORBIDDEN). 등록·수정·삭제 때 상품 평점·후기 수를 다시 계산 | F12, F13 |
 | POST | /api/orders/quote | 결제 예정 금액 계산 (배송 거리·등급 할인·할증). 응답에 할인에 쓴 `grade`·`feeDiscountPercent` 포함 | F06, F14, F16 |
 | GET | /api/delivery-slots | 오늘부터 2주 후까지의 배송 날짜와 시간대(고객). 요일 제한은 없고, 오늘은 고를 시간대가 남아 있을 때만 들어간다 `[{date, slots: [{id, startTime, endTime, closed}]}]`. `id` 는 `14-16`·`16-18`·`18-20`, 시작 3시간 전에 마감(`closed`) (앱 미연결) | F06 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`). `deliveryDate`(yyyy-MM-dd)·`slotId` 는 함께 보내거나 둘 다 생략한다. 2주를 넘긴 날짜면 INVALID\_INPUT, 마감된 시간대면 DELIVERY\_SLOT\_CLOSED | F06 |
