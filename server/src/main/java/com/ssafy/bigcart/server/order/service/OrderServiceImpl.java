@@ -102,7 +102,7 @@ public class OrderServiceImpl implements OrderService {
         List<OrderLine> lines = loadLines(request.items());
         long orderId = placer.place(new NewOrderDto(user.id(), store, lines, request.address(),
                 request.latitude(), request.longitude(), request.requestNote(),
-                request.deliveryDate(), chosenSlot(request.deliveryDate(), request.slotId())));
+                request.deliveryDate(), chosenSlot(request.deliveryDate(), request.slotId()), null));
         notificationService.notifyNewOrder(orderId, store.getName(), lines.size());
         return new CreateOrderResponseDto(orderId);
     }
@@ -132,7 +132,7 @@ public class OrderServiceImpl implements OrderService {
         return mapper.selectOrdersByCustomer(user.id()).stream()
                 .map(o -> new OrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), o.currentAmount(),
                         o.getCreatedAt(), o.getItemCount(), o.getRefundAmount(),
-                        o.getDeliveryDate(), o.getDeliverySlot()))
+                        o.getDeliveryDate(), o.getDeliverySlot(), o.getSplitRoom()))
                 .toList();
     }
 
@@ -149,6 +149,10 @@ public class OrderServiceImpl implements OrderService {
     public OrderDetailDto cancel(AuthUser user, long orderId) {
         user.requireRole(Role.CUSTOMER);
         OrderRowDto order = loadOwnedOrder(user, orderId, true);
+        // 소분 주문은 모집 중에 방에서 나가는 것으로만 취소한다.
+        if (order.getSplitRoom() != null) {
+            throw new BusinessException(ErrorCode.ORDER_NOT_CANCELABLE);
+        }
         try {
             OrderStateMachine.cancelByCustomer(OrderStatus.valueOf(order.getStatus()));
         } catch (IllegalStateException e) {
@@ -203,6 +207,6 @@ public class OrderServiceImpl implements OrderService {
                 o.getShopperName(), o.getShopperPhone(), mapper.selectItems(o.getId()),
                 o.getItemAmount(), o.getFee(), o.getDeliveryFee(), o.getRefundAmount(), o.currentAmount(),
                 o.getAddress(), null, o.getCreatedAt(), o.getRequestNote(), o.getApprovedAmount(),
-                mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliverySlot());
+                mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliverySlot(), o.getSplitRoom());
     }
 }

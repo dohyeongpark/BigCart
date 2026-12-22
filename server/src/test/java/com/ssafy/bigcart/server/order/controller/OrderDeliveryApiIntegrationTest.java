@@ -1,10 +1,13 @@
 package com.ssafy.bigcart.server.order.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
 import com.ssafy.bigcart.server.TestClock;
 import com.ssafy.bigcart.server.TestClockConfig;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -19,14 +22,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 주문의 배송 날짜·시간대를 확인하는 통합 테스트 (실제 MySQL, 시계 고정).
- * 시드: 매장 1 = 코스트코 대구점, 고객 2 = 민지, 상품 124 = 신라면 24,990원(30개).
+ * 주문의 배송 날짜·시간대와 소분 주문을 확인하는 통합 테스트 (실제 MySQL, 시계 고정).
+ * 시드: 매장 1 = 코스트코 대구점, 고객 2 = 민지, 고객 101·102 = 후기 작성자, 상품 124 = 신라면 24,990원(30개).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -34,6 +39,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class OrderDeliveryApiIntegrationTest {
 
     static final long CUSTOMER = 2;
+    static final long SECOND_CUSTOMER = 101;
+    static final long THIRD_CUSTOMER = 102;
     static final LocalDate TODAY = LocalDate.of(2026, 12, 22);
 
     @DynamicPropertySource
@@ -88,11 +95,13 @@ class OrderDeliveryApiIntegrationTest {
         assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
             json.assertThat().extractingPath("$.slotId").isEqualTo("16-18");
+            json.assertThat().extractingPath("$.splitRoom").isNull();
         });
         String row = "$[?(@.id == " + orderId + ")]";
         assertThat(get(CUSTOMER, "/api/orders")).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath(row + ".deliveryDate").asArray().containsExactly("2026-12-26");
             json.assertThat().extractingPath(row + ".slotId").asArray().containsExactly("16-18");
+            json.assertThat().extractingPath(row + ".splitRoom").asArray().containsExactly((Object) null);
         });
     }
 
@@ -104,6 +113,7 @@ class OrderDeliveryApiIntegrationTest {
             json.assertThat().extractingPath("$.status").isEqualTo("PLACED");
             json.assertThat().extractingPath("$.deliveryDate").isNull();
             json.assertThat().extractingPath("$.slotId").isNull();
+            json.assertThat().extractingPath("$.splitRoom").isNull();
         });
     }
 
@@ -144,7 +154,85 @@ class OrderDeliveryApiIntegrationTest {
         assertSlotClosed(order(lastSlotToday));
     }
 
+    // ---- 소분 주문 ----
+
+    @Test
+    void 소분_주문은_접수_상태여도_취소할_수_없다() {
+        long orderId = insertSplitOrder(insertRoom(), CUSTOMER, 3, "PLACED");
+
+        assertThat(mvc.post().uri("/api/orders/" + orderId + "/cancel")
+                .header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("ORDER_NOT_CANCELABLE");
+
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId))
+                .isEqualTo("PLACED");
+    }
+
+    @Test
+    void 소분_주문은_목록과_상세에_방과_취소되지_않은_수량_합을_보여_준다() {
+        long roomId = insertRoom();
+        long orderId = insertSplitOrder(roomId, CUSTOMER, 3, "PLACED");
+        insertSplitOrder(roomId, SECOND_CUSTOMER, 6, "PLACED");
+        insertSplitOrder(roomId, THIRD_CUSTOMER, 9, "CANCELED");
+        insertSplitOrder(insertRoom(), SECOND_CUSTOMER, 12, "PLACED");
+
+        Map<String, Object> room = Map.of("roomId", (int) roomId, "title", "라면 한 봉지도 좋아요", "status", "OPEN",
+                "collectedCount", 9, "totalCount", 30, "closesAt", "2026-12-26T00:00:00");
+        assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.splitRoom").isEqualTo(room);
+            json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
+            json.assertThat().extractingPath("$.slotId").isNull();
+        });
+        assertThat(get(CUSTOMER, "/api/orders")).hasStatusOk().bodyJson()
+                .extractingPath("$[?(@.id == " + orderId + ")].splitRoom").asArray().containsExactly(room);
+    }
+
+    @Test
+    void DB도_시간대가_있거나_날짜가_없는_소분_주문을_막는다() {
+        long orderId = insertSplitOrder(insertRoom(), CUSTOMER, 3, "PLACED");
+
+        for (String change : List.of("delivery_slot = '14-16'", "delivery_date = NULL")) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE orders SET " + change + " WHERE id = ?", orderId))
+                    .hasMessageContaining("ck_orders_delivery");
+        }
+    }
+
     // ---- 도우미 ----
+
+    private long insertRoom() {
+        return insert("""
+                INSERT INTO split_room (store_id, product_id, host_id, title, bundle_price, total_count, unit_price,
+                                        status, delivery_date, closes_at)
+                VALUES (1, 124, ?, '라면 한 봉지도 좋아요', 24990, 30, 900, 'OPEN', '2026-12-26', '2026-12-26 00:00:00')
+                """, CUSTOMER);
+    }
+
+    private long insertSplitOrder(long roomId, long customerId, int quantity, String status) {
+        long orderId = insert("""
+                INSERT INTO orders (customer_id, store_id, split_room_id, status, address, address_lat, address_lng,
+                                    delivery_date, fee_rate, item_amount, fee, delivery_fee, approved_amount)
+                VALUES (?, 1, ?, ?, '대구광역시 북구 복현로 100', 35.8945, 128.6205,
+                        '2026-12-26', 0.100, ?, 300, 3500, ?)
+                """, customerId, roomId, status, 900 * quantity, 900 * quantity + 3800);
+        insert("""
+                INSERT INTO order_item (order_id, product_id, product_name, quantity, unit_price)
+                VALUES (?, 124, '농심 신라면 120g x 30개', ?, 900)
+                """, orderId, quantity);
+        return orderId;
+    }
+
+    private long insert(String sql, Object... args) {
+        KeyHolder key = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            return ps;
+        }, key);
+        return key.getKey().longValue();
+    }
 
     private int orderCount() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class);

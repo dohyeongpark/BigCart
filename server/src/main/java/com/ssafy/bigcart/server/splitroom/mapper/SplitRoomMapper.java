@@ -1,0 +1,61 @@
+package com.ssafy.bigcart.server.splitroom.mapper;
+
+import com.ssafy.bigcart.server.order.domain.OrderCancelReason;
+import com.ssafy.bigcart.server.order.domain.PriceQuote;
+import com.ssafy.bigcart.server.splitroom.domain.SplitRoomStatus;
+import com.ssafy.bigcart.server.splitroom.dto.SplitOrderRowDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitProductRowDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitRoomRowDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+/** 소분 방의 쿼리. SQL 위치: src/main/resources/mapper/splitroom/SplitRoomMapper.xml */
+@Mapper
+public interface SplitRoomMapper {
+
+    /**
+     * 방 행을 트랜잭션이 끝날 때까지 잠그고 읽는다. 없으면 null.
+     * 방이나 그 방의 주문을 바꾸는 요청은 고객·쇼퍼·자동 취소 모두 주문보다 이 행을 먼저 잠근다.
+     * 순서가 섞이면 두 요청이 서로를 기다리다 실패한다.
+     *
+     * 부르는 트랜잭션은 READ_COMMITTED 로 연다. MySQL 기본값(REPEATABLE READ)은 트랜잭션의 첫 조회 시점을
+     * 계속 보여 준다. 쇼퍼 쪽은 방 번호를 알려고 주문을 먼저 읽으므로, 기본값이면 잠금을 기다리는 동안 바뀐 품목을
+     * 못 보고 환불액이 틀린다. 고객 쪽도 앞에 조회가 생겼을 때 수량을 넘겨 받지 않게 같이 맞춘다.
+     */
+    SplitRoomRowDto lockRoom(@Param("roomId") long roomId);
+
+    /** 상태가 expected 일 때만 next 로 바꾼다. 바뀐 행 수를 돌려준다. */
+    int changeStatus(@Param("roomId") long roomId, @Param("expected") SplitRoomStatus expected,
+                     @Param("next") SplitRoomStatus next);
+
+    /** 나눌 수 있는 상품 전체. 순서는 상품 목록 기본값과 같다(많이 주문한 순, 같으면 id 순). */
+    List<SplitProductRowDto> selectProducts();
+
+    /** 없는 상품이거나 나눌 수 없는 상품이면 null. */
+    SplitProductRowDto selectProduct(@Param("productId") long productId);
+
+    /** 저장 뒤 room.id 가 채워진다. 상태는 기본값 OPEN. */
+    void insertRoom(SplitRoomRowDto room);
+
+    /** 모집 중인 방, 다 찬 방 순서로 각각 최신순. 닫혔거나 모집 마감·배송일이 지난 방은 뺀다. */
+    List<SplitRoomViewRowDto> selectRooms(@Param("userId") long userId, @Param("now") LocalDateTime now);
+
+    /** 방 한 건. 닫힌 방도 준다. 없으면 null. */
+    SplitRoomViewRowDto selectRoom(@Param("roomId") long roomId, @Param("userId") long userId);
+
+    /** 아직 쇼퍼가 맡지 않은(PLACED) 방의 주문. id 순. 모집 중인 방이면 참여자 전원이다. */
+    List<SplitOrderRowDto> selectPlacedOrders(@Param("roomId") long roomId);
+
+    /** 주문에 저장된 금액과 수수료율·할인율·할증 여부. */
+    PriceQuote selectOrderPrice(@Param("orderId") long orderId);
+
+    /** 수량과 금액을 함께 바꾼다. PLACED 일 때만 바뀐다. */
+    int updateQuantity(@Param("orderId") long orderId, @Param("quantity") int quantity,
+                       @Param("price") PriceQuote price);
+
+    /** 전액 환불하고 취소한다. PLACED 이고 쇼퍼가 없을 때만 바뀐다. */
+    int cancelOrder(@Param("orderId") long orderId, @Param("reason") OrderCancelReason reason);
+}

@@ -29,6 +29,6 @@ public interface OrderService {
     /** 본인 주문이 아니면 NOT_FOUND. */
     OrderDetailDto getOrder(AuthUser user, long orderId);
 
-    /** PLACED 에서만 취소된다. 그 외에는 ORDER_NOT_CANCELABLE. */
+    /** PLACED 인 일반 주문만 취소된다. 그 외의 상태와 소분 주문은 ORDER_NOT_CANCELABLE. */
     OrderDetailDto cancel(AuthUser user, long orderId);
 }

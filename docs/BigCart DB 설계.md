@@ -356,6 +356,7 @@ erDiagram
 ### 서버 코드가 맡아야 함
 
 - **동시 수락**: `UPDATE orders SET shopper_id=?, status='ASSIGNED' WHERE id=? AND status='PLACED'` 의 영향 행 수가 0이면 `ORDER_ALREADY_ASSIGNED`.
+- **소분 방의 수량**: 방이나 그 방의 주문을 바꾸는 요청은 모두 `split_room` 행을 먼저 `FOR UPDATE` 로 잠그고 모인 수량을 센다. 그래서 낱개 수를 넘겨 받지 않는다. 트랜잭션은 `READ_COMMITTED` 로 연다.
 - **상태 전이 순서**: DB는 값만 검사하고 순서는 검사하지 않는다. 전이할 때마다 `order_status_history` 에 한 행을 쌓는다.
 - **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (주문 `COMPLETED` 때 `PICKED` 수량만), `users.stamp_count` (Stamp 적립 때).

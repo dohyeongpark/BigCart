@@ -3,7 +3,7 @@ package com.ssafy.bigcart.server.order.dto;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** orders 한 행 + 매장 이름·담당 쇼퍼·품목 수. 매퍼 조회 결과용. */
+/** orders 한 행 + 매장 이름·담당 쇼퍼·품목 수·소분 방. 매퍼 조회 결과용. */
 public class OrderRowDto {
 
     private long id;
@@ -24,6 +24,7 @@ public class OrderRowDto {
     private LocalDateTime createdAt;
     private LocalDate deliveryDate;
     private String deliverySlot;
+    private OrderSplitRoomDto splitRoom;
 
     /** 지금 기준 결제 금액 = 승인 금액 − 환불액. */
     public int currentAmount() {
@@ -66,4 +67,6 @@ public class OrderRowDto {
     public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
     public String getDeliverySlot() { return deliverySlot; }
     public void setDeliverySlot(String deliverySlot) { this.deliverySlot = deliverySlot; }
+    public OrderSplitRoomDto getSplitRoom() { return splitRoom; }
+    public void setSplitRoom(OrderSplitRoomDto splitRoom) { this.splitRoom = splitRoom; }
 }

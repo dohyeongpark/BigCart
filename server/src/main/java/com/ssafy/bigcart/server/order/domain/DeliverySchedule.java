@@ -7,6 +7,7 @@ import java.util.List;
 
 /**
  * 일반 주문의 배송 날짜 규칙: 오늘부터 2주 후까지 요일 제한 없이 고를 수 있다. 앱 주문서(CheckoutSchedule.kt)와 같은 규칙이다.
+ * 소분 방의 배송일은 SplitRoomSchedule 이 정한다.
  */
 public final class DeliverySchedule {
 

@@ -35,9 +35,15 @@ public enum ErrorCode {
     ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "지금은 주문을 취소할 수 없어요."),
     OUT_OF_DELIVERY_RANGE(HttpStatus.BAD_REQUEST, "배달 가능 거리(20km)를 벗어났어요."),
     INVALID_STATUS(HttpStatus.CONFLICT, "지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
-    // TODO: 앱 ApiErrorCode 에 DELIVERY_SLOT_CLOSED 추가를 요청한다.
+    // TODO: 앱 ApiErrorCode 에 DELIVERY_SLOT_CLOSED 와 아래 소분 구매 코드 4개 추가를 요청한다.
     //  그전까지 앱은 409 를 UNKNOWN("잠시 후 다시 시도해 주세요.")으로 보여 준다.
     DELIVERY_SLOT_CLOSED(HttpStatus.CONFLICT, "마감된 배송 시간이에요. 다른 시간을 골라 주세요."),
+
+    // 소분 구매
+    SPLIT_ROOM_CLOSED(HttpStatus.CONFLICT, "모집이 끝난 방이에요."),
+    SPLIT_QUANTITY_EXCEEDED(HttpStatus.CONFLICT, "남은 수량보다 많이 골랐어요. 수량을 다시 확인해 주세요."),
+    SPLIT_ALREADY_JOINED(HttpStatus.CONFLICT, "이미 참여한 방이에요."),
+    SPLIT_ROOM_HAS_MEMBERS(HttpStatus.CONFLICT, "다른 참여자가 있어 방을 지울 수 없어요."),
 
     // 쇼퍼
     // TODO: 앱에 ORDER_ALREADY_ASSIGNED 가 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.

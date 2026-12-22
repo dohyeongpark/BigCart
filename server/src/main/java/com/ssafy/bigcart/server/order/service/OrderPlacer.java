@@ -95,6 +95,7 @@ public class OrderPlacer {
         OrderInsertDto row = new OrderInsertDto();
         row.setCustomerId(order.customerId());
         row.setStoreId(order.store().getId());
+        row.setSplitRoomId(order.splitRoomId());
         row.setAddress(order.address().trim());
         row.setAddressLat(order.latitude());
         row.setAddressLng(order.longitude());
@@ -109,6 +110,9 @@ public class OrderPlacer {
         row.setFee(price.fee());
         row.setDeliveryFee(price.deliveryFee());
         row.setApprovedAmount(price.approvedAmount());
+
+        // 배달 완료(doorDelivered)처럼 상품, 고객 순서로 잠근다. 주문부터 저장하면 외래 키가 고객을 먼저 잠가 서로 기다리게 된다.
+        mapper.lockProducts(order.lines().stream().map(OrderLine::productId).toList());
         mapper.insertOrder(row);
 
         long orderId = row.getId();

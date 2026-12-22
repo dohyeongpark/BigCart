@@ -9,8 +9,9 @@ import java.util.List;
  * 저장할 새 주문. 금액은 넣지 않는다(OrderPlacer 가 계산한다).
  *
  * @param requestNote  고객 요청 사항. 없으면 null
- * @param deliveryDate 배송 날짜. 앱이 아직 보내지 않으면 null
- * @param deliverySlot 배송 시간대. 날짜가 없으면 null
+ * @param deliveryDate 배송 날짜. 앱이 아직 보내지 않는 일반 주문은 null
+ * @param deliverySlot 배송 시간대. 소분 주문과 날짜 없는 일반 주문은 null
+ * @param splitRoomId  소분 주문이면 방 id, 일반 주문은 null
  */
 public record NewOrderDto(
         long customerId,
@@ -21,5 +22,6 @@ public record NewOrderDto(
         double longitude,
         String requestNote,
         LocalDate deliveryDate,
-        DeliverySlot deliverySlot) {
+        DeliverySlot deliverySlot,
+        Long splitRoomId) {
 }
