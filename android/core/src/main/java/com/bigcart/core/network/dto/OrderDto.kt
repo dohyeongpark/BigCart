@@ -41,6 +41,10 @@ data class CreateOrderRequest(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val requestNote: String? = null,
+    /** 배송 날짜(yyyy-MM-dd). [slotId] 와 둘 다 보내거나 둘 다 뺀다. */
+    val deliveryDate: String? = null,
+    /** 배송 시간대: 14-16, 16-18, 18-20. 마감됐으면 DELIVERY_SLOT_CLOSED. */
+    val slotId: String? = null,
 )
 
 @Serializable

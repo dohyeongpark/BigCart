@@ -45,8 +45,8 @@ import java.util.Locale
 
 /*
  * 주문서 시안 2026-12-21(03_일반_주문서): 달력에서 배송 날짜를 고른 뒤 2시간 단위 배송 시간대(14·16·18시)를 고른다.
- * TODO(명세 9장): 배송 가능한 날짜(오늘부터 2주 후까지, 2026-12-22 변경)·시간대·마감 기준은 임시값. 서버가 가능한 날짜·시간을 주면 그 값을 쓴다.
- * TODO(B-서버): 주문 API 에 배송 날짜·시간대 항목이 없어 아직 보내지 않는다.
+ * TODO(명세 9장): 배송 가능한 날짜(오늘부터 2주 후까지, 2026-12-22 변경)·시간대·마감 기준은 임시값. TODO: 서버 GET /api/delivery-slots 값으로 바꾼다.
+ * 고른 날짜와 시간대는 주문할 때 deliveryDate·slotId 로 보낸다. 서버도 같은 규칙(DeliverySchedule)으로 다시 확인한다.
  */
 
 /** 배송 시간대 시작 시각들(2시간 단위). */
@@ -61,6 +61,9 @@ data class CheckoutSlot(val date: LocalDate, val start: LocalTime) {
     val end: LocalTime get() = start.plusHours(CHECKOUT_SLOT_HOURS)
     val label: String get() = "%02d:%02d–%02d:%02d".format(start.hour, start.minute, end.hour, end.minute)
     val startAt: LocalDateTime get() = date.atTime(start)
+
+    /** 서버 DeliverySlot 의 id. 예: 14-16 */
+    val id: String get() = "%02d-%02d".format(Locale.ROOT, start.hour, end.hour)
 }
 
 /** 준비 시간([PREPARE_HOURS]) 안에 시작하는 시간대는 마감. */

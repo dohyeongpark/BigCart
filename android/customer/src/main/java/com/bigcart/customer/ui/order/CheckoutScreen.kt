@@ -43,6 +43,7 @@ import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.toWon
+import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.AddressRequest
 import com.bigcart.core.network.dto.CreateOrderRequest
@@ -339,18 +340,25 @@ class CheckoutViewModel @Inject constructor(
                 _state.update { it.copy(loading = false) }
                 return@launch
             }
-            // TODO(B-서버): 주문 API 에 배송 날짜·시간대 항목이 없어 s.deliveryDate·s.checkoutSlot 은 아직 보내지 않는다. TODO(명세 9장)
             orders.createOrder(
                 CreateOrderRequest(
                     storeId = storeSelection.storeId.value, items = s.items.toRequest(),
                     address = address, latitude = point.latitude, longitude = point.longitude,
                     requestNote = s.requestNote.trim().ifEmpty { null },
+                    deliveryDate = s.checkoutSlot?.date?.toString(), slotId = s.checkoutSlot?.id,
                 ),
             ).onSuccess { id ->
                 cart.removeOrdered(s.items)
                 _state.update { it.copy(loading = false, createdOrderId = id, placedTotal = quote.totalAmount, placedDate = it.deliveryDate) }
             }.onFailure { e ->
-                _state.update { it.copy(loading = false, error = (e as? ApiException)?.code?.message ?: "주문에 실패했어요.") }
+                val code = (e as? ApiException)?.code
+                _state.update {
+                    it.copy(
+                        loading = false, error = code?.message ?: "주문에 실패했어요.",
+                        // 서버가 마감이라고 한 시간대는 선택을 풀어 다시 고르게 한다.
+                        checkoutSlot = if (code == ApiErrorCode.DELIVERY_SLOT_CLOSED) null else it.checkoutSlot,
+                    )
+                }
             }
         }
     }

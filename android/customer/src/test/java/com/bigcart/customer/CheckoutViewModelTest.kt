@@ -1,5 +1,7 @@
 package com.bigcart.customer
 
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderItemRequest
@@ -16,7 +18,11 @@ import com.bigcart.customer.data.cart.CartItemEntity
 import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.ui.order.ADDRESS_NOT_FOUND
+import com.bigcart.customer.ui.order.CheckoutStep
 import com.bigcart.customer.ui.order.CheckoutViewModel
+import com.bigcart.customer.ui.order.checkoutSlots
+import com.bigcart.customer.ui.order.deliveryDates
+import com.bigcart.customer.ui.order.isClosed
 import com.bigcart.customer.ui.order.DELIVERY_TIME_PASSED
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** 주문서: 배송 주소를 좌표로 바꿔 견적·주문에 넣는다(서버는 좌표 없는 주문을 INVALID_INPUT 으로 거절한다). */
@@ -94,12 +101,34 @@ class CheckoutViewModelTest {
         val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
         advanceUntilIdle()
         vm.openTimeSheet()
-        val slot = vm.state.value.timeSheet!!.first().slots.first()
-        vm.setDeliverySlot(slot)
-        assertNull(vm.state.value.timeSheet)
-        assertEquals(slot, vm.state.value.deliverySlot)
+        assertEquals(CheckoutStep.Calendar, vm.state.value.step)
+        val date = deliveryDates(vm.now()).first()
+        vm.selectDate(date)
+        assertEquals(CheckoutStep.Form, vm.state.value.step)
+        val slot = checkoutSlots(date).first { !it.isClosed(vm.now()) }
+        vm.selectSlot(slot)
+        assertEquals(slot, vm.state.value.checkoutSlot)
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
         assertEquals(77L, vm.state.value.createdOrderId)
+        assertEquals("2026-12-21", orders.created!!.deliveryDate)
+        assertEquals("16-18", orders.created!!.slotId)
+    }
+
+    @Test fun `시간대 id 는 서버 DeliverySlot 과 같다`() {
+        assertEquals(listOf("14-16", "16-18", "18-20"), checkoutSlots(LocalDate.of(2026, 12, 24)).map { it.id })
+    }
+
+    @Test fun `서버가 마감된 시간대라고 하면 시간대를 다시 고르게 한다`() = runTest(dispatcher) {
+        val orders = RecordingOrders(failure = ApiException(ApiErrorCode.DELIVERY_SLOT_CLOSED))
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
+        advanceUntilIdle()
+        val date = LocalDate.of(2026, 12, 24)
+        vm.selectDate(date); vm.selectSlot(checkoutSlots(date).last())
+        vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
+        assertNull(vm.state.value.createdOrderId)
+        assertEquals(ApiErrorCode.DELIVERY_SLOT_CLOSED.message, vm.state.value.error)
+        assertEquals(date, vm.state.value.deliveryDate)
+        assertNull(vm.state.value.checkoutSlot)
     }
 
     @Test fun `고른 배달 시간이 지나면 주문하지 않는다`() = runTest(dispatcher) {
@@ -107,8 +136,10 @@ class CheckoutViewModelTest {
         val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses()).apply { clock = clockAt("13:00") }
         advanceUntilIdle()
         vm.openTimeSheet()
-        vm.setDeliverySlot(vm.state.value.timeSheet!!.first().slots.first())
-        vm.clock = clockAt("13:30")
+        val date = deliveryDates(vm.now()).first()
+        vm.selectDate(date)
+        vm.selectSlot(checkoutSlots(date).first { !it.isClosed(vm.now()) })
+        vm.clock = clockAt("14:01")
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
         assertNull(orders.created)
         assertEquals(DELIVERY_TIME_PASSED, vm.state.value.error)
@@ -173,6 +204,7 @@ class CheckoutViewModelTest {
     /** 좌표가 있는 견적에만 [availableWithCoords] 를 적용한다(서버 20km 판정 흉내). */
     private class RecordingOrders(
         private val availableWithCoords: Boolean = true,
+        private val failure: ApiException? = null,
         private val onCreate: suspend () -> Unit = {},
     ) : OrderRepository {
         var lastQuote: QuoteRequest? = null
@@ -182,7 +214,12 @@ class CheckoutViewModelTest {
             val available = request.latitude == null || availableWithCoords
             return Result.success(QuoteResponse(19_990, 1_999, 3_500, 25_489, available, if (available) null else "20km 밖이에요"))
         }
-        override suspend fun createOrder(request: CreateOrderRequest): Result<Long> { created = request; onCreate(); return Result.success(77L) }
+        override suspend fun createOrder(request: CreateOrderRequest): Result<Long> {
+            created = request
+            failure?.let { return Result.failure(it) }
+            onCreate()
+            return Result.success(77L)
+        }
         override suspend fun getMyOrders(): Result<List<OrderSummaryDto>> = Result.success(emptyList())
         override suspend fun getOrder(orderId: Long): Result<OrderDetailDto> = Result.failure(UnsupportedOperationException())
         override suspend fun cancelOrder(orderId: Long): Result<Unit> = Result.success(Unit)
