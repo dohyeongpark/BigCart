@@ -2,6 +2,7 @@ package com.bigcart.shopper.data.repository
 
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.MembershipStatusDto
+import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
@@ -19,6 +20,9 @@ interface ShopperRepository {
 
     /** 마이 탭 프로필(GET /api/members/me). */
     suspend fun getProfile(): Result<MemberDto>
+
+    /** 상단 종 버튼의 안 읽음 점(GET /api/notifications). 알림함 화면은 고객과 같은 화면을 쓴다. */
+    suspend fun getNotifications(): Result<List<NotificationDto>>
 
     suspend fun accept(orderId: Long): Result<ShopperOrderDetailDto>
     suspend fun arrive(orderId: Long, latitude: Double?, longitude: Double?): Result<ShopperOrderDetailDto>

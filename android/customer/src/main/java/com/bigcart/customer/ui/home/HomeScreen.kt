@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -239,28 +238,22 @@ fun HomeScreen(
     }
 }
 
-/** 피그마 홈 배너: 단색 파랑 + "AI 장보기" 알약 + "장보기, 말로 시작해요" + 흰 사각 별 아이콘. */
+/** 홈 AI 장보기 배너: 단색 파랑 + "AI 장보기" 알약 + 문구. 피그마의 흰 사각 별 아이콘은 쓰지 않는다. */
 @Composable
 private fun AiBanner(onClick: () -> Unit) {
-    Row(
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp))
             .background(BcColor.Primary)
             .clickable(onClick = onClick)
             .padding(BcSpace.lg.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-            Text(
-                "AI 장보기", style = BcType.caption11, color = BcColor.OnPrimary,
-                modifier = Modifier.clip(CircleShape).background(BcColor.OnPrimary.copy(alpha = 0.2f)).padding(horizontal = BcSpace.sm.dp, vertical = 2.dp),
-            )
-            Text("장보기, 말로 시작해요", style = BcType.title20.copy(fontSize = 24.sp, lineHeight = 32.sp), color = BcColor.OnPrimary)
-            Text("예산에 맞춰 매장 상품을 골라줘요", style = BcType.caption12, color = BcColor.OnPrimary)
-        }
-        Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(BcRadius.button.dp)).background(BcColor.Background),
-            contentAlignment = Alignment.Center,
-        ) { Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(28.dp)) }
+        Text(
+            "AI 장보기", style = BcType.caption11, color = BcColor.OnPrimary,
+            modifier = Modifier.clip(CircleShape).background(BcColor.OnPrimary.copy(alpha = 0.2f)).padding(horizontal = BcSpace.sm.dp, vertical = 2.dp),
+        )
+        Text("장보기, AI에게 추천받아봐요", style = BcType.title20.copy(fontSize = 24.sp, lineHeight = 32.sp), color = BcColor.OnPrimary)
+        Text("예산에 맞춰 매장 상품을 골라줘요", style = BcType.caption12, color = BcColor.OnPrimary)
     }
 }
 

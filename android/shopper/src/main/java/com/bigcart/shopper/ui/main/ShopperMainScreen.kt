@@ -8,9 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,36 +21,27 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bigcart.core.designsystem.BcBottomSheet
-import com.bigcart.core.designsystem.BcButton
-import com.bigcart.core.designsystem.BcButtonType
-import com.bigcart.core.designsystem.BcColor
-import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
-import com.bigcart.core.designsystem.NoticeCard
-import com.bigcart.core.designsystem.NoticeTone
-import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.ShopperBottomNavigation
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.designsystem.UiState
-import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.MembershipStatusDto
-import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.fake.FakeSplitDeliveryData
 import com.bigcart.shopper.device.dial
 import com.bigcart.shopper.device.openMap
 import com.bigcart.shopper.device.rememberPhotoCapture
-import com.bigcart.shopper.ui.home.OrderCard
+import com.bigcart.shopper.ui.home.NewDeliveryTab
+import com.bigcart.shopper.ui.home.ShopperBell
 import com.bigcart.shopper.ui.home.ShopperHomeContent
 import com.bigcart.shopper.ui.home.ShopperHomeData
 import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 
 /*
- * 쇼퍼 메인: 피그마 BottomNavigation Role=Shopper(오늘 주문 · 피킹 · 배달 · 마이).
+ * 쇼퍼 메인: 피그마 BottomNavigation Role=Shopper(오늘 주문 · 새 배송 · 배달 · 마이).
  * 고객 CustomerMainScreen 과 같은 구조. 주문 상세·영수증은 NavHost 로 위에 쌓이고, 피그마처럼 탭 바가 보이지 않는다.
- * 피킹·배달·마이 탭 내용은 ShopperTabs.kt 에 있다. 탭별 목록은 서버가 준 status 로 나눠 보여 주기만 한다(상태를 판단·변경하지 않음).
+ * 새 배송 탭은 ShopperHomeScreen.kt, 배달·마이 탭은 ShopperTabs.kt, 정산 내역은 별도 화면(ui/settlement)에 있다. 탭별 목록은 서버가 준 status 로 나눠 보여 주기만 한다(상태를 판단·변경하지 않음).
  */
 
 /** 마이 탭 버튼. ShopperMainScreen 이 기기 설정·전화에 연결한다. */
@@ -70,6 +58,8 @@ private val SUPPORT_PHONE: String? = null
 fun ShopperMainScreen(
     onOrder: (Long) -> Unit,
     onLogout: () -> Unit,
+    onNotifications: () -> Unit,
+    onSettlement: () -> Unit,
     vm: ShopperHomeViewModel = hiltViewModel(),
     splitVm: SplitDeliveryViewModel = hiltViewModel(),
     /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
@@ -81,7 +71,8 @@ fun ShopperMainScreen(
     val profile by vm.profile.collectAsStateWithLifecycle()
     val membership by vm.membership.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load(); splitVm.load() } // 탭 화면 재진입 시 재조회
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load(); vm.loadUnread(); splitVm.load() } // 탭 화면 재진입 시 재조회
+    val hasUnread by vm.hasUnread.collectAsStateWithLifecycle()
     val splitState by splitVm.state.collectAsStateWithLifecycle()
     val splitRefreshing by splitVm.refreshing.collectAsStateWithLifecycle()
     val splitBusy by splitVm.busyRoomId.collectAsStateWithLifecycle()
@@ -113,7 +104,7 @@ fun ShopperMainScreen(
     )
     ShopperMainContent(
         tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
-        membership = membership, myActions = my,
+        membership = membership, myActions = my, bell = ShopperBell(hasUnread, onNotifications), onSettlement = onSettlement,
         refreshing = refreshing, onRefresh = { vm.refresh() },
         split = SplitDeliveryUi(
             splitState, splitRefreshing, onRetry = { splitVm.load() }, onRefresh = { splitVm.refresh() },
@@ -125,10 +116,7 @@ fun ShopperMainScreen(
     )
 }
 
-/**
- * 상태 없는 본문(미리보기·스냅샷용).
- * @param initialSettlementOpen 정산 내역 시트를 연 채로 그린다(스냅샷용).
- */
+/** 상태 없는 본문(미리보기·스냅샷용). */
 @Composable
 fun ShopperMainContent(
     tab: ShopperTab,
@@ -140,55 +128,26 @@ fun ShopperMainContent(
     profile: MemberDto? = null,
     membership: MembershipStatusDto? = null,
     myActions: ShopperMyActions = ShopperMyActions(onLogout = onLogout),
-    initialSettlementOpen: Boolean = false,
+    bell: ShopperBell = ShopperBell(),
+    onSettlement: () -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
     split: SplitDeliveryUi = SplitDeliveryUi(),
     /** 배달 탭에서 처음 열 세부 탭(미리보기·스냅샷용). */
     initialDeliveryTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
 ) {
-    var settlementOpen by rememberSaveable { mutableStateOf(initialSettlementOpen) }
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
-                when (tab) {
-                    ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh)
-                    ShopperTab.Picking -> ShopperPickingTab(state, onOrder, onRetry, refreshing, onRefresh)
-                    ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, split, initialDeliveryTab)
-                    ShopperTab.My -> ShopperMyTab(
-                        (state as? UiState.Success)?.data, profile, membership, myActions,
-                        onOrder = onOrder, onSettlement = { settlementOpen = true },
-                    )
-                }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh, bell)
+                ShopperTab.NewDelivery -> NewDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell)
+                ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell, split, initialDeliveryTab)
+                ShopperTab.My -> ShopperMyTab((state as? UiState.Success)?.data, profile, membership, myActions, onOrder, onSettlement, bell)
             }
-            ShopperBottomNavigation(selected = tab, onSelect = onTab)
         }
-        if (settlementOpen && tab == ShopperTab.My) {
-            val done = (state as? UiState.Success)?.data?.myOrders.orEmpty().filter { it.status == OrderStatus.COMPLETED }
-            SettlementSheet(done, onOrder = { settlementOpen = false; onOrder(it) }, onDismiss = { settlementOpen = false })
-        }
+        ShopperBottomNavigation(selected = tab, onSelect = onTab)
     }
 }
-
-/**
- * 정산 내역: 완료한 주문 목록. 정산 금액·지급일은 서버가 계산해 줘야 해서 아직 표시하지 않는다.
- * TODO(B-서버): 쇼퍼 정산 API(기간별 건수·금액·지급 상태)가 열리면 금액을 서버 값으로 표시. TODO(명세 9장)
- */
-@Composable
-private fun SettlementSheet(done: List<ShopperOrderSummaryDto>, onOrder: (Long) -> Unit, onDismiss: () -> Unit) {
-    BcBottomSheet(onDismiss) {
-        SectionHeader("정산 내역", trailing = "완료 ${done.size}건", style = BcType.title20)
-        NoticeCard("정산 금액은 준비 중이에요", "완료한 주문을 기준으로 서버에서 정산해 알려 드려요.", NoticeTone.Info)
-        if (done.isEmpty()) {
-            Text("아직 완료한 주문이 없어요.", style = BcType.body14Regular, color = BcColor.Sub)
-        } else {
-            done.take(SETTLEMENT_PREVIEW).forEach { OrderCard(it, onClick = { onOrder(it.id) }) }
-        }
-        BcButton("닫기", onDismiss, Modifier.fillMaxWidth(), type = BcButtonType.Text)
-    }
-}
-
-private const val SETTLEMENT_PREVIEW = 5
 
 // ---------------- 미리보기 ----------------
 
@@ -200,9 +159,9 @@ private val previewData get() = UiState.Success(
 @Composable
 private fun TodayPreview() = BigCartTheme { ShopperMainContent(ShopperTab.Today, previewData, {}, {}, {}) }
 
-@Preview(showBackground = true, heightDp = 860, name = "피킹")
+@Preview(showBackground = true, heightDp = 860, name = "새 배송")
 @Composable
-private fun PickingPreview() = BigCartTheme { ShopperMainContent(ShopperTab.Picking, previewData, {}, {}, {}) }
+private fun NewDeliveryPreview() = BigCartTheme { ShopperMainContent(ShopperTab.NewDelivery, previewData, {}, {}, {}) }
 
 @Preview(showBackground = true, heightDp = 860, name = "배달")
 @Composable

@@ -5,6 +5,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.navigation.Route
 import com.bigcart.customer.ui.ai.AiShoppingRoute
@@ -16,6 +17,7 @@ import com.bigcart.customer.ui.groupbuy.SplitOrderScreen
 import com.bigcart.customer.ui.main.CustomerMainScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 import com.bigcart.customer.ui.mypage.NicknameEditScreen
+import com.bigcart.customer.ui.notification.CUSTOMER_EMPTY_MESSAGE
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.order.CheckoutScreen
 import com.bigcart.customer.ui.order.DeliveryCompletedScreen
@@ -64,7 +66,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onSmallCart = { navController.navigate(GroupBuyRoute.SmallCart) { launchSingleTop = true } },
             onOrder = toOrder,
             onSplitOrder = toSplitOrder,
-            onNotifications = { navController.navigate(Route.Notifications) },
+            onNotifications = { navController.navigate(Route.Notifications()) },
             onLoggedOut = onLoggedOut,
             onNickname = toNickname,
         )
@@ -98,7 +100,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     composable<Route.OrderDetail> {
         OrderDetailScreen(
             onBack = back,
-            onNotifications = { navController.navigate(Route.Notifications) { launchSingleTop = true } },
+            onNotifications = { navController.navigate(Route.Notifications()) { launchSingleTop = true } },
             onCart = toCart,
             onReview = { navController.navigate(it) { launchSingleTop = true } },
             onDeliveryCompleted = { navController.navigate(Route.DeliveryCompleted(it)) { launchSingleTop = true } },
@@ -113,7 +115,16 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     }
     composable<Route.ReviewEdit> { ReviewEditScreen(onBack = back) }
     composable<Route.NicknameEdit> { NicknameEditScreen(onBack = back) }
-    composable<Route.Notifications> { NotificationScreen(onBack = back, onOrder = toOrder, onSplitOrder = toSplitOrder) }
+    composable<Route.Notifications> { entry ->
+        // 쇼퍼도 같은 알림함을 쓴다. 주문 알림을 누르면 로그인한 역할의 주문 화면으로 보낸다.
+        val shopper = entry.toRoute<Route.Notifications>().shopper
+        NotificationScreen(
+            onBack = back,
+            onOrder = { if (shopper) navController.navigate(Route.ShopperOrder(it)) else toOrder(it) },
+            onSplitOrder = toSplitOrder,
+            emptyMessage = if (shopper) "새 주문은 새 배송 탭에서 확인해 주세요" else CUSTOMER_EMPTY_MESSAGE,
+        )
+    }
 
     // 탭 밖에서 직접 열 때(예: 푸시 알림 딥링크)용 단독 경로.
     composable<Route.OrderList> {
@@ -127,7 +138,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         )
     }
     composable<Route.MyPage> {
-        MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart)
+        MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications()) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart)
     }
     composable<Route.AiShopping> { AiShoppingRoute(onBack = back, onGoCart = toCart) }
 

@@ -25,7 +25,7 @@ class NotificationPushReceiver @Inject constructor(
         if (session == null || !event.isFor(session)) return
         FcmEventBus.publish(event)
         val title = event.title ?: return
-        // 쇼퍼 앱에는 알림함이 없어 읽음 처리를 못 하니, 안 읽은 수를 쓰면 숫자가 줄지 않는다.
+        // 쇼퍼의 새 주문 푸시는 서버가 알림함에 저장하지 않아 안 읽은 수에 들어가지 않는다. 쇼퍼 알림은 합치지 않고 주문마다 따로 띄운다.
         val unreadCount = event.unreadCount.takeIf { session.role == Role.CUSTOMER }
         notifier.show(title, event.body, event.orderId, unreadCount, roomId = event.roomId)
     }

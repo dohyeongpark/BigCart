@@ -43,7 +43,9 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.ContentState
+import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.LoadingBox
+import com.bigcart.core.designsystem.NotificationAction
 import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.fcm.FcmEventBus
@@ -69,7 +71,7 @@ data class ShopperHomeData(
     val myOrders: List<ShopperOrderSummaryDto>,
     val available: List<ShopperOrderSummaryDto>,
     /**
-     * 피킹·배달 탭 카드와 마이 탭 최근 배달에 쓰는 주문 상세(주문 id → 상세). 목록 API 에는 품목 진행·전체 주소가 없어서 따로 받는다.
+     * 배달 탭 카드와 마이 탭 최근 배달에 쓰는 주문 상세(주문 id → 상세). 목록 API 에는 품목 진행·전체 주소가 없어서 따로 받는다.
      * 못 받은 주문은 빠져 있고, 화면은 목록 값만으로 그린다.
      */
     val details: Map<Long, ShopperOrderDetailDto> = emptyMap(),
@@ -79,7 +81,7 @@ data class ShopperHomeData(
         get() = myOrders.filter { it.status == OrderStatus.COMPLETED }.maxByOrNull { it.createdAt }
 }
 
-/** 탭 화면이 상세까지 보여 주는 상태(피킹 = SHOPPING, 배달 = PAID·DELIVERING). */
+/** 배달 탭이 상세까지 보여 주는 상태(장보기 = SHOPPING, 배달 = PAID·DELIVERING). */
 private val detailStatuses = setOf(OrderStatus.SHOPPING, OrderStatus.PAID, OrderStatus.DELIVERING)
 
 @HiltViewModel
@@ -95,6 +97,14 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
     private val _membership = MutableStateFlow<MembershipStatusDto?>(null)
     val membership = _membership.asStateFlow()
 
+    /** 상단 종 버튼의 안 읽음 점. 못 받으면 이전 값을 둔다. */
+    private val _hasUnread = MutableStateFlow(false)
+    val hasUnread = _hasUnread.asStateFlow()
+
+    fun loadUnread() = viewModelScope.launch {
+        repo.getNotifications().onSuccess { list -> _hasUnread.value = list.any { !it.read } }
+    }
+
     fun loadProfile() = viewModelScope.launch {
         launch { repo.getProfile().onSuccess { _profile.value = it } }
         launch { repo.getMembershipStatus().onSuccess { _membership.value = it } }
@@ -106,7 +116,7 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
 
     init {
         // 새 주문 요청·고객 취소 등은 FCM 으로 받아 목록을 다시 불러온다(폴링 없음).
-        viewModelScope.launch { FcmEventBus.events.collect { load() } }
+        viewModelScope.launch { FcmEventBus.events.collect { load(); loadUnread() } }
     }
 
     fun refresh() = viewModelScope.launch {
@@ -146,9 +156,10 @@ fun ShopperHomeContent(
     onRetry: () -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
+    bell: ShopperBell = ShopperBell(),
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
-        ShopperTopBar("오늘 주문", onBack = null) { IconBox(BcIcons.refresh, "새로고침", onRefresh, tint = BcColor.Navy) }
+        RefreshableTopBar("오늘 주문", bell, onRefresh)
         when (state) {
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
@@ -171,6 +182,46 @@ fun ShopperHomeContent(
                         item { SectionHeader("완료한 주문", Modifier.padding(top = 8.dp)) }
                         items(finished, key = { "done-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 상단 종 버튼: 안 읽음 점과 눌렀을 때 동작(알림함). */
+data class ShopperBell(val hasUnread: Boolean = false, val onClick: () -> Unit = {})
+
+/** 오늘 주문·새 배송 탭 상단: 제목 + 쇼퍼 모드 + 종 + 새로고침. 두 탭의 버튼 자리가 같다. */
+@Composable
+private fun RefreshableTopBar(title: String, bell: ShopperBell, onRefresh: () -> Unit) = ShopperTopBar(title, onBack = null) {
+    NotificationAction(bell.onClick, bell.hasUnread)
+    IconBox(BcIcons.refresh, "새로고침", onRefresh, tint = BcColor.Navy)
+}
+
+/** "새 배송" 탭: 아직 아무도 수락하지 않은 주문. 카드를 눌러 내용을 보고 주문 화면에서 수락한다. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NewDeliveryTab(
+    state: UiState<ShopperHomeData>,
+    onOrder: (Long) -> Unit,
+    onRetry: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    bell: ShopperBell,
+) {
+    Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
+        RefreshableTopBar("새 배송", bell, onRefresh)
+        when (state) {
+            UiState.Loading -> LoadingBox()
+            is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
+            is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
+                val orders = state.data.available
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                    item { SectionHeader("받을 수 있는 배송", trailing = "${orders.size}건") }
+                    if (orders.isEmpty()) {
+                        item { ContentStateCard(BcIcons.box, "지금은 새 배송이 없어요", "새 주문이 들어오면 여기에 보여요.") }
+                    }
+                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기") }
                 }
             }
         }

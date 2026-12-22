@@ -40,10 +40,10 @@ class ShopperLongNameScreenshotTest {
     @Test fun longName_soldOutConfirm() = shot("longName_soldOutConfirm") {
         ShopperOrderContent(order(1024), onBack = {}, initialSoldOutConfirm = 3)
     }
-    @Test fun longName_pickingTab() = shot("longName_pickingTab") {
+    @Test fun longName_deliveryTab() = shot("longName_deliveryTab") {
         val o = order(1024)
         ShopperMainContent(
-            ShopperTab.Picking,
+            ShopperTab.Delivery,
             UiState.Success(ShopperHomeData(listOf(FakeShopperData.summary(o)), emptyList(), mapOf(o.id to o))), {}, {}, {},
         )
     }

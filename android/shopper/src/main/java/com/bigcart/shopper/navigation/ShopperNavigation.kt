@@ -12,6 +12,7 @@ import com.bigcart.shopper.ui.membership.MembershipVerifyScreen
 import com.bigcart.shopper.ui.order.ShopperOrderScreen
 import com.bigcart.shopper.ui.pending.ShopperPendingScreen
 import com.bigcart.shopper.ui.receipt.ReceiptScreen
+import com.bigcart.shopper.ui.settlement.SettlementScreen
 
 /**
  * 쇼퍼 화면 그래프. app 의 NavHost 에서 호출한다.
@@ -38,14 +39,19 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
     }
     composable<Route.ShopperMembership> { MembershipVerifyScreen(onBack = back) }
     composable<Route.ShopperHome> { entry ->
-        // 하단 탭 4개(오늘 주문·피킹·배달·마이). 주문 상세·영수증은 이 위에 쌓인다.
+        // 하단 탭 4개(오늘 주문·새 배송·배달·마이). 주문 상세·영수증은 이 위에 쌓인다.
         val requested by entry.savedStateHandle.getStateFlow<String?>(REQUESTED_SHOPPER_TAB, null).collectAsStateWithLifecycle()
         ShopperMainScreen(
             onOrder = { navController.navigate(Route.ShopperOrder(it)) },
             onLogout = onLogout,
+            onNotifications = { navController.navigate(Route.Notifications(shopper = true)) { launchSingleTop = true } },
+            onSettlement = { navController.navigate(Route.ShopperSettlement) { launchSingleTop = true } },
             requestedTab = requested?.let { runCatching { ShopperTab.valueOf(it) }.getOrNull() },
             onTabConsumed = { entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null },
         )
+    }
+    composable<Route.ShopperSettlement> {
+        SettlementScreen(onBack = back, onOrder = { navController.navigate(Route.ShopperOrder(it)) { launchSingleTop = true } })
     }
     composable<Route.ShopperOrder> {
         ShopperOrderScreen(

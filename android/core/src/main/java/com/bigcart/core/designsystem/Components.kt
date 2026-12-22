@@ -342,7 +342,8 @@ enum class CustomerTab(val label: String, val icon: ImageVector) {
 /** 피그마 BottomNavigation Role=Shopper. shopper 모듈 ShopperMainScreen 이 붙인다. */
 enum class ShopperTab(val label: String, val icon: ImageVector) {
     Today("오늘 주문", BcIcons.store),
-    Picking("피킹", BcIcons.box),
+    /** 아직 아무도 수락하지 않은 새 주문. 수락한 뒤의 장보기·배달은 모두 "배달" 탭에서 본다. */
+    NewDelivery("새 배송", BcIcons.box),
     Delivery("배달", BcIcons.truck),
     My("마이", BcIcons.person),
 }
