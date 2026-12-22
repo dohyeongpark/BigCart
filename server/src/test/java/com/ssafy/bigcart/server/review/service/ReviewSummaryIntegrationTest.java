@@ -48,13 +48,13 @@ class ReviewSummaryIntegrationTest {
         final AtomicInteger failedCalls = new AtomicInteger();
 
         @Override
-        public GeneratedSummaryDto summarize(List<ReviewInputDto> reviews) {
+        public GeneratedSummaryDto summarize(String productName, List<ReviewInputDto> reviews) {
             calls.incrementAndGet();
             if (reviews.stream().anyMatch(r -> r.content().contains(FAIL_MARKER))) {
                 failedCalls.incrementAndGet();
                 throw new ReviewSummaryException("가짜 실패");
             }
-            return new GeneratedSummaryDto("고소하고 신선해요", "양이 많아요", "간식을 자주 먹는 분");
+            return new GeneratedSummaryDto(productName + "는 고소해요\n양이 많아서 나눠 담아요", "간식을 자주 먹는 분");
         }
 
         @Override
@@ -86,7 +86,9 @@ class ReviewSummaryIntegrationTest {
 
         assertThat(mvc.get().uri("/api/products/" + productId))
                 .hasStatusOk().bodyJson().satisfies(json -> {
-                    json.assertThat().extractingPath("$.reviewSummary.pros").isEqualTo("고소하고 신선해요");
+                    json.assertThat().extractingPath("$.reviewSummary.features")
+                            .isEqualTo("테스트 견과는 고소해요\n양이 많아서 나눠 담아요");
+                    json.assertThat().extractingPath("$.reviewSummary.recommendedFor").isEqualTo("간식을 자주 먹는 분");
                     json.assertThat().extractingPath("$.reviewSummary.analyzedCount").isEqualTo(6);
                 });
         assertThat(jdbc.queryForObject("SELECT model FROM review_summary WHERE product_id = ?", String.class, productId))

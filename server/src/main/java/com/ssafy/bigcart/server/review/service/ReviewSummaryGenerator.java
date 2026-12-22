@@ -69,10 +69,11 @@ public class ReviewSummaryGenerator {
         if (!ReviewSummaryServiceImpl.needsSummary(reviewCount, mapper.selectByProductId(productId))) {
             return false;
         }
+        String productName = mapper.selectProductName(productId);
         List<ReviewInputDto> reviews = mapper.selectRecentReviews(productId, MAX_INPUT_REVIEWS);
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                GeneratedSummaryDto summary = client.summarize(reviews);
+                GeneratedSummaryDto summary = client.summarize(productName, reviews);
                 save(productId, reviewCount, summary);
                 failedAt.remove(productId);
                 return true;
@@ -88,8 +89,7 @@ public class ReviewSummaryGenerator {
     private void save(long productId, int reviewCount, GeneratedSummaryDto summary) {
         ReviewSummaryRowDto row = new ReviewSummaryRowDto();
         row.setProductId(productId);
-        row.setPros(summary.pros());
-        row.setCons(summary.cons());
+        row.setFeatures(summary.features());
         row.setRecommendedFor(summary.recommendedFor());
         row.setBasedOnCount(reviewCount);
         row.setModel(client.modelName());

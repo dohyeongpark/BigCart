@@ -53,8 +53,8 @@ data class ProductDetailDto(
 
 @Serializable
 data class ReviewSummaryDto(
-    val pros: String,
-    val cons: String,
+    /** 제품 특징 두 문장. 줄바꿈 하나로 나뉘어 온다. */
+    val features: String,
     val recommendedFor: String,
     val analyzedCount: Int,
 )

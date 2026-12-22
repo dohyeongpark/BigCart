@@ -19,7 +19,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 ### 목표
 
 - Gemma 기반 온디바이스 에이전트(도구 호출 + RAG + 출력 검증)로 자연어 요청을 실제 매장 상품 장바구니로 바꾸고, 대화와 구매 이력을 서버로 보내지 않는다.
-- 생성형 AI API로 상품 후기를 3줄(장점·아쉬운 점·추천 대상)로 요약해 대용량 구매 실패 부담을 줄인다.
+- 생성형 AI API로 상품 후기를 3줄(제품 특징 두 줄·추천 대상 한 줄)로 요약해 대용량 구매 실패 부담을 줄인다.
 - 주문 → 쇼퍼 배정 → 품목별 장보기 → 결제·정산 → 배송 → 수령의 6단계를 FCM 푸시로 공유한다.
 - 기존 관통 과제의 회원·상품·주문·상품평·스탬프, 위치 기능을 BigCart 흐름에 맞게 재사용·변형한다.
 
@@ -59,7 +59,7 @@ BigCart는 회원권 없는 사용자가 앱으로 주문하면 인증 쇼퍼가
 | 순번 | 분류 | 요구사항명 | 상세 | 우선순위 |
 | --- | --- | --- | --- | --- |
 | A01 | AI | 온디바이스 AI 장보기 | Gemma 에이전트가 자연어 요청을 도구 호출·RAG로 처리하고, 출력 검증을 거친 실제 카탈로그 상품만 장바구니 후보로 제안한다 | 필수 ★ 중요 검증 |
-| A02 | AI | AI 후기 3줄 요약 | 후기 5개 이상인 상품을 생성형 AI API로 장점·아쉬운 점·추천 대상 3줄로 요약한다 | 필수 |
+| A02 | AI | AI 후기 3줄 요약 | 후기 5개 이상인 상품을 생성형 AI API로 제품 특징 두 줄과 추천 대상 한 줄, 3줄로 요약한다 | 필수 |
 | A03 | AI | 영수증 인식 | 온디바이스 OCR로 품목·수량을 읽어 기기에서 주문과 대조하고, 사진 없이 일치 품목 수·품목별 금액·합계 숫자만 서버에 기록한다 | 기본 |
 | F01 | 상품 | 매장별 상품 목록 | 매장을 고르고 카테고리별 상품과 누적 주문 수 기준 인기 상품을 본다 (두 매장 상품 목록 공통) | 기본 |
 | F02 | 회원 | 회원가입 | 이메일·비밀번호·이름·휴대폰·역할(고객/쇼퍼) 입력. 쇼퍼는 앱이 기기에서 회원권 카드를 확인한 뒤 사진을 제출한다 | 기본 |
@@ -140,15 +140,16 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ① 요구사항번호: A02 (필수 — 생성형 AI API)
 
-② 상품 상세 화면에서 후기를 장점·아쉬운 점·추천 대상 3줄로 요약해 보여준다. 요약은 서버가 SSAFY GMS 로 만들고 DB에 캐시한다. API 키는 서버에만 둔다.
+② 상품 상세 화면에서 후기를 제품 특징 두 줄과 추천 대상 한 줄, 3줄로 요약해 보여준다(2026-12-22 에 장점·아쉬운 점·추천 대상에서 바꿨다). 제품 특징의 둘째 줄에는 여러 사람이 아쉬워한 점이나 양이 많아서 생기는 일처럼 사기 전에 알아 둘 점을 쓴다. 요약은 서버가 SSAFY GMS 로 만들고 DB에 캐시한다. API 키는 서버에만 둔다.
 
 ③ 처리 단계
 
 1. `GET /api/products/{id}` 를 호출하면 서버는 캐시된 요약(`review_summary`)을 함께 반환한다.
 2. 후기가 **5개 미만**이면 요약하지 않고 요약 카드를 숨긴다. 후기가 적으면 요약이 후기 한두 개에 치우쳐 품질이 떨어지기 때문이다.
 3. 마지막 생성 후 후기가 5개 늘 때마다 서버가 비동기로 다시 생성한다. 응답은 기다리지 않고 기존 값을 바로 준다.
-4. 입력은 최근 후기 최대 100개(평점+본문)이며, 출력은 구조화 응답(JSON 스키마)으로 받는다.
-   - `{ "pros": "쫄깃하고 크기가 커서 든든해요", "cons": "혼자 먹기엔 많아 냉동 보관이 필요해요", "recommendedFor": "아침을 간단히 해결하고 싶은 분" }` (각 50자 이내)
+4. 입력은 상품 이름과 최근 후기 최대 100개(평점+본문)이며, 출력은 구조화 응답(JSON 스키마)으로 받는다.
+   - 모델 출력: `{ "feature": "알이 크고 고소해서 아침마다 한 줌 먹기 좋다고 해요", "goodToKnow": "양이 많아서 나눠 담지 않으면 금방 눅눅해질 수 있대요", "recommendedFor": "간식으로 요거트에 올려 먹으려는 분" }` (각 50자 이내)
+   - 앱에 주는 값: `reviewSummary` 는 `{ "features", "recommendedFor", "analyzedCount" }` 이고, `features` 는 `feature` 와 `goodToKnow` 를 줄바꿈으로 이은 두 줄이다. 요약이 없으면 null 이다.
 5. API 실패 시 1회 재시도하고, 그래도 실패하면 요약 카드를 숨긴다.
 
 ④ 표시 규칙
@@ -294,7 +295,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | order\_item | id(PK), order\_id(FK), product\_id(FK), quantity, unit\_price, status(PENDING/PICKED/SOLD\_OUT), receipt\_price | 주문 시점 단가를 복사해 보관. receipt\_price는 기기가 읽은 영수증 줄 금액을 기록만 함(참고용, 못 읽은 품목·품절은 NULL, 대조는 기기) |
 | order\_status\_history | id(PK), order\_id, status, changed\_by, changed\_at | 6단계 진행 바 시각 표시 |
 | review | id(PK), user\_id, product\_id, order\_item\_id, rating, content, is\_seed, created\_at, updated\_at | is\_seed는 가상 후기 표시 |
-| review\_summary | product\_id(PK), pros, cons, recommended\_for, based\_on\_count, model, updated\_at | A02 캐시 |
+| review\_summary | product\_id(PK), features, recommended\_for, based\_on\_count, model, updated\_at | A02 캐시. features 는 제품 특징 두 줄(줄바꿈으로 구분) |
 | stamp\_history | id(PK), user\_id, order\_id, created\_at | 주문 1건당 1행 |
 | notification | id(PK), user\_id, type, title, body, order\_id, created\_at, read\_at | 알림함 (서버 저장). read\_at 이 NULL 이면 안 읽음 |
 | wishlist | user\_id(PK, FK), product\_id(PK, FK), created\_at | 고객이 찜한 상품. 한 상품을 한 번만 찜할 수 있음(기본키), 찜한 순서는 created\_at |

@@ -2,7 +2,7 @@ package com.ssafy.bigcart.server.review.service;
 
 import com.ssafy.bigcart.server.product.dto.ReviewSummaryDto;
 
-/** A02 후기 3줄 요약. 상품 상세가 부른다. */
+/** A02 후기 요약(제품 특징, 추천 대상). 상품 상세가 부른다. */
 public interface ReviewSummaryService {
 
     /**

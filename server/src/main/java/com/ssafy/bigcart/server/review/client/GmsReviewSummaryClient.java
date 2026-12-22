@@ -54,7 +54,7 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
     }
 
     @Override
-    public GeneratedSummaryDto summarize(List<ReviewInputDto> reviews) {
+    public GeneratedSummaryDto summarize(String productName, List<ReviewInputDto> reviews) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ReviewSummaryException("GMS API 키(bigcart.gms.api-key)가 없습니다");
         }
@@ -63,7 +63,7 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
                     .uri(url)
                     .header("Authorization", "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody(model, reviews))
+                    .body(requestBody(model, productName, reviews))
                     .retrieve()
                     .body(String.class);
             return parse(response);
@@ -82,12 +82,12 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
      * Chat Completions 요청 본문. 구조화 응답은 response_format 의 json_schema(strict)로 강제한다.
      * temperature·max_tokens 는 gpt-5 계열이 기본값 외에는 거부해서 넣지 않는다.
      */
-    static Map<String, Object> requestBody(String model, List<ReviewInputDto> reviews) {
+    static Map<String, Object> requestBody(String model, String productName, List<ReviewInputDto> reviews) {
         return Map.of(
                 "model", model,
                 "messages", List.of(
                         Map.of("role", "system", "content", ReviewSummaryPrompt.SYSTEM_INSTRUCTION),
-                        Map.of("role", "user", "content", ReviewSummaryPrompt.userMessage(reviews))),
+                        Map.of("role", "user", "content", ReviewSummaryPrompt.userMessage(productName, reviews))),
                 "response_format", Map.of(
                         "type", "json_schema",
                         "json_schema", Map.of(
@@ -97,7 +97,9 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
     }
 
     /**
-     * Chat Completions 응답에서 choices[0].message.content 의 JSON 을 꺼내 3줄 요약으로 바꾼다.
+     * Chat Completions 응답에서 choices[0].message.content 의 JSON 을 꺼내 요약으로 바꾼다.
+     * 모델이 따로 쓴 두 문장(feature, goodToKnow)은 여기서 제품 특징 하나로 잇는다.
+     * 한 항목에 두 문장을 쓰게 하면 모델이 문장 수를 자주 어긴다.
      * 빈 값이 있거나 MAX_LINE_LENGTH 를 넘거나 문장 모양이 어긋나면 실패로 본다(어색한 문장을 보여 주지 않고 다시 만든다).
      */
     static GeneratedSummaryDto parse(String responseBody) {
@@ -109,7 +111,7 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
             }
             JsonNode summary = JSON.readTree(content.asString());
             return new GeneratedSummaryDto(
-                    line(summary, "pros"), line(summary, "cons"), line(summary, "recommendedFor"));
+                    line(summary, "feature") + "\n" + line(summary, "goodToKnow"), line(summary, "recommendedFor"));
         } catch (JacksonException e) {
             throw new ReviewSummaryException("GMS 응답 JSON 파싱 실패", e);
         }

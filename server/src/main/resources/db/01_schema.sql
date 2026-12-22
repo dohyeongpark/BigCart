@@ -276,8 +276,7 @@ CREATE TABLE review (
 -- ---------------------------------------------------------------------
 CREATE TABLE review_summary (
   product_id      BIGINT      NOT NULL,
-  pros            VARCHAR(100) NOT NULL,
-  cons            VARCHAR(100) NOT NULL,
+  features        VARCHAR(200) NOT NULL COMMENT '제품 특징 두 문장, 줄바꿈으로 구분',
   recommended_for VARCHAR(100) NOT NULL,
   based_on_count  INT         NOT NULL COMMENT '요약을 만들 때의 후기 수',
   model           VARCHAR(50) NOT NULL,
