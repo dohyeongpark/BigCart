@@ -6,8 +6,12 @@ import app.cash.paparazzi.Paparazzi
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.shopper.data.fake.FakeShopperData
+import com.bigcart.shopper.data.fake.FakeSplitDeliveryData
+import com.bigcart.shopper.data.repository.SplitDelivery
 import com.bigcart.shopper.device.arrivalInfo
+import com.bigcart.shopper.ui.main.DeliveryPurchaseTab
 import com.bigcart.shopper.ui.main.ShopperMainContent
+import com.bigcart.shopper.ui.main.SplitDeliveryUi
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.shopper.ui.home.ShopperHomeData
 import com.bigcart.shopper.ui.order.ShopperOrderContent
@@ -51,6 +55,22 @@ class ShopperScreenshotTest {
     @Test fun tab_picking_empty() = shot("tab_picking_empty") { ShopperMainContent(ShopperTab.Picking, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
     @Test fun tab_delivery() = shot("tab_delivery") { ShopperMainContent(ShopperTab.Delivery, UiState.Success(homeData), {}, {}, {}) }
     @Test fun tab_delivery_empty() = shot("tab_delivery_empty") { ShopperMainContent(ShopperTab.Delivery, UiState.Success(ShopperHomeData(emptyList(), emptyList())), {}, {}, {}) }
+
+    /** 배달 탭 "소분 구매" 세부 탭. */
+    @Composable
+    private fun splitDelivery(state: UiState<List<SplitDelivery>>) = ShopperMainContent(
+        ShopperTab.Delivery, UiState.Success(homeData), {}, {}, {}, split = SplitDeliveryUi(state), initialDeliveryTab = DeliveryPurchaseTab.Split,
+    )
+    @Test fun tab_delivery_split() = shot("tab_delivery_split") { splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries)) }
+    /** [배송 출발하러 가기]를 누른 뒤: 가까운 순 번호와 지금 배달할 곳. */
+    @Test fun tab_delivery_split_departed() = shot("tab_delivery_split_departed") {
+        splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries.take(1).map(FakeSplitDeliveryData::departed)))
+    }
+    @Test fun tab_delivery_split_second() = shot("tab_delivery_split_second") { splitDelivery(UiState.Success(FakeSplitDeliveryData.deliveries.drop(1))) }
+    @Test fun tab_delivery_split_empty() = shot("tab_delivery_split_empty") { splitDelivery(UiState.Success(emptyList())) }
+    @Test fun tab_delivery_split_loading() = shot("tab_delivery_split_loading") { splitDelivery(UiState.Loading) }
+    @Test fun tab_delivery_split_error() = shot("tab_delivery_split_error") { splitDelivery(UiState.Error("네트워크 연결을 확인해 주세요.")) }
+
     @Test fun tab_my() = shot("tab_my") { my(homeData) }
     @Test fun tab_my_empty() = shot("tab_my_empty") { my(ShopperHomeData(emptyList(), emptyList()), membership = null) }
 

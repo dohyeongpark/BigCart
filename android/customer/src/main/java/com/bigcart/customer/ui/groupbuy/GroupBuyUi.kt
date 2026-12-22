@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +29,7 @@ import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.BcSubTabs
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.customer.data.groupbuy.SplitProduct
@@ -177,20 +177,8 @@ private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 enum class CartPurchaseTab(val label: String) { Regular("일반 구매"), Small("소액 구매") }
 
 @Composable
-fun CartPurchaseTabs(selected: CartPurchaseTab, onSelect: (CartPurchaseTab) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(56.dp)) {
-        CartPurchaseTab.entries.forEach { tab ->
-            val active = tab == selected
-            Box(
-                Modifier.weight(1f).height(56.dp).background(if (active) BcColor.InfoSurface else BcColor.Background)
-                    .clickable { onSelect(tab) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(tab.label, style = BcType.body15Medium.copy(fontWeight = FontWeight.Bold), color = if (active) BcColor.Primary else BcColor.NeutralText)
-            }
-        }
-    }
-}
+fun CartPurchaseTabs(selected: CartPurchaseTab, onSelect: (CartPurchaseTab) -> Unit, modifier: Modifier = Modifier) =
+    BcSubTabs(CartPurchaseTab.entries.map { it.label }, selected.ordinal, { onSelect(CartPurchaseTab.entries[it]) }, modifier)
 
 /** 화면 위 큰 제목 + 설명(방 목록 "필요한 만큼 나눠 사요"). */
 @Composable

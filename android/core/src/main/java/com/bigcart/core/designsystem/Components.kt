@@ -1092,6 +1092,26 @@ fun BcLoginTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
     }
 }
 
+/**
+ * 상단 바 아래 세부 탭(피그마 CartPurchaseTab): 선택된 칸은 연파랑 배경 + 파란 글자.
+ * 고객 장바구니(일반 구매 | 소액 구매)와 쇼퍼 배달 탭(일반 구매 | 소분 구매)이 함께 쓴다.
+ */
+@Composable
+fun BcSubTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(56.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).fillMaxHeight().background(if (on) BcColor.InfoSurface else BcColor.Background)
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = BcType.body15Medium.copy(fontWeight = FontWeight.Bold), color = if (on) BcColor.Primary else BcColor.NeutralText)
+            }
+        }
+    }
+}
+
 /** 고객/쇼퍼 구분 배지(쇼퍼는 쇼퍼 모드 배지와 같은 연분홍 + 남색). 아이디·비밀번호 찾기 화면 제목 옆에 둔다. */
 @Composable
 fun BcRoleBadge(shopper: Boolean, modifier: Modifier = Modifier) {
