@@ -104,9 +104,11 @@ fun ColumnScope.SmallCartBody(
         }
         Text("집으로 배달", style = BcType.label14, color = BcColor.Primary)
         SplitCard {
-            Text(item.room.product.fullName, style = BcType.title20, color = BcColor.Navy)
-            Text(item.room.store.name, style = BcType.body14Regular, color = BcColor.Sub)
-            SplitLine("${item.room.product.unitPrice.toWon()} × ${item.quote.quantity}개", item.quote.itemsAmount.toWon())
+            item.room.linesOf(item.quote).forEachIndexed { i, (product, line) ->
+                Text(product.fullName, style = BcType.title20, color = BcColor.Navy)
+                if (i == 0) Text(item.room.store.name, style = BcType.body14Regular, color = BcColor.Sub)
+                SplitLine("${line.unitPrice.toWon()} × ${line.quantity}개", line.amount.toWon())
+            }
             BcButton("수량 변경", { onChangeQuantity(item.room.id) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
         }
         SplitQuoteCard(item.quote)
@@ -163,7 +165,7 @@ class SmallCheckoutViewModel @Inject constructor(
                 _state.update { it.copy(checking = false, error = ADDRESS_NOT_FOUND) }
                 return@launch
             }
-            repo.quote(item.room.id, item.quote.quantity, point)
+            repo.quote(item.room.id, item.quote.quantities, point)
                 .onSuccess { q -> _state.update { it.copy(checking = false, point = point, quote = q) } }
                 .onFailure { e -> _state.update { it.copy(checking = false, error = e.userMessage()) } }
         }
@@ -246,8 +248,10 @@ fun SmallCheckoutContent(
                 BcButton("배송지 변경", onChangeAddress, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = !s.placing)
             }
             SplitCard {
-                SplitLine(item.room.product.name, "${quote.quantity}개")
-                SplitLine("소분 단가", item.room.product.unitPrice.toWon())
+                item.room.linesOf(quote).forEach { (product, line) ->
+                    SplitLine(product.name, "${line.quantity}개")
+                    SplitLine("소분 단가", line.unitPrice.toWon())
+                }
             }
             SplitQuoteCard(quote)
         }
@@ -276,7 +280,7 @@ private fun DeliveryCheckLine(s: SmallCheckoutUiState) {
 
 // ---------------- 미리보기 ----------------
 
-private val previewItem get() = SmallCartItem(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, 1))
+private val previewItem get() = SmallCartItem(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, mapOf(9001L to 1)))
 
 @Preview(showBackground = true, heightDp = 700, name = "06 소액 구매 라면 1개")
 @Composable

@@ -1,6 +1,6 @@
 # BigCart 소분 구매 서버 작업
 
-2026-12-22 정리. 소분 구매 화면은 앱에 있고, 매장·상품만 서버에서 읽고 방과 주문은 가짜 데이터로 돌아간다. 이 문서는 소분 구매의 규칙, 서버 API, 앱에 부탁할 것을 적는다. **서버 작업(5장 1~7단계)은 끝났고, 앱 연결이 남았다.** 새 서버를 배포하기 전에 운영 DB 에 2장의 SQL 두 개를 먼저 실행한다.
+2026-12-22 정리. 이 문서는 소분 구매의 규칙, 서버 API, 앱 연결을 적는다. **서버 작업(5장)과 앱 연결(6장)이 끝났다.** 방 하나에 상품을 여러 개 담는 변경(5장 8단계)은 아직 배포하지 않았다. 배포할 때는 2장의 순서를 지켜야 한다.
 
 - 앱 쪽 기준: `master` `a09024b`(2026-12-22) 의 `android/customer/.../data/groupbuy/GroupBuy.kt`, `android/customer/GROUP_BUY_PROGRESS.md`
 - 진행표가 기준으로 적은 `docs/figma/화면별_상호작용.md` 는 어느 브랜치에도 없어서 보지 못했다.
@@ -9,10 +9,11 @@
 
 **방**
 
-- 고객만 만들고 참여한다. 매장은 코스트코 대구점과 대구혁신도시점이고, 방 하나에 상품은 하나다.
+- 고객만 만들고 참여한다. 매장은 코스트코 대구점과 대구혁신도시점이다.
+- 방 하나에 서로 다른 상품을 1~5개 담고, 상품마다 한 묶음을 나눈다(2026-12-22 결정). `TODO:` 5개는 임시로 정한 상한이다.
 - `product.share_unit_count` 에 값이 있는 상품만 나눌 수 있다(36개). 방장은 개수를 입력하지 않는다.
 - 제목은 30자까지다. 비우면 "함께 나눠요"로 넣는다.
-- 인원 제한은 없다. 주문이나 수량 수정으로 모인 수량이 낱개 수와 같아지면 다 찬 방이다.
+- 인원 제한은 없다. **모든 상품**의 모인 수량이 낱개 수와 같아져야 다 찬 방이다. 하나라도 덜 차면 모집 중이다.
 - 참여 인원은 주문한 사람만 센다. 방장도 주문해야 1명이라서 새 방은 0명이다.
 - 방 삭제는 방장만, 모집 중이고 다른 참여자가 없을 때만 할 수 있다. 방장이 주문했으면 전액 환불한다.
 
@@ -24,6 +25,7 @@
 
 **참여**
 
+- 방의 상품 가운데 필요한 것만 골라 산다. 한 개 이상은 골라야 한다. 배달비는 상품 수와 상관없이 한 번만 낸다.
 - 주문(모의 결제)하면 참여한다. 한 사람은 한 방에 주문을 하나만 가질 수 있다. 나갔으면 다시 참여할 수 있다.
 - 장바구니에 담아 둔 수량은 맡아 두지 않는다. 주문하는 순간 남은 수량을 확인한다.
 - 모집 중에는 수량을 고치거나 나갈 수 있다. 나가면 전액 환불한다.
@@ -32,7 +34,7 @@
 **배송일과 마감**
 
 - 배송일은 방을 만든 날의 2일 뒤부터 처음 오는 토요일이다. 모집은 그 전날인 금요일 밤 12시에 끝난다. 12/24(목)에 만들면 12/26(토), 12/25(금)에 만들면 1/2(토)에 배송한다.
-- 마감까지 안 차면 주문을 모두 자동 취소하고 전액 환불한다.
+- 마감까지 상품이 하나라도 안 차면 방의 주문을 모두 자동 취소하고 전액 환불한다.
 - 다 찼는데 배송일 낮 12시까지 수락한 쇼퍼가 없어도 모두 자동 취소하고 전액 환불한다. 다 찬 방은 고객이 취소할 수 없어서, 그대로 두면 돈을 돌려받을 길이 없다.
 - 소분 주문은 배송 시간대를 정하지 않는다(2026-12-22 결정). 고객과 쇼퍼에게는 배송일만 보여 준다.
 
@@ -41,7 +43,8 @@
 - 다 찬 방만 보인다. 새 주문 목록에는 방마다 1건만 보여 준다(주문 id 가 가장 작은 것).
 - 한 건을 수락하면 그 방의 주문을 모두 맡는다. 매장 도착·담기·품절·결제 완료·배송 출발은 한 번 누르면 방 전체에 적용하고, 문 앞 사진은 주문마다 찍는다.
 - 배송지는 매장에서 가까운 순으로 보여 준다. 수락 전에는 동네만 보이고, 전체 주소와 거리는 수락한 뒤에 보인다.
-- 품절이면 방의 주문을 모두 취소하고 전액 환불한다.
+- 쇼퍼에게는 방의 상품이 상품마다 1묶음으로 보인다. 담음과 품절은 상품마다 누른다.
+- 한 상품이 품절이면 그 상품 금액만 환불하고 나머지는 그대로 배달한다. 산 상품이 모두 품절된 사람의 주문은 취소하고 전액 환불한다. 모든 주문이 취소되면 방도 닫힌다. 일반 주문의 품절 규칙과 같다.
 - 배송일 전에도 장보기를 시작할 수 있다(12/24 시연 때문).
 
 **그 밖**
@@ -52,12 +55,36 @@
 
 ## 2. DB
 
-바뀐 것은 `product.share_unit_count` 컬럼, `split_room` 테이블, `orders` 컬럼 세 개다. 운영 DB 에는 새 서버를 배포하기 전에 아래 두 파일을 이 순서로 한 번씩 실행한다.
+바뀐 것은 `product.share_unit_count` 컬럼, `split_room`·`split_room_product` 테이블, `orders` 컬럼 세 개다. 운영 DB 에는 아래 순서로 한 번씩 실행한다.
 
-1. `server/db-migration/2026-12-22_product_share_unit_count.sql`
-2. `server/db-migration/2026-12-22_split_room.sql`
+| 순서 | 할 일 | 상태 |
+|---|---|---|
+| 1 | `server/db-migration/2026-12-22_product_share_unit_count.sql` | 2026-12-22 실행함 |
+| 2 | `server/db-migration/2026-12-22_split_room.sql` | 2026-12-22 실행함 |
+| 3 | `server/db-migration/2026-12-22_split_room_product.sql`: 새 테이블을 만들고 지금 있는 방의 상품을 옮긴다 | 남음 |
+| 4 | 새 서버 배포(`master` 에 푸시) | 남음 |
+| 5 | `server/db-migration/2026-12-22_split_room_product_cleanup.sql`: 3과 4 사이에 생긴 방을 옮기고 옛 컬럼을 지운다 | 남음 |
+| 6 | 고객·쇼퍼 앱 새로 설치 | 남음 |
 
-아래는 두 번째 파일의 내용이다. `01_schema.sql` 에서는 외래 키 때문에 `split_room` 을 `orders` 앞에 둔다.
+- 3을 실행하지 않고 4를 하면 소분 방 API 가 모두 실패한다. 5를 4보다 먼저 하면 옛 서버가 주문 목록을 읽지 못한다.
+- 3과 5 사이에는 방을 만들지 않는 것이 좋다. 그사이 옛 서버가 만든 방은 상품이 없어서 5를 실행할 때까지 새 서버의 목록에 문제가 생긴다.
+- 방 API 의 응답 모양이 바뀌어서, 6을 하기 전의 앱은 새 서버의 소분 방을 읽지 못한다. 쇼퍼 앱도 목록에 소분 주문이 있으면 새 주문 목록을 읽지 못한다.
+
+`split_room_product` 는 방의 상품과 방을 만든 때의 가격을 담는다.
+
+```sql
+CREATE TABLE split_room_product (
+  id            BIGINT NOT NULL AUTO_INCREMENT,
+  split_room_id BIGINT NOT NULL,
+  product_id    BIGINT NOT NULL,
+  bundle_price  INT    NOT NULL COMMENT '방을 만든 때의 묶음 가격',
+  bundle_count  INT    NOT NULL COMMENT '방을 만든 때의 product.share_unit_count',
+  unit_price    INT    NOT NULL COMMENT '묶음 가격 ÷ 낱개 수, 100원 단위로 올림',
+  ...
+);  -- (split_room_id, product_id) 는 하나뿐이다
+```
+
+아래는 2번 파일의 내용이다. `split_room` 의 `product_id`, `bundle_price`, `total_count`, `unit_price` 는 위 테이블로 옮겨서 5번에서 지운다. `01_schema.sql` 에서는 외래 키 때문에 `split_room` 을 `orders` 앞에 둔다.
 
 ```sql
 CREATE TABLE split_room (
@@ -100,7 +127,8 @@ ALTER TABLE orders
 
 - 방 상태: 모집 중 `OPEN`, 다 참 `FULL`, 닫힘 `CANCELED`(삭제, 마감까지 안 참, 품절, 쇼퍼 없음). `FULL` 에서 `OPEN` 으로는 돌아가지 않는다. `OPEN` 이어도 `closes_at` 이 지났으면 모집이 끝난 방으로 본다(자동 취소가 돌기 전 1분).
 - 취소 사유: `ROOM_LEFT` 나가기, `ROOM_DELETED` 방 삭제, `ROOM_NOT_FILLED` 마감까지 안 참, `NO_SHOPPER` 쇼퍼 없음. `OrderCancelReason` 에도 같은 이름을 넣는다.
-- 모인 수량과 참여 인원은 저장하지 않는다. 방을 잠근 상태에서 취소되지 않은 주문을 세면 항상 맞다.
+- 모인 수량과 참여 인원은 저장하지 않는다. 방을 잠근 상태에서 취소되지 않은 주문의 품목을 상품마다 세면 항상 맞다.
+- 참여자의 주문에는 고른 상품마다 `order_item` 이 한 줄씩 생긴다.
 - 소분 주문에는 배송 날짜만 있고 시간대는 없다. 일반 주문은 날짜와 시간대가 둘 다 있거나 둘 다 없다. 어긋난 주문은 `ck_orders_delivery` 가 막는다.
 
 ## 3. 새 API
@@ -112,11 +140,11 @@ ALTER TABLE orders
 | `GET /api/split-rooms/products` | 나눌 수 있는 상품 전체 | `[{id, name, spec, imageUrl, bundlePrice, bundleCount, unitPrice}]` |
 | `GET /api/split-rooms` | 방 목록. 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 뺀다 | `[방]` |
 | `GET /api/split-rooms/{roomId}` | 방 상세. 닫힌 방도 `status` 와 함께 준다 | `방` |
-| `POST /api/split-rooms` | 방 만들기 | `{title, storeId, productId}` → `방` |
+| `POST /api/split-rooms` | 방 만들기 | `{title, storeId, productIds: [1~5개]}` → `방` |
 | `DELETE /api/split-rooms/{roomId}` | 방 삭제. 방장의 주문이 있으면 함께 환불한다 | 204 |
-| `POST /api/split-rooms/{roomId}/quote` | 수량별 금액. 이미 참여했으면 내 수량까지 더해 고를 수 있는 수량을 보고, 금액도 수량 수정과 같은 방식으로 계산한다 | `{quantity, latitude?, longitude?}` → `{quantity, itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason}` |
-| `POST /api/split-rooms/{roomId}/orders` | 참여(주문) | `{quantity, address, latitude, longitude, requestNote?}` → `{orderId}` |
-| `PATCH /api/split-rooms/{roomId}/orders/me` | 수량 수정. 주문에 저장된 수수료율·할인율로 다시 계산하고 배달비는 그대로 둔다 | `{quantity}` → `방` |
+| `POST /api/split-rooms/{roomId}/quote` | 수량별 금액. 이미 참여했으면 내 수량까지 더해 고를 수 있는 수량을 보고, 금액도 수량 수정과 같은 방식으로 계산한다 | `{items: [{productId, quantity}], latitude?, longitude?}` → `{items: [{productId, quantity, unitPrice, amount}], itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason}` |
+| `POST /api/split-rooms/{roomId}/orders` | 참여(주문) | `{items: [{productId, quantity}], address, latitude, longitude, requestNote?}` → `{orderId}` |
+| `PATCH /api/split-rooms/{roomId}/orders/me` | 수량 수정. 주문에 저장된 수수료율·할인율로 다시 계산하고 배달비는 그대로 둔다. `items` 는 최종 수량이고, 뺀 상품은 사지 않는다 | `{items: [{productId, quantity}]}` → `방` |
 | `DELETE /api/split-rooms/{roomId}/orders/me` | 나가기. 주문을 `CANCELED` 로 바꾸고 전액 환불한다 | 204 |
 | `GET /api/delivery-slots` | 일반 주문에서 고를 날짜와 시간대. 오늘부터 2주 후까지 요일 제한이 없다. 소분 주문에는 쓰지 않는다 | `[{date, slots: [{id, startTime, endTime, closed}]}]` |
 
@@ -128,20 +156,26 @@ ALTER TABLE orders
   "title": "라면 한 봉지도 좋아요",
   "status": "OPEN",
   "store": { "id": 1, "name": "코스트코 대구점" },
-  "product": {
-    "id": 124, "name": "농심 신라면 120g x 30개", "spec": "120g x 30개", "imageUrl": "https://...",
-    "bundlePrice": 24990, "bundleCount": 30, "unitPrice": 900
-  },
+  "products": [
+    {
+      "product": {
+        "id": 124, "name": "농심 신라면 120g x 30개", "spec": "120g x 30개", "imageUrl": "https://...",
+        "bundlePrice": 24990, "bundleCount": 30, "unitPrice": 900
+      },
+      "collectedCount": 24,
+      "myQuantity": 0
+    }
+  ],
   "memberCount": 3,
-  "collectedCount": 24,
   "deliveryFee": 3500,
   "deliveryDate": "2026-12-26",
   "closesAt": "2026-12-26T00:00:00",
   "isHost": false,
-  "myOrderId": null,
-  "myQuantity": null
+  "myOrderId": null
 }
 ```
+
+`myQuantity` 는 내가 고른 낱개 수이고, 고르지 않았으면 0이다.
 
 `deliveryFee` 는 지금 참여하면 낼 배달비다. 참여한 뒤 할증이 바뀌면 이미 낸 금액과 다를 수 있으므로, 낸 금액은 주문 상세에서 보여 준다.
 
@@ -155,7 +189,7 @@ ALTER TABLE orders
 | `SPLIT_ROOM_HAS_MEMBERS` | 409 | 다른 참여자가 있는 방을 삭제 |
 | `DELIVERY_SLOT_CLOSED` | 409 | 마감된 시간대로 주문 |
 
-나머지는 지금 있는 코드를 쓴다. 나눌 수 없는 상품으로 방 만들기는 `INVALID_INPUT`, 방장이 아닌 사람의 삭제는 `FORBIDDEN`, 참여하지 않은 방의 수량 수정·나가기는 `NOT_FOUND`, 20km 밖은 `OUT_OF_DELIVERY_RANGE` 다.
+나머지는 지금 있는 코드를 쓴다. 나눌 수 없는 상품이나 6개 이상으로 방 만들기, 같은 상품을 두 번 넣거나 방에 없는 상품을 고르는 것, 아무것도 고르지 않는 것은 `INVALID_INPUT`, 방장이 아닌 사람의 삭제는 `FORBIDDEN`, 참여하지 않은 방의 수량 수정·나가기는 `NOT_FOUND`, 20km 밖은 `OUT_OF_DELIVERY_RANGE` 다.
 
 ## 4. 고친 코드
 
@@ -169,7 +203,7 @@ ALTER TABLE orders
 | `ShopperOrderServiceImpl` 의 `getOrder`, `accept` | 모집 중인 방의 주문은 id 를 알아도 열거나 수락할 수 없게 한다 |
 | 같은 클래스의 `accept`, `arrive`, `pick`, `soldOut`, `pay`, `depart` | 소분 주문이면 방 전체에 적용한다 |
 | 같은 클래스의 `doorDelivered` | 소분 주문이면 `addPickedQuantityToProducts` 를 부르지 않는다 |
-| 쇼퍼 주문 목록·상세 응답 | `deliveryDate`, `slotId`, `splitRoom {roomId, title, productName, status, bundlePrice, bundleCount, orders: [{orderId, customerName, quantity, address, distanceFromStoreM, status}]}` 추가. `orders` 는 매장에서 가까운 순이고 `status` 는 방 전체의 주문 상태다. 소분 주문은 `slotId` 가 null 이다 |
+| 쇼퍼 주문 목록·상세 응답 | `deliveryDate`, `slotId`, `splitRoom {roomId, title, status, products: [{productId, productName, bundlePrice, bundleCount}], orders: [{orderId, customerName, items: [{productId, productName, quantity}], address, distanceFromStoreM, status}]}` 추가. 품절된 상품과 품절로 취소된 주문은 빠진다(모두 취소되면 주문은 남긴다). 상세의 `items` 와 금액은 연 주문이 아니라 방 전체의 것이다. 상품마다 1묶음이고 가격은 묶음 가격이다. `orders` 는 매장에서 가까운 순이고 `status` 는 방 전체의 주문 상태다. 소분 주문은 `slotId` 가 null 이다 |
 | 알림 | 소분 주문을 만들 때는 `notifyNewOrder` 를 부르지 않는다. 방이 다 차면 쇼퍼에게 한 번만 부르고 참여자에게도 알린다. 자동 취소도 참여자에게 알린다. 알림 `type` 은 새로 만들지 않고 `STATUS_CHANGED`, `AUTO_CANCELED` 를 쓴다 |
 
 영수증 요약, 문 앞 사진, 스탬프, 후기는 그대로 둔다. 영수증 요약은 쇼퍼가 연 주문에만 기록된다.
@@ -195,33 +229,30 @@ ALTER TABLE orders
 | 5 | 자동 취소 | 마감까지 안 찬 방의 주문이 모두 전액 환불된다. 다 찬 방은 배송일 낮 12시까지 수락이 없을 때만 취소된다. 두 번 돌아도 결과가 같다 |
 | 6 | 쇼퍼 방 단위 처리 | 두 쇼퍼가 같은 방의 다른 주문을 동시에 수락해도 한 명이 전부 맡는다. 품절이면 모두 취소된다. 출발은 한 번에, 배송 완료는 주문마다 된다. 배송지는 가까운 순이고, 수락 전에는 전체 주소가 안 보인다 |
 | 7 | 마무리 | 시연용 방 SQL, 운영 DB 마이그레이션, 명세서, DB 설계, 서버 구조. 방 만들기부터 배달 완료까지 API 로만 잇는 테스트 |
+| 8 | 방 하나에 상품 여러 개 | 상품 하나만 다 차면 모집 중이고, 모두 차면 `FULL` 이 된다. 고르지 않은 상품도 쇼퍼가 장본다. 한 상품만 품절이면 그것만 환불하고, 그것만 산 사람의 주문만 취소한다 |
 
-**시연용 방.** `server/db-demo/split_rooms.sql` 을 실행하면 6개만 더 사면 다 차는 신라면 방(24/30), 모집 중인 스팸 방(2/6), 쇼퍼를 기다리는 다 찬 참치 방(10/10)이 생긴다. 배송일은 실행한 날을 기준으로 정해진다. 12/24(목)까지 실행하면 12/26(토) 배송이고, 모집은 금요일 밤 12시에 끝난다. 시드가 아니라서 자동으로 실행되지 않는다.
+**시연용 방.** `server/db-demo/split_rooms.sql` 을 실행하면 6개만 더 사면 다 차는 신라면 방(24/30), 모집 중인 스팸·참치 방(상품 2개, 2/6과 3/10), 쇼퍼를 기다리는 다 찬 참치 방(10/10)이 생긴다. 배송일은 실행한 날을 기준으로 정해진다. 12/24(목)까지 실행하면 12/26(토) 배송이고, 모집은 금요일 밤 12시에 끝난다. 시드가 아니라서 자동으로 실행되지 않는다.
 
-## 6. 앱에 부탁할 것 (국가희)
+## 6. 앱 연결 (2026-12-22)
 
-1. 방 하나에 상품을 하나만 고르게 한다. 지금은 여러 개를 넣을 수 있지만 수량은 첫 상품만 고른다.
-2. 나눌 상품은 `GET /api/split-rooms/products` 에서 받는다. 지금은 이름에 "숫자 x 숫자"가 있는 상품 250개를 보여 준다.
-3. 내 방 화면을 1장 규칙에 맞춘다. 수량 수정과 방 삭제는 이미 있고, 아래가 다르다.
-   - 방이 다 차면 수량 수정을 막는다. 지금 화면은 "내 수량은 줄일 수 있어요"라고 안내하지만 서버는 `SPLIT_ROOM_CLOSED` 로 거절한다.
-   - 나가기 버튼을 넣는다(`DELETE /api/split-rooms/{roomId}/orders/me`). 참여했고 모집 중일 때만 보여 준다.
-   - 방장이 0개를 고르면 수량 수정이 아니라 나가기를 부른다. 서버는 1개부터 받는다.
-   - 아직 주문하지 않은 방장이 수량을 정하면 소액 주문서로 보낸다. 배송지가 있어야 주문이 된다.
-   - 방 삭제는 다른 참여자가 있으면 서버가 `SPLIT_ROOM_HAS_MEMBERS` 로 거절한다. 안내 문구가 필요하다.
-   - 방 상태는 남은 수량이 아니라 `status` 로 본다. `OPEN` 모집 중, `FULL` 모집 완료, `CANCELED` 닫힘이다. `OPEN` 이어도 `closesAt` 이 지났으면 모집이 끝난 방이다.
-4. 소액 주문서에 배송지 선택을 넣는다. 지금은 주소가 고정 문구다. 저장한 배송지는 `GET /api/addresses` 로 받는다(2026-12-22 추가). 이 API 는 좌표를 주지 않으므로, 앱이 좌표를 구해 주소와 함께 보낸다.
-5. 소분 주문 상세에서 "주문 취소"와 "다시 담기"를 숨긴다. 그대로 두면 3봉지 주문이 장바구니에 3묶음으로 담긴다. 접수 안내 문구도 "24/30개 모였어요"처럼 바꾼다.
-6. 일반 주문서에서 고른 날짜와 시간대를 주문과 함께 보낸다. 날짜 규칙은 앱과 같다(오늘부터 2주 후까지, 요일 제한 없음, 시작 2시간 전 마감). 달력은 `GET /api/delivery-slots` 가 준 날짜로 그린다.
-7. 쇼퍼 앱에 "1묶음을 사서 3·6·9·12개로 나누기" 표시를 넣는다. 영수증 대조도 1묶음 기준이어야 한다. 지금은 주문 수량 3개와 영수증 수량 1개를 비교해 불일치로 나온다. 맡은 주문 목록에는 방의 주문이 각각 한 줄씩 오므로 `splitRoom.roomId` 로 묶어서 보여 준다.
-8. 새 오류 코드 5개를 `ApiErrorCode` 에 넣는다. 없으면 "잠시 후 다시 시도해 주세요."로 나온다.
-9. 서버 수수료도 100원 단위 올림으로 바뀌었다. `FakeServiceFee.kt` 의 `PriceCalculator.fee` TODO 는 지워도 된다.
-10. 쇼퍼 앱의 소분 배달 화면(`SplitDeliveryRepository.kt`)을 지금 있는 쇼퍼 주문 API 에 연결한다. 서버를 이 화면에 맞춰서 새 API 는 없다.
-    - 목록은 `GET /api/shopper/orders` 에서 `splitRoom.status` 가 `PAID`, `DELIVERING` 인 방이다. 방의 주문마다 한 줄씩 오고 `splitRoom` 은 모두 같으니 `roomId` 마다 하나만 쓴다. "일반 구매" 탭에서는 `splitRoom` 이 있는 줄을 뺀다.
-    - 배송 출발은 `POST /api/shopper/orders/{orderId}/depart` 를 방의 아무 주문 id 로 한 번만 부른다.
-    - 문 앞 사진은 `POST /api/shopper/orders/{orderId}/door-delivered` 를 배송지마다 부른다. 마지막 배송지를 마치면 `splitRoom.status` 가 `COMPLETED` 다.
-    - 두 동작의 응답에 있는 `splitRoom` 이 바뀐 방이다.
-    - 앱의 `stops` 는 `splitRoom.orders`, `delivered` 는 그 주문의 `status` 가 `COMPLETED` 인지다. `storeName` 은 주문에 있다. 나머지는 이름이 같다.
-11. 소액 주문서 맨 위의 날짜 문구(`SmallCheckoutInfo.dateLabel`)를 방의 `deliveryDate` 로 만든다. 배송 시간 선택과 문구는 2026-12-22 에 두 앱에서 없앴다. 예전 앱이 `slotId` 를 보내도 서버는 오류 없이 무시한다.
+고객 앱과 쇼퍼 앱을 서버 API 에 연결했다(국가희, `360428d`). 그 위에 방 하나에 상품을 여러 개 담는 변경(5장 8단계)을 얹었다. 가짜 저장소는 테스트와 서버 없이 화면을 볼 때만 쓴다.
+
+**고객 앱** (`RemoteGroupBuyRepository`, `GroupBuyTab.kt`, `SmallOrderScreens.kt`)
+
+- 방 만들기에서 상품을 5개까지 더하고, 잘못 고른 것은 뺀다.
+- 방 목록과 상세는 상품마다 모인 수량을 보여 준다. 상품이 여러 개인 방에서는 사지 않을 상품을 0개로 둔다. 모두 0개면 담을 수 없다.
+- 상품이 하나인 방의 화면은 전과 같다.
+
+**쇼퍼 앱** (`SplitRooms.kt`, `RemoteSplitDeliveryRepository`, `ShopperOrderScreen.kt`)
+
+- 품목은 서버가 준 대로 상품마다 1묶음이다. 영수증 대조와 결제 금액도 이 값을 쓴다.
+- 상품이 여러 개면 참여자마다 무엇을 몇 개씩 나누는지 상품 이름과 함께 보여 준다.
+- 한 상품만 품절 처리할 때는 방이 취소되지 않는다고 구분해 안내한다.
+
+**남은 것**
+
+- 서버에 더 필요한 것은 `docs/BigCart 소분 구매 서버 요청.md` 에 있다.
+- 응답 모양이 바뀌어서 예전 앱은 새 서버의 방을 읽지 못한다. 배포한 뒤 앱을 다시 설치해야 한다.
 
 ## 7. 이번에 하지 않는 것
 

@@ -119,12 +119,8 @@ CREATE TABLE product (
 CREATE TABLE split_room (
   id            BIGINT      NOT NULL AUTO_INCREMENT,
   store_id      BIGINT      NOT NULL,
-  product_id    BIGINT      NOT NULL,
   host_id       BIGINT      NOT NULL COMMENT '방장(방을 만든 고객)',
   title         VARCHAR(30) NOT NULL,
-  bundle_price  INT         NOT NULL COMMENT '방을 만든 때의 묶음 가격',
-  total_count   INT         NOT NULL COMMENT '방을 만든 때의 product.share_unit_count',
-  unit_price    INT         NOT NULL COMMENT '묶음 가격 ÷ 낱개 수, 100원 단위로 올림',
   status        VARCHAR(20) NOT NULL DEFAULT 'OPEN',
   delivery_date DATE        NOT NULL COMMENT '배송하는 토요일',
   closes_at     DATETIME    NOT NULL COMMENT '모집 마감. 배송일 0시(금요일 밤 12시)',
@@ -133,10 +129,23 @@ CREATE TABLE split_room (
   PRIMARY KEY (id),
   KEY idx_split_room_status (status, delivery_date),
   CONSTRAINT fk_split_room_store   FOREIGN KEY (store_id)   REFERENCES store (id),
-  CONSTRAINT fk_split_room_product FOREIGN KEY (product_id) REFERENCES product (id),
   CONSTRAINT fk_split_room_host    FOREIGN KEY (host_id)    REFERENCES users (id),
-  CONSTRAINT ck_split_room_status  CHECK (status IN ('OPEN', 'FULL', 'CANCELED')),
-  CONSTRAINT ck_split_room_amounts CHECK (total_count >= 2 AND bundle_price > 0 AND unit_price > 0)
+  CONSTRAINT ck_split_room_status  CHECK (status IN ('OPEN', 'FULL', 'CANCELED'))
+) ENGINE=InnoDB;
+
+-- 소분 방이 나누는 상품. 방 하나에 여러 개이고, 모두 낱개 수만큼 모여야 방이 다 찬다.
+CREATE TABLE split_room_product (
+  id            BIGINT NOT NULL AUTO_INCREMENT COMMENT '방장이 고른 순서',
+  split_room_id BIGINT NOT NULL,
+  product_id    BIGINT NOT NULL,
+  bundle_price  INT    NOT NULL COMMENT '방을 만든 때의 묶음 가격',
+  bundle_count  INT    NOT NULL COMMENT '방을 만든 때의 product.share_unit_count',
+  unit_price    INT    NOT NULL COMMENT '묶음 가격 ÷ 낱개 수, 100원 단위로 올림',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_split_room_product (split_room_id, product_id),
+  CONSTRAINT fk_split_room_product_room    FOREIGN KEY (split_room_id) REFERENCES split_room (id),
+  CONSTRAINT fk_split_room_product_product FOREIGN KEY (product_id)    REFERENCES product (id),
+  CONSTRAINT ck_split_room_product_amounts CHECK (bundle_count >= 2 AND bundle_price > 0 AND unit_price > 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------

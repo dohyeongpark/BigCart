@@ -6,12 +6,15 @@ import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.fake.FakeShopperRepository
+import com.bigcart.shopper.data.fake.FakeSplitDeliveryData
 import com.bigcart.shopper.data.fake.FakeSplitDeliveryRepository
 import com.bigcart.shopper.data.remote.RemoteSplitDeliveryRepository
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.receipt.ReceiptMatcher
 import com.bigcart.shopper.ui.common.currentOrder
+import com.bigcart.shopper.ui.common.buyText
 import com.bigcart.shopper.ui.common.onePerSplitRoom
+import com.bigcart.shopper.ui.common.productsText
 import com.bigcart.shopper.ui.common.splitText
 import com.bigcart.shopper.ui.receipt.receiptInputs
 import com.bigcart.shopper.ui.receipt.toCheck
@@ -113,6 +116,23 @@ class SplitDeliveryTest {
         // 방 전체가 출발하므로 요청은 한 번이다.
         assertEquals(listOf("depart 5001"), server.calls)
         assertEquals(5002L, vm.ramen().currentStop?.orderId)
+    }
+
+    /** 상품이 여러 개인 방: 누구에게 무엇을 몇 개 줄지 상품마다 보여 준다. */
+    @Test fun `상품이 여러 개인 방은 상품마다 나눌 수량을 옮긴다`() = runTest(dispatcher) {
+        val order = FakeShopperData.splitOrder(OrderStatus.PAID, 5006, FakeSplitDeliveryData.duo)
+        val repo = RemoteSplitDeliveryRepository(object : ShopperRepository by FakeShopperRepository() {
+            override suspend fun getMyOrders() = Result.success(listOf(FakeShopperData.summary(order)))
+        })
+        assertEquals(FakeSplitDeliveryData.duo, repo.getDeliveries().getOrThrow().single())
+        val room = order.splitRoom!!
+        assertEquals("매운라면 250 × 12 외 1개", room.productsText)
+        assertEquals("상품 2개를 1묶음씩 사서 2곳에 나누기", room.buyText)
+        // 하나가 품절되면 남은 상품의 수량만 적는다.
+        val left = room.copy(products = room.products.drop(1), orders = room.orders.map { o -> o.copy(items = o.items.filter { it.productId == 9002L }) })
+        assertEquals("1묶음을 2·4개로 나누기", left.buyText)
+        assertEquals(listOf(1 to 25_000, 1 to 21_990), order.receiptInputs().map { it.quantity to it.orderAmount })
+        assertEquals(46_990, ReceiptMatcher.match(emptyList(), order.receiptInputs()).toCheck(order).orderTotal)
     }
 
     /** 영수증에는 참여자 몫이 아니라 묶음 하나가 찍힌다. */

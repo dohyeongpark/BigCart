@@ -70,7 +70,7 @@ class SplitRoomFlowIntegrationTest {
 
         assertThat(shopper("/" + memberOrder + "/accept", null)).hasStatusOk();
         assertThat(shopper("/" + memberOrder + "/arrive", "{\"latitude\":35.9063700,\"longitude\":128.6180920}")).hasStatusOk();
-        long itemId = jdbc.queryForObject("SELECT id FROM order_item WHERE order_id = ?", Long.class, memberOrder);
+        long itemId = shopItemId(memberOrder);
         assertThat(shopper("/" + memberOrder + "/items/" + itemId + "/pick", null)).hasStatusOk();
         assertThat(shopper("/" + memberOrder + "/pay", null)).hasStatusOk();
         assertThat(statusOf(HOST, hostOrder)).isEqualTo("PAID");
@@ -93,7 +93,7 @@ class SplitRoomFlowIntegrationTest {
 
         clock.set(LocalDateTime.of(2026, 12, 26, 12, 1));
         assertThat(shopper("/" + hostOrder + "/arrive", "{\"latitude\":35.9063700,\"longitude\":128.6180920}")).hasStatusOk();
-        long itemId = jdbc.queryForObject("SELECT id FROM order_item WHERE order_id = ?", Long.class, hostOrder);
+        long itemId = shopItemId(hostOrder);
         assertThat(shopper("/" + hostOrder + "/items/" + itemId + "/sold-out", null)).hasStatusOk();
 
         // 6개: 상품 14,400 + 수수료 1,500 + 배송비 3,500
@@ -105,16 +105,23 @@ class SplitRoomFlowIntegrationTest {
         });
     }
 
+    /** 쇼퍼 앱처럼 주문 상세에서 장 볼 품목의 id 를 읽는다. */
+    private long shopItemId(long orderId) throws Exception {
+        MvcTestResult detail = mvc.get().uri("/api/shopper/orders/" + orderId)
+                .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER").exchange();
+        return ((Number) JsonPath.read(detail.getResponse().getContentAsString(), "$.items[0].orderItemId")).longValue();
+    }
+
     private long createRoom() throws Exception {
         MvcTestResult created = customerPost(HOST, "/api/split-rooms",
-                "{\"title\":\"참치 나눠요\",\"storeId\":1,\"productId\":134}");
+                "{\"title\":\"참치 나눠요\",\"storeId\":1,\"productIds\":[134]}");
         assertThat(created).hasStatusOk();
         return ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
     }
 
     private long join(long userId, long roomId, int quantity) throws Exception {
         MvcTestResult joined = customerPost(userId, "/api/split-rooms/" + roomId + "/orders",
-                "{\"quantity\":" + quantity + ",\"address\":\"대구광역시 북구 복현로 100\","
+                "{\"items\":[{\"productId\":134,\"quantity\":" + quantity + "}],\"address\":\"대구광역시 북구 복현로 100\","
                         + "\"latitude\":35.8945,\"longitude\":128.6205}");
         assertThat(joined).hasStatusOk();
         return Long.parseLong(joined.getResponse().getContentAsString().replaceAll("\\D+", ""));

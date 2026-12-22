@@ -14,6 +14,21 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="roomProductMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitRoomProductRowDto">
+        <constructor>
+            <arg column="split_room_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="name" javaType="String"/>
+            <arg column="unit_desc" javaType="String"/>
+            <arg column="image" javaType="String"/>
+            <arg column="bundle_price" javaType="_int"/>
+            <arg column="bundle_count" javaType="_int"/>
+            <arg column="unit_price" javaType="_int"/>
+            <arg column="collected_count" javaType="_int"/>
+            <arg column="my_quantity" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
     <resultMap id="orderMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitOrderRowDto">
         <constructor>
             <arg column="id" javaType="_long"/>
@@ -34,8 +49,7 @@
     </resultMap>
 
     <select id="lockRoom" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomRowDto">
-        SELECT id, store_id, product_id, host_id, title, bundle_price, total_count, unit_price,
-               status, delivery_date, closes_at
+        SELECT id, store_id, host_id, title, status, delivery_date, closes_at
           FROM split_room
          WHERE id = #{roomId}
            FOR UPDATE
@@ -61,27 +75,24 @@
     </select>
 
     <insert id="insertRoom" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO split_room (store_id, product_id, host_id, title, bundle_price, total_count, unit_price,
-                                delivery_date, closes_at)
-        VALUES (#{storeId}, #{productId}, #{hostId}, #{title}, #{bundlePrice}, #{totalCount}, #{unitPrice},
-                #{deliveryDate}, #{closesAt})
+        INSERT INTO split_room (store_id, host_id, title, delivery_date, closes_at)
+        VALUES (#{storeId}, #{hostId}, #{title}, #{deliveryDate}, #{closesAt})
     </insert>
 
-    <!-- 방 + 매장 이름 + 지금 상품 값 + 참여 현황. 소분 주문은 품목이 한 줄이라 조인해도 주문 수가 늘지 않는다.
-         쓰는 쪽은 WHERE 뒤에 GROUP BY r.id 를 붙인다 -->
+    <insert id="insertRoomProduct">
+        INSERT INTO split_room_product (split_room_id, product_id, bundle_price, bundle_count, unit_price)
+        VALUES (#{roomId}, #{product.id}, #{product.bundlePrice}, #{product.bundleCount}, #{product.unitPrice})
+    </insert>
+
+    <!-- 방 + 매장 이름 + 참여 현황. 쓰는 쪽은 WHERE 뒤에 GROUP BY r.id 를 붙인다 -->
     <sql id="roomSelect">
-        SELECT r.id, r.store_id, r.product_id, r.host_id, r.title, r.bundle_price, r.total_count, r.unit_price,
-               r.status, r.delivery_date, r.closes_at,
-               s.name AS store_name, p.name AS product_name, p.unit_desc AS product_spec, p.image AS product_image,
+        SELECT r.id, r.store_id, r.host_id, r.title, r.status, r.delivery_date, r.closes_at,
+               s.name AS store_name,
                COUNT(o.id) AS member_count,
-               COALESCE(SUM(oi.quantity), 0) AS collected_count,
-               MAX(CASE WHEN o.customer_id = #{userId} THEN o.id END) AS my_order_id,
-               MAX(CASE WHEN o.customer_id = #{userId} THEN oi.quantity END) AS my_quantity
+               MAX(CASE WHEN o.customer_id = #{userId} THEN o.id END) AS my_order_id
           FROM split_room r
           JOIN store s ON s.id = r.store_id
-          JOIN product p ON p.id = r.product_id
           LEFT JOIN orders o ON o.split_room_id = r.id AND o.status != 'CANCELED'
-          LEFT JOIN order_item oi ON oi.order_id = o.id
     </sql>
 
     <select id="selectRooms" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
@@ -98,6 +109,21 @@
          GROUP BY r.id
     </select>
 
+    <select id="selectRoomProducts" resultMap="roomProductMap">
+        SELECT rp.split_room_id, rp.product_id, p.name, p.unit_desc, p.image,
+               rp.bundle_price, rp.bundle_count, rp.unit_price,
+               COALESCE(SUM(oi.quantity), 0) AS collected_count,
+               COALESCE(SUM(CASE WHEN o.customer_id = #{userId} THEN oi.quantity END), 0) AS my_quantity
+          FROM split_room_product rp
+          JOIN product p ON p.id = rp.product_id
+          LEFT JOIN (orders o JOIN order_item oi ON oi.order_id = o.id)
+            ON o.split_room_id = rp.split_room_id AND o.status != 'CANCELED' AND oi.product_id = rp.product_id
+         WHERE rp.split_room_id IN
+        <foreach collection="roomIds" item="roomId" open="(" separator="," close=")">#{roomId}</foreach>
+         GROUP BY rp.id
+         ORDER BY rp.id
+    </select>
+
     <select id="selectPlacedOrders" resultMap="orderMap">
         SELECT id, customer_id
           FROM orders
@@ -111,13 +137,15 @@
          WHERE id = #{orderId}
     </select>
 
-    <update id="updateQuantity">
-        UPDATE orders o
-          JOIN order_item oi ON oi.order_id = o.id
-           SET oi.quantity = #{quantity},
-               o.item_amount = #{price.itemAmount}, o.fee = #{price.fee}, o.approved_amount = #{price.approvedAmount}
-         WHERE o.id = #{orderId} AND o.status = 'PLACED'
+    <update id="updateOrderPrice">
+        UPDATE orders
+           SET item_amount = #{price.itemAmount}, fee = #{price.fee}, approved_amount = #{price.approvedAmount}
+         WHERE id = #{orderId} AND status = 'PLACED'
     </update>
+
+    <delete id="deleteOrderItems">
+        DELETE FROM order_item WHERE order_id = #{orderId}
+    </delete>
 
     <update id="cancelOrder">
         UPDATE orders

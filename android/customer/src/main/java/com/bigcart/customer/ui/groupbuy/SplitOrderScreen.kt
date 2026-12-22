@@ -127,7 +127,7 @@ private fun OrderSplitRoomDto?.placedMessage(): String =
     if (this != null && status == SplitRoomStatus.OPEN) "${collectedCount}/${totalCount}개 모였어요. 모두 모이면 쇼퍼를 배정해요."
     else "수량이 모두 모였어요. 인증된 쇼퍼를 배정하고 있어요."
 
-private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.ramenRoom.copy(collectedCount = 12, myQuantity = 8, status = SplitRoomStatus.FULL), 5000, "2026-12-22T14:00:00")
+private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.run { ramenRoom.withMine(9001, 8) }.copy(status = SplitRoomStatus.FULL), 5000, "2026-12-22T14:00:00")
 
 @Preview(showBackground = true, heightDp = 800, name = "소분 구매 접수")
 @Composable

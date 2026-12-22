@@ -67,6 +67,7 @@ import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.repository.SplitDelivery
 import com.bigcart.shopper.data.repository.SplitDeliveryStop
 import com.bigcart.shopper.device.formatDistance
+import com.bigcart.shopper.ui.common.buyText
 import com.bigcart.shopper.ui.common.ShopperModeBadge
 import com.bigcart.shopper.ui.common.formatDayTime
 import com.bigcart.shopper.ui.common.formatKoreanTime
@@ -74,7 +75,7 @@ import com.bigcart.shopper.ui.common.shopperLabel
 import com.bigcart.shopper.ui.home.ShopperBell
 import com.bigcart.shopper.ui.home.ShopperHomeData
 import com.bigcart.shopper.ui.common.onePerSplitRoom
-import com.bigcart.shopper.ui.common.splitText
+import com.bigcart.shopper.ui.common.productsText
 
 /*
  * 쇼퍼 하단 탭 시안(docs/figma/shopper 의 pickingTabScreen · deliveryTabScreen · myTabScreen, 2026-12-20).
@@ -187,7 +188,7 @@ private fun PickingCard(o: ShopperOrderSummaryDto, detail: ShopperOrderDetailDto
         )
         // 매장에 도착하기 전에는 담은 품목이 없어 진행 막대를 그리지 않는다.
         if (detail == null || pending == null || o.status == OrderStatus.ASSIGNED) {
-            Text(o.splitRoom?.let { "${it.productName} · 1묶음을 ${it.splitText}" } ?: "상품 ${o.itemCount}개", style = BcType.body14Medium, color = BcColor.Navy)
+            Text(o.splitRoom?.let { "${it.productsText} · ${it.buyText}" } ?: "상품 ${o.itemCount}개", style = BcType.body14Medium, color = BcColor.Navy)
         } else {
             val picked = detail.items.count { it.status == ItemStatus.PICKED }
             val soldOut = detail.items.count { it.status == ItemStatus.SOLD_OUT }
@@ -313,7 +314,7 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
         enabled = split.busyRoomId == null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-            Text(d.productName, style = BcType.body14Medium, color = BcColor.Navy)
+            Text(productsText(d.products), style = BcType.body14Medium, color = BcColor.Navy)
             Text(
                 "${d.storeName} · " + if (delivering) "${d.stops.count { it.delivered }} / ${d.stops.size}곳 배달" else "배송지 ${d.stops.size}곳",
                 style = BcType.caption12, color = BcColor.NeutralText,
@@ -325,7 +326,7 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
         ) {
             d.stops.forEachIndexed { i, stop ->
                 if (i > 0) HorizontalDivider(color = BcColor.Line)
-                SplitStopRow(stop, order = (i + 1).takeIf { delivering }, current = stop == current)
+                SplitStopRow(stop, order = (i + 1).takeIf { delivering }, current = stop == current, showNames = d.products.size > 1)
             }
         }
         if (current != null) {
@@ -339,9 +340,12 @@ private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
     }
 }
 
-/** @param order 배송 차례. 출발 전이면 null 이고 번호 대신 위치 아이콘을 그린다. */
+/**
+ * @param order 배송 차례. 출발 전이면 null 이고 번호 대신 위치 아이콘을 그린다.
+ * @param showNames 상품이 여러 개인 방이라 무엇을 몇 개 줄지 상품마다 적는다.
+ */
 @Composable
-private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean) {
+private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean, showNames: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
         when {
             stop.delivered -> Icon(BcIcons.checkCircle, "배달 완료", tint = BcColor.SuccessText, modifier = Modifier.size(24.dp))
@@ -352,7 +356,11 @@ private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean)
             ) { Text("$order", style = BcType.label12, color = if (current) BcColor.OnPrimary else BcColor.Primary) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-            Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Navy)
+            Text(
+                "${stop.customerName} 님" + if (showNames) "" else " · ${stop.items.sumOf { it.quantity }}개",
+                style = BcType.body14Medium, color = BcColor.Navy,
+            )
+            if (showNames) stop.items.forEach { Text("${it.productName} · ${it.quantity}개", style = BcType.body14Regular, color = BcColor.Navy) }
             Text(stop.address, style = BcType.body14Regular, color = BcColor.NeutralText)
             stop.distanceFromStoreM?.let {
                 Text("매장에서 ${formatDistance(it.toDouble())}", style = BcType.caption12, color = BcColor.NeutralText)

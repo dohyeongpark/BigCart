@@ -95,7 +95,9 @@
                (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
                o.delivery_date, o.delivery_slot, o.split_room_id,
                r.title AS room_title, r.status AS room_status,
-               r.total_count AS room_total_count, r.closes_at AS room_closes_at,
+               (SELECT SUM(rp.bundle_count) FROM split_room_product rp
+                 WHERE rp.split_room_id = o.split_room_id) AS room_total_count,
+               r.closes_at AS room_closes_at,
                (SELECT COALESCE(SUM(ri.quantity), 0)
                   FROM orders ro
                   JOIN order_item ri ON ri.order_id = ro.id

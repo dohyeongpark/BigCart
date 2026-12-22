@@ -4,6 +4,7 @@ import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.order.dto.CreateOrderResponseDto;
 import com.ssafy.bigcart.server.splitroom.dto.CreateSplitRoomRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.JoinSplitRoomRequestDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitItemRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitProductDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteRequestDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitQuoteResponseDto;
@@ -33,11 +34,11 @@ public interface SplitRoomService {
     /** 수량별 금액. 남은 수량보다 많으면 SPLIT_QUANTITY_EXCEEDED. */
     SplitQuoteResponseDto quote(AuthUser user, long roomId, SplitQuoteRequestDto request);
 
-    /** 주문하고 참여한다. 수량이 딱 맞게 모이면 방이 FULL 이 되고 쇼퍼에게 알린다. */
+    /** 주문하고 참여한다. 방에 없는 상품이면 INVALID_INPUT. 모든 상품이 딱 맞게 모이면 방이 FULL 이 되고 쇼퍼에게 알린다. */
     CreateOrderResponseDto join(AuthUser user, long roomId, JoinSplitRoomRequestDto request);
 
-    /** 내 주문의 수량을 바꾼다. 참여하지 않았으면 NOT_FOUND. 딱 맞게 모이면 참여와 똑같이 FULL 이 된다. */
-    SplitRoomDto changeQuantity(AuthUser user, long roomId, int quantity);
+    /** 내 주문의 상품과 수량을 items 로 바꾼다. 참여하지 않았으면 NOT_FOUND. 딱 맞게 모이면 참여와 똑같이 FULL 이 된다. */
+    SplitRoomDto changeItems(AuthUser user, long roomId, List<SplitItemRequestDto> items);
 
     /** 내 주문을 취소하고 전액 환불한다. 참여하지 않았으면 NOT_FOUND. */
     void leave(AuthUser user, long roomId);

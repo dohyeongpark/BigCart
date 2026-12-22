@@ -86,6 +86,13 @@ class ShopperScreenshotTest {
     @Test fun order_split_soldOut() = shot("order_split_soldOut") {
         ShopperOrderContent(FakeShopperData.splitOrder(OrderStatus.SHOPPING), onBack = {}, initialSoldOutConfirm = 50_010)
     }
+    /** 상품이 두 개인 방. */
+    private fun duoOrder(status: OrderStatus) = FakeShopperData.splitOrder(status, 5006, FakeSplitDeliveryData.duo)
+    @Test fun order_split_duo() = shot("order_split_duo") { ShopperOrderContent(duoOrder(OrderStatus.SHOPPING), onBack = {}) }
+    @Test fun order_split_duo_soldOut() = shot("order_split_duo_soldOut") {
+        ShopperOrderContent(duoOrder(OrderStatus.SHOPPING), onBack = {}, initialSoldOutConfirm = 50_061)
+    }
+    @Test fun tab_delivery_split_duo() = shot("tab_delivery_split_duo") { splitDelivery(UiState.Success(listOf(FakeSplitDeliveryData.duo))) }
     @Test fun order_split_delivering() = shot("order_split_delivering") {
         ShopperOrderContent(FakeShopperData.splitOrder(OrderStatus.DELIVERING).copy(status = OrderStatus.DELIVERING), onBack = {})
     }

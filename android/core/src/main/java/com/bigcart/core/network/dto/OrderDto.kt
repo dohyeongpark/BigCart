@@ -94,6 +94,7 @@ data class OrderSplitRoomDto(
     val roomId: Long,
     val title: String,
     val status: SplitRoomStatus,
+    /** 모인 낱개 수와 다 모여야 하는 낱개 수. 상품이 여러 개면 모든 상품의 합이다. */
     val collectedCount: Int,
     val totalCount: Int,
 )

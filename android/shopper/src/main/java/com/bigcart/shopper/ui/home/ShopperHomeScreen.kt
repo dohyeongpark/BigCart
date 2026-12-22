@@ -56,13 +56,14 @@ import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.ui.common.buyText
 import com.bigcart.shopper.ui.common.ShopperTopBar
 import com.bigcart.shopper.ui.common.completedDeliveries
 import com.bigcart.shopper.ui.common.formatDayTime
 import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.onePerSplitRoom
 import com.bigcart.shopper.ui.common.shopperLabel
-import com.bigcart.shopper.ui.common.splitText
+import com.bigcart.shopper.ui.common.productsText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -259,12 +260,12 @@ internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLab
                     Text(o.splitRoom?.let { "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                     StatusPill(o.status)
                 }
-                Text("${o.storeName} · ${o.splitRoom?.productName ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
+                Text("${o.storeName} · ${o.splitRoom?.productsText ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
-                Text(o.splitRoom?.let { "1묶음을 ${it.splitText}" } ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
+                Text(o.splitRoom?.buyText ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
                 if (actionLabel != null) {
                     Spacer(Modifier.height(8.dp))
                     BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)

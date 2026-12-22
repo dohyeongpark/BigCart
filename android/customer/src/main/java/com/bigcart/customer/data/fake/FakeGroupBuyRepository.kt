@@ -12,10 +12,13 @@ import com.bigcart.core.network.dto.OrderItemDto
 import com.bigcart.core.network.dto.OrderSplitRoomDto
 import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
+import com.bigcart.customer.data.groupbuy.MAX_SPLIT_PRODUCTS
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.groupbuy.SplitQuoteItem
 import com.bigcart.customer.data.groupbuy.SplitRoom
+import com.bigcart.customer.data.groupbuy.SplitRoomItem
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.data.location.LatLng
 import kotlinx.coroutines.CoroutineScope
@@ -54,17 +57,26 @@ object FakeGroupBuyData {
     val yogurt = product(9002, "무가당 그릭요거트", "400g x 6", 21_990, 6)
     val products = listOf(ramen, yogurt)
 
-    fun room(id: Long, title: String, store: SplitStore, product: SplitProduct, collected: Int) =
-        SplitRoom(id, title, store, product, collected, DELIVERY_FEE_PER_MEMBER, deliveryDate, deliveryDate.atStartOfDay())
+    fun room(id: Long, title: String, store: SplitStore, vararg items: SplitRoomItem) =
+        SplitRoom(id, title, store, items.toList(), DELIVERY_FEE_PER_MEMBER, deliveryDate, deliveryDate.atStartOfDay())
 
-    val ramenRoom = room(1, "라면 한 봉지도 좋아요", costco, ramen, 4)
-    val yogurtRoom = room(2, "그릭요거트 같이 나눠요", costcoInnovation, yogurt, 3)
+    val ramenRoom = room(1, "라면 한 봉지도 좋아요", costco, SplitRoomItem(ramen, 4))
+    val yogurtRoom = room(2, "그릭요거트 같이 나눠요", costcoInnovation, SplitRoomItem(yogurt, 3))
+    /** 상품이 두 개인 방. */
+    val duoRoom = room(3, "라면이랑 요거트 나눠요", costco, SplitRoomItem(ramen, 10), SplitRoomItem(yogurt, 6))
 
-    fun quote(room: SplitRoom, quantity: Int): SplitQuote {
-        val items = room.product.unitPrice * quantity
+    fun quote(room: SplitRoom, quantities: Map<Long, Int>): SplitQuote {
+        val lines = room.items.mapNotNull { item ->
+            quantities[item.product.id]?.let { SplitQuoteItem(item.product.id, it, item.product.unitPrice, item.product.unitPrice * it) }
+        }
+        val items = lines.sumOf { it.amount }
         val fee = fakeServiceFee(items)
-        return SplitQuote(quantity, items, fee, room.deliveryFeePerMember, items + fee + room.deliveryFeePerMember)
+        return SplitQuote(lines, items, fee, room.deliveryFeePerMember, items + fee + room.deliveryFeePerMember)
     }
+
+    /** 상품 [productId] 에서 내가 [quantity] 개를 고른 방(모인 수량에도 더한다). */
+    fun SplitRoom.withMine(productId: Long, quantity: Int) =
+        copy(myOrderId = 5_000, items = items.map { if (it.product.id == productId) it.copy(collectedCount = it.collectedCount + quantity, myQuantity = quantity) else it })
 
     /** 서버 흉내: 방이 다 찬 뒤 단계마다 기다리는 시간. */
     const val STEP_MS = 10_000L
@@ -87,14 +99,13 @@ object FakeGroupBuyData {
 
     /** 내 몫의 주문. 금액은 [quote] 값 그대로. */
     fun order(room: SplitRoom, orderId: Long, createdAt: String, address: String = "대구 북구 예시로 24 302호"): OrderDetailDto {
-        val q = quote(room, room.myQuantity)
-        val p = room.product
+        val q = quote(room, room.myQuantities)
         return OrderDetailDto(
             id = orderId, storeName = room.store.name, status = OrderStatus.PLACED,
-            items = listOf(OrderItemDto(p.id, p.fullName, room.myQuantity, p.unitPrice, ItemStatus.PENDING, imageUrl = p.imageUrl)),
+            items = room.linesOf(q).map { (p, line) -> OrderItemDto(p.id, p.fullName, line.quantity, line.unitPrice, ItemStatus.PENDING, imageUrl = p.imageUrl) },
             itemsAmount = q.itemsAmount, serviceFee = q.serviceFee, deliveryFee = q.deliveryFee, totalAmount = q.total,
             address = address, createdAt = createdAt,
-            splitRoom = OrderSplitRoomDto(room.id, room.title, room.status, room.collectedCount, room.totalCount),
+            splitRoom = OrderSplitRoomDto(room.id, room.title, room.status, room.items.sumOf { it.collectedCount }, room.items.sumOf { it.totalCount }),
         )
     }
 }
@@ -109,7 +120,7 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
     internal var serverScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val orders = ConcurrentHashMap<Long, OrderDetailDto>()
 
-    private val _rooms = MutableStateFlow<List<SplitRoom>?>(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom))
+    private val _rooms = MutableStateFlow<List<SplitRoom>?>(listOf(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.yogurtRoom, FakeGroupBuyData.duoRoom))
     override val rooms: StateFlow<List<SplitRoom>?> = _rooms.asStateFlow()
 
     private val _smallCart = MutableStateFlow<SmallCartItem?>(null)
@@ -128,11 +139,12 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
     override suspend fun stores(): Result<List<SplitStore>> = Result.success(FakeGroupBuyData.stores)
     override suspend fun products(): Result<List<SplitProduct>> = Result.success(FakeGroupBuyData.products)
 
-    override suspend fun createRoom(title: String, storeId: Long, productId: Long): Result<SplitRoom> = runCatching {
+    override suspend fun createRoom(title: String, storeId: Long, productIds: List<Long>): Result<SplitRoom> = runCatching {
         delay(300)
         val store = FakeGroupBuyData.stores.first { it.id == storeId }
-        val product = FakeGroupBuyData.products.firstOrNull { it.id == productId } ?: fail(ApiErrorCode.INVALID_INPUT)
-        val room = FakeGroupBuyData.room(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, product, 0).copy(isHost = true)
+        if (productIds.size !in 1..MAX_SPLIT_PRODUCTS || productIds.distinct().size != productIds.size) fail(ApiErrorCode.INVALID_INPUT)
+        val items = productIds.map { id -> SplitRoomItem(FakeGroupBuyData.products.firstOrNull { it.id == id } ?: fail(ApiErrorCode.INVALID_INPUT)) }
+        val room = FakeGroupBuyData.room(nextRoomId++, title.ifBlank { "함께 나눠요" }, store, *items.toTypedArray()).copy(isHost = true)
         _rooms.update { listOf(room) + it.orEmpty() }
         room
     }
@@ -140,16 +152,16 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
     override suspend fun deleteRoom(roomId: Long): Result<Unit> = runCatching {
         val room = recruiting(roomId)
         if (!room.isHost) fail(ApiErrorCode.FORBIDDEN)
-        if (room.collectedCount > room.myQuantity) fail(ApiErrorCode.SPLIT_ROOM_HAS_MEMBERS)
+        if (room.items.any { it.collectedCount > it.myQuantity }) fail(ApiErrorCode.SPLIT_ROOM_HAS_MEMBERS)
         delay(300)
         orders.remove(roomId)
         _rooms.update { rooms -> rooms?.filterNot { it.id == roomId } }
     }
 
-    override suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom> = runCatching {
-        checkQuantity(joined(roomId), quantity)
+    override suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>): Result<SplitRoom> = runCatching {
+        checkQuantities(joined(roomId), quantities)
         delay(300)
-        setMyQuantity(roomId, quantity, joined(roomId).myOrderId)
+        setMyQuantities(roomId, quantities, joined(roomId).myOrderId)
         find(roomId)
     }
 
@@ -157,25 +169,28 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
         joined(roomId)
         delay(300)
         orders.remove(roomId)
-        setMyQuantity(roomId, 0, null)
+        setMyQuantities(roomId, emptyMap(), null)
     }
 
-    private fun checkQuantity(room: SplitRoom, quantity: Int) {
-        if (quantity < 1) fail(ApiErrorCode.INVALID_INPUT)
-        if (quantity > room.maxMyQuantity) fail(ApiErrorCode.SPLIT_QUANTITY_EXCEEDED)
+    private fun checkQuantities(room: SplitRoom, quantities: Map<Long, Int>) {
+        if (quantities.isEmpty() || quantities.values.any { it < 1 }) fail(ApiErrorCode.INVALID_INPUT)
+        quantities.forEach { (id, quantity) ->
+            val item = room.items.firstOrNull { it.product.id == id } ?: fail(ApiErrorCode.INVALID_INPUT)
+            if (quantity > item.maxMyQuantity) fail(ApiErrorCode.SPLIT_QUANTITY_EXCEEDED)
+        }
     }
 
     private fun updateRoom(roomId: Long, change: (SplitRoom) -> SplitRoom) =
         _rooms.update { rooms -> rooms?.map { if (it.id == roomId) change(it) else it } }
 
-    /** 내 수량을 바꾸면 바뀐 만큼 모인 수량도 달라진다. 딱 맞게 모이면 모집이 끝난다. */
-    private fun setMyQuantity(roomId: Long, quantity: Int, orderId: Long?) {
+    /** 내 수량을 바꾸면 바뀐 만큼 모인 수량도 달라진다. 모든 상품이 다 모이면 모집이 끝난다. */
+    private fun setMyQuantities(roomId: Long, quantities: Map<Long, Int>, orderId: Long?) {
         updateRoom(roomId) {
-            val collected = it.collectedCount - it.myQuantity + quantity
-            it.copy(
-                collectedCount = collected, myQuantity = quantity, myOrderId = orderId,
-                status = if (collected == it.totalCount) SplitRoomStatus.FULL else it.status,
-            )
+            val items = it.items.map { item ->
+                val mine = quantities[item.product.id] ?: 0
+                item.copy(collectedCount = item.collectedCount - item.myQuantity + mine, myQuantity = mine)
+            }
+            it.copy(items = items, myOrderId = orderId, status = if (items.all { item -> item.remainingCount == 0 }) SplitRoomStatus.FULL else it.status)
         }
         val room = find(roomId)
         if (orderId != null) {
@@ -194,23 +209,23 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
 
     override suspend fun splitOrder(roomId: Long): Result<OrderDetailDto> = runCatching { orders[roomId] ?: fail(ApiErrorCode.NOT_FOUND) }
 
-    override suspend fun quote(roomId: Long, quantity: Int, point: LatLng?): Result<SplitQuote> = runCatching {
+    override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, point: LatLng?): Result<SplitQuote> = runCatching {
         val room = recruiting(roomId)
-        checkQuantity(room, quantity)
-        FakeGroupBuyData.quote(room, quantity)
+        checkQuantities(room, quantities)
+        FakeGroupBuyData.quote(room, quantities)
     }
 
-    override suspend fun putSmallCart(roomId: Long, quantity: Int): Result<SmallCartItem> =
-        quote(roomId, quantity).map { q -> SmallCartItem(find(roomId), q).also { _smallCart.value = it } }
+    override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>): Result<SmallCartItem> =
+        quote(roomId, quantities).map { q -> SmallCartItem(find(roomId), q).also { _smallCart.value = it } }
 
     override suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long> = runCatching {
         val item = _smallCart.value ?: fail(ApiErrorCode.NOT_FOUND)
         val room = recruiting(item.room.id)
         if (room.isJoined) fail(ApiErrorCode.SPLIT_ALREADY_JOINED)
-        checkQuantity(room, item.quote.quantity)
+        checkQuantities(room, item.quote.quantities)
         delay(300)
         val id = nextOrderId++
-        setMyQuantity(room.id, item.quote.quantity, id)
+        setMyQuantities(room.id, item.quote.quantities, id)
         _smallCart.value = null
         id
     }

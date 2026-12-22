@@ -87,6 +87,7 @@ import com.bigcart.shopper.device.rememberLocationUpdates
 import com.bigcart.shopper.device.dial
 import com.bigcart.shopper.device.rememberPermissionRequest
 import com.bigcart.shopper.device.rememberPhotoCapture
+import com.bigcart.shopper.ui.common.buyText
 import com.bigcart.shopper.ui.common.ShopperTopBar
 import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.groupByZone
@@ -464,11 +465,15 @@ private fun SoldOutConfirmSheet(item: ShopperOrderItemDto, room: ShopperSplitRoo
             Text("${withObjectParticle(shortName)} 품절 처리할까요?", style = BcType.title20, color = BcColor.Navy)
         }
         Text(
-            if (room != null) "소분 구매가 취소되고 되돌릴 수 없어요." else "${withObjectParticle(item.name)} 주문에서 제외해요.",
+            if (room?.products?.size == 1) "소분 구매가 취소되고 되돌릴 수 없어요." else "${withObjectParticle(item.name)} 주문에서 제외해요.",
             style = BcType.body14Regular, color = BcColor.Text,
         )
         Text(
-            if (room != null) "참여한 ${room.orders.size}명에게 알리고 전액 자동 환불해요." else "고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.",
+            if (room?.products?.size == 1) "참여한 ${room.orders.size}명에게 알리고 전액 자동 환불해요."
+            else if (room != null) {
+                val buyers = room.orders.count { o -> o.items.any { it.productId == item.productId } }
+                "이 상품을 고른 ${buyers}명에게 상품 금액을 자동 환불해요. 이 상품만 고른 주문은 취소되고 전액 환불돼요."
+            } else "고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.",
             style = BcType.caption12, color = BcColor.Sub,
         )
         BcButton("품절 처리", onConfirm, Modifier.fillMaxWidth())
@@ -500,26 +505,32 @@ private fun ItemsReadOnly(o: ShopperOrderDetailDto, onProduct: (Long) -> Unit) {
         }
     }
     if (o.status.step < OrderStatus.PAID.step && o.status != OrderStatus.CANCELED) {
-        AmountLine("상품 금액", (o.splitRoom?.bundlePrice ?: o.itemsAmount).toWon(), emphasize = true)
+        AmountLine("상품 금액", o.itemsAmount.toWon(), emphasize = true)
     }
 }
 
-/** 소분 구매는 참여자의 개수가 아니라 살 묶음 하나를 보여 준다. */
+/** 소분 구매의 품목은 참여자의 몫이 아니라 상품마다 살 묶음 하나다(서버 값). */
 private fun ShopperOrderItemDto.detailText(room: ShopperSplitRoomDto?) =
-    if (room != null) "1묶음 · ${room.bundlePrice.toWon()}" else "${quantity}개 · ${price.toWon()}"
+    if (room != null) "1묶음 · ${price.toWon()}" else "${quantity}개 · ${price.toWon()}"
 
-/** 소분 구매 방: 묶음 하나를 몇 개씩 나눌지와 배송지 목록(매장에서 가까운 순, 서버 값). */
+/** 소분 구매 방: 묶음을 누구에게 몇 개씩 나눌지와 배송지 목록(매장에서 가까운 순, 서버 값). */
 @Composable
 private fun SplitRoomCard(room: ShopperSplitRoomDto, onDirections: () -> Unit) {
+    val oneProduct = room.products.size == 1
     BcCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
             Text(room.title, style = BcType.body15Medium, color = BcColor.Navy)
-            Text("1묶음을 사서 ${room.splitText}", style = BcType.label12, color = BcColor.Primary)
+            // 상품이 모두 품절돼 닫힌 방은 살 것이 없다.
+            if (room.products.isNotEmpty()) Text(if (oneProduct) "1묶음을 사서 ${room.splitText}" else room.buyText, style = BcType.label12, color = BcColor.Primary)
             room.orders.forEach { stop ->
                 val current = stop == room.currentOrder
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Text)
+                        Text(
+                            "${stop.customerName} 님" + if (oneProduct) " · ${stop.items.sumOf { it.quantity }}개" else "",
+                            style = BcType.body14Medium, color = BcColor.Text,
+                        )
+                        if (!oneProduct) stop.items.forEach { Text("${it.productName} · ${it.quantity}개", style = BcType.body14Regular, color = BcColor.Text) }
                         Text(stop.address, style = BcType.caption12, color = BcColor.Sub)
                     }
                     if (room.status == OrderStatus.DELIVERING) Text(

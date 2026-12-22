@@ -173,10 +173,9 @@ data class ReceiptCheck(
 /** 영수증에서 읽은 한 줄. [amount] 가 음수면 할인 줄. */
 data class ReadReceiptItem(val name: String, val quantity: Int?, val unitPrice: Int?, val amount: Int)
 
-/** 대조 대상: 담은 품목(품절 제외). 금액은 서버가 준 단가 × 수량. 소분 구매 영수증에는 참여자 몫이 아니라 묶음 하나가 찍힌다. */
+/** 대조 대상: 담은 품목(품절 제외). 금액은 서버가 준 단가 × 수량. 소분 구매는 서버가 참여자 몫이 아니라 살 묶음을 품목으로 준다. */
 fun ShopperOrderDetailDto.receiptInputs() = items.filter { it.status == ItemStatus.PICKED }.map {
-    if (splitRoom != null) OrderLineInput(it.orderItemId, it.name, 1, splitRoom!!.bundlePrice)
-    else OrderLineInput(it.orderItemId, it.name, it.quantity, it.price * it.quantity)
+    OrderLineInput(it.orderItemId, it.name, it.quantity, it.price * it.quantity)
 }
 
 /** 기기 대조 결과를 화면 모델로. 합계 줄을 못 읽었으면 읽은 줄 금액을 더해 보여 준다. */
@@ -185,13 +184,13 @@ fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
     return ReceiptCheck(
         lines = lines.map { l ->
             // 영수증에 찍힌 개수를 보여 준다. 못 읽었을 때만 주문 수량.
-            val qty = l.recognizedQuantity ?: if (order.splitRoom != null) 1 else order.items.firstOrNull { it.orderItemId == l.orderItemId }?.quantity ?: 1
+            val qty = l.recognizedQuantity ?: order.items.firstOrNull { it.orderItemId == l.orderItemId }?.quantity ?: 1
             ReceiptLine(l.name, l.recognizedAmount ?: 0, l.orderAmount, l.matched, l.orderItemId, found = l.found, quantity = qty)
         },
         // TODO: ReceiptMatcher 가 같은 품목을 두 번 읽었을 때 duplicate 줄을 만들어 주면 시안 ReceiptDuplicate 가 실제로 뜬다(지금은 미리보기 데이터만).
         matchedCount = matchedCount,
         recognizedTotal = recognizedTotal ?: lines.sumOf { it.recognizedAmount ?: 0 },
-        orderTotal = order.splitRoom?.bundlePrice ?: (order.itemsAmount - order.refundAmount),
+        orderTotal = order.itemsAmount - order.refundAmount,
         soldOutText = soldOut.takeIf { it.isNotEmpty() }?.let { "${it.joinToString { i -> i.name }} · ${order.refundAmount.toWon()} 자동 환불" },
         totalFound = recognizedTotal != null,
         purchasedAt = receipt?.let { r ->
@@ -1013,7 +1012,7 @@ private fun ColumnScope.PaidBody(o: ShopperOrderDetailDto) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        SummaryRow("결제 금액", (o.splitRoom?.bundlePrice ?: o.paidAmount ?: o.itemsAmount).toWon())
+        SummaryRow("결제 금액", (o.paidAmount ?: o.itemsAmount).toWon())
         if (o.refundAmount > 0) SummaryRow("품절 환불", o.refundAmount.toWon())
         SummaryRow("영수증 품목", "${o.items.count { it.status == ItemStatus.PICKED }}개")
     }

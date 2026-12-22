@@ -5,9 +5,11 @@ import com.ssafy.bigcart.server.order.domain.PriceQuote;
 import com.ssafy.bigcart.server.splitroom.domain.SplitRoomStatus;
 import com.ssafy.bigcart.server.splitroom.dto.SplitOrderRowDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitProductRowDto;
+import com.ssafy.bigcart.server.splitroom.dto.SplitRoomProductRowDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitRoomRowDto;
 import com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -40,11 +42,18 @@ public interface SplitRoomMapper {
     /** 저장 뒤 room.id 가 채워진다. 상태는 기본값 OPEN. */
     void insertRoom(SplitRoomRowDto room);
 
-    /** 모집 중인 방, 다 찬 방 순서로 각각 최신순. 닫혔거나 모집 마감·배송일이 지난 방은 뺀다. */
+    /** 방에 나눌 상품을 더한다. 가격과 낱개 수는 지금 상품 값으로 고정된다. */
+    void insertRoomProduct(@Param("roomId") long roomId, @Param("product") SplitProductRowDto product);
+
+    /** 모집 중인 방, 다 찬 방 순서로 각각 최신순. 닫혔거나 모집 마감·배송일이 지난 방은 뺀다. products 는 비어 있다. */
     List<SplitRoomViewRowDto> selectRooms(@Param("userId") long userId, @Param("now") LocalDateTime now);
 
-    /** 방 한 건. 닫힌 방도 준다. 없으면 null. */
+    /** 방 한 건. 닫힌 방도 준다. 없으면 null. products 는 비어 있다. */
     SplitRoomViewRowDto selectRoom(@Param("roomId") long roomId, @Param("userId") long userId);
+
+    /** 여러 방이 나누는 상품과 참여 현황. 방마다 방장이 고른 순서다. */
+    List<SplitRoomProductRowDto> selectRoomProducts(@Param("roomIds") Collection<Long> roomIds,
+                                                    @Param("userId") long userId);
 
     /** 아직 쇼퍼가 맡지 않은(PLACED) 방의 주문. id 순. 모집 중인 방이면 참여자 전원이다. */
     List<SplitOrderRowDto> selectPlacedOrders(@Param("roomId") long roomId);
@@ -52,9 +61,11 @@ public interface SplitRoomMapper {
     /** 주문에 저장된 금액과 수수료율·할인율·할증 여부. */
     PriceQuote selectOrderPrice(@Param("orderId") long orderId);
 
-    /** 수량과 금액을 함께 바꾼다. PLACED 일 때만 바뀐다. */
-    int updateQuantity(@Param("orderId") long orderId, @Param("quantity") int quantity,
-                       @Param("price") PriceQuote price);
+    /** 주문 금액을 바꾼다. PLACED 일 때만 바뀐다. */
+    int updateOrderPrice(@Param("orderId") long orderId, @Param("price") PriceQuote price);
+
+    /** 주문의 품목을 모두 지운다. 수량을 고칠 때 새 품목을 넣기 전에만 쓴다. */
+    void deleteOrderItems(@Param("orderId") long orderId);
 
     /** 전액 환불하고 취소한다. PLACED 이고 쇼퍼가 없을 때만 바뀐다. */
     int cancelOrder(@Param("orderId") long orderId, @Param("reason") OrderCancelReason reason);
