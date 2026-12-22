@@ -95,9 +95,8 @@ private fun MembershipSection(verified: VerifiedCard?, canCapture: Boolean, onCa
         Text("코스트코 멤버십 인증", style = BcType.title18, color = BcColor.Navy)
         if (verified == null) {
             Text("멤버십 카드의 회원 이름과 번호를 확인해요.", style = BcType.caption12, color = BcColor.NeutralText)
-            BcButton("멤버십 카드 촬영", onCapture, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = canCapture)
-            // 시안에 있는 비활성 자리 버튼이다. 실제 인증하기는 촬영 뒤 "멤버십 정보 확인" 화면에 있다.
-            BcButton("인증하기", {}, Modifier.fillMaxWidth(), enabled = false)
+            // 시안의 촬영·인증하기 두 버튼을 하나로 합쳤다. 촬영 → 읽기 → 정보 확인을 마치면 이 화면으로 돌아온다.
+            BcButton("멤버십 카드 인증", onCapture, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = canCapture)
         } else {
             Text("가입하면 사진과 회원 정보를 함께 제출해요.", style = BcType.caption12, color = BcColor.NeutralText)
             StatusNotice(

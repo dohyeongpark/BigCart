@@ -14,8 +14,8 @@ import com.bigcart.shopper.receipt.OcrRow
  *  뒷면: 맨 위 "본 카드는 대여가 되지 않습니다" 안내, 회원번호 11~12자리 + 종류 글자(G·B) + 가족 번호,
  *        그 아래 회원 이름, 바코드, 사진, "KOREA MEMBER SINCE 2017/12".
  *
- * 뒷면에서는 회원번호와 이름을 뽑는다. 회원번호는 뒷면이 맞는지(11~12자리 숫자) 확인하는 데만 쓰고,
- * 가린 표시값만 화면에 남긴다. 이름은 가입한 회원 이름과 같아야 통과한다.
+ * 뒷면에서는 회원번호와 이름을 뽑는다. 회원번호는 뒷면이 맞는지(11~12자리 숫자) 확인하는 데 쓰고,
+ * 전체 번호는 본인이 비교하는 "멤버십 정보 확인" 화면에만 보여 준다(2026-12-22 사용자 결정). 다른 화면은 가린 값만 쓴다. 이름은 가입한 회원 이름과 같아야 통과한다.
  * 이 검사는 앱의 사전 확인이다. 통과한 사진만 서버에 올리고(2026-12-17 사용자 결정), 승인은 관리자 웹에서 한다.
  */
 
@@ -32,7 +32,7 @@ sealed interface FrontCheck {
 }
 
 sealed interface BackCheck {
-    /** [memberNumber] 는 가린 값만 보여 주는 [MemberNumber], [name] 은 카드에서 읽은 이름(회원 이름과 같음). */
+    /** [memberNumber] 는 카드에서 읽은 회원번호, [name] 은 카드에서 읽은 이름(회원 이름과 같음). */
     data class Ok(val memberNumber: MemberNumber, val name: String, val typeLetter: Char? = null) : BackCheck {
         /** 뒷면 종류 글자로 짐작한 카드 종류(G 골드스타, B 비즈니스). 이그제큐티브는 뒷면만으로 구분할 수 없다. */
         val type: MembershipCardType? get() = when (typeLetter) {

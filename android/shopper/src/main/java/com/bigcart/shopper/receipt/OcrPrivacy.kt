@@ -9,7 +9,7 @@ package com.bigcart.shopper.receipt
  *   숫자 사이 공백은 이어 보지 않는다(코스트코 품목 줄 "174953 1 44490 44,490" 이 한 덩어리로 가려지지 않게).
  *
  * 영수증 분석은 항상 [scrub] 결과만 쓴다. 회원권 뒷면 인증만 회원번호 형식을 확인하므로 [MembershipCardVerifier] 가
- * 가리기 전에 [findMemberNumber] 로 한 번 읽고, 읽은 값은 화면 표시용으로 가린 문자열만 남긴다.
+ * 가리기 전에 [findMemberNumber] 로 한 번 읽는다. 전체 번호는 본인이 카드와 비교하는 확인 화면에만 보여 주고, 그 밖에는 가린 값만 쓴다.
  */
 object OcrPrivacy {
     const val MASK = "###"
@@ -50,12 +50,14 @@ object OcrPrivacy {
 }
 
 /**
- * 회원번호. 기기 메모리에서 형식 확인에만 쓰고 저장·전송하지 않는다.
+ * 회원번호. 기기 메모리에서 형식 확인과 본인 확인 화면에만 쓰고 저장·전송하지 않는다.
  * 로그·문자열로 새지 않게 [toString] 은 가린 값을 돌려준다.
  */
 class MemberNumber(private val digits: String) {
     /** 끝 2자리만 남긴 표시용 값. 예: "●●●● ●●●● ●●00". */
     val masked: String get() = ("●".repeat(digits.length - 2) + digits.takeLast(2)).chunked(4).joinToString(" ")
+    /** 가리지 않은 번호. 본인이 카드와 비교하는 "멤버십 정보 확인" 화면에서만 쓴다. 예: "9123 4567 8900". */
+    val full: String get() = digits.chunked(4).joinToString(" ")
     val length: Int get() = digits.length
     override fun toString(): String = masked
 }

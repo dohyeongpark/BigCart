@@ -86,7 +86,7 @@ class ShopperSignupActions(
     val onPhone: (String) -> Unit = {},
     val onNickname: (String) -> Unit = {},
     val onCheckNickname: () -> Unit = {},
-    /** 입력 화면 "멤버십 카드 촬영". */
+    /** 입력 화면 "멤버십 카드 인증". */
     val onCapture: () -> Unit = {},
     /** 촬영 화면 "촬영하기". */
     val onTakePhoto: () -> Unit = {},

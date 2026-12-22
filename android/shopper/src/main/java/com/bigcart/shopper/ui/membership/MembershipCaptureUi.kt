@@ -117,10 +117,10 @@ fun CardCaptureContent(
             },
         ) {
             StatusNotice(StatusNoticeKind.Info, "회원 정보를 읽었어요", "카드의 실제 이름·번호와 일치하는지 확인해 주세요.")
-            CardPhotoFrame(step.photo, step.card.name, step.card.number.masked)
-            // 이름은 카드와 비교하도록 그대로 보여 주고, 회원번호는 가린 값만 있다(개인정보 규칙).
+            CardPhotoFrame(step.photo, step.card.name, step.card.number.full)
+            // 본인이 카드와 비교하도록 이름과 회원번호를 가리지 않고 보여 준다. 가리지 않는 화면은 여기뿐이다.
             BcFilledField(step.card.name, {}, "OCR로 읽은 회원 이름", readOnly = true)
-            BcFilledField(step.card.number.masked, {}, "OCR로 읽은 회원번호", readOnly = true)
+            BcFilledField(step.card.number.full, {}, "OCR로 읽은 회원번호", readOnly = true)
             Text("정보가 다르거나 누락됐다면 카드를 다시 촬영해 주세요.", style = BcType.caption12, color = BcColor.NeutralText)
         }
         is CardStep.Unreadable -> MembershipScreen(
