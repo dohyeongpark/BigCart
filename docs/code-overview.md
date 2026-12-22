@@ -161,7 +161,7 @@ flowchart TD
 
 | 파일 | 역할 |
 |---|---|
-| `TokenStore.kt` | DataStore(`auth`)에 JWT·역할·승인 여부 저장. `session: Flow<Session?>`, `currentSession()`, `save()`, `clear()`. OkHttp 인터셉터가 동기로 읽도록 `cachedAccessToken()`을 메모리에 유지 |
+| `TokenStore.kt` | DataStore(`auth`)에 JWT·역할·승인 여부 저장. `session: Flow<Session?>`, `currentSession()`, `save()`, `clear()`. OkHttp 인터셉터가 동기로 읽도록 `cachedAccessToken()`을 메모리에 유지. 로그인·로그아웃·만료 때 앞 계정의 상단바 알림도 지운다 |
 
 ### 6.2 designsystem (Figma "BigCart — Android" Design System 기준)
 
@@ -223,8 +223,9 @@ flowchart TD
 | `di/NetworkModule.kt` | Json(ignoreUnknownKeys), OkHttp(인터셉터·로깅), Retrofit(baseUrl = BuildConfig), 각 Api 제공 |
 | `model/OrderStatus.kt` | `OrderStatus`(라벨 + 진행 단계 0~5, 취소 -1, `progressSteps`), `ItemStatus`(담기 전/담음/품절) |
 | `navigation/Routes.kt` | `sealed interface Route` — Splash, Login, Signup, ShopperPending, ShopperHome, CustomerHome, ProductList, ProductDetail, Cart, Checkout, OrderList, OrderDetail, MyPage, Notifications, AiShopping, ShopperOrder, ShopperReceipt |
-| `fcm/FcmEvents.kt` | `FcmType`(주문 상태 변경·품목 상태 변경·공지), `FcmEvent`, `FcmEventBus`(SharedFlow) |
-| `fcm/BigCartMessagingService.kt` | FCM 수신 → `data["type"]` 분기 → 이벤트 버스 발행 + 알림 표시. 새 토큰은 서버에 등록 |
+| `fcm/FcmEvents.kt` | `FcmType`(주문 상태 변경·품목 상태 변경·공지), `FcmEvent`(`isFor()`: 지금 로그인한 회원 앞으로 온 푸시인지), `FcmEventBus`(SharedFlow) |
+| `fcm/BigCartMessagingService.kt` | FCM 수신 → 로그인한 회원 것이 아니면 버림 → `data["type"]` 분기 → 이벤트 버스 발행 + 알림 표시. 새 토큰은 서버에 등록 |
+| `fcm/AccountNotifier.kt` | 상단바 알림 표시·삭제. 고객 알림은 하나로 합쳐 안 읽은 수(앱 아이콘 숫자)를 넣고, 쇼퍼 알림은 주문마다 따로 띄운다 |
 | `util/NameMasker.kt` | 이름 마스킹("김민지" → "김*지" 형태) |
 | `AndroidManifest.xml` | INTERNET, POST_NOTIFICATIONS, FCM 서비스, 네트워크 보안 설정 |
 | `res/font/jua_regular.ttf` | 브랜드 글꼴 Jua (SIL OFL 1.1) |
@@ -239,7 +240,7 @@ flowchart TD
 |---|---|
 | `data/repository/Repositories.kt` | `AuthRepository`, `ProductRepository`, `OrderRepository`, `MemberRepository` 인터페이스 (명세 9장 API와 1:1) |
 | `data/fake/FakeRepositories.kt` | `FakeData`(매장·상품·주문 가상 데이터)와 Fake 구현 4개. 견적 금액도 "서버가 줬다고 가정한 고정값" |
-| `data/remote/RemoteRepositories.kt` | Retrofit 구현 4개. 로그인 성공 시 TokenStore 저장, 로그아웃 시 삭제 |
+| `data/remote/RemoteRepositories.kt` | Retrofit 구현 4개. 로그인 성공 시 TokenStore 저장 후 고객의 안 읽은 알림을 소리 없이 다시 띄우고, 로그아웃 시 삭제. 모두 읽음 뒤에는 상단바 알림을 지운다 |
 | `data/cart/Cart.kt` | 회원별 장바구니. Room `cart_item`(기본키 회원+상품, 못 보낸 변경은 `dirty`): `CartItemEntity`, `CartDao`, `CustomerDatabase`, `CustomerDatabaseModule`. `CartRepository`(add·setQuantity·decrease·remove·removeOrdered·requestSync)는 폰에 먼저 쓰고 뒤에서 서버 `api/cart` 와 맞춘다 |
 | `data/CartQuote.kt` | `CartSummary(count, amount, updating)`, `Flow<List<CartItemEntity>>.quoted()` — 장바구니가 바뀔 때마다 서버 견적을 받아 금액 표시 |
 | `data/StoreSelection.kt` | 현재 선택 매장 id (메모리, DataStore 이전은 TODO) |
@@ -370,6 +371,7 @@ flowchart LR
 | 모듈 | 테스트 파일 | 내용 |
 |---|---|---|
 | core | `util/NameMaskerTest` | 이름 마스킹 |
+| core | `fcm/FcmEventTest` | 푸시가 지금 로그인한 회원 앞으로 온 것인지 |
 | ai | `harness/ConstraintExtractorTest`, `InputGuardTest`, `ModelOutputParserTest`, `OutputValidatorTest`, `RuleBasedRecommenderTest`, `ShoppingAgentTest`, `EvalRequestsTest`(+ `resources/eval_requests_v1.txt` 고정 요청 20개), `TestCatalog` | 하네스 순수 로직 |
 | ai | `ui/AiShoppingScreenshotTest` | AI 장보기 화면 스냅샷(기본·로딩·결과·장바구니 상태·펼침·오프라인·오류·거절 등) |
 | customer | `AiCartViewModelTest` | AI 후보 담기/빼기 → 장바구니 반영 |

@@ -2,6 +2,7 @@ package com.bigcart.customer.data.remote
 
 import com.bigcart.core.datastore.Session
 import com.bigcart.core.datastore.TokenStore
+import com.bigcart.core.fcm.AccountNotifier
 import com.bigcart.core.network.TokenOwner
 import com.bigcart.core.network.api.AddressApi
 import com.bigcart.core.network.api.AuthApi
@@ -46,6 +47,7 @@ class RemoteAuthRepository @Inject constructor(
     private val api: AuthApi,
     private val memberApi: MemberApi,
     private val tokenStore: TokenStore,
+    private val notifier: AccountNotifier,
 ) : AuthRepository {
     override suspend fun signup(request: SignupRequest) = apiCall { api.signup(request) }
 
@@ -62,6 +64,14 @@ class RemoteAuthRepository @Inject constructor(
     }.onSuccess { res ->
         tokenStore.saveSession(Session(res.accessToken, res.role, res.approved), autoLogin)
         tokenStore.fcmToken()?.let { apiCall { memberApi.updateFcmToken(FcmTokenRequest(it)) } }
+        if (res.role == Role.CUSTOMER) showUnread() // 쇼퍼 앱에는 알림함이 없어 읽음 처리로 지울 수 없다
+    }
+
+    /** 이 계정의 안 읽은 알림을 소리 없이 다시 띄워, 앱 아이콘 숫자가 로그인한 계정의 것이 되게 한다. */
+    private suspend fun showUnread() {
+        val unread = apiCall { memberApi.getNotifications() }.getOrDefault(emptyList()).filterNot { it.read }
+        val latest = unread.firstOrNull() ?: return // 서버가 최신순으로 준다
+        notifier.show(latest.title, latest.body, latest.orderId, unread.size, silent = true)
     }
 
     override suspend fun logout(): Result<Unit> {
@@ -132,11 +142,15 @@ class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : R
     override suspend fun deleteReview(reviewId: Long) = apiCall { api.deleteReview(reviewId) }
 }
 
-class RemoteMemberRepository @Inject constructor(private val api: MemberApi) : MemberRepository {
+class RemoteMemberRepository @Inject constructor(
+    private val api: MemberApi,
+    private val notifier: AccountNotifier,
+) : MemberRepository {
     override suspend fun getMe() = apiCall { api.getMe() }
     override suspend fun updateNickname(nickname: String) = apiCall { api.updateNickname(NicknameRequest(nickname)) }
     override suspend fun getNotifications() = apiCall { api.getNotifications() }
-    override suspend fun markAllNotificationsRead() = apiCall { api.markAllNotificationsRead() }
+    override suspend fun markAllNotificationsRead() =
+        apiCall { api.markAllNotificationsRead() }.onSuccess { notifier.clear() } // 다 읽었으니 앱 아이콘 숫자도 없앤다
     override suspend fun deleteNotification(notificationId: Long) = apiCall { api.deleteNotification(notificationId) }
     override suspend fun registerFcmToken(token: String) = apiCall { api.updateFcmToken(FcmTokenRequest(token)) }
 }

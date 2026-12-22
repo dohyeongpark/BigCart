@@ -92,7 +92,7 @@ fun notifyArrival(context: Context, orderId: Long, storeName: String) {
     runCatching { NotificationManagerCompat.from(context).notify(ARRIVAL_NOTIFICATION_BASE + orderId.toInt(), notification) }
 }
 
-/** core 의 FCM 주문 알림 채널(BigCartMessagingService.CHANNEL_ORDER)과 같은 id. Firebase 클래스를 shopper 에 끌어오지 않으려고 값만 맞춘다. */
+/** core 의 FCM 주문 알림 채널(AccountNotifier.CHANNEL_ORDER)과 같은 id. Firebase 클래스를 shopper 에 끌어오지 않으려고 값만 맞춘다. */
 private const val ORDER_CHANNEL = "order"
 
 /** FCM 알림 id(orderId)와 겹치지 않게 띄운다. */

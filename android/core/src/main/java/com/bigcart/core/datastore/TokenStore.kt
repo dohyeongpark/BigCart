@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.bigcart.core.fcm.AccountNotifier
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.util.memberIdOf
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,10 +35,11 @@ data class Session(
     val approved: Boolean,
 )
 
-/** JWT·역할 저장소. 자동 로그인과 로그아웃의 기준. */
+/** JWT·역할 저장소. 자동 로그인과 로그아웃의 기준. 계정이 바뀌면(로그인·로그아웃·만료) 앞 계정의 상단바 알림도 지운다. */
 @Singleton
 class TokenStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val notifier: AccountNotifier,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -84,6 +86,7 @@ class TokenStore @Inject constructor(
             it[Keys.APPROVED] = session.approved
             it[Keys.AUTO_LOGIN] = autoLogin
         }
+        notifier.clear()
     }
 
     /**
@@ -119,7 +122,10 @@ class TokenStore @Inject constructor(
                     cleared = true
                 }
             }
-            if (cleared) _sessionExpired.emit(Unit)
+            if (cleared) {
+                notifier.clear()
+                _sessionExpired.emit(Unit)
+            }
         }
     }
 
@@ -131,6 +137,7 @@ class TokenStore @Inject constructor(
             it.remove(Keys.APPROVED)
             it.remove(Keys.AUTO_LOGIN)
         }
+        notifier.clear()
     }
 
     suspend fun saveFcmToken(token: String) {
