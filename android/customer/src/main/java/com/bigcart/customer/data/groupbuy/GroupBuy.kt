@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /*
  * 소분 구매(묶음 상품을 여러 사람이 필요한 개수만큼 나눠 사기) 화면들이 함께 쓰는 모델.
- * 피그마 2026-12-21 "11_소분_구매와_장바구니" 기준.
+ * 피그마 docs/figma/update(2026-12-22) 기준.
  *
  * 앱은 금액을 계산하지 않는다: 소분 단가·상품 금액·대행 수수료·배달비·합계는 모두 저장소(나중엔 서버)가 준 값을 표시만 한다.
  * TODO(B-서버): 소분 구매 API 가 아직 없다. 경로·필드는 TODO(명세 9장) 로 정해지면 Remote 저장소를 만든다.
@@ -37,17 +37,25 @@ data class SplitRoom(
     val title: String,
     val store: SplitStore,
     val products: List<SplitProduct>,
-    /** 지금 참여한 사람 수(방장 포함). 정원은 없고, 묶음 수량이 다 모일 때까지 참여할 수 있다. */
-    val memberCount: Int,
     /** 지금까지 참여자들이 고른 개수(첫 상품 기준). */
     val collectedCount: Int,
     /** 참여자 1명당 배달비. */
     val deliveryFeePerMember: Int,
+    /** 내가 만든 방(방장). 방 삭제와 내 수량 설정을 할 수 있다. */
+    val isHost: Boolean = false,
+    /** 내가 나눠 사기로 한 개수. 방장은 0개일 수 있다. */
+    val myQuantity: Int = 0,
 ) {
     val mainProduct: SplitProduct get() = products.first()
     val totalCount: Int get() = mainProduct.bundleCount
-    /** 아직 남은 개수 = 한 사람이 고를 수 있는 최대 수량. */
+    /** 아직 남은 개수. */
     val remainingCount: Int get() = (totalCount - collectedCount).coerceAtLeast(0)
+    val isFull: Boolean get() = remainingCount == 0
+    /** 방장이거나 이미 참여한 방. 방 상세가 "내 수량 수정" 화면으로 바뀐다. */
+    val isMine: Boolean get() = isHost || myQuantity > 0
+    /** 내가 고를 수 있는 수량. 내 몫은 이미 모인 수량에 들어 있어 최대에 더한다. 방장만 0개를 고를 수 있다. */
+    val minMyQuantity: Int get() = if (isHost) 0 else 1
+    val maxMyQuantity: Int get() = remainingCount + myQuantity
 }
 
 /** 수량 선택·장바구니·주문서에 보여 줄 금액(저장소가 계산한 값). */
@@ -81,7 +89,7 @@ data class SmallCheckoutInfo(
 
 /**
  * 소분 구매 저장소. 지금은 [com.bigcart.customer.data.fake.FakeGroupBuyRepository] 만 있다.
- * TODO(B-서버): 방 목록·개설·참여(수량 담기)·소액 주문 API. TODO(명세 9장)
+ * TODO(B-서버): 방 목록·개설·삭제·참여(수량 담기)·내 수량 수정·소액 주문 API. TODO(명세 9장)
  */
 interface GroupBuyRepository {
     /** 방 목록(새로 만든 방이 맨 위). */
@@ -94,7 +102,12 @@ interface GroupBuyRepository {
     suspend fun products(storeId: Long): Result<List<SplitProduct>>
     suspend fun createRoom(title: String, store: SplitStore, products: List<SplitProduct>): Result<SplitRoom>
 
-    /** 수량 선택 화면의 금액. */
+    /** 방장이 방을 지운다. TODO(B-서버): 다른 참여자가 이미 결제한 방을 지울 때의 환불·알림. */
+    suspend fun deleteRoom(roomId: Long): Result<Unit>
+    /** 내 수량 수정(방장·참여자). TODO(B-서버): 결제한 참여자가 수량을 바꿀 때의 추가 결제·환불. */
+    suspend fun changeMyQuantity(roomId: Long, quantity: Int): Result<SplitRoom>
+
+    /** 수량 선택·내 수량 수정 화면의 금액. */
     suspend fun quote(roomId: Long, quantity: Int): Result<SplitQuote>
 
     /** 장바구니 소액 구매 탭. 일반 구매 탭을 오가도 유지된다. */

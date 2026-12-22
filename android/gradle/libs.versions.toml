@@ -14,6 +14,8 @@ navigation = "2.9.5"
 hiltNavigationCompose = "1.3.0"
 datastore = "1.1.7"
 room = "2.8.3"
+# 장바구니 SQL 을 기기 없이 JVM 테스트할 때만 쓰는 SQLite. Room 2.8.3 이 쓰는 androidx.sqlite 버전과 맞춘다.
+sqliteBundled = "2.6.1"
 retrofit = "3.0.0"
 okhttp = "5.2.1"
 kotlinxSerialization = "1.9.0"
@@ -65,6 +67,7 @@ androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navig
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-sqlite-bundled-jvm = { group = "androidx.sqlite", name = "sqlite-bundled-jvm", version.ref = "sqliteBundled" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }

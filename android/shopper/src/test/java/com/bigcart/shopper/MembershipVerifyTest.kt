@@ -40,9 +40,11 @@ class MembershipVerifyTest {
         assertEquals(MembershipCardType.GOLD_STAR, r.type)
     }
 
-    @Test fun `회원번호는 끝 2자리만 남기고 가린 값으로만 꺼낼 수 있다`() {
+    @Test fun `회원번호는 확인 화면용 전체 값과 끝 2자리만 남긴 값이 있고 로그에는 가려진다`() {
         val r = MembershipCardVerifier.checkBack(back, "김쇼퍼", null) as BackCheck.Ok
         assertEquals("●●●● ●●●● ●●00", r.memberNumber.masked)
+        assertEquals("확인 화면용 전체 번호", "9123 4567 8900", r.memberNumber.full)
+        assertFalse("로그 문자열은 계속 가린다", "9123" in r.toString())
         assertFalse("912345678900" in r.toString())
     }
 
@@ -72,6 +74,7 @@ class MembershipVerifyTest {
         assertTrue(r.toString(), r is BackCheck.Ok)
         val ok = r as BackCheck.Ok
         assertEquals("●●●● ●●●● ●01", ok.memberNumber.masked)
+        assertEquals("9123 4567 801", ok.memberNumber.full)
         assertEquals(MembershipCardType.GOLD_STAR, ok.type)
     }
 

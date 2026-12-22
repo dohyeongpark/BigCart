@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bigcart.core.network.dto.Role
+import com.bigcart.core.util.memberIdOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,14 @@ class TokenStore @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     fun cachedAccessToken(): String? = tokenState.value
+
+    /**
+     * 지금 로그인한 회원의 id. 로그인하지 않았으면 null. 기기 안 데이터(장바구니)를 회원별로 나누는 열쇠다.
+     * [tokenState] 뒤에 이어서, 새 회원이 여기 보일 때는 [cachedAccessToken] 도 이미 그 회원의 토큰이다.
+     */
+    val memberId: StateFlow<Long?> = tokenState
+        .map { it?.let(::memberIdOf) }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     suspend fun currentSession(): Session? = session.first()
 

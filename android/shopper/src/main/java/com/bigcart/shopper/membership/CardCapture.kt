@@ -20,7 +20,7 @@ class CardPhoto(val jpeg: ByteArray) {
     override fun toString(): String = "CardPhoto(${jpeg.size} bytes)"
 }
 
-/** 카드에서 읽은 회원 이름과 회원번호(가린 값만 꺼낼 수 있다). */
+/** 카드에서 읽은 회원 이름과 회원번호. [toString] 은 둘 다 가린다. */
 data class ReadCard(val name: String, val number: MemberNumber) {
     override fun toString(): String = "ReadCard(name=${NameMasker.mask(name)}, number=${number.masked})"
 }

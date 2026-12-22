@@ -12,17 +12,12 @@ import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
-import com.bigcart.customer.data.cart.CartItemEntity
-import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.home.HomeViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -69,7 +64,7 @@ class HomeUnreadDotTest {
     private fun note(read: Boolean) = NotificationDto(1, "ORDER_STATUS", "주문 접수", "본문", 4, read, "2026-12-17T10:00:00")
 
     private fun vm(notifications: Result<List<NotificationDto>>) =
-        HomeViewModel(NoProducts, StoreSelection(), CartRepository(EmptyCartDao()), NoOrders, Members(notifications))
+        HomeViewModel(NoProducts, StoreSelection(), offlineCart(), NoOrders, Members(notifications))
 
     private class Members(private val result: Result<List<NotificationDto>>) : MemberRepository {
         override suspend fun getMe(): Result<MemberDto> = Result.failure(UnsupportedOperationException())
@@ -93,15 +88,5 @@ class HomeUnreadDotTest {
         override suspend fun getMyOrders(): Result<List<OrderSummaryDto>> = Result.success(emptyList())
         override suspend fun getOrder(orderId: Long): Result<OrderDetailDto> = Result.failure(UnsupportedOperationException())
         override suspend fun cancelOrder(orderId: Long): Result<Unit> = Result.success(Unit)
-    }
-
-    private class EmptyCartDao : CartDao {
-        private val items = MutableStateFlow(emptyList<CartItemEntity>())
-        override fun observeAll(): Flow<List<CartItemEntity>> = items
-        override suspend fun getAll() = items.value
-        override suspend fun find(productId: Long): CartItemEntity? = null
-        override suspend fun upsert(item: CartItemEntity) { items.value = items.value + item }
-        override suspend fun delete(productId: Long) {}
-        override suspend fun clear() { items.value = emptyList() }
     }
 }

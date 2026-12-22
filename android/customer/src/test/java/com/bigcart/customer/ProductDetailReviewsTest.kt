@@ -12,10 +12,6 @@ import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.ReviewDto
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
-import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
-import com.bigcart.customer.data.cart.CartItemEntity
-import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
 import com.bigcart.customer.ui.product.ProductDetailScreen
@@ -25,8 +21,6 @@ import com.bigcart.customer.ui.product.reviewDate
 import com.bigcart.customer.ui.product.summaryUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -72,16 +66,6 @@ internal class DetailReviews(
     override suspend fun deleteReview(reviewId: Long) = Result.success(Unit)
 }
 
-private class DetailCartDao : CartDao {
-    private val items = MutableStateFlow(emptyList<CartItemEntity>())
-    override fun observeAll(): Flow<List<CartItemEntity>> = items
-    override suspend fun getAll() = items.value
-    override suspend fun find(productId: Long) = items.value.firstOrNull { it.productId == productId }
-    override suspend fun upsert(item: CartItemEntity) { items.value = items.value.filter { it.productId != item.productId } + item }
-    override suspend fun delete(productId: Long) { items.value = items.value.filter { it.productId != productId } }
-    override suspend fun clear() { items.value = emptyList() }
-}
-
 private val EGG_SUMMARY = ReviewSummaryDto(
     pros = "노른자가 진하고 신선해서 계란찜이나 프라이가 잘 돼요",
     cons = "한 번에 개수가 많아 매일 챙겨 먹어야 해요",
@@ -114,7 +98,7 @@ class ProductDetailReviewsTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun vm(products: ProductRepository, reviews: ReviewRepository = DetailReviews()) =
-        ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), products, reviews, CartRepository(DetailCartDao()), StoreSelection())
+        ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), products, reviews, offlineCart())
 
     private fun shot(name: String, vm: ProductDetailViewModel) =
         paparazzi.snapshot(name) { BigCartTheme { ProductDetailScreen({}, vm) } }

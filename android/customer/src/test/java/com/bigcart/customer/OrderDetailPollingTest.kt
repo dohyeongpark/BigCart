@@ -11,16 +11,11 @@ import com.bigcart.core.network.dto.OrderSummaryDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.customer.data.Reorder
-import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
-import com.bigcart.customer.data.cart.CartItemEntity
-import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.order.OrderDetailViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -46,7 +41,7 @@ class OrderDetailPollingTest {
     private val orders = ChangingOrder()
     private fun vm() = OrderDetailViewModel(
         SavedStateHandle(mapOf("orderId" to 5L)), orders,
-        Reorder(orders, NoProducts, CartRepository(NoCart), StoreSelection()),
+        Reorder(orders, NoProducts, offlineCart()),
     )
 
     private fun OrderDetailViewModel.shown() = (state.value as UiState.Success).data
@@ -127,14 +122,5 @@ class OrderDetailPollingTest {
         override suspend fun getProduct(productId: Long) = error("안 씀")
         override suspend fun getStores() = error("안 씀")
         override suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int) = error("안 씀")
-    }
-
-    private object NoCart : CartDao {
-        override fun observeAll() = MutableStateFlow(emptyList<CartItemEntity>())
-        override suspend fun getAll() = emptyList<CartItemEntity>()
-        override suspend fun find(productId: Long): CartItemEntity? = null
-        override suspend fun upsert(item: CartItemEntity) = Unit
-        override suspend fun delete(productId: Long) = Unit
-        override suspend fun clear() = Unit
     }
 }

@@ -31,7 +31,6 @@ import com.bigcart.shopper.membership.ReadCard
 import com.bigcart.shopper.membership.VerifiedCard
 import com.bigcart.shopper.receipt.MemberNumber
 import com.bigcart.shopper.ui.membership.MembershipScreen
-import com.bigcart.shopper.ui.membership.TitleBlock
 
 /** 시안 ShopperSignup · ShopperSignupReady: 회원 정보 입력 + 코스트코 멤버십 인증 + 가입하기. */
 @Composable
@@ -96,9 +95,8 @@ private fun MembershipSection(verified: VerifiedCard?, canCapture: Boolean, onCa
         Text("코스트코 멤버십 인증", style = BcType.title18, color = BcColor.Navy)
         if (verified == null) {
             Text("멤버십 카드의 회원 이름과 번호를 확인해요.", style = BcType.caption12, color = BcColor.NeutralText)
-            BcButton("멤버십 카드 촬영", onCapture, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = canCapture)
-            // 시안에 있는 비활성 자리 버튼이다. 실제 인증하기는 촬영 뒤 "멤버십 정보 확인" 화면에 있다.
-            BcButton("인증하기", {}, Modifier.fillMaxWidth(), enabled = false)
+            // 시안의 촬영·인증하기 두 버튼을 하나로 합쳤다. 촬영 → 읽기 → 정보 확인을 마치면 이 화면으로 돌아온다.
+            BcButton("멤버십 카드 인증", onCapture, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = canCapture)
         } else {
             Text("가입하면 사진과 회원 정보를 함께 제출해요.", style = BcType.caption12, color = BcColor.NeutralText)
             StatusNotice(
@@ -106,18 +104,6 @@ private fun MembershipSection(verified: VerifiedCard?, canCapture: Boolean, onCa
                 "회원 이름 ${NameMasker.mask(verified.card.name)} · 회원번호 ${verified.card.number.masked}",
             )
         }
-    }
-}
-
-/** 시안 ShopperSignupCompleted: 가입 신청 완료 → 로그인으로. 승인은 관리자 웹에서 한다. */
-@Composable
-fun SignupCompletedContent(onBack: () -> Unit, onLogin: () -> Unit) {
-    MembershipScreen(
-        "가입 신청 완료", onBack,
-        buttons = { BcButton("로그인으로 이동", onLogin, Modifier.fillMaxWidth()) },
-    ) {
-        TitleBlock("쇼퍼 가입을 신청했어요", "가입 신청이 완료됐어요. 관리자가 멤버십 정보를 확인하고 있어요.")
-        StatusNotice(StatusNoticeKind.Warning, "승인 대기", "승인이 완료되면 쇼퍼 서비스를 이용할 수 있어요.")
     }
 }
 
@@ -158,7 +144,3 @@ private fun ReadyFormPreview() = BigCartTheme {
         ShopperSignupActions(),
     )
 }
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 800)
-@Composable
-private fun CompletedPreview() = BigCartTheme { SignupCompletedContent(onBack = {}, onLogin = {}) }

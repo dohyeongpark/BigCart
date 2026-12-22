@@ -50,11 +50,10 @@ data class SignupForm(
 sealed interface SignupPage {
     data object Form : SignupPage
     data class Capture(val step: CardStep) : SignupPage
-    /** 인증하기(기기 확인)를 마친 안내. 서버에는 아직 아무것도 보내지 않았다. */
-    data object CardChecked : SignupPage
     /** 가입 → 로그인 → 사진 업로드 진행 중. */
     data object Registering : SignupPage
     data class RegisterFailed(val message: String) : SignupPage
+    /** 가입 신청이 끝났다. 화면은 바로 로그인으로 떠난다. */
     data object Completed : SignupPage
 }
 
@@ -167,13 +166,11 @@ class ShopperSignupViewModel @Inject constructor(
         else -> this
     }
 
-    /** 인증하기: 사용자가 읽은 값을 확인했다. 서버 전송은 가입하기 때 한다. */
+    /** 인증하기: 읽은 값을 확인한 카드를 들고 적던 입력 화면으로 돌아간다. 서버 전송은 가입하기 때 한다. */
     fun verify() = _state.update {
         val review = it.step as? CardStep.Review ?: return@update it
-        it.copy(verified = VerifiedCard(review.photo, review.card), page = SignupPage.CardChecked)
+        it.copy(verified = VerifiedCard(review.photo, review.card), page = SignupPage.Form)
     }
-
-    fun backToForm() = _state.update { if (it.page == SignupPage.CardChecked) it.copy(page = SignupPage.Form) else it }
 
     /** 가입 실패 화면의 "회원 정보 다시 보기": 확인한 카드의 읽은 값을 다시 보여 준다. */
     fun reviewCard() = _state.update { it.reviewing() }
@@ -192,7 +189,6 @@ class ShopperSignupViewModel @Inject constructor(
         val next = when (val page = s.page) {
             SignupPage.Form, SignupPage.Completed -> return false
             SignupPage.Registering -> return true
-            SignupPage.CardChecked -> s.copy(page = SignupPage.Form)
             is SignupPage.RegisterFailed -> s.reviewing()
             is SignupPage.Capture -> when (val step = page.step) {
                 CardStep.Camera -> s.copy(page = SignupPage.Form)

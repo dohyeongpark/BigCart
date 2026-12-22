@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,27 +38,33 @@ import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.designsystem.ErrorBox
+import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.AddressRequest
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.OrderItemRequest
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.customer.data.SavedAddress
-import com.bigcart.customer.data.SavedAddresses
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartItemEntity
 import com.bigcart.customer.data.cart.CartRepository
+import com.bigcart.customer.data.toSavedAddress
 import com.bigcart.customer.data.location.AddressLocator
 import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.data.location.distanceMeters
 import com.bigcart.customer.data.location.formatDistance
+import com.bigcart.customer.data.repository.AddressRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.auth.PostcodeSearchDialog
+import com.bigcart.customer.ui.groupbuy.SplitConfirmDialog
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -67,7 +72,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.YearMonth
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -79,7 +83,10 @@ data class CheckoutUiState(
     val address: String = "",
     /** 배송 요청 사항(주문 requestNote). 비면 보내지 않는다. */
     val requestNote: String = "",
-    /** 주문할 상품(로컬 장바구니). 이름·수량·표시 단가만 쓰고 금액 합계는 [quote] 값을 쓴다. */
+    /**
+     * 주문할 상품. 주문서를 열 때 장바구니에서 읽어 고정한다(그 뒤 동기화로 장바구니가 바뀌어도 화면에 보이는 것만 주문한다).
+     * 이름·수량·표시 단가만 쓰고 금액 합계는 [quote] 값을 쓴다.
+     */
     val items: List<CartItemEntity> = emptyList(),
     /** 서버 견적. 금액은 이것만 표시한다. */
     val quote: QuoteResponse? = null,
@@ -103,7 +110,12 @@ data class CheckoutUiState(
     val checkoutSlot: CheckoutSlot? = null,
     /** 지금 고른 배송지(목록의 한 곳). 기본 배송지면 "기본 배송지" 표시. */
     val selectedAddress: SavedAddress? = null,
-    val savedAddresses: List<SavedAddress> = emptyList(),
+    /** 서버에 저장된 배송지. null 이면 아직 불러오지 못했다. */
+    val savedAddresses: List<SavedAddress>? = null,
+    /** 배송지 목록을 불러오거나 바꾸다 실패한 이유(배송지 변경 화면). */
+    val addressError: String? = null,
+    /** 배송지 추가·삭제·기본 지정 요청 중. 버튼을 막아 두 번 보내지 않는다. */
+    val addressBusy: Boolean = false,
     /** 주문 접수 화면의 결제 금액·요일(주문 뒤 장바구니가 비어도 보이게 남겨 둔다). */
     val placedTotal: Int? = null,
     val placedDate: LocalDate? = null,
@@ -119,7 +131,7 @@ class CheckoutViewModel @Inject constructor(
     private val storeSelection: StoreSelection,
     private val locator: AddressLocator,
     private val products: ProductRepository,
-    private val addressBook: SavedAddresses = SavedAddresses(),
+    private val addresses: AddressRepository,
 ) : ViewModel() {
     /** 배달 시간은 기기 시간대와 상관없이 매장이 있는 한국 시간으로 센다. 테스트에서 바꾼다. */
     internal var clock: Clock = Clock.system(ZoneId.of("Asia/Seoul"))
@@ -129,22 +141,41 @@ class CheckoutViewModel @Inject constructor(
 
     init {
         refreshQuote()
-        viewModelScope.launch { addressBook.items.collect { list -> _state.update { it.copy(savedAddresses = list) } } }
+        loadAddresses()
     }
 
     fun now(): LocalDateTime = LocalDateTime.now(clock)
 
     fun setAddress(v: String) = _state.update { it.copy(address = v, error = null) }
 
-    /** 화면을 처음 열 때 기본 배송지를 고른다(시안: 기본 배송지가 미리 선택됨). 좌표·20km 판정은 결제할 때 한다. */
-    fun useDefaultAddressIfEmpty() {
-        val s = _state.value
-        if (s.address.isNotBlank() || s.selectedAddress != null) return
-        val default = addressBook.items.value.firstOrNull { it.isDefault } ?: return
-        _state.update { it.copy(selectedAddress = default, address = default.full) }
+    private var addressLoad: Job? = null
+
+    /** 서버 배송지 목록. 아직 고른 주소가 없으면 기본 배송지를 고른다(시안). 좌표·20km 판정은 결제할 때 한다. */
+    fun loadAddresses() {
+        addressLoad?.cancel()
+        addressLoad = viewModelScope.launch { reloadAddresses() }
     }
 
-    fun openAddressSheet() = _state.update { it.copy(step = CheckoutStep.AddressList) }
+    private suspend fun reloadAddresses() {
+        _state.update { it.copy(addressError = null) }
+        addresses.getAddresses()
+            .onSuccess { list -> _state.update { it.withAddresses(list.map { dto -> dto.toSavedAddress() }) } }
+            .onFailure { e -> _state.update { it.copy(addressError = e.addressMessage()) } }
+    }
+
+    private fun CheckoutUiState.withAddresses(list: List<SavedAddress>): CheckoutUiState {
+        // 고른 배송지는 최신 값(기본 표시)으로 바꾼다. 다른 기기에서 지웠어도 이 주문에는 그대로 쓴다.
+        val next = copy(savedAddresses = list, selectedAddress = selectedAddress?.let { old -> list.firstOrNull { it.id == old.id } ?: old.copy(isDefault = false) })
+        val default = list.firstOrNull { it.isDefault }
+        return if (address.isBlank() && selectedAddress == null && default != null) next.copy(selectedAddress = default, address = default.full) else next
+    }
+
+    private fun Throwable.addressMessage() = (this as? ApiException)?.code?.message ?: "배송지를 처리하지 못했어요."
+
+    fun openAddressSheet() {
+        _state.update { it.copy(step = CheckoutStep.AddressList) }
+        if (!_state.value.addressBusy) loadAddresses()
+    }
 
     fun closeAddressSheet() = _state.update { it.copy(addressSheet = false, step = CheckoutStep.Form) }
 
@@ -152,7 +183,8 @@ class CheckoutViewModel @Inject constructor(
 
     /** 주문서 안의 뒤로 가기: 새 배송지 → 배송지 목록, 목록·달력 → 주문서. */
     fun backStep() = _state.update {
-        it.copy(step = if (it.step == CheckoutStep.AddressEdit) CheckoutStep.AddressList else CheckoutStep.Form)
+        // 새 배송지 입력에서 난 오류를 주문서까지 가져가지 않는다.
+        if (it.step == CheckoutStep.AddressEdit) it.copy(step = CheckoutStep.AddressList, error = null) else it.copy(step = CheckoutStep.Form)
     }
 
     /** 배송지 목록에서 "이 배송지로 주문": 그 주소로 바꾸고 날짜·시간을 다시 고르게 한다(시안 CheckoutAlternateAddress). */
@@ -161,10 +193,64 @@ class CheckoutViewModel @Inject constructor(
         confirmAddress(item.full, _state.value.requestNote)
     }
 
-    /** 새 배송지 "이 주소로 주문": 목록에 더하고 그 주소로 주문한다. */
-    fun addAddressAndChoose(zonecode: String, roadAddress: String, detail: String) {
-        if (roadAddress.isBlank()) { _state.update { it.copy(error = "도로명 주소를 입력해 주세요.") }; return }
-        chooseAddress(addressBook.add(zonecode, roadAddress, detail))
+    /**
+     * 새 배송지 "이 주소로 주문": 서버에 저장하고 그 주소로 주문한다. 이미 저장한 주소면 더하지 않고 그것을 고른다.
+     * [label] 은 배송지 이름. 비우면 "새 배송지"로 저장하고, 같은 주소라도 이름을 다르게 적었으면 새로 저장한다.
+     */
+    fun addAddressAndChoose(zonecode: String, roadAddress: String, detail: String, label: String = "") {
+        val name = label.trim().take(ADDRESS_LABEL_MAX)
+        val zone = zonecode.trim()
+        val road = roadAddress.trim()
+        val rest = detail.trim()
+        if (road.isEmpty()) { _state.update { it.copy(error = "도로명 주소를 입력해 주세요.") }; return }
+        if (zone.length != 5 || zone.any { it !in '0'..'9' }) { _state.update { it.copy(error = ZONECODE_INVALID) }; return }
+        if (_state.value.addressBusy) return
+        val same = _state.value.savedAddresses.orEmpty().firstOrNull {
+            it.zonecode == zone && it.roadAddress == road && it.detail == rest && (name.isEmpty() || it.label == name)
+        }
+        if (same != null) { chooseAddress(same); return }
+        _state.update { it.copy(addressBusy = true, error = null) }
+        viewModelScope.launch {
+            addresses.add(AddressRequest(name.ifEmpty { NEW_ADDRESS_LABEL }, zone, road, rest.ifEmpty { null }))
+                .onSuccess { added ->
+                    _state.update { it.copy(addressBusy = false) }
+                    // 저장하는 동안 뒤로 갔으면 저장만 하고 주문서의 주소는 바꾸지 않는다.
+                    if (_state.value.step == CheckoutStep.AddressEdit) chooseAddress(added.toSavedAddress())
+                    loadAddresses()
+                }
+                .onFailure { e ->
+                    _state.update {
+                        if (it.step == CheckoutStep.AddressEdit) it.copy(addressBusy = false, error = e.addressMessage())
+                        else it.copy(addressBusy = false, addressError = e.addressMessage())
+                    }
+                }
+        }
+    }
+
+    fun setDefaultAddress(item: SavedAddress) = changeAddresses { addresses.setDefault(item.id) }
+
+    /** 지운 배송지가 지금 고른 주소면 새 기본 배송지로 바꾸고, 남은 배송지가 없으면 주소를 비운다. */
+    fun deleteAddress(item: SavedAddress) = changeAddresses {
+        addresses.delete(item.id).onSuccess {
+            if (_state.value.selectedAddress?.id == item.id) {
+                _state.update { it.copy(selectedAddress = null, address = "", storeDistanceM = null, deliveryDate = null, checkoutSlot = null) }
+                reloadAddresses()
+                val next = _state.value.selectedAddress
+                if (next != null) confirmAddress(next.full, _state.value.requestNote) else quoteWithoutAddress()
+            }
+        }
+    }
+
+    private fun changeAddresses(change: suspend () -> Result<Unit>) {
+        if (_state.value.addressBusy) return
+        addressLoad?.cancel()
+        _state.update { it.copy(addressBusy = true, addressError = null) }
+        viewModelScope.launch {
+            val failure = change().exceptionOrNull()
+            // 실패해도 다시 읽는다(다른 기기에서 먼저 지운 배송지는 목록에서 없어진다).
+            reloadAddresses()
+            _state.update { it.copy(addressBusy = false, addressError = failure?.addressMessage() ?: it.addressError) }
+        }
     }
 
     /** 고른 주소로 바로 좌표·견적(서버 20km 판정)을 받아 "매장에서 N km · 배송 가능"을 보여 준다. */
@@ -203,13 +289,17 @@ class CheckoutViewModel @Inject constructor(
         _state.update { it.copy(checkoutSlot = slot, error = null) }
     }
 
-    private suspend fun items() = cart.getForOrder().map { OrderItemRequest(it.productId, it.quantity) }
+    private fun List<CartItemEntity>.toRequest() = map { OrderItemRequest(it.productId, it.quantity) }
 
     /** 주소 없이 받는 첫 견적(상품 금액·수수료 표시용). 20km 판정은 주소를 정하거나 주문할 때 좌표를 넣어 다시 받는다. */
     fun refreshQuote() = viewModelScope.launch {
         val entities = cart.getForOrder()
         _state.update { it.copy(items = entities) }
-        orders.quote(QuoteRequest(storeSelection.storeId.value, entities.map { OrderItemRequest(it.productId, it.quantity) }))
+        quoteWithoutAddress()
+    }
+
+    private suspend fun quoteWithoutAddress() {
+        orders.quote(QuoteRequest(storeSelection.storeId.value, _state.value.items.toRequest()))
             .onSuccess { q -> _state.update { it.copy(quote = q, error = null) } }
             .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
     }
@@ -219,7 +309,7 @@ class CheckoutViewModel @Inject constructor(
         val storeId = storeSelection.storeId.value
         val distance = products.getStores().getOrNull()?.firstOrNull { it.id == storeId }
             ?.let { distanceMeters(LatLng(it.latitude, it.longitude), point) }
-        return orders.quote(QuoteRequest(storeId, items(), address, point.latitude, point.longitude))
+        return orders.quote(QuoteRequest(storeId, _state.value.items.toRequest(), address, point.latitude, point.longitude))
             .onSuccess { q -> _state.update { it.copy(quote = q, storeDistanceM = distance) } }
             .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
             .getOrNull()
@@ -252,12 +342,12 @@ class CheckoutViewModel @Inject constructor(
             // TODO(B-서버): 주문 API 에 배송 날짜·시간대 항목이 없어 s.deliveryDate·s.checkoutSlot 은 아직 보내지 않는다. TODO(명세 9장)
             orders.createOrder(
                 CreateOrderRequest(
-                    storeId = storeSelection.storeId.value, items = items(),
+                    storeId = storeSelection.storeId.value, items = s.items.toRequest(),
                     address = address, latitude = point.latitude, longitude = point.longitude,
                     requestNote = s.requestNote.trim().ifEmpty { null },
                 ),
             ).onSuccess { id ->
-                cart.removeOrdered()
+                cart.removeOrdered(s.items)
                 _state.update { it.copy(loading = false, createdOrderId = id, placedTotal = quote.totalAmount, placedDate = it.deliveryDate) }
             }.onFailure { e ->
                 _state.update { it.copy(loading = false, error = (e as? ApiException)?.code?.message ?: "주문에 실패했어요.") }
@@ -267,6 +357,10 @@ class CheckoutViewModel @Inject constructor(
 }
 
 internal const val ADDRESS_NOT_FOUND = "주소를 찾지 못했어요. 도로명 주소로 다시 입력해 주세요."
+internal const val ZONECODE_INVALID = "우편번호를 검색해서 주소를 골라 주세요."
+private const val NEW_ADDRESS_LABEL = "새 배송지"
+/** 서버가 받는 배송지 이름 길이. */
+private const val ADDRESS_LABEL_MAX = 20
 internal const val DELIVERY_TIME_PASSED = "고른 배달 시간을 더는 쓸 수 없어요. 시간을 다시 골라 주세요."
 
 /**
@@ -281,7 +375,6 @@ fun CheckoutScreen(
     vm: CheckoutViewModel = hiltViewModel(),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.useDefaultAddressIfEmpty() }
     val placedId = s.createdOrderId
     if (placedId != null) {
         BackHandler { onDone() }
@@ -299,14 +392,16 @@ fun CheckoutScreen(
             now = vm.now(),
         )
         CheckoutStep.Calendar -> CheckoutCalendar(
-            YearMonth.from(s.deliveryDate ?: vm.now().toLocalDate()), vm.now(), s.deliveryDate,
+            vm.now(), s.deliveryDate,
             onBack = vm::backStep, onSelect = vm::selectDate,
         )
         CheckoutStep.AddressList -> AddressListContent(
             s.savedAddresses, onBack = vm::backStep, onChoose = vm::chooseAddress,
             onNew = { vm.openStep(CheckoutStep.AddressEdit) },
+            error = s.addressError, busy = s.addressBusy, onRetry = vm::loadAddresses,
+            onSetDefault = vm::setDefaultAddress, onDelete = vm::deleteAddress,
         )
-        CheckoutStep.AddressEdit -> AddressEditContent(onBack = vm::backStep, error = s.error, onSubmit = vm::addAddressAndChoose)
+        CheckoutStep.AddressEdit -> AddressEditContent(onBack = vm::backStep, error = s.error, busy = s.addressBusy, onSubmit = vm::addAddressAndChoose)
     }
 }
 
@@ -460,33 +555,64 @@ private fun FeeLine(label: String, value: String) {
     }
 }
 
-/** 배송지 변경(시안 CheckoutAddressList): 저장된 배송지마다 [이 배송지로 주문], 아래 [새 배송지 입력]. */
+/**
+ * 배송지 변경(시안 CheckoutAddressList): 저장된 배송지마다 [이 배송지로 주문], 아래 [새 배송지 입력].
+ * 시안에 없는 [기본으로 지정]·[삭제]는 10개가 차면 지울 수 있어야 해서 더했다. [items] 가 null 이면 불러오는 중이거나 실패([error]).
+ */
 @Composable
-internal fun AddressListContent(items: List<SavedAddress>, onBack: () -> Unit, onChoose: (SavedAddress) -> Unit, onNew: () -> Unit) {
+internal fun AddressListContent(
+    items: List<SavedAddress>?,
+    onBack: () -> Unit,
+    onChoose: (SavedAddress) -> Unit,
+    onNew: () -> Unit,
+    error: String? = null,
+    busy: Boolean = false,
+    onRetry: () -> Unit = {},
+    onSetDefault: (SavedAddress) -> Unit = {},
+    onDelete: (SavedAddress) -> Unit = {},
+) {
+    var deleting by remember { mutableStateOf<SavedAddress?>(null) }
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("배송지 변경", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
         ) {
-            items.forEach { item ->
+            when {
+                items == null && error != null -> ErrorBox(error, onRetry)
+                items == null -> LoadingBox()
+                items.isEmpty() -> Text("저장된 배송지가 없어요. 새 배송지를 입력해 주세요.", style = BcType.body15Regular, color = BcColor.Sub)
+            }
+            if (items != null && error != null) Text(error, style = BcType.caption12, color = BcColor.ErrorText)
+            items?.forEach { item ->
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface).padding(BcSpace.lg.dp),
                     verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                 ) {
-                    Text(item.label, style = BcType.title20, color = BcColor.Navy)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.label, style = BcType.title20, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                        if (item.isDefault) Text("기본 배송지", style = BcType.caption12, color = BcColor.Primary)
+                    }
                     Text(item.display, style = BcType.body15Regular, color = BcColor.Text)
-                    BcButton("이 배송지로 주문", { onChoose(item) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                    BcButton("이 배송지로 주문", { onChoose(item) }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = !busy)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                        if (!item.isDefault) BcButton("기본으로 지정", { onSetDefault(item) }, Modifier.weight(1f), type = BcButtonType.Text, enabled = !busy)
+                        BcButton("삭제", { deleting = item }, Modifier.weight(1f), type = BcButtonType.Text, enabled = !busy)
+                    }
                 }
             }
         }
-        BottomActionBar { BcButton("새 배송지 입력", onNew, Modifier.fillMaxWidth()) }
+        BottomActionBar { BcButton("새 배송지 입력", onNew, Modifier.fillMaxWidth(), enabled = !busy) }
+    }
+    deleting?.let { item ->
+        SplitConfirmDialog("배송지를 삭제할까요?", item.display, "삭제하기", danger = true, { deleting = null }) { deleting = null; onDelete(item) }
     }
 }
 
-/** 새 배송지(시안 CheckoutAddressEdit): 우편번호 · 도로명 주소(우편번호 검색) · 상세 주소 → [이 주소로 주문]. */
+/** 새 배송지(시안 CheckoutAddressEdit): 배송지 이름(시안에 없어 더함, 선택) · 우편번호 · 도로명 주소(우편번호 검색) · 상세 주소 → [이 주소로 주문]. */
 @Composable
-internal fun AddressEditContent(onBack: () -> Unit, error: String?, onSubmit: (String, String, String) -> Unit) {
+internal fun AddressEditContent(onBack: () -> Unit, error: String?, busy: Boolean = false, onSubmit: (zonecode: String, roadAddress: String, detail: String, label: String) -> Unit) {
+    var label by remember { mutableStateOf("") }
     var zonecode by remember { mutableStateOf("") }
     var road by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
@@ -498,13 +624,14 @@ internal fun AddressEditContent(onBack: () -> Unit, error: String?, onSubmit: (S
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             Text("배달받을 주소를 알려 주세요", style = BcType.title20, color = BcColor.Navy)
+            BcFilledField(label, { label = it.take(ADDRESS_LABEL_MAX) }, label = "배송지 이름 (선택)", placeholder = "예: 집, 직장")
             BcFilledField(zonecode, { zonecode = it }, label = "우편번호", trailingText = "검색", trailingColor = BcColor.Primary, onTrailingClick = { searching = true })
             BcFilledField(road, { road = it }, label = "도로명 주소")
             BcFilledField(detail, { detail = it }, label = "상세 주소")
             NoticeCard("문 앞 배달로 진행해요", "동·호수 등 기사님이 확인할 수 있는 정보를 적어 주세요.", NoticeTone.Info)
             error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         }
-        BottomActionBar { BcButton("이 주소로 주문", { onSubmit(zonecode, road, detail) }, Modifier.fillMaxWidth(), enabled = road.isNotBlank()) }
+        BottomActionBar { BcButton(if (busy) "저장하는 중" else "이 주소로 주문", { onSubmit(zonecode, road, detail, label) }, Modifier.fillMaxWidth(), enabled = road.isNotBlank() && !busy) }
     }
     if (searching) {
         PostcodeSearchDialog(onSelected = { zonecode = it.zonecode; road = it.address; searching = false }, onDismiss = { searching = false })
@@ -542,7 +669,7 @@ private val previewItems = listOf(
     CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 1),
     CartItemEntity(4, 1, "우유 2.3L×2", 7_980, 1),
 )
-private val previewAddress = SavedAddress(1, "기본 배송지", "03925", "서울 마포구 월드컵북로 21", "302호", "민지 · 010-0000-4829", true)
+private val previewAddress = SavedAddress(1, "집", "03925", "서울 마포구 월드컵북로 21", "302호", "민지 · 010-0000-4829", true)
 private val previewNow = LocalDateTime.of(2026, 12, 19, 10, 0)
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 1000, name = "날짜·시간 선택 전")
@@ -593,7 +720,19 @@ private fun AddressListPreview() = BigCartTheme {
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "새 배송지")
 @Composable
-private fun AddressEditPreview() = BigCartTheme { AddressEditContent({}, null) { _, _, _ -> } }
+private fun AddressEditPreview() = BigCartTheme { AddressEditContent({}, null) { _, _, _, _ -> } }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "배송지 없음")
+@Composable
+private fun AddressListEmptyPreview() = BigCartTheme { AddressListContent(emptyList(), {}, {}, {}) }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "배송지 불러오는 중")
+@Composable
+private fun AddressListLoadingPreview() = BigCartTheme { AddressListContent(null, {}, {}, {}) }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "배송지 불러오기 실패")
+@Composable
+private fun AddressListErrorPreview() = BigCartTheme { AddressListContent(null, {}, {}, {}, error = "네트워크 연결을 확인해 주세요.") }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "주문 접수")
 @Composable

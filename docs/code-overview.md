@@ -29,7 +29,7 @@
 |---|---|
 | `app` | Application, MainActivity, 전체 NavHost(자동 로그인·역할별 홈 분기) |
 | `core` | 경로(Route), Retrofit API·DTO, 오류 코드, 토큰 저장소, 디자인 시스템, FCM, 공통 유틸 |
-| `customer` | 고객 앱: 로그인·회원가입, 홈, 카테고리, 상품 상세, 장바구니(Room), 주문서, 주문내역·상세, 알림함, 마이, AI 장보기 진입 |
+| `customer` | 고객 앱: 로그인·회원가입, 홈, 카테고리, 상품 상세, 장바구니(서버 + Room 사본), 주문서, 주문내역·상세, 알림함, 마이, AI 장보기 진입 |
 | `ai` | A01 온디바이스 AI 하네스, 카탈로그 캐시(Room), AI 장보기 화면 |
 | `shopper` | 쇼퍼 앱: 하단 탭 4개, 주문 진행(수락→도착→장보기→영수증→결제→배송→완료), 영수증 촬영·대조, 문 앞 배달 사진, 승인 대기 |
 
@@ -199,15 +199,18 @@ flowchart TD
 | 파일 | 역할 |
 |---|---|
 | `ApiResult.kt` | `ApiErrorCode`(이메일 중복, 로그인 실패, 권한, 주문 취소 불가, 배달 거리 초과, 매장 밖, 미처리 품목, 영수증 불일치, 상태 오류, 네트워크, 알 수 없음 + 사용자 문구), `ApiException`, `apiCall {}` (HttpException·IOException → ApiErrorCode) |
-| `AuthInterceptor.kt` | 모든 요청에 `Authorization: Bearer {JWT}` |
+| `AuthInterceptor.kt` | 모든 요청에 `Authorization: Bearer {JWT}`. `TokenOwner` 가 붙은 요청(장바구니)은 지금 토큰이 그 회원 것일 때만 보낸다 |
 | `api/AuthApi.kt` | 회원가입·이메일 중복 확인·로그인·로그아웃 |
 | `api/ProductApi.kt` | 매장·상품 목록(페이지)·상품 상세 |
+| `api/CartApi.kt` | 내 장바구니 조회·수량 정하기·빼기 |
+| `api/AddressApi.kt` | 내 배송지 조회·추가·수정·삭제·기본 지정(최대 10개) |
 | `api/OrderApi.kt` | 견적(quote)·주문 생성·내 주문·주문 상세·취소 |
 | `api/MemberApi.kt` | 내 정보·FCM 토큰 등록·알림함(목록·모두 읽음·삭제) |
 | `api/CatalogApi.kt` | A01 카탈로그(304 구분 위해 `Response`로 감쌈) |
 | `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세와 동작 API(수락·도착·담음·품절·영수증 숫자 저장·결제·출발·문 앞 배달). 경로는 추정 |
 | `dto/AuthDto.kt` | `SignupRequest`, `EmailCheckResponse`, `LoginRequest`, `LoginResponse(accessToken, role, approved)`, `Role { CUSTOMER, SHOPPER }`, `FcmTokenRequest` |
 | `dto/ProductDto.kt` | `StoreDto`, `ProductDto`, `ProductDetailDto`(A02 `reviewSummary` 포함), `ReviewSummaryDto`, `ReviewDto`, `PageResponse` |
+| `dto/CartDto.kt` | `CartItemDto`, `CartQuantityRequest`, `CartRule`(수량 최대 999) |
 | `dto/OrderDto.kt` | `OrderItemRequest`, `QuoteRequest/Response`, `CreateOrderRequest/Response`, `OrderSummaryDto`, `OrderDetailDto`, `OrderItemDto` |
 | `dto/MemberDto.kt` | `MemberDto`, `NotificationDto`, `ErrorResponse` |
 | `dto/CatalogDto.kt` | `CatalogResponse(version, items)`, `CatalogItemDto` |
@@ -237,7 +240,7 @@ flowchart TD
 | `data/repository/Repositories.kt` | `AuthRepository`, `ProductRepository`, `OrderRepository`, `MemberRepository` 인터페이스 (명세 9장 API와 1:1) |
 | `data/fake/FakeRepositories.kt` | `FakeData`(매장·상품·주문 가상 데이터)와 Fake 구현 4개. 견적 금액도 "서버가 줬다고 가정한 고정값" |
 | `data/remote/RemoteRepositories.kt` | Retrofit 구현 4개. 로그인 성공 시 TokenStore 저장, 로그아웃 시 삭제 |
-| `data/cart/Cart.kt` | Room `cart_item`: `CartItemEntity`, `CartDao`, `CustomerDatabase`, `CustomerDatabaseModule`, `CartRepository`(add·setQuantity·decrease·remove·clear) |
+| `data/cart/Cart.kt` | 회원별 장바구니. Room `cart_item`(기본키 회원+상품, 못 보낸 변경은 `dirty`): `CartItemEntity`, `CartDao`, `CustomerDatabase`, `CustomerDatabaseModule`. `CartRepository`(add·setQuantity·decrease·remove·removeOrdered·requestSync)는 폰에 먼저 쓰고 뒤에서 서버 `api/cart` 와 맞춘다 |
 | `data/CartQuote.kt` | `CartSummary(count, amount, updating)`, `Flow<List<CartItemEntity>>.quoted()` — 장바구니가 바뀔 때마다 서버 견적을 받아 금액 표시 |
 | `data/StoreSelection.kt` | 현재 선택 매장 id (메모리, DataStore 이전은 TODO) |
 | `di/RepositoryModule.kt` | Fake ↔ Remote 교체 지점 |
@@ -254,11 +257,11 @@ flowchart TD
 | `ui/product/ProductDetailScreen.kt` | 기획서 ④ 상품 상세: 가격·단위 가격·평점, AI 후기 3줄 요약 카드(A02 결과 표시만), 후기, 장바구니 담기 |
 | `ui/product/ProductScreens.kt` | 비어 있음(ProductDetailScreen.kt로 옮겨서 삭제해도 되는 파일) |
 | `ui/cart/CartScreen.kt` | `CartViewModel`, 수량 +/- · 삭제, 합계는 서버 견적 값, 주문하기 |
-| `ui/order/CheckoutScreen.kt` | `CheckoutViewModel`: 문 앞 배송 주소 입력, 견적 새로 받기, 주문 생성(성공 시 장바구니 비우고 주문 상세로). 20km 밖이면 사유 표시 + 결제 버튼 비활성 |
+| `ui/order/CheckoutScreen.kt` | `CheckoutViewModel`: 서버 배송지 목록에서 고르기·추가·삭제·기본 지정, 견적 새로 받기, 주문 생성(성공 시 주문한 상품을 장바구니에서 빼고 주문 상세로). 20km 밖이면 사유 표시 + 결제 버튼 비활성 |
 | `ui/order/OrderScreens.kt` | `OrderListScreen`(주문내역 탭), `OrderDetailScreen`(기획서 ③ 실시간 주문 현황: 상태 배너 → 주문 번호·수령 방식 → `OrderStepper` → 품목 카드(배지) → 금액·환불액 → 하단 버튼). FCM 이벤트로 재조회, PLACED일 때만 취소 |
 | `ui/notification/NotificationScreen.kt` | 알림함. 목록을 받은 직후 서버에 모두 읽음을 알린다. 홈으로 돌아오면 빨간 점이 꺼진다. 알림마다 삭제 버튼이 있고, 서버가 NOT_FOUND 를 줘도 이미 지운 것으로 보고 목록에서 뺀다. 주문 알림을 누르면 주문 상세 |
 | `ui/mypage/MyPageScreen.kt` | 마이 탭: 마스킹된 이름, 주문내역·알림함·이용 매장 시트(매장 목록 + 20km 안내)·개인정보 처리 요약 시트·로그아웃 |
-| `ui/ai/AiShoppingRoute.kt` | `AiCartViewModel`: AI 후보 담기 버튼 → 로컬 장바구니에 바로 추가, 다시 누르면 AI가 담은 수량만큼 빼기(직접 더 담은 수량은 유지). 토스트 안내. ai 모듈의 `AiShoppingScreen`을 감쌈 |
+| `ui/ai/AiShoppingRoute.kt` | `AiCartViewModel`: AI 후보 담기 버튼 → 장바구니에 바로 추가, 다시 누르면 AI가 담은 수량만큼 빼기(직접 더 담은 수량은 유지). 토스트 안내. ai 모듈의 `AiShoppingScreen`을 감쌈 |
 | `ui/common/Display.kt` | `orderCountText()`("누적 1,204개 주문"), `ItemStatus.badge()`, `OrderStatus.headline()`, 6단계 라벨 |
 
 ---
@@ -351,6 +354,7 @@ flowchart LR
 |---|---|
 | 인증 | `POST api/auth/signup`, `GET api/auth/email-check`, `POST api/auth/login`, `POST api/auth/logout` |
 | 상품 | `GET api/stores`, `GET api/products`, `GET api/products/{productId}` |
+| 장바구니 | `GET api/cart`, `PUT api/cart/{productId}`, `DELETE api/cart/{productId}` |
 | 주문 | `POST api/orders/quote`, `POST api/orders`, `GET api/orders`, `GET api/orders/{orderId}`, `POST api/orders/{orderId}/cancel` |
 | 회원 | `GET api/members/me`, `PUT api/members/me/fcm-token`, `GET api/notifications` |
 | A01 | `GET api/catalog?version=` (304 지원) |
@@ -369,6 +373,7 @@ flowchart LR
 | ai | `harness/ConstraintExtractorTest`, `InputGuardTest`, `ModelOutputParserTest`, `OutputValidatorTest`, `RuleBasedRecommenderTest`, `ShoppingAgentTest`, `EvalRequestsTest`(+ `resources/eval_requests_v1.txt` 고정 요청 20개), `TestCatalog` | 하네스 순수 로직 |
 | ai | `ui/AiShoppingScreenshotTest` | AI 장보기 화면 스냅샷(기본·로딩·결과·장바구니 상태·펼침·오프라인·오류·거절 등) |
 | customer | `AiCartViewModelTest` | AI 후보 담기/빼기 → 장바구니 반영 |
+| customer | `CartSyncTest`, `CartDaoTest`(+ 공용 `TestCart.kt`) | 회원별 장바구니와 서버 동기화(계정 전환·오프라인·동시 수정·거절), 진짜 Room DAO 와 옛 DB 업그레이드 |
 | customer | `CustomerScreenshotTest` | 고객 화면 스냅샷(로그인·가입·홈·카테고리·상품 상세·장바구니·주문서·주문내역·주문 상세 단계별·알림함·마이 시트) |
 | shopper | `ShopperActionsTest` | 쇼퍼 버튼 동작(수락→도착→담음/품절→영수증→결제→배송→완료 등) |
 | shopper | `ShopperScreenshotTest` | 쇼퍼 화면 스냅샷(탭 4개·주문 단계별·품절 확인·영수증 15단계) |

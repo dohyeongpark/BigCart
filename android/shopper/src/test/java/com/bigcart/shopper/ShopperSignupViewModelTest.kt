@@ -287,8 +287,25 @@ class ShopperSignupViewModelTest {
         assertTrue(vm.back()); assertEquals(CardStep.Camera, vm.state.value.step)
 
         vm.onPhotoTaken(PHOTO); vm.readCard(); advanceUntilIdle(); vm.verify()
-        assertEquals(SignupPage.CardChecked, vm.state.value.page)
-        assertTrue(vm.back()); assertEquals(SignupPage.Form, vm.state.value.page)
+        assertEquals(SignupPage.Form, vm.state.value.page)
+        assertFalse("인증을 마친 입력 화면도 화면을 떠난다", vm.back())
+    }
+
+    @Test fun `인증하기를 누르면 적던 값이 그대로 남은 입력 화면으로 바로 돌아간다`() = runTest(dispatcher) {
+        val server = FakeServer()
+        val vm = signupVm(server)
+        vm.onEmail(EMAIL); vm.onPassword(PASSWORD); vm.onName(NAME); vm.onPhone(PHONE); vm.onNickname(NICKNAME)
+        vm.checkEmail(); vm.checkNickname(); advanceUntilIdle()
+        val before = vm.state.value.form
+
+        vm.openCamera(); vm.onPhotoTaken(PHOTO); vm.readCard(); advanceUntilIdle(); vm.verify()
+
+        val s = vm.state.value
+        assertEquals(SignupPage.Form, s.page)
+        assertEquals(before, s.form)
+        assertArrayEquals(PHOTO, s.verified!!.photo.jpeg)
+        assertTrue(s.canRegister)
+        assertTrue("인증하기만으로는 서버에 보내지 않는다", server.calls.isEmpty())
     }
 
     @Test fun `가입 요청 중 뒤로는 무시하고 실패 화면 뒤로는 확인한 카드를 다시 보여 주고 완료 뒤로는 화면을 떠난다`() = runTest(dispatcher) {
@@ -306,9 +323,9 @@ class ShopperSignupViewModelTest {
         assertSame(verified.photo, review.photo)
         assertEquals(verified.card, review.card)
 
-        vm.verify(); vm.backToForm(); vm.register(); advanceUntilIdle()
+        vm.verify(); vm.register(); advanceUntilIdle()
         assertEquals(SignupPage.Completed, vm.state.value.page)
-        assertFalse("완료 화면은 로그인으로 떠난다", vm.back())
+        assertFalse("완료되면 로그인으로 떠난다", vm.back())
     }
 
     // ---------------- 도우미 ----------------
@@ -322,7 +339,7 @@ class ShopperSignupViewModelTest {
         vm.onEmail(EMAIL); vm.onPassword(PASSWORD); vm.onName(NAME); vm.onPhone(PHONE); vm.onNickname(NICKNAME)
         vm.checkEmail(); vm.checkNickname(); advanceUntilIdle()
         vm.openCamera(); vm.onPhotoTaken(PHOTO); vm.readCard(); advanceUntilIdle()
-        vm.verify(); vm.backToForm()
+        vm.verify()
         assertTrue("준비 상태", vm.state.value.canRegister)
         return vm
     }

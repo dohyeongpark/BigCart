@@ -37,8 +37,6 @@ import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
-import com.bigcart.core.designsystem.NoticeCard
-import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
@@ -54,7 +52,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /*
- * 장바구니 "소액 구매" 탭 → 소액 구매 주문서 → 주문 접수(피그마 2026-12-21 11번, 12번 SmallOrderDone).
+ * 장바구니 "소액 구매" 탭 → 소액 구매 주문서(피그마 docs/figma/update 10·11·17~19). 결제하면 소분 구매 탭의 참여 완료로 간다.
  * 금액은 저장소(나중엔 서버)가 준 값만 표시한다.
  */
 
@@ -91,7 +89,7 @@ fun ColumnScope.SmallCartBody(
         verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
     ) {
         if (item == null) {
-            NoticeCard("담은 소액 구매 상품이 없어요", "소분 구매에서 필요한 수량만 골라 담아 보세요.", NoticeTone.Info)
+            SplitNotice("담은 소액 구매 상품이 없어요", "소분 구매에서 필요한 수량만 골라 담아 보세요.")
             BcButton("소분 구매 둘러보기", onBrowse, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
             return@Column
         }
@@ -158,13 +156,14 @@ class SmallCheckoutViewModel @Inject constructor(private val repo: GroupBuyRepos
 @Composable
 fun SmallCheckoutScreen(
     onBack: () -> Unit,
-    onPlaced: (orderId: Long) -> Unit,
+    /** 결제한 방. 소분 구매 탭에서 참여 완료를 연다. */
+    onPlaced: (roomId: Long) -> Unit,
     vm: SmallCheckoutViewModel = hiltViewModel(),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
-    LaunchedEffect(s.placedOrderId) { s.placedOrderId?.let(onPlaced) }
+    LaunchedEffect(s.placedOrderId) { if (s.placedOrderId != null) s.item?.let { onPlaced(it.room.id) } }
     SmallCheckoutContent(s, onBack, vm::selectSlot, vm::place, vm::load)
 }
 
@@ -241,25 +240,6 @@ private fun SlotRow(slot: SplitTimeSlot, selected: Boolean, onClick: () -> Unit)
     )
 }
 
-// ---------------- 주문 접수 ----------------
-
-/** 12번 SmallOrderDone: "소액 구매 주문을 접수했어요" → [소분 구매 돌아가기]. */
-@Composable
-fun SmallOrderDoneScreen(orderId: Long, onBack: () -> Unit, onBackToGroupBuy: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        DetailTopAppBar("주문 접수", onBack)
-        Column(
-            Modifier.weight(1f).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
-            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
-        ) {
-            NoticeCard("소액 구매 주문을 접수했어요", "받는 곳은 주문 상세에서 확인해 주세요.", NoticeTone.Success)
-            // TODO(B-서버): 소액 주문 상세 화면·API 가 없어 주문 번호만 보여 준다.
-            Text("주문 번호 $orderId", style = BcType.caption12, color = BcColor.Sub)
-        }
-        BottomActionBar { BcButton("소분 구매 돌아가기", onBackToGroupBuy, Modifier.fillMaxWidth()) }
-    }
-}
-
 // ---------------- 미리보기 ----------------
 
 private val previewItem get() = SmallCartItem(FakeGroupBuyData.ramenRoom, FakeGroupBuyData.quote(FakeGroupBuyData.ramenRoom, 1))
@@ -288,7 +268,3 @@ private fun SmallCheckoutSelectedPreview() = BigCartTheme {
     val info = FakeGroupBuyData.checkoutInfo
     SmallCheckoutContent(SmallCheckoutUiState(previewItem, info, slotId = info.slots[1].id), {}, {}, {})
 }
-
-@Preview(showBackground = true, heightDp = 600, name = "주문 접수")
-@Composable
-private fun SmallOrderDonePreview() = BigCartTheme { SmallOrderDoneScreen(5_001, {}, {}) }

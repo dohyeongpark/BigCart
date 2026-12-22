@@ -24,10 +24,6 @@ import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.ReorderResult
-import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
-import com.bigcart.customer.data.cart.CartItemEntity
-import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
@@ -38,7 +34,7 @@ import com.bigcart.customer.ui.order.reviewRoute
 import com.bigcart.customer.ui.review.ReviewEditViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -63,34 +59,33 @@ class PastOrderFeaturesTest {
 
     // ---------- 재주문 ----------
 
-    private val dao = MapCartDao()
-    private val cart = CartRepository(dao)
+    private val cart = offlineCart()
     private fun item(id: Long, qty: Int, status: ItemStatus = ItemStatus.PICKED, orderItemId: Long? = id * 10, reviewId: Long? = null) =
         OrderItemDto(id, "주문 때 이름$id", qty, 1_000, status, orderItemId = orderItemId, reviewId = reviewId)
 
     private fun reorder(items: List<OrderItemDto>, failure: Map<Long, ApiErrorCode> = emptyMap()) =
-        Reorder(OneOrder(items), CurrentProducts(failure), cart, StoreSelection())
+        Reorder(OneOrder(items), CurrentProducts(failure), cart)
 
     @Test fun `재주문하면 지금 가격으로 담고 이미 있는 상품은 수량만 늘린다`() = runTest(dispatcher) {
-        cart.add(1, 1, "지금 이름1", 2_000, 1)
+        cart.add(1, "지금 이름1", 2_000, 1)
         val r = reorder(listOf(item(1, 2), item(2, 1, ItemStatus.SOLD_OUT)))(7).getOrThrow()
         assertEquals(ReorderResult(added = 2, unavailable = 0), r)
-        assertEquals(3, dao.items.value[1]?.quantity)
-        assertEquals(1, dao.items.value[2]?.quantity)
-        assertEquals(2_000, dao.items.value[2]?.price)
-        assertEquals("지금 이름2", dao.items.value[2]?.name)
+        assertEquals(mapOf(1L to 3, 2L to 1), cart.quantities())
+        val added = cart.items.first().first { it.productId == 2L }
+        assertEquals(2_000, added.price)
+        assertEquals("지금 이름2", added.name)
     }
 
     @Test fun `지금 팔지 않는 상품은 건너뛰고 알려 준다`() = runTest(dispatcher) {
         val r = reorder(listOf(item(1, 1), item(2, 1)), mapOf(2L to ApiErrorCode.NOT_FOUND))(7).getOrThrow()
         assertEquals(ReorderResult(added = 1, unavailable = 1), r)
-        assertNull(dao.items.value[2])
+        assertEquals(mapOf(1L to 1), cart.quantities())
     }
 
     @Test fun `중간에 네트워크가 끊기면 아무것도 담지 않는다`() = runTest(dispatcher) {
         val r = reorder(listOf(item(1, 1), item(2, 1)), mapOf(2L to ApiErrorCode.NETWORK))(7)
         assertTrue(r.isFailure)
-        assertTrue(dao.items.value.isEmpty())
+        assertTrue(cart.quantities().isEmpty())
     }
 
     // ---------- 상품평 ----------
@@ -181,16 +176,6 @@ class PastOrderFeaturesTest {
     }
 
     // ---------- 가짜 ----------
-
-    private class MapCartDao : CartDao {
-        val items = MutableStateFlow<Map<Long, CartItemEntity>>(emptyMap())
-        override fun observeAll() = MutableStateFlow(items.value.values.toList())
-        override suspend fun getAll() = items.value.values.toList()
-        override suspend fun find(productId: Long) = items.value[productId]
-        override suspend fun upsert(item: CartItemEntity) { items.value += (item.productId to item) }
-        override suspend fun delete(productId: Long) { items.value -= productId }
-        override suspend fun clear() { items.value = emptyMap() }
-    }
 
     private class OneOrder(private val items: List<OrderItemDto>) : OrderRepository {
         override suspend fun getOrder(orderId: Long) = Result.success(

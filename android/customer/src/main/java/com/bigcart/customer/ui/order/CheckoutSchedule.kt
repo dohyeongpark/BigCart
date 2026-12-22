@@ -13,22 +13,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.DetailTopAppBar
-import java.time.DayOfWeek
+import com.bigcart.core.designsystem.IconBox
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -38,7 +45,7 @@ import java.util.Locale
 
 /*
  * 주문서 시안 2026-12-21(03_일반_주문서): 달력에서 배송 날짜를 고른 뒤 2시간 단위 배송 시간대(14·16·18시)를 고른다.
- * TODO(명세 9장): 배송 가능한 날짜(시안: 토요일)·시간대·마감 기준은 임시값. 서버가 가능한 날짜·시간을 주면 그 값을 쓴다.
+ * TODO(명세 9장): 배송 가능한 날짜(오늘부터 2주 후까지, 2026-12-22 변경)·시간대·마감 기준은 임시값. 서버가 가능한 날짜·시간을 주면 그 값을 쓴다.
  * TODO(B-서버): 주문 API 에 배송 날짜·시간대 항목이 없어 아직 보내지 않는다.
  */
 
@@ -46,8 +53,8 @@ import java.util.Locale
 internal val CHECKOUT_SLOT_STARTS: List<LocalTime> = listOf(LocalTime.of(14, 0), LocalTime.of(16, 0), LocalTime.of(18, 0))
 internal const val CHECKOUT_SLOT_HOURS = 2L
 
-/** 배송 가능한 요일(시안 "토요일 배달"). */
-internal val DELIVERY_WEEKDAYS: Set<DayOfWeek> = setOf(DayOfWeek.SATURDAY)
+/** 배송 날짜는 오늘부터 이만큼 뒤(2주)까지 고를 수 있다. 요일 제한은 없다. */
+internal const val DELIVERY_RANGE_DAYS = 14L
 
 /** 2시간 배송 시간대. */
 data class CheckoutSlot(val date: LocalDate, val start: LocalTime) {
@@ -61,9 +68,16 @@ internal fun CheckoutSlot.isClosed(now: LocalDateTime): Boolean = startAt.isBefo
 
 internal fun checkoutSlots(date: LocalDate): List<CheckoutSlot> = CHECKOUT_SLOT_STARTS.map { CheckoutSlot(date, it) }
 
-/** 그 날짜에 배송할 수 있나: 배송 요일이고, 마감되지 않은 시간대가 하나라도 있다. */
-internal fun isDeliveryDate(date: LocalDate, now: LocalDateTime): Boolean =
-    date.dayOfWeek in DELIVERY_WEEKDAYS && checkoutSlots(date).any { !it.isClosed(now) }
+/** 고를 수 있는 배송 날짜: 오늘부터 2주 후까지. 오늘은 마감되지 않은 시간대가 남아 있을 때만 넣는다. */
+internal fun deliveryDates(now: LocalDateTime): List<LocalDate> =
+    (0..DELIVERY_RANGE_DAYS).map { now.toLocalDate().plusDays(it) }.filter { date -> checkoutSlots(date).any { !it.isClosed(now) } }
+
+/** 달력 줄(월~일). 그 달 1일부터 말일까지 모두 넣고, 앞뒤 달 자리는 null(빈칸)이다. */
+internal fun calendarWeeks(month: YearMonth): List<List<LocalDate?>> {
+    val leading = month.atDay(1).dayOfWeek.value - 1
+    val cells: List<LocalDate?> = List(leading) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+    return cells.chunked(7).map { week -> week + List(7 - week.size) { null } }
+}
 
 /** "12월 19일 (토)" */
 internal fun checkoutDateLabel(date: LocalDate): String =
@@ -117,15 +131,23 @@ internal fun CheckoutSlotRow(label: String, enabled: Boolean, closed: Boolean, s
     }
 }
 
-/** 배송 날짜 선택(달력). 배송할 수 있는 날만 파랗게 표시하고 누를 수 있다. 시안 02_주문서_달력. */
+/**
+ * 배송 날짜 선택(달력). 한 달 전체를 보여 주고, 고를 수 있는 날([deliveryDates])만 파란 칸으로 표시한다.
+ * 고를 수 있는 날이 있는 달 사이만 화살표로 넘긴다.
+ */
 @Composable
 internal fun CheckoutCalendar(
-    month: YearMonth,
     now: LocalDateTime,
     selected: LocalDate?,
     onBack: () -> Unit,
     onSelect: (LocalDate) -> Unit,
+    initialMonth: YearMonth? = null,
 ) {
+    val dates = deliveryDates(now)
+    val firstMonth = YearMonth.from(dates.first())
+    val lastMonth = YearMonth.from(dates.last())
+    var shownMonth by rememberSaveable { mutableStateOf(initialMonth ?: selected?.let(YearMonth::from) ?: firstMonth) }
+    val month = shownMonth.coerceIn(firstMonth, lastMonth)
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("배송 날짜 선택", onBack)
         Column(
@@ -133,43 +155,50 @@ internal fun CheckoutCalendar(
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${month.year}년 ${month.monthValue}월", style = BcType.title18, color = BcColor.Text, modifier = Modifier.weight(1f))
-                Text(DELIVERY_WEEKDAYS.joinToString { it.getDisplayName(TextStyle.FULL, Locale.KOREAN) } + " 배달", style = BcType.body14Regular, color = BcColor.Sub)
+                MonthArrow(BcIcons.previous, "이전 달", visible = month > firstMonth) { shownMonth = month.minusMonths(1) }
+                Text(
+                    "${month.year}년 ${month.monthValue}월", style = BcType.title18, color = BcColor.Text,
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                )
+                MonthArrow(BcIcons.next, "다음 달", visible = month < lastMonth) { shownMonth = month.plusMonths(1) }
             }
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
                 listOf("월", "화", "수", "목", "금", "토", "일").forEach {
                     Text(it, style = BcType.caption12, color = BcColor.Sub, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
             }
-            val leading = month.atDay(1).dayOfWeek.value - 1
-            val cells: List<LocalDate?> = List(leading) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
-            cells.chunked(7).forEach { week ->
+            calendarWeeks(month).forEach { week ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-                    (0 until 7).forEach { i ->
-                        val date = week.getOrNull(i)
+                    week.forEach { date ->
                         Box(Modifier.weight(1f)) {
-                            if (date != null) CalendarDay(date.dayOfMonth, available = isDeliveryDate(date, now), selected = date == selected) { onSelect(date) }
+                            if (date != null) CalendarDay(date.dayOfMonth, available = date in dates, selected = date == selected) { onSelect(date) }
                         }
                     }
                 }
             }
-            Text("파란색으로 표시된 날짜에 배달할 수 있어요.", style = BcType.body14Regular, color = BcColor.Sub)
+            Text("파란 칸의 날짜를 고를 수 있어요. ${checkoutDateLabel(dates.last())}까지예요.", style = BcType.body14Regular, color = BcColor.Sub)
         }
     }
 }
 
-/** 피그마 컴포넌트 CalendarDay: 회색 칸(배송 불가) / 연파랑 칸 + 파란 숫자(배송 가능) / 파란 칸(선택). */
+/** 달 넘기기 화살표. 더 넘길 달이 없으면 자리만 남긴다. */
+@Composable
+private fun MonthArrow(icon: ImageVector, description: String, visible: Boolean, onClick: () -> Unit) {
+    if (visible) IconBox(icon, description, onClick) else Spacer(Modifier.size(48.dp))
+}
+
+/** 달력 날짜 칸: 연파랑 칸 + 파란 숫자(배송 가능) / 파란 칸(선택) / 칸 없이 숫자만(고를 수 없음, 회색을 쓰지 않는다). */
 @Composable
 private fun CalendarDay(day: Int, available: Boolean, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().aspectRatio(1.15f).clip(RoundedCornerShape(BcRadius.button.dp))
-            .background(if (selected) BcColor.Primary else if (available) BcColor.InfoSurface else BcColor.Surface)
+            .background(if (selected) BcColor.Primary else if (available) BcColor.InfoSurface else BcColor.Background)
             .clickable(enabled = available, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            day.toString(), style = BcType.label14,
-            color = if (selected) BcColor.OnPrimary else if (available) BcColor.Primary else BcColor.NeutralText,
+            day.toString(), style = if (available) BcType.label14 else BcType.body14Regular,
+            color = if (selected) BcColor.OnPrimary else if (available) BcColor.Primary else BcColor.Text,
         )
     }
 }
@@ -183,5 +212,11 @@ internal fun VGap(h: Int) = Spacer(Modifier.height(h.dp))
 @Preview(showBackground = true, widthDp = 360, heightDp = 640)
 @Composable
 private fun CheckoutCalendarPreview() = BigCartTheme {
-    CheckoutCalendar(YearMonth.of(2026, 12), LocalDateTime.of(2026, 12, 17, 10, 0), null, {}, {})
+    CheckoutCalendar(LocalDateTime.of(2026, 12, 22, 10, 0), null, {}, {})
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640, name = "다음 달")
+@Composable
+private fun CheckoutCalendarNextMonthPreview() = BigCartTheme {
+    CheckoutCalendar(LocalDateTime.of(2026, 12, 22, 10, 0), LocalDate.of(2027, 1, 2), {}, {})
 }

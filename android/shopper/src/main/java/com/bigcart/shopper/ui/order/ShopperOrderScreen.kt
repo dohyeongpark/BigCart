@@ -118,6 +118,8 @@ data class ShopperOrderActions(
     val onDirectionsToCustomer: () -> Unit = {},
     /** 매장 도착 감지를 위해 위치 권한을 묻는다(S02). */
     val onAllowLocation: () -> Unit = {},
+    /** 주문 품목을 누르면 고객 앱과 같은 상품 상세를 연다. */
+    val onProduct: (productId: Long) -> Unit = {},
 )
 
 @HiltViewModel
@@ -191,6 +193,7 @@ class ShopperOrderViewModel @Inject constructor(
 fun ShopperOrderScreen(
     onBack: () -> Unit,
     onOpenReceipt: (Long) -> Unit = {},
+    onProduct: (Long) -> Unit = {},
     vm: ShopperOrderViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -257,6 +260,7 @@ fun ShopperOrderScreen(
                         onDenied = { Toast.makeText(context, "위치를 허용하지 않아도 [매장 도착]을 누르면 서버가 확인해요.", Toast.LENGTH_SHORT).show() },
                     ) { locationAllowed = true }
                 },
+                onProduct = onProduct,
             )
             ShopperOrderContent(
                 d.data, onBack, actions,
@@ -299,7 +303,7 @@ fun ShopperOrderContent(
                 when (o.status) {
                     OrderStatus.SHOPPING -> ShoppingChecklist(o, actions, busy, onSoldOut = { soldOutTarget = it })
                     else -> {
-                        ItemsReadOnly(o)
+                        ItemsReadOnly(o, actions.onProduct)
                         if (o.status.step >= OrderStatus.PAID.step) AmountBox(o)
                     }
                 }
@@ -411,6 +415,7 @@ private fun ShoppingChecklist(o: ShopperOrderDetailDto, actions: ShopperOrderAct
                 detail = "${item.quantity}개 · ${item.price.toWon()}",
                 art = ProductVisual.art(item.name),
                 imageUrl = item.imageUrl,
+                onClick = { actions.onProduct(item.productId) },
                 badge = when (item.status) {
                     ItemStatus.PICKED -> BadgeState.Packed
                     ItemStatus.SOLD_OUT -> BadgeState.OutOfStock
@@ -455,7 +460,7 @@ private fun SoldOutConfirmSheet(item: ShopperOrderItemDto, onConfirm: () -> Unit
 // ---------------- 수락 전·배송·완료 단계의 품목 / 금액 / 배송지 ----------------
 
 @Composable
-private fun ItemsReadOnly(o: ShopperOrderDetailDto) {
+private fun ItemsReadOnly(o: ShopperOrderDetailDto, onProduct: (Long) -> Unit) {
     SectionHeader("주문 품목 ${o.items.size}개")
     o.items.groupByZone { it.zone }.forEach { (zone, items) ->
         Text(zoneTitle(zone), style = BcType.label12, color = BcColor.Sub)
@@ -465,6 +470,7 @@ private fun ItemsReadOnly(o: ShopperOrderDetailDto) {
                 detail = "${item.quantity}개 · ${item.price.toWon()}",
                 art = ProductVisual.art(item.name),
                 imageUrl = item.imageUrl,
+                onClick = { onProduct(item.productId) },
                 badge = when {
                     item.status == ItemStatus.PICKED -> BadgeState.Packed
                     item.status == ItemStatus.SOLD_OUT -> BadgeState.OutOfStock

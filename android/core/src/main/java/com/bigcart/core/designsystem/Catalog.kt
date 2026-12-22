@@ -3,6 +3,7 @@ package com.bigcart.core.designsystem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -61,7 +62,22 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** 시안의 선 아이콘(24dp, 두께 2, 둥근 끝). 색은 Icon 의 tint 로 정한다. */
+private fun lineIcon(name: String, pathData: String): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = addPathNodes(pathData),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ).build()
 
 /**
  * Figma "Material Symbols Rounded · 24 dp" 아이콘 표를 Compose 아이콘에 맞춘 것.
@@ -83,6 +99,8 @@ object BcIcons {
     val arrow: ImageVector = Icons.AutoMirrored.Filled.ArrowForward
     val down: ImageVector = Icons.Default.KeyboardArrowDown
     val up: ImageVector = Icons.Default.KeyboardArrowUp
+    val previous: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft
+    val next: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
     val truck: ImageVector = Icons.Outlined.LocalShipping
     val store: ImageVector = Icons.Outlined.Storefront
     val warning: ImageVector = Icons.Outlined.WarningAmber
@@ -106,6 +124,15 @@ object BcIcons {
     /** 카테고리 상품 보기 전환: 카드(2열) / 리스트. */
     val gridView: ImageVector = Icons.Outlined.GridView
     val listView: ImageVector = Icons.AutoMirrored.Outlined.ViewList
+
+    // 고객 하단 탭 전용(시안 update "01_소분구매_방목록")
+    val navHome: ImageVector = lineIcon("NavHome", "M3 10L12 3L21 10V21H15V14H9V21H3Z")
+    val navCategory: ImageVector = lineIcon("NavCategory", "M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z")
+    val navAi: ImageVector = lineIcon("NavAi", "M12 3L14 9L20 11L14 13L12 19L10 13L4 11L10 9ZM19 2V8M16 5H22")
+    val navGroupBuy: ImageVector =
+        lineIcon("NavGroupBuy", "M12 4L20 8V17L12 21L4 17V8ZM4 8L12 12L20 8M12 12V21M8 6L16 10V14")
+    val navMy: ImageVector =
+        lineIcon("NavMy", "M8 8A4 4 0 1 1 16 8A4 4 0 1 1 8 8ZM4 21V19C4 16.5 7.5 14.5 12 14.5S20 16.5 20 19V21")
 
     // 상품·카테고리 그림(피그마 홈·AI 장보기 화면 기준)
     val meat: ImageVector = Icons.Outlined.Restaurant

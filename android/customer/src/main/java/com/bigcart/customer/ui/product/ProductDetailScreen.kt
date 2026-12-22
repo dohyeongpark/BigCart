@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,7 +72,6 @@ import com.bigcart.core.network.dto.ReviewDto
 import com.bigcart.core.network.dto.ReviewRule
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
-import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
@@ -122,10 +122,13 @@ class ProductDetailViewModel @Inject constructor(
     private val repo: ProductRepository,
     private val reviewRepo: ReviewRepository,
     private val cart: CartRepository,
-    private val storeSelection: StoreSelection,
     private val wishlist: com.bigcart.customer.data.Wishlist = com.bigcart.customer.data.Wishlist(),
 ) : ViewModel() {
-    private val productId = savedStateHandle.toRoute<Route.ProductDetail>().productId
+    private val route = savedStateHandle.toRoute<Route.ProductDetail>()
+    private val productId = route.productId
+
+    /** 쇼퍼가 주문 품목에서 열었다. 찜·장바구니는 고객 기능이라 숨긴다. */
+    val forShopper: Boolean = route.shopper
 
     /** 찜 여부(시안 12-21 WishlistDetail*: 하트가 찜 내역과 이어진다). */
     val liked = wishlist.items.map { list -> list.any { it.productId == productId } }
@@ -210,7 +213,7 @@ class ProductDetailViewModel @Inject constructor(
 
     fun addToCart() = viewModelScope.launch {
         val p = (state.value as? UiState.Success)?.data ?: return@launch
-        cart.add(p.id, storeSelection.storeId.value, p.name, p.price, imageUrl = p.imageUrl)
+        cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
         messages.tryEmit("장바구니에 담았어요")
     }
 
@@ -261,11 +264,13 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                         Spacer(Modifier.height(BcSpace.md.dp))
                         ReviewSummaryCard(summaryUi(p, gaveUp), onRetry = vm::retrySummary)
                         Spacer(Modifier.height(BcSpace.lg.dp))
-                        ReviewSection(p, reviews, vm::changeSort, vm::loadMoreReviews, vm::retryReviews)
+                        ReviewSection(p, reviews, vm::changeSort, vm::loadMoreReviews, vm::retryReviews, vm.forShopper)
                         // 상품평 쓰기·수정은 받은 품목만 되므로 주문 상세에서 연다(ui/review).
                     }
+                    // 아래 버튼 줄이 없으면 마지막 후기가 시스템 내비게이션 바에 가리지 않게 띄운다.
+                    if (vm.forShopper) Spacer(Modifier.navigationBarsPadding())
                 }
-                BottomActionBar {
+                if (!vm.forShopper) BottomActionBar {
                     Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(BcRadius.button.dp))
@@ -366,6 +371,7 @@ private fun ReviewSection(
     onSort: (ReviewSort) -> Unit,
     onMore: () -> Unit,
     onRetry: () -> Unit,
+    forShopper: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
         Text("상품평 ${p.reviewCount}", style = BcType.body15Medium, color = BcColor.Text)
@@ -388,7 +394,7 @@ private fun ReviewSection(
                 BcButton("다시 시도", onRetry, type = BcButtonType.Text)
             }
             items.isEmpty() -> Text(
-                "아직 상품평이 없어요. 받은 상품은 주문 상세에서 상품평을 남길 수 있어요.",
+                if (forShopper) "아직 상품평이 없어요." else "아직 상품평이 없어요. 받은 상품은 주문 상세에서 상품평을 남길 수 있어요.",
                 style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.padding(vertical = BcSpace.md.dp),
             )
             !r.last -> BcButton("상품평 더 보기", onMore, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)

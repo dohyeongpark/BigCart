@@ -4,12 +4,15 @@ import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.fake.FakeGroupBuyRepository
 import com.bigcart.customer.data.repository.ProductRepository
+import com.bigcart.customer.ui.groupbuy.GroupBuyConfirm
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
 import com.bigcart.customer.ui.groupbuy.GroupBuyViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -44,11 +47,15 @@ class GroupBuyCreateTest {
     }
 
     @Test fun createsRoomFromApiStoreAndBundleProduct() = runTest(dispatcher) {
-        val vm = GroupBuyViewModel(FakeGroupBuyRepository(Products()))
+        val vm = GroupBuyViewModel(FakeGroupBuyRepository(Products()), StoreSelection())
         advanceUntilIdle()
         assertEquals(listOf("코스트코 대구점", "코스트코 대구혁신도시점"), vm.state.value.stores.map { it.name })
 
+        // ＋ 는 매장 선택 없이 바로 방 만들기를 열고, 홈에서 고른 매장이 들어 있다.
         vm.startCreate()
+        assertEquals(GroupBuyPage.Create, vm.state.value.page)
+        assertEquals("코스트코 대구점", vm.state.value.form.store?.name)
+        vm.changeStore()
         vm.selectStore(vm.state.value.stores[1])
         vm.openPick()
         assertTrue(vm.state.value.productsLoading)
@@ -70,7 +77,7 @@ class GroupBuyCreateTest {
 
     @Test fun showsErrorThenRetries() = runTest(dispatcher) {
         val api = Products(fail = true)
-        val vm = GroupBuyViewModel(FakeGroupBuyRepository(api))
+        val vm = GroupBuyViewModel(FakeGroupBuyRepository(api), StoreSelection())
         advanceUntilIdle()
         vm.selectStore(vm.state.value.stores[0])
         vm.openPick()
@@ -81,5 +88,53 @@ class GroupBuyCreateTest {
         advanceUntilIdle()
         assertEquals(null, vm.state.value.productsError)
         assertEquals(2, vm.state.value.candidates.size)
+    }
+
+    @Test fun hostSetsQuantityThenDeletesRoom() = runTest(dispatcher) {
+        val repo = FakeGroupBuyRepository(Products())
+        val vm = GroupBuyViewModel(repo, StoreSelection())
+        advanceUntilIdle()
+        val product = repo.products(1).getOrThrow().first { it.id == 37L }
+        val id = repo.createRoom("요거트", vm.state.value.stores[0], listOf(product)).getOrThrow().id
+        suspend fun room() = repo.room(id).getOrThrow()
+
+        vm.openRoom(id)
+        vm.openEditQuantity(room())
+        advanceUntilIdle()
+        assertEquals(0, vm.state.value.quote?.itemsAmount)
+        vm.setQuantity(6)
+        vm.ask(GroupBuyConfirm.EditQuantity)
+        advanceUntilIdle()
+        // 확인 창만 띄운 상태에서는 바뀌지 않는다.
+        assertEquals(0, room().myQuantity)
+        vm.confirmed()
+        advanceUntilIdle()
+        room().let {
+            assertEquals(6, it.myQuantity)
+            assertEquals(6, it.collectedCount)
+            assertTrue(it.isFull)
+            assertEquals(6, it.maxMyQuantity)
+        }
+        assertEquals(GroupBuyPage.Detail(id), vm.state.value.page)
+
+        vm.ask(GroupBuyConfirm.DeleteRoom)
+        vm.confirmed()
+        advanceUntilIdle()
+        assertEquals(GroupBuyPage.List, vm.state.value.page)
+        assertTrue(repo.rooms.first().none { it.id == id })
+    }
+
+    @Test fun participantChangesQuantityAfterOrder() = runTest(dispatcher) {
+        val repo = FakeGroupBuyRepository(Products())
+        repo.putSmallCart(1, 1).getOrThrow()
+        repo.placeSmallOrder("16-18").getOrThrow()
+        assertEquals(5, repo.room(1).getOrThrow().collectedCount)
+
+        // 라면 12개 중 다른 사람이 4개 → 나는 1~8개. 0개나 남의 방 삭제는 안 된다.
+        assertEquals(12, repo.changeMyQuantity(1, 8).getOrThrow().collectedCount)
+        assertTrue(repo.changeMyQuantity(1, 9).isFailure)
+        assertTrue(repo.changeMyQuantity(1, 0).isFailure)
+        assertTrue(repo.deleteRoom(1).isFailure)
+        assertEquals(6, repo.changeMyQuantity(1, 2).getOrThrow().collectedCount)
     }
 }

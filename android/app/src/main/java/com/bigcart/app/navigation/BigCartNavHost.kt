@@ -81,7 +81,9 @@ fun BigCartNavHost(
     LaunchedEffect(openOrder, current) {
         val id = openOrder ?: return@LaunchedEffect
         val here = current?.destination ?: return@LaunchedEffect
-        val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class).any { here.hasRoute(it) }
+        val inShopper = listOf(Route.ShopperHome::class, Route.ShopperOrder::class, Route.ShopperReceipt::class).any { here.hasRoute(it) } ||
+            // 상품 상세는 고객과 함께 쓰는 화면이라 쇼퍼가 연 것인지 경로 값으로 가른다.
+            (here.hasRoute(Route.ProductDetail::class) && current?.toRoute<Route.ProductDetail>()?.shopper == true)
         val inAuthFlow = listOf(
             Route.Splash::class, Route.Login::class, Route.Signup::class, Route.FindId::class, Route.FindPassword::class,
             Route.ShopperApply::class, Route.ShopperSignup::class, Route.ShopperPending::class, Route.ShopperMembership::class,

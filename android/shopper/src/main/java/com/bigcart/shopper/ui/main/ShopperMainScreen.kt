@@ -41,7 +41,10 @@ import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
+import com.bigcart.shopper.data.fake.FakeSplitDeliveryData
 import com.bigcart.shopper.device.dial
+import com.bigcart.shopper.device.openMap
+import com.bigcart.shopper.device.rememberPhotoCapture
 import com.bigcart.shopper.ui.home.OrderCard
 import com.bigcart.shopper.ui.home.ShopperHomeContent
 import com.bigcart.shopper.ui.home.ShopperHomeData
@@ -68,6 +71,7 @@ fun ShopperMainScreen(
     onOrder: (Long) -> Unit,
     onLogout: () -> Unit,
     vm: ShopperHomeViewModel = hiltViewModel(),
+    splitVm: SplitDeliveryViewModel = hiltViewModel(),
     /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
     requestedTab: ShopperTab? = null,
     onTabConsumed: () -> Unit = {},
@@ -77,7 +81,12 @@ fun ShopperMainScreen(
     val profile by vm.profile.collectAsStateWithLifecycle()
     val membership by vm.membership.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() } // 탭 화면 재진입 시 재조회
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load(); splitVm.load() } // 탭 화면 재진입 시 재조회
+    val splitState by splitVm.state.collectAsStateWithLifecycle()
+    val splitRefreshing by splitVm.refreshing.collectAsStateWithLifecycle()
+    val splitBusy by splitVm.busyRoomId.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { splitVm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    val photo = rememberPhotoCapture(onDenied = { Toast.makeText(context, "카메라 권한을 허용해야 배달 사진을 찍을 수 있어요.", Toast.LENGTH_SHORT).show() })
     LaunchedEffect(Unit) { vm.loadProfile() }
     var tab by rememberSaveable { mutableStateOf(ShopperTab.Today) }
     LaunchedEffect(requestedTab) {
@@ -106,6 +115,13 @@ fun ShopperMainScreen(
         tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
         membership = membership, myActions = my,
         refreshing = refreshing, onRefresh = { vm.refresh() },
+        split = SplitDeliveryUi(
+            splitState, splitRefreshing, onRetry = { splitVm.load() }, onRefresh = { splitVm.refresh() },
+            busyRoomId = splitBusy,
+            onDepart = { splitVm.depart(it) },
+            onDoorPhoto = { roomId, orderId -> photo.take { splitVm.doorDelivered(roomId, orderId, it) } },
+            onDirections = { openMap(context, "", it) },
+        ),
     )
 }
 
@@ -127,6 +143,9 @@ fun ShopperMainContent(
     initialSettlementOpen: Boolean = false,
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
+    split: SplitDeliveryUi = SplitDeliveryUi(),
+    /** 배달 탭에서 처음 열 세부 탭(미리보기·스냅샷용). */
+    initialDeliveryTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
 ) {
     var settlementOpen by rememberSaveable { mutableStateOf(initialSettlementOpen) }
     Box(Modifier.fillMaxSize()) {
@@ -135,7 +154,7 @@ fun ShopperMainContent(
                 when (tab) {
                     ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh)
                     ShopperTab.Picking -> ShopperPickingTab(state, onOrder, onRetry, refreshing, onRefresh)
-                    ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh)
+                    ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, split, initialDeliveryTab)
                     ShopperTab.My -> ShopperMyTab(
                         (state as? UiState.Success)?.data, profile, membership, myActions,
                         onOrder = onOrder, onSettlement = { settlementOpen = true },
@@ -188,6 +207,13 @@ private fun PickingPreview() = BigCartTheme { ShopperMainContent(ShopperTab.Pick
 @Preview(showBackground = true, heightDp = 860, name = "배달")
 @Composable
 private fun DeliveryPreview() = BigCartTheme { ShopperMainContent(ShopperTab.Delivery, previewData, {}, {}, {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "배달 · 소분 구매")
+@Composable
+private fun SplitDeliveryPreview() = BigCartTheme { ShopperMainContent(
+    ShopperTab.Delivery, previewData, {}, {}, {},
+    split = SplitDeliveryUi(UiState.Success(FakeSplitDeliveryData.deliveries)), initialDeliveryTab = DeliveryPurchaseTab.Split,
+) }
 
 @Preview(showBackground = true, heightDp = 860, name = "마이")
 @Composable

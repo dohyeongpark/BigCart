@@ -1,0 +1,49 @@
+package com.bigcart.shopper.data.repository
+
+import com.bigcart.core.model.OrderStatus
+
+/*
+ * 배달 탭 "소분 구매"에 보여 줄 모델. 고객 앱의 소분 구매 방(여러 사람이 묶음 상품을 나눠 사는 방) 하나가 배달 묶음 하나이고,
+ * 참여자마다 배송지·배송 시간대·수량이 다르다.
+ * TODO(B-서버): 소분 구매 배달 목록·배송 출발·문 앞 사진 인증 API 가 아직 없다. 경로·필드는 TODO(명세 9장).
+ */
+
+/** 소분 구매 방 하나의 배달. [status] 는 서버가 준 값을 표시만 한다(PAID = 출발 전, DELIVERING = 배송 중). */
+data class SplitDelivery(
+    val roomId: Long,
+    val title: String,
+    val storeName: String,
+    /** 규격까지 들어간 상품 이름. 예) "매운라면 250 × 12". */
+    val productName: String,
+    val status: OrderStatus,
+    /** 배송할 순서. 출발하면 서버가 매장에서 가까운 순으로 정해 주고, 앱은 받은 순서대로 보여 주기만 한다. */
+    val stops: List<SplitDeliveryStop>,
+) {
+    /** 지금 배달할 곳. 출발 전이거나 다 배달했으면 null. */
+    val currentStop: SplitDeliveryStop? get() = if (status == OrderStatus.DELIVERING) stops.firstOrNull { !it.delivered } else null
+}
+
+/** 참여자 한 명의 배송지. [customerName] 은 서버가 이미 가린 표시 이름. */
+data class SplitDeliveryStop(
+    val orderId: Long,
+    val customerName: String,
+    val address: String,
+    /** 이 참여자에게 나눠 줄 개수. */
+    val quantity: Int,
+    /** 참여자가 소액 구매 주문서에서 고른 배송 시간대. */
+    val timeSlot: String,
+    /** 매장에서 배송지까지 직선 거리(m, 서버 계산). */
+    val distanceFromStoreM: Int,
+    /** 문 앞 사진 인증을 마쳤다. */
+    val delivered: Boolean = false,
+)
+
+/** 지금은 [com.bigcart.shopper.data.fake.FakeSplitDeliveryRepository] 만 있다. */
+interface SplitDeliveryRepository {
+    /** 출발 전이거나 배송 중인 방. 모두 배달한 방은 빠진다. */
+    suspend fun getDeliveries(): Result<List<SplitDelivery>>
+    /** 배송 출발. 배송지가 매장에서 가까운 순으로 정렬돼 돌아온다. */
+    suspend fun depart(roomId: Long): Result<SplitDelivery>
+    /** 배송지 한 곳의 문 앞 사진 인증. 마지막 배송지면 방이 배달 완료(COMPLETED)가 된다. */
+    suspend fun doorDelivered(roomId: Long, orderId: Long, photo: ByteArray): Result<SplitDelivery>
+}

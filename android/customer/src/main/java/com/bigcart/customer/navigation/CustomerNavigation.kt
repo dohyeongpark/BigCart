@@ -12,8 +12,6 @@ import com.bigcart.customer.ui.cart.CartScreen
 import com.bigcart.customer.ui.order.ReorderReviewScreen
 import com.bigcart.customer.ui.groupbuy.CartPurchaseTab
 import com.bigcart.customer.ui.groupbuy.SmallCheckoutScreen
-import com.bigcart.customer.ui.groupbuy.SmallOrderDoneScreen
-import androidx.navigation.toRoute
 import com.bigcart.customer.ui.main.CustomerMainScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 import com.bigcart.customer.ui.mypage.NicknameEditScreen
@@ -49,11 +47,14 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         // 다른 화면에서 "주문내역 탭으로" 같은 요청을 남기면(savedStateHandle) 그 탭을 연다.
         val requestedTab by entry.savedStateHandle.getStateFlow<String?>(REQUESTED_TAB, null).collectAsStateWithLifecycle()
         val requestedSplitRoom by entry.savedStateHandle.getStateFlow<Long?>(REQUESTED_SPLIT_ROOM, null).collectAsStateWithLifecycle()
+        val joinedSplitRoom by entry.savedStateHandle.getStateFlow<Long?>(JOINED_SPLIT_ROOM, null).collectAsStateWithLifecycle()
         CustomerMainScreen(
             requestedTab = requestedTab?.let { runCatching { CustomerTab.valueOf(it) }.getOrNull() },
             onTabConsumed = { entry.savedStateHandle[REQUESTED_TAB] = null },
             requestedSplitRoom = requestedSplitRoom,
             onSplitRoomConsumed = { entry.savedStateHandle[REQUESTED_SPLIT_ROOM] = null },
+            joinedSplitRoom = joinedSplitRoom,
+            onJoinedConsumed = { entry.savedStateHandle[JOINED_SPLIT_ROOM] = null },
             onProduct = { navController.navigate(Route.ProductDetail(it)) },
             onCart = toCart,
             onOrders = toOrderList,
@@ -154,17 +155,10 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         SmallCheckoutScreen(
             onBack = back,
             // 결제 뒤 주문서·장바구니는 백스택에서 뺀다(뒤로 가기로 다시 결제하지 않게).
-            onPlaced = { id ->
-                navController.navigate(GroupBuyRoute.SmallOrderDone(id)) { popUpTo(Route.CustomerHome) }
+            onPlaced = { roomId ->
+                runCatching { navController.getBackStackEntry(Route.CustomerHome).savedStateHandle[JOINED_SPLIT_ROOM] = roomId }
+                navController.popBackStack(Route.CustomerHome, inclusive = false)
             },
-        )
-    }
-    composable<GroupBuyRoute.SmallOrderDone> { entry ->
-        val done = entry.toRoute<GroupBuyRoute.SmallOrderDone>()
-        SmallOrderDoneScreen(
-            orderId = done.orderId,
-            onBack = back,
-            onBackToGroupBuy = { toMainTab(CustomerTab.GroupBuy) },
         )
     }
 }

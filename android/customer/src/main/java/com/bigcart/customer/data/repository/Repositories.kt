@@ -1,5 +1,8 @@
 package com.bigcart.customer.data.repository
 
+import com.bigcart.core.network.dto.AddressDto
+import com.bigcart.core.network.dto.AddressRequest
+import com.bigcart.core.network.dto.CartItemDto
 import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
@@ -60,6 +63,30 @@ interface ProductRepository {
     suspend fun getProducts(storeId: Long, category: String?, keyword: String?, page: Int, sort: String?): Result<PageResponse<ProductDto>> =
         getProducts(storeId, category, keyword, page)
     suspend fun getProduct(productId: Long): Result<ProductDetailDto>
+}
+
+/**
+ * 서버에 저장된 회원별 장바구니(/api/cart). 화면은 이것 대신 로컬 장바구니 CartRepository 를 쓰고, 서버와 맞추는 일은 CartRepository 가 한다.
+ * [memberId] 로 로그인해 있을 때만 보낸다. 그사이 다른 회원으로 바뀌었으면 보내지 않고 실패한다.
+ */
+interface ServerCartRepository {
+    /** 고객이 아니면 FORBIDDEN. */
+    suspend fun getCart(memberId: Long): Result<List<CartItemDto>>
+    /** [quantity] 는 더할 수량이 아니라 최종 수량(1~999). 팔지 않는 상품이면 NOT_FOUND. */
+    suspend fun setQuantity(memberId: Long, productId: Long, quantity: Int): Result<Unit>
+    /** 담지 않은 상품이어도 성공한다. */
+    suspend fun remove(memberId: Long, productId: Long): Result<Unit>
+}
+
+/** 서버에 저장된 회원별 배송지(/api/addresses, 최대 10개). 없거나 남의 배송지면 NOT_FOUND. */
+interface AddressRepository {
+    /** 기본 배송지가 먼저, 나머지는 추가한 순서. */
+    suspend fun getAddresses(): Result<List<AddressDto>>
+    /** 저장한 배송지를 돌려준다. 10개가 차 있으면 ADDRESS_LIMIT_EXCEEDED. */
+    suspend fun add(request: AddressRequest): Result<AddressDto>
+    suspend fun update(addressId: Long, request: AddressRequest): Result<AddressDto>
+    suspend fun delete(addressId: Long): Result<Unit>
+    suspend fun setDefault(addressId: Long): Result<Unit>
 }
 
 interface OrderRepository {

@@ -27,6 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,11 +39,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bigcart.core.designsystem.BcButton
+import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.BcSubTabs
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.ContentStateCard
@@ -57,6 +63,9 @@ import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
+import com.bigcart.shopper.data.repository.SplitDelivery
+import com.bigcart.shopper.data.repository.SplitDeliveryStop
+import com.bigcart.shopper.device.formatDistance
 import com.bigcart.shopper.ui.common.ShopperModeBadge
 import com.bigcart.shopper.ui.common.formatDayTime
 import com.bigcart.shopper.ui.common.formatKoreanTime
@@ -83,7 +92,7 @@ private val ThumbShape = RoundedCornerShape(BcRadius.thumbnail.dp)
 
 /** 시안 탭 상단: 큰 제목 + 쇼퍼 모드 배지 + 아래 선. */
 @Composable
-private fun TabTopBar(title: String) {
+private fun TabTopBar(title: String, tabs: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.md.dp),
@@ -92,6 +101,7 @@ private fun TabTopBar(title: String) {
             Text(title, style = BcType.title24, color = BcColor.Text, modifier = Modifier.weight(1f))
             ShopperModeBadge()
         }
+        tabs?.invoke()
         HorizontalDivider(color = BcColor.Line)
     }
 }
@@ -99,16 +109,18 @@ private fun TabTopBar(title: String) {
 /** 주문 목록 탭의 로딩·오류·당겨서 새로고침 틀. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OrdersTab(
+private fun <T> OrdersTab(
     title: String,
-    state: UiState<ShopperHomeData>,
+    state: UiState<T>,
     onRetry: () -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
-    content: LazyListScope.(ShopperHomeData) -> Unit,
+    /** 상단 바 아래 세부 탭(없으면 탭 없이). */
+    tabs: (@Composable () -> Unit)? = null,
+    content: LazyListScope.(T) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        TabTopBar(title)
+        TabTopBar(title, tabs)
         when (state) {
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
@@ -131,19 +143,23 @@ private fun Pill(text: String, background: Color, color: Color) {
     )
 }
 
-/** 시안의 연파랑 주문 카드: 주문 번호 + 상태 알약 + 내용 + 큰 버튼. */
 @Composable
-private fun ActiveOrderCard(o: ShopperOrderSummaryDto, button: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ActiveOrderCard(o: ShopperOrderSummaryDto, button: String, onClick: () -> Unit, content: @Composable () -> Unit) =
+    ActiveCard("주문 #${o.id}", o.status, button, onClick, content = content)
+
+/** 시안의 연파랑 주문 카드: 제목(주문 번호) + 상태 알약 + 내용 + 큰 버튼. */
+@Composable
+private fun ActiveCard(title: String, status: OrderStatus, button: String, onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(CardShape).background(BcColor.InfoSurface).padding(BcSpace.lg.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("주문 #${o.id}", style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
-            Pill(o.status.shopperLabel, BcColor.Background, BcColor.Primary)
+            Text(title, style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            Pill(status.shopperLabel, BcColor.Background, BcColor.Primary)
         }
         content()
-        BcButton(button, onClick, Modifier.fillMaxWidth())
+        BcButton(button, onClick, Modifier.fillMaxWidth(), enabled = enabled)
     }
 }
 
@@ -225,7 +241,7 @@ private fun NextItemCard(item: ShopperOrderItemDto, orderId: Long?, onClick: () 
             Column(Modifier.weight(1f)) {
                 Text(
                     if (item.quantity > 1) "${item.name} · ${item.quantity}개" else item.name,
-                    style = BcType.body14Medium, color = BcColor.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = BcType.body14Medium, color = BcColor.Text,
                 )
                 Text(
                     listOfNotNull(orderId?.let { "주문 #$it" }, item.zone).joinToString(" · "),
@@ -239,6 +255,26 @@ private fun NextItemCard(item: ShopperOrderItemDto, orderId: Long?, onClick: () 
 
 // ---------------- 배달 탭 (시안 deliveryTabScreen) ----------------
 
+/** 배달 탭 안의 세부 탭. 모양은 고객 장바구니의 "일반 구매 | 소액 구매"와 같다. */
+enum class DeliveryPurchaseTab(val label: String) { Regular("일반 구매"), Split("소분 구매") }
+
+/** 소분 구매 세부 탭의 상태와 동작. */
+data class SplitDeliveryUi(
+    val state: UiState<List<SplitDelivery>> = UiState.Success(emptyList()),
+    val refreshing: Boolean = false,
+    val onRetry: () -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    /** 서버 요청 중인 방(버튼을 막는다). */
+    val busyRoomId: Long? = null,
+    /** 배송 출발(방 id). */
+    val onDepart: (Long) -> Unit = {},
+    /** 문 앞 사진을 찍어 배송지 한 곳을 인증한다(방 id, 주문 id). */
+    val onDoorPhoto: (Long, Long) -> Unit = { _, _ -> },
+    /** 지도 앱으로 배송지 길 찾기(주소). */
+    val onDirections: (String) -> Unit = {},
+)
+
+/** 다른 하단 탭에 다녀오면 "일반 구매"부터 보여 준다. */
 @Composable
 internal fun ShopperDeliveryTab(
     state: UiState<ShopperHomeData>,
@@ -246,7 +282,115 @@ internal fun ShopperDeliveryTab(
     onRetry: () -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
-) = OrdersTab("배달", state, onRetry, refreshing, onRefresh) { data ->
+    split: SplitDeliveryUi = SplitDeliveryUi(),
+    initialTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
+) {
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val tabs: @Composable () -> Unit = {
+        BcSubTabs(DeliveryPurchaseTab.entries.map { it.label }, tab.ordinal, { tab = DeliveryPurchaseTab.entries[it] })
+    }
+    when (tab) {
+        DeliveryPurchaseTab.Regular -> RegularDeliveryList(state, onOrder, onRetry, refreshing, onRefresh, tabs)
+        DeliveryPurchaseTab.Split -> SplitDeliveryList(split, tabs)
+    }
+}
+
+@Composable
+private fun SplitDeliveryList(split: SplitDeliveryUi, tabs: @Composable () -> Unit) =
+    OrdersTab("배달", split.state, split.onRetry, split.refreshing, split.onRefresh, tabs) { rooms ->
+        item { SectionHeader("진행 중인 소분 배달", trailing = "${rooms.size}건") }
+        if (rooms.isEmpty()) {
+            item { ContentStateCard(BcIcons.truck, "배달할 소분 구매가 없어요", "결제를 마친 소분 구매 방이 여기에 보여요.") }
+        }
+        items(rooms, key = { it.roomId }) { SplitDeliveryCard(it, split) }
+        if (rooms.isNotEmpty()) {
+            item { SectionHeader("배달 전 확인") }
+            item { CheckCard("참여자마다 수량을 나눠 담아 주세요.", "이름과 수량, 배송지가 맞는지 확인해요.") }
+        }
+    }
+
+/**
+ * 소분 구매 방 하나: 상품 + 참여자별 배송지·수량·시간대.
+ * 출발하면 서버가 매장에서 가까운 순으로 정한 차례대로 번호를 붙이고, 지금 배달할 한 곳만 인증할 수 있다.
+ */
+@Composable
+private fun SplitDeliveryCard(d: SplitDelivery, split: SplitDeliveryUi) {
+    val delivering = d.status == OrderStatus.DELIVERING
+    val current = d.currentStop
+    val busy = split.busyRoomId == d.roomId
+    ActiveCard(
+        d.title, d.status,
+        button = when {
+            busy -> "처리하는 중…"
+            current != null -> "${d.stops.indexOf(current) + 1}번 배송지 문 앞 사진 인증"
+            else -> "배송 출발하러 가기"
+        },
+        onClick = { if (current != null) split.onDoorPhoto(d.roomId, current.orderId) else split.onDepart(d.roomId) },
+        enabled = split.busyRoomId == null,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+            Text(d.productName, style = BcType.body14Medium, color = BcColor.Navy)
+            Text(
+                "${d.storeName} · " + if (delivering) "${d.stops.count { it.delivered }} / ${d.stops.size}곳 배달" else "배송지 ${d.stops.size}곳",
+                style = BcType.caption12, color = BcColor.NeutralText,
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).padding(BcSpace.md.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+        ) {
+            d.stops.forEachIndexed { i, stop ->
+                if (i > 0) HorizontalDivider(color = BcColor.Line)
+                SplitStopRow(stop, order = (i + 1).takeIf { delivering }, current = stop == current)
+            }
+        }
+        if (current != null) {
+            BcButton(
+                "${d.stops.indexOf(current) + 1}번 배송지 길 찾기", { split.onDirections(current.address) }, Modifier.fillMaxWidth(),
+                type = BcButtonType.Secondary, leadingIcon = BcIcons.directions,
+            )
+        } else {
+            Text("출발하면 매장에서 가까운 순으로 배송해요.", style = BcType.caption12, color = BcColor.NeutralText)
+        }
+    }
+}
+
+/** @param order 배송 차례. 출발 전이면 null 이고 번호 대신 위치 아이콘을 그린다. */
+@Composable
+private fun SplitStopRow(stop: SplitDeliveryStop, order: Int?, current: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+        when {
+            stop.delivered -> Icon(BcIcons.checkCircle, "배달 완료", tint = BcColor.SuccessText, modifier = Modifier.size(24.dp))
+            order == null -> Icon(BcIcons.location, null, tint = BcColor.Primary, modifier = Modifier.size(24.dp))
+            else -> Box(
+                Modifier.size(24.dp).clip(CircleShape).background(if (current) BcColor.Primary else BcColor.InfoSurface),
+                contentAlignment = Alignment.Center,
+            ) { Text("$order", style = BcType.label12, color = if (current) BcColor.OnPrimary else BcColor.Primary) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+            Text("${stop.customerName} 님 · ${stop.quantity}개", style = BcType.body14Medium, color = BcColor.Navy)
+            Text(stop.address, style = BcType.body14Regular, color = BcColor.NeutralText)
+            Text(
+                "매장에서 ${formatDistance(stop.distanceFromStoreM.toDouble())} · ${stop.timeSlot} 배송",
+                style = BcType.caption12, color = BcColor.NeutralText,
+            )
+        }
+        when {
+            stop.delivered -> Pill("완료", BcColor.SuccessSurface, BcColor.SuccessText)
+            current -> Pill("지금 배달", BcColor.InfoSurface, BcColor.Primary)
+        }
+    }
+}
+
+@Composable
+private fun RegularDeliveryList(
+    state: UiState<ShopperHomeData>,
+    onOrder: (Long) -> Unit,
+    onRetry: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    tabs: @Composable () -> Unit,
+) = OrdersTab("배달", state, onRetry, refreshing, onRefresh, tabs) { data ->
     val orders = data.myOrders.filter { it.status in deliveryStatuses }
     item { SectionHeader("진행 중인 배달", trailing = "${orders.size}건") }
     if (orders.isEmpty()) {
@@ -255,7 +399,7 @@ internal fun ShopperDeliveryTab(
     items(orders, key = { it.id }) { DeliveryCard(it, data.details[it.id], onClick = { onOrder(it.id) }) }
     if (orders.isNotEmpty()) {
         item { SectionHeader("배달 전 확인") }
-        item { DeliveryCheckCard() }
+        item { CheckCard("상품을 문 앞에 두고 사진을 찍어 주세요.", "주소와 호수가 주문과 같은지 확인해요.") }
     }
 }
 
@@ -308,15 +452,15 @@ private fun InfoLine(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun DeliveryCheckCard() {
+private fun CheckCard(title: String, body: String) {
     Row(
         Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Surface).padding(BcSpace.lg.dp),
         horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         Icon(BcIcons.check, null, tint = BcColor.SuccessText, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            Text("상품을 문 앞에 두고 사진을 찍어 주세요.", style = BcType.body14Medium, color = BcColor.Text)
-            Text("주소와 호수가 주문과 같은지 확인해요.", style = BcType.caption12, color = BcColor.NeutralText)
+            Text(title, style = BcType.body14Medium, color = BcColor.Text)
+            Text(body, style = BcType.caption12, color = BcColor.NeutralText)
         }
     }
 }

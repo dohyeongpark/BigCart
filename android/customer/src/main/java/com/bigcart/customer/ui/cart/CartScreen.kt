@@ -42,7 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bigcart.core.designsystem.BcButton
@@ -117,6 +119,9 @@ class CartViewModel @Inject constructor(
         }
     }
 
+    /** 다른 기기에서 바꾼 것을 받아 온다. 화면은 로컬 장바구니를 먼저 보여 주고, 받으면 바뀐다. */
+    fun sync() = cart.requestSync()
+
     fun setQuantity(id: Long, q: Int) = viewModelScope.launch { cart.setQuantity(id, q) }
     fun remove(id: Long) = viewModelScope.launch { cart.remove(id) }
     fun toggle(id: Long) = cart.toggleSelected(id)
@@ -130,7 +135,7 @@ class CartViewModel @Inject constructor(
     fun removeSelected() = viewModelScope.launch { cart.removeSelected() }
 }
 
-/** 장바구니(로컬 Room). 체크한 상품만 주문서로 넘기고, 금액은 서버 견적 값만 표시한다. */
+/** 로그인한 회원의 장바구니. 체크한 상품만 주문서로 넘기고, 금액은 서버 견적 값만 표시한다. */
 @Composable
 fun CartScreen(
     onBack: () -> Unit,
@@ -147,7 +152,8 @@ fun CartScreen(
     onBrowseGroupBuy: () -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
-    // 일반 구매 ↔ 소액 구매를 오가도 각 탭 내용(일반 장바구니 Room, 소액 구매 저장소)은 그대로 남는다.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.sync() } // 재진입 때도 서버와 맞춘다
+    // 일반 구매 ↔ 소액 구매를 오가도 각 탭 내용(일반 장바구니 저장소, 소액 구매 저장소)은 그대로 남는다.
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val tabs: @Composable () -> Unit = { CartPurchaseTabs(tab, { tab = it }) }
     if (tab == CartPurchaseTab.Small) {

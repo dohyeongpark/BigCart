@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -45,12 +46,15 @@ fun CustomerMainScreen(
     onWishlist: () -> Unit = {},
     /** 소분 구매 수량 선택 → 장바구니 "소액 구매" 탭. */
     onSmallCart: () -> Unit = onCart,
-    /** 다른 화면이 요청한 탭(예: 소액 주문 완료의 "소분 구매 돌아가기"). 열고 나면 [onTabConsumed] 로 지운다. */
+    /** 다른 화면이 요청한 탭(예: 장바구니의 "소분 구매 둘러보기"). 열고 나면 [onTabConsumed] 로 지운다. */
     requestedTab: CustomerTab? = null,
     onTabConsumed: () -> Unit = {},
     /** 장바구니 "수량 변경": 소분 구매 탭에서 이 방의 수량 선택을 연다. */
     requestedSplitRoom: Long? = null,
     onSplitRoomConsumed: () -> Unit = {},
+    /** 소액 주문서에서 결제한 방: 소분 구매 탭에서 참여 완료를 연다. */
+    joinedSplitRoom: Long? = null,
+    onJoinedConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(CustomerTab.Home) }
     LaunchedEffect(requestedTab) {
@@ -59,12 +63,14 @@ fun CustomerMainScreen(
             onTabConsumed()
         }
     }
-    LaunchedEffect(requestedSplitRoom) { if (requestedSplitRoom != null) tab = CustomerTab.GroupBuy }
+    LaunchedEffect(requestedSplitRoom, joinedSplitRoom) { if (requestedSplitRoom != null || joinedSplitRoom != null) tab = CustomerTab.GroupBuy }
     BackHandler(enabled = tab != CustomerTab.Home) { tab = CustomerTab.Home }
     var category by rememberSaveable { mutableStateOf(ProductVisual.categories.first().first) }
     var homeSearch by rememberSaveable { mutableStateOf(false) }
+    // 카테고리 탭의 검색어(홈 검색에서 넘어온 값 포함). X 로 지우면 여기서 지워져 탭을 옮겼다 와도 비어 있다.
     var searchQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(tab) { if (tab != CustomerTab.Home) homeSearch = false }
+    val tabStates = rememberSaveableStateHolder()
     var bottomNavHeight by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
@@ -87,7 +93,14 @@ fun CustomerMainScreen(
                     )
                 }
                 // 검색 결과(HomeSearchResult)는 카테고리 탭에서 그 검색어로 보여 주고, 뒤로 가기는 홈으로.
-                CustomerTab.Category -> CategoryScreen(initialCategory = category, onProduct = onProduct, onCart = onCart, initialQuery = searchQuery)
+                // 다른 탭에 다녀와도 보던 카테고리와 스크롤 위치가 그대로 남는다.
+                CustomerTab.Category -> tabStates.SaveableStateProvider(CustomerTab.Category.name) {
+                    CategoryScreen(
+                        initialCategory = category, onProduct = onProduct, onCart = onCart,
+                        query = searchQuery, onQueryChange = { searchQuery = it },
+                        onCategoryChange = { category = it },
+                    )
+                }
                 // 키보드 높이는 화면 맨 아래부터 잰 값이라, 이미 하단 탭이 차지한 높이만큼 빼야 키보드 위에 빈 공간이 생기지 않는다.
                 CustomerTab.AiShopping -> Box(Modifier.consumeWindowInsets(WindowInsets(bottom = bottomNavHeight))) {
                     AiShoppingRoute(onBack = null, onGoCart = onCart)
@@ -97,6 +110,8 @@ fun CustomerMainScreen(
                     onExit = { tab = CustomerTab.Home },
                     requestedRoomId = requestedSplitRoom,
                     onRoomConsumed = onSplitRoomConsumed,
+                    joinedRoomId = joinedSplitRoom,
+                    onJoinedConsumed = onJoinedConsumed,
                 )
                 CustomerTab.My -> MyPageScreen(
                     onLoggedOut = onLoggedOut,

@@ -37,7 +37,6 @@ import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.data.StoreSelection
-import com.bigcart.customer.data.cart.CartDao
 import com.bigcart.customer.data.cart.CartItemEntity
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.fake.FakeData
@@ -74,6 +73,9 @@ import com.bigcart.customer.ui.mypage.MySheet
 import com.bigcart.customer.ui.mypage.MyPageViewModel
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.notification.NotificationViewModel
+import com.bigcart.customer.data.SavedAddress
+import com.bigcart.customer.ui.order.AddressEditContent
+import com.bigcart.customer.ui.order.AddressListContent
 import com.bigcart.customer.ui.order.CheckoutContent
 import com.bigcart.customer.ui.order.CheckoutScreen
 import com.bigcart.customer.ui.order.CheckoutUiState
@@ -87,8 +89,6 @@ import com.bigcart.customer.ui.product.ProductDetailViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -124,23 +124,13 @@ class CustomerScreenshotTest {
 
     // ---------- 테스트용 가짜 저장소(지연 없음) ----------
 
-    private class MemCartDao(initial: List<CartItemEntity>) : CartDao {
-        private val items = MutableStateFlow(initial)
-        override fun observeAll(): Flow<List<CartItemEntity>> = items
-        override suspend fun getAll() = items.value
-        override suspend fun find(productId: Long) = items.value.firstOrNull { it.productId == productId }
-        override suspend fun upsert(item: CartItemEntity) { items.value = items.value.filter { it.productId != item.productId } + item }
-        override suspend fun delete(productId: Long) { items.value = items.value.filter { it.productId != productId } }
-        override suspend fun clear() { items.value = emptyList() }
-    }
-
     private val sampleCart = listOf(
         CartItemEntity(2, 1, "무항생제 특란 30구", 9_490, 1),
         CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 2),
         CartItemEntity(7, 1, "미국산 삼겹살 2kg", 32_900, 1),
     )
 
-    private fun cartRepo(items: List<CartItemEntity> = sampleCart) = CartRepository(MemCartDao(items))
+    private fun cartRepo(items: List<CartItemEntity> = sampleCart) = offlineCart(items)
 
     private class Products(private val fail: Boolean = false, private val empty: Boolean = false) : ProductRepository {
         override suspend fun getStores(): Result<List<StoreDto>> = Result.success(FakeData.stores)
@@ -251,12 +241,15 @@ class CustomerScreenshotTest {
         )
     }
 
-    private fun reorder() = Reorder(Orders(), Products(), cartRepo(emptyList()), StoreSelection())
+    private fun reorder() = Reorder(Orders(), Products(), cartRepo(emptyList()))
 
     // ---------- 하단 탭 화면 ----------
 
     private fun homeVm(products: ProductRepository = Products(), cart: CartRepository = cartRepo(emptyList())) =
         HomeViewModel(products, StoreSelection(), cart, Orders(), Members())
+
+    /** 하단 탭 선택 모양(시안 update "01_소분구매_방목록"). */
+    @Test fun bottomNavigation_groupBuy() = shot("bottomNavigation_groupBuy") { WithTabs(CustomerTab.GroupBuy) {} }
 
     @Test fun home() = shot("home") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm()) } }
     @Test fun home_withCart() = shot("home_withCart") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(cart = cartRepo())) } }
@@ -313,8 +306,14 @@ class CustomerScreenshotTest {
     // ---------- 상세 화면 ----------
 
     @Test fun productDetail() {
-        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), DetailReviews(), cartRepo(emptyList()), StoreSelection())
+        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L)), Products(), DetailReviews(), cartRepo(emptyList()))
         shot("productDetail") { ProductDetailScreen({}, vm) }
+    }
+
+    /** 쇼퍼가 주문 품목에서 연 상품 상세: 찜·장바구니 담기가 없다. */
+    @Test fun productDetail_shopper() {
+        val vm = ProductDetailViewModel(SavedStateHandle(mapOf("productId" to 1L, "shopper" to true)), Products(), DetailReviews(), cartRepo(emptyList()))
+        shot("productDetail_shopper") { ProductDetailScreen({}, vm) }
     }
 
     @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection(), Products())) }
@@ -332,7 +331,18 @@ class CustomerScreenshotTest {
     }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
-    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, vm = CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products())) }
+    @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, vm = CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products(), Addresses())) }
+
+    private val savedAddresses = listOf(
+        SavedAddress(1, "집", "41585", "대구 북구 검단로 97", "101동 302호", isDefault = true),
+        SavedAddress(2, "직장", "41068", "대구 동구 첨단로 53", "12층"),
+    )
+    @Test fun checkout_addressList() = shot("checkout_addressList") { AddressListContent(savedAddresses, {}, {}, {}) }
+    @Test fun checkout_addressEdit() = shot("checkout_addressEdit") { AddressEditContent({}, null) { _, _, _, _ -> } }
+    @Test fun checkout_addressList_empty() = shot("checkout_addressList_empty") { AddressListContent(emptyList(), {}, {}, {}) }
+    @Test fun checkout_addressList_error() = shot("checkout_addressList_error") {
+        AddressListContent(null, {}, {}, {}, error = "네트워크 연결을 확인해 주세요.")
+    }
 
     /** 주문서 시안: 주소를 정해 서버가 배송 가능이라고 답한 상태. */
     @Test fun checkout_filled() = shot("checkout_filled") {

@@ -117,10 +117,10 @@ fun CardCaptureContent(
             },
         ) {
             StatusNotice(StatusNoticeKind.Info, "회원 정보를 읽었어요", "카드의 실제 이름·번호와 일치하는지 확인해 주세요.")
-            CardPhotoFrame(step.photo, step.card.name, step.card.number.masked)
-            // 이름은 카드와 비교하도록 그대로 보여 주고, 회원번호는 가린 값만 있다(개인정보 규칙).
+            CardPhotoFrame(step.photo, step.card.name, step.card.number.full)
+            // 본인이 카드와 비교하도록 이름과 회원번호를 가리지 않고 보여 준다. 가리지 않는 화면은 여기뿐이다.
             BcFilledField(step.card.name, {}, "OCR로 읽은 회원 이름", readOnly = true)
-            BcFilledField(step.card.number.masked, {}, "OCR로 읽은 회원번호", readOnly = true)
+            BcFilledField(step.card.number.full, {}, "OCR로 읽은 회원번호", readOnly = true)
             Text("정보가 다르거나 누락됐다면 카드를 다시 촬영해 주세요.", style = BcType.caption12, color = BcColor.NeutralText)
         }
         is CardStep.Unreadable -> MembershipScreen(
@@ -198,27 +198,6 @@ fun MembershipSendFailedContent(photo: CardPhoto, card: ReadCard, message: Strin
         StatusNotice(StatusNoticeKind.Error, "가입을 완료하지 못했어요", "사진과 회원 정보는 이 화면에서 유지돼요.")
         Text(message.ifBlank { "연결을 확인한 뒤 다시 시도해 주세요." }, style = BcType.body14Regular, color = BcColor.NeutralText)
         CardPhotoFrame(photo, card.name, card.number.masked)
-    }
-}
-
-/** 완료 안내(시안 MembershipRequestSuccess 배치): 제목 + 성공 안내 + 연초록 버튼. 문구는 화면마다 다르다. */
-@Composable
-fun MembershipDoneContent(
-    topTitle: String,
-    title: String,
-    description: String,
-    noticeTitle: String,
-    noticeBody: String,
-    buttonLabel: String,
-    onBack: () -> Unit,
-    onDone: () -> Unit,
-) {
-    MembershipScreen(
-        topTitle, onBack,
-        buttons = { BcButton(buttonLabel, onDone, Modifier.fillMaxWidth(), type = BcButtonType.Success) },
-    ) {
-        TitleBlock(title, description)
-        StatusNotice(StatusNoticeKind.Success, noticeTitle, noticeBody)
     }
 }
 
@@ -381,14 +360,4 @@ private fun SendingPreview() = BigCartTheme { MembershipSendingContent(previewCa
 @Composable
 private fun SendFailedPreview() = BigCartTheme {
     MembershipSendFailedContent(previewPhoto, previewCard, "네트워크 연결을 확인해 주세요.", onBack = {}, onRetry = {}, onReview = {})
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 800)
-@Composable
-private fun DonePreview() = BigCartTheme {
-    MembershipDoneContent(
-        "카드 확인 완료", "카드 확인이 완료되었습니다.", "이제 쇼퍼 가입 신청을 마칠 수 있어요.",
-        "가입하면 사진을 제출해요", "가입하기를 누르면 카드 사진이 관리자에게 전달돼요. 승인 상태는 가입 후 로그인하면 확인할 수 있어요.",
-        "가입 정보로 돌아가기", onBack = {}, onDone = {},
-    )
 }
