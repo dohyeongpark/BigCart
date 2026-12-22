@@ -561,6 +561,7 @@ cd server && docker compose down -v && docker compose up -d
 ```
 
 - 시연용 소분 방은 `server/db-demo/split_rooms.sql` 로 넣는다. 시드가 아니라서 자동으로 실행되지 않고, 실행할 때마다 그날 기준 배송일로 방 3개가 새로 생긴다.
+- 시연용 대량 후기는 `server/db-demo/reviews.sql` 로 넣는다. 로그인할 수 없는 가상 작성자 989명(`bulk-reviewer-NNNN@bigcart.test`)이 상품 400개에 후기 19,651개를 단다. 시드가 아니라서 자동으로 실행되지 않고, 여러 번 실행해도 결과가 같다. 위 시드 후기 65개와 고객이 쓴 후기는 건드리지 않는다. 문장은 `scripts/seed/review_bank` 에 있고 `python3 scripts/seed/build_demo_reviews.py` 로 다시 만든다. 신라면(124)은 후기 4개 시연(주문 #1)을 위해 넣지 않는다(`--all` 을 주면 넣는다). AI 요약은 넣지 않는다.
 - `products.csv` 의 `id` 는 후기와 주문이 참조하므로 한 번 정한 번호는 바꾸지 않는다.
 - 상품 데이터를 바꾸면 `02_seed_base.sql` 의 `catalog_version` 을 올린다.
 
