@@ -296,7 +296,7 @@ internal val previewDeliveredOrder = OrderDetailDto(
         OrderItemDto(3, "그릭요거트 1kg", 1, 7_980, ItemStatus.PICKED, orderItemId = 13, reviewId = 7),
         OrderItemDto(4, "우유 2.3L×2", 1, 7_980, ItemStatus.PICKED, orderItemId = 14),
     ),
-    itemsAmount = 25_450, serviceFee = 2_545, deliveryFee = 3_500, refundAmount = 8_990, totalAmount = 31_495,
+    itemsAmount = 25_450, serviceFee = 2_600, deliveryFee = 3_500, refundAmount = 8_990, totalAmount = 31_550,
     address = "대구 수성구 · 101동 1203호", createdAt = "2026-12-19T10:00:00",
     history = listOf(OrderStatusHistoryDto(OrderStatus.COMPLETED, "2026-12-19T18:00:00")),
 )

@@ -90,10 +90,11 @@ fun SplitDeliveryCard(deliveryFeePerMember: Int, modifier: Modifier = Modifier) 
     }
 }
 
-/** 상품 금액 · 배달비 · 예상 합계 카드(저장소가 준 값만 표시). */
+/** 상품 금액 · 대행 수수료 · 배달비 · 예상 합계 카드(저장소가 준 값만 표시). */
 @Composable
 fun SplitQuoteCard(quote: SplitQuote, modifier: Modifier = Modifier) = SplitCard(modifier) {
     SplitLine("상품 금액", quote.itemsAmount.toWon())
+    SplitLine("대행 수수료 (10%)", quote.serviceFee.toWon())
     SplitLine("배달비 · 참여자 ${quote.members}명", quote.deliveryFee.toWon())
     SplitLine("예상 합계", quote.total.toWon(), valueColor = BcColor.Primary)
 }

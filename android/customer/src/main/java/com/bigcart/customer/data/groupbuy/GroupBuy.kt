@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
  * 소분 구매(묶음 상품을 여러 사람이 필요한 개수만큼 나눠 사기) 화면들이 함께 쓰는 모델.
  * 피그마 2026-12-21 "11_소분_구매와_장바구니" 기준.
  *
- * 앱은 금액을 계산하지 않는다: 소분 단가·상품 금액·배달비·합계는 모두 저장소(나중엔 서버)가 준 값을 표시만 한다.
+ * 앱은 금액을 계산하지 않는다: 소분 단가·상품 금액·대행 수수료·배달비·합계는 모두 저장소(나중엔 서버)가 준 값을 표시만 한다.
  * TODO(B-서버): 소분 구매 API 가 아직 없다. 경로·필드는 TODO(명세 9장) 로 정해지면 Remote 저장소를 만든다.
  */
 
@@ -54,6 +54,8 @@ data class SplitRoom(
 data class SplitQuote(
     val quantity: Int,
     val itemsAmount: Int,
+    /** 대행 수수료. 일반 주문과 같은 규칙(상품 금액의 10%, 100원 단위로 올림). */
+    val serviceFee: Int,
     val deliveryFee: Int,
     /** 배달비를 내는 참여자 수(나 1명). */
     val members: Int,

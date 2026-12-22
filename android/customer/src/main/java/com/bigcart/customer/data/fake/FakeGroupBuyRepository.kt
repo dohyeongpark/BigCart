@@ -43,7 +43,11 @@ object FakeGroupBuyData {
 
     fun quote(room: SplitRoom, quantity: Int): SplitQuote {
         val items = room.mainProduct.unitPrice * quantity
-        return SplitQuote(quantity, items, room.deliveryFeePerMember, 1, items + room.deliveryFeePerMember)
+        val fee = fakeServiceFee(items)
+        return SplitQuote(
+            quantity = quantity, itemsAmount = items, serviceFee = fee, deliveryFee = room.deliveryFeePerMember,
+            members = 1, total = items + fee + room.deliveryFeePerMember,
+        )
     }
 
     val checkoutInfo = SmallCheckoutInfo(

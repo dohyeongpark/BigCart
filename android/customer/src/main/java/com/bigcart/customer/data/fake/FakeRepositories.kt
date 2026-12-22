@@ -292,19 +292,19 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
                 OrderItemDto(1, "플레인 베이글 12입", 1, 8_990, ItemStatus.SOLD_OUT),
                 OrderItemDto(4, "우유 2.3L × 2", 1, 7_980, ItemStatus.PENDING),
             ),
-            itemsAmount = 34_440, serviceFee = 0, deliveryFee = 0, refundAmount = 8_990, totalAmount = 25_450,
+            itemsAmount = 34_440, serviceFee = fakeServiceFee(34_440), deliveryFee = 3_500, refundAmount = 8_990, totalAmount = 32_450,
             address = "대구 동구 첨단로 ○○, 101동 1001호", createdAt = "2026-12-12T10:02:00",
         ),
     )
 
     /**
      * 가짜 "서버" 견적: 서버 정책을 흉내 낸 값(앱 화면은 이 값을 표시만 한다).
-     * 수수료 = 상품 금액의 10% 를 100원 단위로 올림(SCRUM-102, 예: 3,444원 → 3,500원), 배송비 3,500원.
+     * 수수료는 [fakeServiceFee], 배송비 3,500원.
      */
     override suspend fun quote(request: QuoteRequest): Result<QuoteResponse> {
         delay(FAKE_DELAY)
         val items = request.items.sumOf { i -> (FakeData.products.firstOrNull { it.id == i.productId }?.price ?: 0) * i.quantity }
-        val fee = if (items == 0) 0 else (items + 999) / 1000 * 100
+        val fee = fakeServiceFee(items)
         val delivery = if (items == 0) 0 else 3_500
         return Result.success(
             QuoteResponse(itemsAmount = items, serviceFee = fee, deliveryFee = delivery, totalAmount = items + fee + delivery, deliveryAvailable = true),
@@ -313,6 +313,7 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
 
     override suspend fun createOrder(request: CreateOrderRequest): Result<Long> {
         delay(FAKE_DELAY)
+        val q = quote(QuoteRequest(request.storeId, request.items)).getOrThrow()
         val id = nextId++
         orders[id] = OrderDetailDto(
             id = id, storeName = FakeData.stores.first { it.id == request.storeId }.name,
@@ -321,9 +322,7 @@ class FakeOrderRepository @Inject constructor() : OrderRepository {
                 val p = FakeData.products.first { it.id == i.productId }
                 OrderItemDto(p.id, p.name, i.quantity, p.price, ItemStatus.PENDING)
             },
-            itemsAmount = quote(QuoteRequest(request.storeId, request.items)).getOrThrow().itemsAmount,
-            serviceFee = 0, deliveryFee = 0,
-            totalAmount = quote(QuoteRequest(request.storeId, request.items)).getOrThrow().totalAmount,
+            itemsAmount = q.itemsAmount, serviceFee = q.serviceFee, deliveryFee = q.deliveryFee, totalAmount = q.totalAmount,
             address = request.address, createdAt = "2026-12-12T12:00:00",
         )
         return Result.success(id)
