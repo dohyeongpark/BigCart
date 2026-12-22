@@ -514,8 +514,10 @@ class SplitRoomApiIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT body FROM notification WHERE order_id = ? AND type = 'AUTO_CANCELED'",
                 String.class, second)).contains("쇼퍼가 없어", "전액 환불");
         // 제목이 없는 메시지라 쇼퍼 앱은 새 주문 목록만 다시 불러온다
-        verify(fcmSender, timeout(2000)).send("shopper-device",
-                Map.of("type", "ORDER_STATUS_CHANGED", "orderId", String.valueOf(first)));
+        verify(fcmSender, timeout(2000)).send(eq("shopper-device"), argThat(data ->
+                "ORDER_STATUS_CHANGED".equals(data.get("type"))
+                        && String.valueOf(first).equals(data.get("orderId"))
+                        && !data.containsKey("title")));
         assertThat(roomStatus(accepted)).isEqualTo("FULL");
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, acceptedOrder))
                 .isEqualTo("ASSIGNED");
