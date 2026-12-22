@@ -48,6 +48,22 @@ fun formatDayTime(iso: String?, today: LocalDate = LocalDate.now()): String = is
     }.getOrDefault(it)
 }.orEmpty()
 
+private val monthDay = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREA)
+private val monthDayOfWeek = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREA)
+
+/**
+ * 서버 날짜(yyyy-MM-dd) 두 개 → 하루면 "12월 19일 (토)", 여러 날이면 "12월 14일 – 12월 20일".
+ * [withYear] 면 앞에 연도를 붙이고, 끝 날짜는 해가 바뀔 때만 붙인다. 형식이 다르면 원문 그대로.
+ */
+fun formatDateRange(start: String, end: String, withYear: Boolean = false): String = runCatching {
+    val s = LocalDate.parse(start)
+    val e = LocalDate.parse(end)
+    val year = if (withYear) "${s.year}년 " else ""
+    if (s == e) return@runCatching year + s.format(monthDayOfWeek)
+    val endYear = if (withYear && s.year != e.year) "${e.year}년 " else ""
+    "$year${s.format(monthDay)} – $endYear${e.format(monthDay)}"
+}.getOrDefault(if (start == end) start else "$start – $end")
+
 /** 서버 status 를 쇼퍼 입장 문구로 바꾼다(표시만). */
 val OrderStatus.shopperLabel: String
     get() = when (this) {
@@ -89,7 +105,7 @@ fun withObjectParticle(word: String): String {
 
 /** 기획서 ⑤ 상단: (뒤로) + 왼쪽 정렬 제목 + 쇼퍼 모드 배지 + (선택) 동작. */
 @Composable
-fun ShopperTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
+fun ShopperTopBar(title: String, onBack: (() -> Unit)?, showMode: Boolean = true, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding().height(56.dp)
             .padding(start = if (onBack == null) BcSpace.lg.dp else BcSpace.xs.dp, end = BcSpace.sm.dp),
@@ -98,7 +114,7 @@ fun ShopperTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () 
     ) {
         if (onBack != null) IconBox(BcIcons.back, "뒤로", onBack)
         Text(title, style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
-        ShopperModeBadge()
+        if (showMode) ShopperModeBadge()
         actions()
         Spacer(Modifier.size(BcSpace.xs.dp))
     }

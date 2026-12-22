@@ -5,6 +5,7 @@ import com.bigcart.core.network.api.ShopperApi
 import com.bigcart.core.network.apiCall
 import com.bigcart.core.network.dto.ArriveRequest
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
+import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.shopper.data.repository.ShopperRepository
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -22,7 +23,7 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun getAvailableOrders() = apiCall { api.getAvailableOrders() }
     override suspend fun getMyOrders() = apiCall { api.getMyOrders() }
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }
-    override suspend fun getSettlement() = apiCall { api.getSettlement() }
+    override suspend fun getSettlement(period: SettlementPeriod) = apiCall { api.getSettlement(period) }
     override suspend fun getProfile() = apiCall { memberApi.getMe() }
     override suspend fun getNotifications() = apiCall { memberApi.getNotifications() }
 

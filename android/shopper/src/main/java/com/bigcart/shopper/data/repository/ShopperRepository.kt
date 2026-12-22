@@ -4,6 +4,7 @@ import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
+import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.core.network.dto.ShopperSettlementDto
@@ -20,7 +21,7 @@ interface ShopperRepository {
     suspend fun getOrder(orderId: Long): Result<ShopperOrderDetailDto>
 
     /** 배달비 정산 내역(GET /api/shopper/settlements). */
-    suspend fun getSettlement(): Result<ShopperSettlementDto>
+    suspend fun getSettlement(period: SettlementPeriod): Result<ShopperSettlementDto>
 
     /** 마이 탭 프로필(GET /api/members/me). */
     suspend fun getProfile(): Result<MemberDto>

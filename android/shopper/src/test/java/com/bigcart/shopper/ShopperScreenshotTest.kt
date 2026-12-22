@@ -23,6 +23,7 @@ import com.bigcart.shopper.ui.receipt.ReceiptContent
 import com.bigcart.shopper.ui.receipt.ReceiptStep
 import com.bigcart.shopper.ui.settlement.SettlementContent
 import com.bigcart.shopper.ui.completed.CompletedDeliveriesContent
+import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.core.network.dto.ShopperSettlementDto
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
@@ -137,17 +138,22 @@ class ShopperScreenshotTest {
 
     private val done = homeData.myOrders.filter { it.status == OrderStatus.COMPLETED }
     private val doneSplit = FakeShopperData.splitOrder(OrderStatus.COMPLETED).copy(createdAt = "2026-12-12T09:00:00")
-    private val settled = FakeShopperData.settlement(FakeShopperData.myOrders + doneSplit.copy(completedAt = "2026-12-12T11:20:00"))
     @Test fun completed() = shot("completed") {
         CompletedDeliveriesContent(UiState.Success(done + FakeShopperData.summary(doneSplit)), {}, {}, {})
     }
     @Test fun completed_empty() = shot("completed_empty") { CompletedDeliveriesContent(UiState.Success(emptyList()), {}, {}, {}) }
     @Test fun completed_loading() = shot("completed_loading") { CompletedDeliveriesContent(UiState.Loading, {}, {}, {}) }
     @Test fun completed_error() = shot("completed_error") { CompletedDeliveriesContent(UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
-    @Test fun settlement() = shot("settlement") { SettlementContent(UiState.Success(settled), {}, {}, {}) }
-    @Test fun settlement_empty() = shot("settlement_empty") { SettlementContent(UiState.Success(ShopperSettlementDto(3_500, 0, 0)), {}, {}, {}) }
-    @Test fun settlement_loading() = shot("settlement_loading") { SettlementContent(UiState.Loading, {}, {}, {}) }
-    @Test fun settlement_error() = shot("settlement_error") { SettlementContent(UiState.Error("네트워크 연결을 확인해 주세요."), {}, {}, {}) }
+    private fun settlement(name: String, period: SettlementPeriod, state: UiState<ShopperSettlementDto> = UiState.Success(FakeShopperData.sampleSettlement(period))) =
+        shot(name) { SettlementContent(period, state) }
+    @Test fun settlement_day() = settlement("settlement_day", SettlementPeriod.DAY)
+    @Test fun settlement_week() = settlement("settlement_week", SettlementPeriod.WEEK)
+    @Test fun settlement_month() = settlement("settlement_month", SettlementPeriod.MONTH)
+    @Test fun settlement_empty() = settlement(
+        "settlement_empty", SettlementPeriod.DAY, UiState.Success(ShopperSettlementDto(SettlementPeriod.DAY, "2026-12-19", "2026-12-19", 0, 0)),
+    )
+    @Test fun settlement_loading() = settlement("settlement_loading", SettlementPeriod.WEEK, UiState.Loading)
+    @Test fun settlement_error() = settlement("settlement_error", SettlementPeriod.DAY, UiState.Error("네트워크 연결을 확인해 주세요."))
     @Test fun order_busy() = shot("order_busy") { ShopperOrderContent(order(1027), onBack = {}, busy = true) }
 
     // S02 매장 도착 안내(50m 앞) · 위치 권한 없음 · 1km 밖

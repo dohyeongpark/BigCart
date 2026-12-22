@@ -2,9 +2,15 @@ package com.ssafy.bigcart.server.shopper.service;
 
 import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.Role;
+import com.ssafy.bigcart.server.shopper.domain.SettlementPeriod;
+import com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto;
 import com.ssafy.bigcart.server.shopper.dto.ShopperSettlementDto;
 import com.ssafy.bigcart.server.shopper.mapper.ShopperOrderMapper;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,20 +28,52 @@ public class ShopperSettlementServiceImpl implements ShopperSettlementService {
     static final int AMOUNT_PER_DELIVERY = 3500;
 
     private final ShopperOrderMapper mapper;
+    private final Clock clock;
 
-    public ShopperSettlementServiceImpl(ShopperOrderMapper mapper) {
+    public ShopperSettlementServiceImpl(ShopperOrderMapper mapper, Clock clock) {
         this.mapper = mapper;
+        this.clock = clock;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ShopperSettlementDto getSettlement(AuthUser user) {
+    public ShopperSettlementDto getSettlement(AuthUser user, SettlementPeriod period) {
         user.requireRole(Role.SHOPPER);
-        List<ShopperSettlementDto.Item> deliveries = mapper.selectCompletedOrders(user.id()).stream()
-                .map(o -> new ShopperSettlementDto.Item(o.getId(), AMOUNT_PER_DELIVERY, o.getCompletedAt(),
-                        ShopperOrderServiceImpl.destination(o), o.getSplitRoomTitle()))
+        LocalDate today = LocalDate.now(clock);
+        LocalDate start = period.start(today);
+        LocalDate end = period.end(today);
+        List<ShopperOrderRowDto> orders = mapper.selectCompletedOrders(
+                user.id(), start.atStartOfDay(), end.plusDays(1).atStartOfDay());
+        return new ShopperSettlementDto(period, start, end, orders.size(), amount(orders.size()),
+                period == SettlementPeriod.DAY ? deliveries(orders) : List.of(),
+                period == SettlementPeriod.DAY ? List.of() : groups(orders, period, start, end));
+    }
+
+    private static List<ShopperSettlementDto.Delivery> deliveries(List<ShopperOrderRowDto> orders) {
+        return orders.stream()
+                .map(o -> new ShopperSettlementDto.Delivery(o.getId(), o.getStoreName(), o.getCompletedAt(),
+                        AMOUNT_PER_DELIVERY))
                 .toList();
-        return new ShopperSettlementDto(AMOUNT_PER_DELIVERY, deliveries.size(),
-                Math.multiplyExact(AMOUNT_PER_DELIVERY, deliveries.size()), deliveries);
+    }
+
+    /** 최근 순서인 주문을 날짜(WEEK)나 그 주의 월요일(MONTH)로 묶는다. 묶음도 최근 순서다. */
+    private static List<ShopperSettlementDto.Group> groups(List<ShopperOrderRowDto> orders, SettlementPeriod period,
+                                                           LocalDate start, LocalDate end) {
+        boolean weekly = period == SettlementPeriod.MONTH;
+        Map<LocalDate, Integer> counts = new LinkedHashMap<>();
+        for (ShopperOrderRowDto order : orders) {
+            LocalDate date = order.getCompletedAt().toLocalDate();
+            counts.merge(weekly ? SettlementPeriod.monday(date) : date, 1, Integer::sum);
+        }
+        return counts.entrySet().stream().map(entry -> {
+            LocalDate first = entry.getKey();
+            LocalDate last = weekly ? first.plusDays(6) : first;
+            return new ShopperSettlementDto.Group(first.isBefore(start) ? start : first, last.isAfter(end) ? end : last,
+                    entry.getValue(), amount(entry.getValue()));
+        }).toList();
+    }
+
+    private static int amount(int deliveryCount) {
+        return Math.multiplyExact(AMOUNT_PER_DELIVERY, deliveryCount);
     }
 }

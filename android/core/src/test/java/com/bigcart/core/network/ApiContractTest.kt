@@ -198,14 +198,19 @@ class ApiContractTest {
 
     // 서버 ShopperSettlementDto (SCRUM-122)
     @Test fun `shopper settlement`() {
-        val s = json.decodeFromString(
+        val day = json.decodeFromString(
             ShopperSettlementDto.serializer(),
-            """{"amountPerDelivery":3500,"deliveryCount":2,"totalAmount":7000,"deliveries":[
-              {"orderId":12,"amount":3500,"completedAt":"2026-12-22T15:10:00","destination":"대구광역시 북구","splitRoomTitle":"라면 나눠요"},
-              {"orderId":11,"amount":3500,"completedAt":"2026-12-22T14:00:00","destination":"대구광역시 수성구","splitRoomTitle":null}]}""",
+            """{"period":"DAY","startDate":"2026-12-19","endDate":"2026-12-19","deliveryCount":1,"totalAmount":3500,
+              "deliveries":[{"orderId":12,"storeName":"코스트코 대구점","completedAt":"2026-12-19T18:00:00","amount":3500}],"groups":[]}""",
         )
-        assertEquals(7000, s.totalAmount)
-        assertEquals(listOf("라면 나눠요", null), s.deliveries.map { it.splitRoomTitle })
+        assertEquals(12L, day.deliveries.single().orderId)
+        val month = json.decodeFromString(
+            ShopperSettlementDto.serializer(),
+            """{"period":"MONTH","startDate":"2026-12-01","endDate":"2026-12-31","deliveryCount":2,"totalAmount":7000,"deliveries":[],
+              "groups":[{"startDate":"2026-12-01","endDate":"2026-12-06","deliveryCount":2,"amount":7000}]}""",
+        )
+        assertEquals(7000, month.totalAmount)
+        assertEquals("2026-12-06", month.groups.single().endDate)
     }
 
     // 서버 OrderItemDto·ShopperOrderItemDto·CatalogItemDto.imageUrl (2026-12-18 master 반영)

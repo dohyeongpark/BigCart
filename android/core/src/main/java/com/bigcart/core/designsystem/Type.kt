@@ -32,6 +32,8 @@ object BcType {
     val caption12 = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal, letterSpacing = tracking)
     val label12 = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = tracking)
     val caption11 = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = tracking)
+    /** 쇼퍼 정산 내역 시안의 합계 금액(28 굵게). */
+    val amount28 = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = tracking)
     val brand = TextStyle(fontFamily = Jua, fontSize = 44.sp, lineHeight = 48.sp)
     val marketing = TextStyle(fontFamily = Jua, fontSize = 28.sp, lineHeight = 34.sp)
 

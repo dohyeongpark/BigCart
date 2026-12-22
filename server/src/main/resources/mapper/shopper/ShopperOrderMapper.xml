@@ -41,6 +41,7 @@
     <select id="selectCompletedOrders" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto">
         <include refid="orderSelect"/>
          WHERE o.shopper_id = #{shopperId} AND o.status = 'COMPLETED'
+           AND o.completed_at &gt;= #{from} AND o.completed_at &lt; #{to}
          ORDER BY o.completed_at DESC, o.id DESC
     </select>
 
