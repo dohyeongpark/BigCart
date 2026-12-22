@@ -16,6 +16,8 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val baseUrl: String = localProps.getProperty("bigcart.baseUrl", "https://34-47-114-151.sslip.io/")
+// 매장 선택 화면의 카카오 정적 지도용 REST API 키(커밋 안 됨). 없으면 약도로 보여 준다.
+val kakaoRestApiKey: String = localProps.getProperty("kakao.restApiKey", "").trim()
 
 android {
     namespace = "com.bigcart.core"
@@ -26,6 +28,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
+        buildConfigField("String", "KAKAO_REST_API_KEY", "\"$kakaoRestApiKey\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

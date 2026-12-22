@@ -59,6 +59,12 @@ PC 의 로컬 서버를 쓸 때만 `android/local.properties` 에 넣는다(커�
 bigcart.baseUrl=http://10.0.2.2:8080/
 ```
 
+매장 선택 화면의 카카오 지도는 같은 파일에 REST API 키를 넣어야 나온다(커밋 안 됨). 키가 없으면 약도로 보여 준다.
+
+```
+kakao.restApiKey=<카카오 개발자 콘솔의 REST API 키>
+```
+
 2026-12-14 기준 서버에 열린 API 는 `GET /api/catalog` 하나다(AI 장보기 카탈로그 동기화, 이미 실제 서버로 호출). 나머지(로그인·상품·주문·회원·쇼퍼)는 서버 API 가 생길 때까지 가짜 저장소를 쓴다.
 
 ### AI 장보기 모델 (온디바이스 · LiteRT-LM)

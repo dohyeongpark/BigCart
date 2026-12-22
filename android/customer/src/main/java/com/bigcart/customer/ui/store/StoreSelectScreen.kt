@@ -173,7 +173,7 @@ private fun StoreResults(
             Text(title, style = BcType.title18, color = BcColor.Text)
         }
         items(results, key = { it.store.id }) { StoreRow(it, it.store.id == s.selectedId, s.place?.name) { onSelect(it.store.id) } }
-        item { Text("직선 거리예요. 내 위치는 거리 계산에만 쓰고 서버로 보내지 않아요.", style = BcType.caption12, color = BcColor.Sub) }
+        item { Text("직선 거리예요. 내 위치는 빅카트 서버로 보내지 않아요. 지도를 그릴 때 지도 가운데 좌표만 카카오에 보내요.", style = BcType.caption12, color = BcColor.Sub) }
     }
 }
 

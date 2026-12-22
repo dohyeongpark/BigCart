@@ -14,7 +14,9 @@ import com.bigcart.customer.data.location.matchStores
 import com.bigcart.customer.data.location.nearestStores
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.store.StoreSelectViewModel
+import com.bigcart.customer.ui.store.StaticMap
 import com.bigcart.customer.ui.store.projectToUnit
+import com.bigcart.customer.ui.store.staticMapFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -79,6 +81,29 @@ class StoreSelectTest {
         val (a, b) = projectToUnit(listOf(LatLng(35.9, 128.6), LatLng(35.8, 128.7)))
         assertTrue(a.second < b.second && a.first < b.first)
         assertEquals(0.5f to 0.5f, projectToUnit(listOf(nearInnovation)).single())
+    }
+
+    @Test fun `지도 위 표식 자리가 카카오가 찍은 마커 자리와 같다`() {
+        // 2026-12-22 카카오 정적 지도(lv 8)에 두 매장을 마커로 찍어 잰 간격: 가로 319dp, 세로 96dp
+        val map = StaticMap(LatLng(35.892, 128.674), 8, 360, 240)
+        val (ax, ay) = map.offsetOf(LatLng(daegu.latitude, daegu.longitude))
+        val (bx, by) = map.offsetOf(LatLng(innovation.latitude, innovation.longitude))
+        assertEquals(319f, bx - ax, 1.5f)
+        assertEquals(96f, by - ay, 1.5f)
+    }
+
+    @Test fun `지도는 모든 표식이 여백 안에 들어오는 가장 자세한 단계를 고른다`() {
+        val points = listOf(LatLng(daegu.latitude, daegu.longitude), LatLng(innovation.latitude, innovation.longitude), nearInnovation)
+        fun fits(map: StaticMap) = points.all { p -> map.offsetOf(p).let { (x, y) -> x in -124f..124f && y in -60f..60f } }
+        val map = staticMapFor(points, 360, 240, 56, 60)!!
+        assertTrue(fits(map))
+        assertTrue(!fits(map.copy(level = map.level - 1)))
+        assertTrue(map.url, map.url.contains("center=128.674,35.888&size=360x240&lv=${map.level}"))
+    }
+
+    @Test fun `국내가 아닌 위치가 섞이면 지도 대신 약도를 쓴다`() {
+        assertNull(staticMapFor(listOf(nearInnovation, LatLng(37.42, -122.08)), 360, 240, 56, 60))
+        assertNull(staticMapFor(emptyList(), 360, 240, 56, 60))
     }
 
     private class Products(var result: Result<List<StoreDto>>) : ProductRepository {
