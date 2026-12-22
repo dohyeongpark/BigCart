@@ -61,6 +61,8 @@ import com.bigcart.core.designsystem.ProductCardList
 import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.fcm.FcmEventBus
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
@@ -176,6 +178,8 @@ class GroupBuyViewModel @Inject constructor(
         loadStores()
         // 방이 다 차거나 취소되면 주문 알림이 온다. 어느 방인지는 알림에 없어 목록을 다시 받는다.
         viewModelScope.launch { FcmEventBus.events.collect { refreshRooms() } }
+        // 수량을 고르는 사이 다른 사람이 참여해 남은 수량이 줄 수 있다.
+        viewModelScope.launch { repo.rooms.collect { fitQuantities() } }
     }
 
     /** 방 목록을 다시 받는다. 이미 보여 준 목록이 있으면 실패해도 그대로 둔다. */
@@ -278,10 +282,10 @@ class GroupBuyViewModel @Inject constructor(
         }
         _state.update { it.copy(page = GroupBuyPage.Quantity(roomId, fromCart), quantities = start, quote = null) }
         reloadRoom(roomId)
-        requote(roomId, start)
+        if (!fitQuantities()) requote(roomId, start)
     }
 
-    /** [q] 가 0 이면 그 상품은 사지 않는다. */
+    /** [q] 가 0 이면 그 상품은 사지 않는다. 고를 수 있는 수량보다 크면 최대 수량으로 낮춘다. */
     fun setQuantity(productId: Long, q: Int) {
         val roomId = when (val page = _state.value.page) {
             is GroupBuyPage.Quantity -> page.roomId
@@ -291,7 +295,45 @@ class GroupBuyViewModel @Inject constructor(
         val quantities = _state.value.quantities.let { if (q > 0) it + (productId to q) else it - productId }
         // 모두 0 이면 물어볼 금액이 없다.
         _state.update { it.copy(quantities = quantities, quote = it.quote.takeIf { quantities.isNotEmpty() }) }
+        if (!fitQuantities()) requote(roomId, quantities)
+    }
+
+    /**
+     * 고른 수량이 고를 수 있는 수량보다 많으면 최대 수량으로 낮추고 한 번만 알린다. 낮췄으면 true.
+     * 넘친 수량을 그대로 두면 수량을 바꿀 때마다 서버가 거절해 같은 안내가 반복된다.
+     */
+    private fun fitQuantities(): Boolean {
+        val s = _state.value
+        val (roomId, max) = when (val page = s.page) {
+            is GroupBuyPage.Quantity -> page.roomId to SplitRoomItem::remainingCount
+            is GroupBuyPage.EditQuantity -> page.roomId to SplitRoomItem::maxMyQuantity
+            else -> return false
+        }
+        val over = repo.rooms.value?.firstOrNull { it.id == roomId }?.items.orEmpty().filter { (s.quantities[it.product.id] ?: 0) > max(it) }
+        if (over.isEmpty()) return false
+        val quantities = (s.quantities + over.associate { it.product.id to max(it) }).filterValues { it > 0 }
+        _state.update { it.copy(quantities = quantities, quote = it.quote.takeIf { quantities.isNotEmpty() }) }
+        val only = over.singleOrNull()
+        messages.tryEmit(
+            when {
+                only == null -> "남은 수량에 맞춰 고른 수량을 줄였어요."
+                max(only) == 0 -> "${only.product.name} 상품은 다 모여서 고를 수 없어요."
+                else -> "${only.product.name} 상품은 최대 ${max(only)}개까지 고를 수 있어요."
+            },
+        )
         requote(roomId, quantities)
+        return true
+    }
+
+    /** [quantities] 로 보낸 요청이 실패했다. 남은 수량을 넘겼으면 방을 다시 받아 [fitQuantities] 의 안내만 보여 준다. */
+    private suspend fun quantityFailed(roomId: Long, quantities: Map<Long, Int>, e: Throwable) {
+        if ((e as? ApiException)?.code == ApiErrorCode.SPLIT_QUANTITY_EXCEEDED) {
+            if (_state.value.quantities != quantities) return // 그사이 수량이 바뀌어 지난 요청이다.
+            repo.room(roomId)
+            fitQuantities()
+            if (_state.value.quantities != quantities) return
+        }
+        messages.tryEmit(e.userMessage())
     }
 
     private fun requote(roomId: Long, quantities: Map<Long, Int>) {
@@ -299,7 +341,7 @@ class GroupBuyViewModel @Inject constructor(
         viewModelScope.launch {
             repo.quote(roomId, quantities)
                 .onSuccess { quote -> _state.update { if (it.quantities == quantities) it.copy(quote = quote) else it } }
-                .onFailure { e -> messages.tryEmit(e.userMessage()) }
+                .onFailure { e -> quantityFailed(roomId, quantities, e) }
         }
     }
 
@@ -307,14 +349,15 @@ class GroupBuyViewModel @Inject constructor(
     fun putSmallCart(onDone: () -> Unit) {
         val page = _state.value.page as? GroupBuyPage.Quantity ?: return
         if (_state.value.busy) return
+        val quantities = _state.value.quantities
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
-            repo.putSmallCart(page.roomId, _state.value.quantities)
+            repo.putSmallCart(page.roomId, quantities)
                 .onSuccess {
                     go(GroupBuyPage.Detail(page.roomId))
                     onDone()
                 }
-                .onFailure { e -> messages.tryEmit(e.userMessage()) }
+                .onFailure { e -> quantityFailed(page.roomId, quantities, e) }
             _state.update { it.copy(busy = false) }
         }
     }
@@ -348,7 +391,7 @@ class GroupBuyViewModel @Inject constructor(
                 GroupBuyConfirm.DeleteRoom -> repo.deleteRoom(roomId).onSuccess { go(GroupBuyPage.List) }
                 GroupBuyConfirm.Leave -> repo.leave(roomId)
             }.onFailure { e ->
-                messages.tryEmit(e.userMessage())
+                if (confirm == GroupBuyConfirm.EditQuantity) quantityFailed(roomId, s.quantities, e) else messages.tryEmit(e.userMessage())
                 // 그사이 방이 다 찼거나 닫혔을 수 있어 버튼을 맞춘다.
                 reloadRoom(roomId)
             }

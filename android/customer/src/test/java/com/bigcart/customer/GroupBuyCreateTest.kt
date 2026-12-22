@@ -9,6 +9,7 @@ import com.bigcart.customer.data.fake.FakeGroupBuyRepository
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
+import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.ui.groupbuy.GroupBuyConfirm
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
@@ -18,8 +19,11 @@ import com.bigcart.customer.ui.order.ADDRESS_NOT_FOUND
 import com.bigcart.customer.ui.order.CheckoutStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -158,6 +162,103 @@ class GroupBuyCreateTest {
         val full = repo.changeMyQuantity(id, mapOf(9001L to 12, 9002L to 6)).getOrThrow()
         assertTrue(full.isFull)
         assertEquals(18, full.myQuantity)
+    }
+
+    /** 다른 사람이 [taken] 만큼 먼저 산 것을, 방을 다시 받거나 요청이 거절될 때에야 알게 되는 저장소. */
+    private class Crowded(private val inner: GroupBuyRepository) : GroupBuyRepository by inner {
+        var taken = emptyMap<Long, Int>()
+        override val rooms = MutableStateFlow(inner.rooms.value)
+        private fun seen(room: SplitRoom) = room.copy(items = room.items.map { it.copy(collectedCount = it.collectedCount + (taken[it.product.id] ?: 0)) })
+        private fun check(roomId: Long, q: Map<Long, Int>) =
+            inner.rooms.value!!.first { it.id == roomId }.let(::seen).items.all { (q[it.product.id] ?: 0) <= it.maxMyQuantity }
+        private fun <T> exceeded() = Result.failure<T>(ApiException(ApiErrorCode.SPLIT_QUANTITY_EXCEEDED))
+        override suspend fun refreshRooms() = inner.refreshRooms().onSuccess { rooms.value = inner.rooms.value?.map(::seen) }
+        override suspend fun room(roomId: Long) = inner.room(roomId).map(::seen).onSuccess { r -> rooms.value = rooms.value?.map { if (it.id == roomId) r else it } }
+        override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, point: LatLng?) = if (check(roomId, quantities)) inner.quote(roomId, quantities, point) else exceeded()
+        override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>) = if (check(roomId, quantities)) inner.putSmallCart(roomId, quantities) else exceeded()
+        override suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>) = if (check(roomId, quantities)) inner.changeMyQuantity(roomId, quantities) else exceeded()
+    }
+
+    private suspend fun crowded() = Crowded(repo().also { it.refreshRooms().getOrThrow() })
+
+    /** 받은 안내를 모은다. */
+    private fun TestScope.toasts(vm: GroupBuyViewModel) = mutableListOf<String>().also { list -> backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.messages.collect { list += it } } }
+
+    @Test fun tooManyIsLoweredToTheMaximumWithOneNotice() = runTest(dispatcher) {
+        val repo = crowded()
+        val vm = vm(repo)
+        val toasts = toasts(vm)
+        vm.openQuantity(1); advanceUntilIdle()
+        val max = repo.rooms.value!!.first { it.id == 1L }.items.single().remainingCount
+        vm.setQuantity(9001, max + 5); advanceUntilIdle()
+        assertEquals(ramen(max), vm.state.value.quantities)
+        assertTrue(vm.state.value.quoted)
+        assertEquals(listOf("매운라면 상품은 최대 ${max}개까지 고를 수 있어요."), toasts)
+        // 최대 수량이 된 뒤에는 수량을 바꿔도 다시 뜨지 않는다.
+        vm.setQuantity(9001, max - 1); advanceUntilIdle()
+        vm.setQuantity(9001, max); advanceUntilIdle()
+        assertEquals(1, toasts.size)
+    }
+
+    /** 고르는 사이 다른 사람이 먼저 샀다. 연달아 눌러도, 담기에서 거절돼도 안내는 한 번이다. */
+    @Test fun quantityFollowsWhatOthersLeft() = runTest(dispatcher) {
+        val repo = crowded()
+        val vm = vm(repo)
+        val toasts = toasts(vm)
+        vm.openQuantity(1); advanceUntilIdle()
+        val max = repo.rooms.value!!.first { it.id == 1L }.items.single().remainingCount
+        vm.setQuantity(9001, max); advanceUntilIdle()
+        repo.taken = ramen(max - 1)
+        var done = false
+        vm.putSmallCart { done = true }; advanceUntilIdle()
+        assertFalse(done)
+        assertEquals(ramen(1), vm.state.value.quantities)
+        assertTrue(vm.state.value.quoted)
+        assertEquals(listOf("매운라면 상품은 최대 1개까지 고를 수 있어요."), toasts)
+
+        // 남은 것이 없으면 고른 상품을 뺀다.
+        repo.taken = ramen(max)
+        vm.refreshRooms(); advanceUntilIdle()
+        assertEquals(emptyMap<Long, Int>(), vm.state.value.quantities)
+        assertNull(vm.state.value.quote)
+        assertEquals("매운라면 상품은 다 모여서 고를 수 없어요.", toasts.last())
+        assertEquals(2, toasts.size)
+    }
+
+    @Test fun rapidTapsOverTheLimitNotifyOnce() = runTest(dispatcher) {
+        val repo = crowded()
+        val vm = vm(repo)
+        val toasts = toasts(vm)
+        vm.openQuantity(1); advanceUntilIdle()
+        val max = repo.rooms.value!!.first { it.id == 1L }.items.single().remainingCount
+        repo.taken = ramen(max - 1)
+        (2..max).forEach { vm.setQuantity(9001, it) }
+        advanceUntilIdle()
+        assertEquals(ramen(1), vm.state.value.quantities)
+        assertEquals(1, toasts.size)
+    }
+
+    /** 내 수량 수정은 이미 산 내 몫까지 고를 수 있다. */
+    @Test fun editKeepsMyShareWhenOthersTakeTheRest() = runTest(dispatcher) {
+        val inner = repo()
+        val id = inner.createRoom("요거트", 1, listOf(9002)).getOrThrow().id
+        inner.putSmallCart(id, mapOf(9002L to 2)).getOrThrow()
+        inner.placeSmallOrder(home.roadAddress, point).getOrThrow()
+        val repo = Crowded(inner)
+        val vm = vm(repo)
+        val toasts = toasts(vm)
+        vm.openEditQuantity(repo.room(id).getOrThrow())
+        vm.setQuantity(9002, 5); advanceUntilIdle()
+        repo.taken = mapOf(9002L to 3)
+        vm.ask(GroupBuyConfirm.EditQuantity)
+        vm.confirmed(); advanceUntilIdle()
+        assertEquals(GroupBuyPage.EditQuantity(id), vm.state.value.page)
+        assertEquals(mapOf(9002L to 3), vm.state.value.quantities)
+        assertEquals(1, toasts.size)
+        vm.ask(GroupBuyConfirm.EditQuantity)
+        vm.confirmed(); advanceUntilIdle()
+        assertEquals(GroupBuyPage.Detail(id), vm.state.value.page)
+        assertEquals(1, toasts.size)
     }
 
     @Test fun showsProductErrorThenRetries() = runTest(dispatcher) {
