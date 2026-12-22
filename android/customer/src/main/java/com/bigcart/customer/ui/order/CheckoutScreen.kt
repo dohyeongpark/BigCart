@@ -72,7 +72,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.YearMonth
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -393,7 +392,7 @@ fun CheckoutScreen(
             now = vm.now(),
         )
         CheckoutStep.Calendar -> CheckoutCalendar(
-            YearMonth.from(s.deliveryDate ?: vm.now().toLocalDate()), vm.now(), s.deliveryDate,
+            vm.now(), s.deliveryDate,
             onBack = vm::backStep, onSelect = vm::selectDate,
         )
         CheckoutStep.AddressList -> AddressListContent(

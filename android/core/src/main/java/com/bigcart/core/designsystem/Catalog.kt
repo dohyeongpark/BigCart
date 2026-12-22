@@ -3,6 +3,7 @@ package com.bigcart.core.designsystem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -98,6 +99,8 @@ object BcIcons {
     val arrow: ImageVector = Icons.AutoMirrored.Filled.ArrowForward
     val down: ImageVector = Icons.Default.KeyboardArrowDown
     val up: ImageVector = Icons.Default.KeyboardArrowUp
+    val previous: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft
+    val next: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
     val truck: ImageVector = Icons.Outlined.LocalShipping
     val store: ImageVector = Icons.Outlined.Storefront
     val warning: ImageVector = Icons.Outlined.WarningAmber

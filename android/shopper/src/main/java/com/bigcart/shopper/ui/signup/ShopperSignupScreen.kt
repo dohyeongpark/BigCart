@@ -24,13 +24,12 @@ import com.bigcart.shopper.device.rememberReceiptCameraState
 import com.bigcart.shopper.membership.CardStep
 import com.bigcart.shopper.ui.membership.CardCaptureActions
 import com.bigcart.shopper.ui.membership.CardCaptureContent
-import com.bigcart.shopper.ui.membership.MembershipDoneContent
 import com.bigcart.shopper.ui.membership.MembershipSendFailedContent
 import com.bigcart.shopper.ui.membership.MembershipSendingContent
 
 /**
  * 로그인 화면 "쇼퍼 지원하기" → 쇼퍼 회원가입. 카메라는 앱 안 촬영만 쓴다(갤러리 없음).
- * [onBack] 은 입력 화면에서 뒤로, [onFinished] 는 가입 신청 완료 뒤 로그인 화면으로.
+ * [onBack] 은 입력 화면에서 뒤로, [onFinished] 는 가입 신청이 끝나면 바로 로그인 화면으로.
  */
 @Composable
 fun ShopperSignupScreen(onBack: () -> Unit, onFinished: () -> Unit, vm: ShopperSignupViewModel = hiltViewModel()) {
@@ -43,9 +42,17 @@ fun ShopperSignupScreen(onBack: () -> Unit, onFinished: () -> Unit, vm: ShopperS
     LaunchedEffect(onCamera) { if (onCamera && !cameraGranted) permission.launch(Manifest.permission.CAMERA) }
     val camera = rememberReceiptCameraState()
 
-    // 시스템 뒤로와 상단 화살표가 같은 규칙을 따른다.
+    // 가입 신청이 끝나면 안내만 띄우고 바로 로그인 화면으로 간다.
+    LaunchedEffect(state.page) {
+        if (state.page == SignupPage.Completed) {
+            Toast.makeText(context, SIGNUP_DONE_MESSAGE, Toast.LENGTH_LONG).show()
+            onFinished()
+        }
+    }
+
+    // 시스템 뒤로와 상단 화살표가 같은 규칙을 따른다. 완료 뒤에는 위에서 이미 로그인으로 떠나는 중이다.
     val goBack: () -> Unit = {
-        if (!vm.back()) if (state.page == SignupPage.Completed) onFinished() else onBack()
+        if (!vm.back() && state.page != SignupPage.Completed) onBack()
     }
     BackHandler(onBack = goBack)
 
@@ -62,9 +69,7 @@ fun ShopperSignupScreen(onBack: () -> Unit, onFinished: () -> Unit, vm: ShopperS
             },
             onRequestPermission = { permission.launch(Manifest.permission.CAMERA) },
             onRead = vm::readCard, onRetake = vm::retake, onVerify = vm::verify,
-            onBackToForm = vm::backToForm,
             onRegister = vm::register, onReviewCard = vm::reviewCard,
-            onFinished = onFinished,
         ),
         cameraPreview = if (cameraGranted) { { ReceiptCameraPreview(camera, Modifier.fillMaxSize()) } } else null,
         cameraDenied = !cameraGranted,
@@ -89,10 +94,8 @@ class ShopperSignupActions(
     val onRead: () -> Unit = {},
     val onRetake: () -> Unit = {},
     val onVerify: () -> Unit = {},
-    val onBackToForm: () -> Unit = {},
     val onRegister: () -> Unit = {},
     val onReviewCard: () -> Unit = {},
-    val onFinished: () -> Unit = {},
 )
 
 /** 상태 없는 쇼퍼 회원가입 화면. [SignupState.page] 마다 시안의 한 화면을 그린다. */
@@ -111,23 +114,15 @@ fun ShopperSignupContent(
             CardCaptureActions(a.onBack, a.onTakePhoto, a.onRequestPermission, a.onRead, a.onRetake, a.onVerify),
             cameraPreview, cameraDenied,
         )
-        // 인증하기는 기기 안 확인이라 서버에 보낸 것처럼 쓰지 않는다. 사진은 가입하기 때 올라간다.
-        SignupPage.CardChecked -> MembershipDoneContent(
-            topTitle = "카드 확인 완료",
-            title = "카드 확인이 완료되었습니다.",
-            description = "이제 쇼퍼 가입 신청을 마칠 수 있어요.",
-            noticeTitle = "가입하면 사진을 제출해요",
-            noticeBody = "가입하기를 누르면 카드 사진이 관리자에게 전달돼요. 승인 상태는 가입 후 로그인하면 확인할 수 있어요.",
-            buttonLabel = "가입 정보로 돌아가기",
-            onBack = a.onBack, onDone = a.onBackToForm,
-        )
-        SignupPage.Registering -> state.verified?.let { MembershipSendingContent(it.card, a.onBack) } ?: SignupFormContent(state, a)
+        // 완료되면 바로 로그인으로 떠나므로, 화면이 바뀌는 동안 전송 화면을 그대로 둔다.
+        SignupPage.Registering, SignupPage.Completed -> state.verified?.let { MembershipSendingContent(it.card, a.onBack) } ?: SignupFormContent(state, a)
         is SignupPage.RegisterFailed -> state.verified
             ?.let { MembershipSendFailedContent(it.photo, it.card, page.message, a.onBack, onRetry = a.onRegister, onReview = a.onReviewCard) }
             ?: SignupFormContent(state, a)
-        SignupPage.Completed -> SignupCompletedContent(a.onBack, a.onFinished)
     }
 }
+
+private const val SIGNUP_DONE_MESSAGE = "쇼퍼 가입을 신청했어요. 관리자 승인 후 활동할 수 있어요."
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable

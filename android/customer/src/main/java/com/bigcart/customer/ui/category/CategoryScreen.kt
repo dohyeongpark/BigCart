@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,6 @@ import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.BcSearchBar
-import androidx.compose.runtime.saveable.rememberSaveable
 import com.bigcart.core.designsystem.CartIconButton
 import com.bigcart.core.designsystem.DetailTopAppBar
 import com.bigcart.core.designsystem.LoadingBox
@@ -102,8 +102,8 @@ class CategoryViewModel @Inject constructor(
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     fun select(category: String) {
-        // 같은 탭을 다시 고르면(화면 재진입 포함) 고른 하위 카테고리와 목록을 그대로 둔다.
-        if (_state.value.category == category && _state.value.products !is UiState.Error && _state.value.products !is UiState.Loading) return
+        // 같은 탭을 다시 고르면(화면 재진입 포함) 고른 하위 카테고리와 목록을 그대로 둔다. 받는 중이면 그 요청을 기다린다.
+        if (_state.value.category == category && loadJob != null && _state.value.products !is UiState.Error) return
         _state.update { it.copy(category = category, sub = null) }
         load()
     }
@@ -154,21 +154,24 @@ fun CategoryScreen(
     onProduct: (Long) -> Unit,
     vm: CategoryViewModel = hiltViewModel(),
     onCart: () -> Unit = {},
-    /** 홈 상품 검색에서 넘어온 검색어(시안 HomeSearchResult). */
-    initialQuery: String = "",
+    /** 검색 칸의 검색어. 다른 탭에 다녀와도 지운 검색어가 되살아나지 않게 탭을 가진 화면이 갖는다. */
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    /** 칩으로 고른 카테고리. 탭을 가진 화면이 기억했다가 돌아올 때 [initialCategory] 로 다시 준다. */
+    onCategoryChange: (String) -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(initialCategory) { vm.select(initialCategory) }
+    val selectCategory: (String) -> Unit = { vm.select(it); onCategoryChange(it) }
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("상품 둘러보기", onBack = null, actions = { CartIconButton(cartCount, onCart) })
         // 시안 12-21 CategoryAll·CatalogSearchResult: 위쪽 검색 칸. 지금 고른 카테고리의 상품을 이름으로 거른다.
-        var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
         BcSearchBar(
-            query, { query = it }, onSearch = {},
+            query, onQueryChange, onSearch = {},
             Modifier.padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp), placeholder = "상품 이름을 검색해 보세요",
         )
         // 카테고리가 23개라 칩 줄은 가로 스크롤. 홈에서 고른 카테고리가 화면 밖이면 그 칩까지 스크롤해 둔다.
@@ -178,9 +181,9 @@ fun CategoryScreen(
             chipState.scrollToItem(if (i < 0) 0 else i) // 0번은 "전체" 칩이라 i 번째면 바로 앞 칩부터 보인다
         }
         LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item { BcChip("전체", selected = s.category.isBlank(), onClick = { vm.select("") }) }
+            item { BcChip("전체", selected = s.category.isBlank(), onClick = { selectCategory("") }) }
             items(ProductVisual.categories) { (name, _) ->
-                BcChip(name, selected = s.category == name, onClick = { vm.select(name) })
+                BcChip(name, selected = s.category == name, onClick = { selectCategory(name) })
             }
         }
         // 상위 탭에 하위 카테고리가 2개 이상이면(예: 채소·과일 → 채소, 과일) 글자 탭으로 한 번 더 거른다.
@@ -208,31 +211,34 @@ fun CategoryScreen(
                     sort = s.sort, layout = s.layout,
                     onSort = vm::selectSort, onToggleLayout = vm::toggleLayout,
                 )
-                when (s.layout) {
-                    ProductLayout.List -> LazyColumn(
-                        contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
-                        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
-                    ) {
-                        items(shown, key = { it.id }) { item ->
-                            ProductCardList(
-                                name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
-                                art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
-                                onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
-                            )
+                // 다른 탭에 다녀오면 스크롤 위치를 되살리되, 카테고리나 검색어가 바뀌었으면 맨 위부터 보여 준다.
+                key(s.category, s.sub, query) {
+                    when (s.layout) {
+                        ProductLayout.List -> LazyColumn(
+                            contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
+                            verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                        ) {
+                            items(shown, key = { it.id }) { item ->
+                                ProductCardList(
+                                    name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
+                                    art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
+                                    onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
+                                )
+                            }
                         }
-                    }
-                    ProductLayout.Grid -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
-                        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
-                        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
-                    ) {
-                        gridItems(shown, key = { it.id }) { item ->
-                            ProductCardGrid(
-                                name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
-                                art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
-                                onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
-                            )
+                        ProductLayout.Grid -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
+                            horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                            verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                        ) {
+                            gridItems(shown, key = { it.id }) { item ->
+                                ProductCardGrid(
+                                    name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
+                                    art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
+                                    onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
+                                )
+                            }
                         }
                     }
                 }

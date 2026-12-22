@@ -69,9 +69,7 @@ class ShopperSignupScreenshotTest {
     @Test fun capture_notBack() =
         shot("capture_notBack", capture(CardStep.Unreadable(photo, MembershipCardVerifier.REASON_NOT_BACK)))
 
-    @Test fun card_checked() = shot("card_checked", SignupState(checked, verified, SignupPage.CardChecked))
     @Test fun register_sending() = shot("register_sending", SignupState(checked, verified, SignupPage.Registering))
     @Test fun register_failed() =
         shot("register_failed", SignupState(checked, verified, SignupPage.RegisterFailed("연결을 확인한 뒤 다시 시도해 주세요.")))
-    @Test fun signup_completed() = shot("signup_completed", SignupState(checked, verified, SignupPage.Completed))
 }
