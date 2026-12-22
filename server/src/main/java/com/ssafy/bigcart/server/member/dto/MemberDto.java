@@ -10,6 +10,7 @@ public class MemberDto {
     private String passwordHash;
     private String name;
     private String nickname;
+    private String profileImageUrl;
     private String phone;
     private String role;
     private int stampCount;
@@ -26,6 +27,8 @@ public class MemberDto {
     public void setName(String name) { this.name = name; }
     public String getNickname() { return nickname; }
     public void setNickname(String nickname) { this.nickname = nickname; }
+    public String getProfileImageUrl() { return profileImageUrl; }
+    public void setProfileImageUrl(String profileImageUrl) { this.profileImageUrl = profileImageUrl; }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
     public String getRole() { return role; }

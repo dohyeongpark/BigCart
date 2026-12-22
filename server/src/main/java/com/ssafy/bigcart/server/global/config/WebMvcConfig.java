@@ -9,12 +9,12 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** @LoginUser 해석기를 등록하고, 공개 업로드 폴더(영수증·배달 사진)를 /uploads 아래로 내려준다. */
+/** @LoginUser 해석기를 등록하고, 공개 업로드 폴더(배달·프로필 사진)를 /uploads 아래로 내려준다. */
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    /** 인증 없이 열리는 업로드 폴더(문 앞 배달 사진). 회원권 사진 폴더(membership)는 넣지 않는다. */
-    private static final List<String> PUBLIC_UPLOAD_FOLDERS = List.of("door");
+    /** 인증 없이 열리는 업로드 폴더(문 앞 배달 사진, 회원 프로필 사진). 회원권 사진 폴더(membership)는 넣지 않는다. */
+    private static final List<String> PUBLIC_UPLOAD_FOLDERS = List.of("door", "profile");
 
     private final LoginUserArgumentResolver loginUserArgumentResolver;
     private final String uploadDir;

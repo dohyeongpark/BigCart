@@ -11,6 +11,9 @@ public interface MemberMapper {
 
     MemberDto findById(@Param("id") long id);
 
+    /** 회원 행을 잠그고 읽는다. 같은 회원의 프로필 사진 변경이 겹쳐도 옛 사진 파일이 남지 않게 한다. */
+    MemberDto findByIdForUpdate(@Param("id") long id);
+
     boolean existsByEmail(@Param("email") String email);
 
     boolean existsByNickname(@Param("nickname") String nickname);
@@ -24,6 +27,9 @@ public interface MemberMapper {
     void updatePasswordHash(@Param("userId") long userId, @Param("passwordHash") String passwordHash);
 
     void updateNickname(@Param("userId") long userId, @Param("nickname") String nickname);
+
+    /** profileImageUrl 이 null 이면 사진을 없앤다. */
+    void updateProfileImageUrl(@Param("userId") long userId, @Param("profileImageUrl") String profileImageUrl);
 
     void updateFcmToken(@Param("userId") long userId, @Param("fcmToken") String fcmToken);
 

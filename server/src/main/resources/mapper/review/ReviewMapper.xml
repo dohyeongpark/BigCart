@@ -32,7 +32,8 @@
     <!-- 상품 상세의 최신 후기와 같은 모양이라 ProductMapper 의 reviewMap 을 쓴다.
          ORDER BY 는 ReviewSort 가 가진 절만 들어간다 (사용자 입력이 아니다) -->
     <select id="selectPage" resultMap="com.ssafy.bigcart.server.product.mapper.ProductMapper.reviewMap">
-        SELECT r.id, u.nickname AS author_nickname, u.name AS author_name, r.rating, r.content, r.created_at
+        SELECT r.id, u.nickname AS author_nickname, u.name AS author_name,
+               u.profile_image_url AS author_profile_image_url, r.rating, r.content, r.created_at
           FROM review r
           JOIN users u ON u.id = r.user_id
          WHERE r.product_id = #{productId}

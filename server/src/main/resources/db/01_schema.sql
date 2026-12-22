@@ -32,6 +32,7 @@ CREATE TABLE users (
   password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt 해시',
   name          VARCHAR(50)  NOT NULL,
   nickname      VARCHAR(20)  NULL COMMENT '앞뒤 공백을 뺀 2~20자. 없으면 후기 작성자를 가린 이름으로 보여준다',
+  profile_image_url VARCHAR(500) NULL COMMENT '프로필 사진 경로(/uploads/profile/파일명). 없으면 NULL',
   phone         VARCHAR(20)  NOT NULL,
   role          VARCHAR(20)  NOT NULL,
   stamp_count   INT          NOT NULL DEFAULT 0,
