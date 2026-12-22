@@ -1,7 +1,7 @@
 package com.ssafy.bigcart.server.membership.mapper;
 
 import com.ssafy.bigcart.server.membership.dto.MembershipRowDto;
-import com.ssafy.bigcart.server.membership.dto.ShopperDeviceDto;
+import com.ssafy.bigcart.server.notification.dto.PushDeviceDto;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -21,7 +21,7 @@ public interface MembershipMapper {
     MembershipRowDto selectLatestByUser(@Param("userId") long userId);
 
     /** 지금 주문을 맡을 수 있는 쇼퍼(최근 심사 행이 승인이고 만료 전)와 그 FCM 토큰. 토큰이 없는 쇼퍼는 뺀다. */
-    List<ShopperDeviceDto> selectApprovedShopperDevices();
+    List<PushDeviceDto> selectApprovedShopperDevices();
 
     void insert(@Param("userId") long userId, @Param("cardImageUrl") String cardImageUrl);
 

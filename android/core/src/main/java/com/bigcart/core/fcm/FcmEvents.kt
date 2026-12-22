@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 /**
  * FCM 데이터 메시지 type. 서버 NotificationType.fcmType 과 같다(2026-12-14 대조):
  * 상태 변경·자동 취소·매장 도착 → ORDER_STATUS_CHANGED, 담음·품절 → ITEM_STATUS_CHANGED, 회원권 결과 → NOTICE.
+ * SPLIT_ROOM_CHANGED 는 알림이 아니라 소분 방 목록이 바뀌었다는 신호다. 로그인한 고객 모두에게 제목 없이 온다.
  */
-enum class FcmType { ORDER_STATUS_CHANGED, ITEM_STATUS_CHANGED, NOTICE, UNKNOWN }
+enum class FcmType { ORDER_STATUS_CHANGED, ITEM_STATUS_CHANGED, NOTICE, SPLIT_ROOM_CHANGED, UNKNOWN }
 
 data class FcmEvent(
     val type: FcmType,
@@ -21,7 +22,7 @@ data class FcmEvent(
     val userId: Long? = null,
     /** 받는 회원의 안 읽은 알림 수(이 알림 포함). 알림함에 저장하지 않는 푸시면 null. */
     val unreadCount: Int? = null,
-    /** 소분 구매 방 번호. 있으면 소분 구매 주문의 알림이고, 누르면 그 방의 배달 과정 화면을 연다. */
+    /** 소분 구매 방 번호. 있으면 소분 구매 주문의 알림이고, 누르면 그 방의 배달 과정 화면을 연다. SPLIT_ROOM_CHANGED 면 바뀐 방이다. */
     val roomId: Long? = null,
 ) {
     /**
@@ -33,7 +34,7 @@ data class FcmEvent(
 
 /**
  * FCM data → 이벤트. 소분 구매도 일반 주문과 같은 type 을 쓰고 roomId 만 더 온다. 모르는 type 은 UNKNOWN.
- * 지금 서버는 roomId 를 보내지 않는다. 그때는 주문 상세가 splitRoom 을 보고 소분 구매 화면을 그린다. TODO(B-서버): roomId 추가.
+ * 지금 서버는 주문 알림에 roomId 를 보내지 않는다. 그때는 주문 상세가 splitRoom 을 보고 소분 구매 화면을 그린다. TODO(B-서버): roomId 추가.
  */
 fun fcmEventOf(data: Map<String, String>, fallbackTitle: String? = null, fallbackBody: String? = null) = FcmEvent(
     type = FcmType.entries.firstOrNull { it.name == data["type"] } ?: FcmType.UNKNOWN,
@@ -53,12 +54,17 @@ fun interface PushReceiver {
 /**
  * FCM 수신 → 화면 갱신 통로. 고객 주문 상세는 FCM 이 늦거나 빠질 때를 대비해 화면이 보이는 동안 10초 폴링도 한다(SCRUM-95).
  * 주문 상세 화면은 자기 orderId 이벤트가 오면, 목록·알림함·쇼퍼 인증 화면은 어떤 이벤트든 오면 재조회한다.
+ * 소분 방 신호는 대부분 남의 방 소식이라 [events] 에 넣지 않는다. 넣으면 방이 바뀔 때마다 모든 폰이 주문과 알림함까지 다시 받는다.
  */
 object FcmEventBus {
     private val _events = MutableSharedFlow<FcmEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<FcmEvent> = _events.asSharedFlow()
 
+    private val _splitRoomChanges = MutableSharedFlow<Long>(extraBufferCapacity = 16)
+    /** 만들어지거나 바뀌거나 없어진 소분 방 번호. */
+    val splitRoomChanges: SharedFlow<Long> = _splitRoomChanges.asSharedFlow()
+
     fun publish(event: FcmEvent) {
-        _events.tryEmit(event)
+        if (event.type == FcmType.SPLIT_ROOM_CHANGED) event.roomId?.let(_splitRoomChanges::tryEmit) else _events.tryEmit(event)
     }
 }

@@ -280,6 +280,8 @@ sequenceDiagram
 
 - 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼는 회원권 심사 결과(알림함 + FCM)와 새 주문(FCM 만)을 받는다.
 - 새 주문(`notifyNewOrder`)은 회원권 승인이 유효하고 FCM 토큰이 있는 쇼퍼 모두에게 간다. 소분 주문은 만들 때가 아니라 방이 다 찰 때 한 번 간다. 수락·고객 취소·자동 취소로 주문이 목록에서 빠지면 같은 쇼퍼들에게 제목 없는 FCM 을 보내 목록만 다시 불러오게 한다(`refreshAvailableOrders`).
+- 소분 방이 바뀌면(만들기·참여·수량 수정·나가기·삭제·자동 취소, 품절로 주문이 하나라도 취소될 때) FCM 토큰이 있는 고객 모두에게 제목 없는 FCM(`type: SPLIT_ROOM_CHANGED`, `roomId`)을 보내 방 목록과 방 상세를 다시 불러오게 한다(`refreshSplitRooms`). 알림함에는 남기지 않는다. 방이 한 번 바뀔 때 로그인한 고객 기기 수만큼 보내므로 계정이 적은 테스트 서버에 맞춘 방식이다.
+- FCM 우선순위는 두 가지다. 알림을 띄우는 메시지는 `FcmSender.send`(high), 알림을 띄우지 않는 소분 방 신호는 `FcmSender.sendSilent`(normal)로 보낸다. 알림 없는 메시지를 high 로 계속 보내면 FCM 이 그 기기의 우선순위를 낮추기 때문이다. 담음·수락 대기 목록 갱신은 제목이 없지만 아직 `send` 를 쓴다(`TODO:` 실제 FCM 으로 확인한 뒤 `sendSilent` 로 옮길지 정한다).
 - FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
 - 모든 FCM 에 받는 회원 번호 `userId` 를 넣는다. 로그아웃이나 토큰 등록이 서버에 닿지 못하면 앞 계정의 푸시가 계속 오는데, 앱은 지금 로그인한 회원 것이 아니면 버린다.
 - 알림함에 저장하는 FCM 에는 그 알림까지 센 안 읽은 알림 수 `unreadCount` 를 넣는다. 고객 앱이 앱 아이콘 숫자로 쓴다. 새 주문과 화면 갱신용 FCM 에는 없다.

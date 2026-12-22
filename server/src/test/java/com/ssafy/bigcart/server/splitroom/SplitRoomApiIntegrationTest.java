@@ -1,9 +1,11 @@
 package com.ssafy.bigcart.server.splitroom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
@@ -509,6 +511,23 @@ class SplitRoomApiIntegrationTest {
         assertClosed(roomId);
         assertThat(send(HttpMethod.GET, MINA, "/api/split-rooms", null)).hasStatusOk().bodyJson()
                 .extractingPath("$[*].id").asArray().doesNotContain((int) roomId);
+    }
+
+    @Test
+    void 다른_고객이_참여하면_토큰이_있는_고객에게만_방이_바뀌었다고_한_번_알린다() {
+        long roomId = newRoom();
+        jdbc.update("UPDATE users SET fcm_token = 'mina-device' WHERE id = ?", MINA);
+        try {
+            joined(JUN, roomId, 3);
+
+            // 제목이 없어 앱은 알림을 띄우지 않고 방 목록과 방 상세만 다시 불러온다
+            verify(fcmSender, after(500).times(1)).sendSilent("mina-device", Map.of("type", "SPLIT_ROOM_CHANGED",
+                    "roomId", String.valueOf(roomId), "userId", String.valueOf(MINA)));
+            verify(fcmSender, never()).sendSilent(argThat(token -> !"mina-device".equals(token)), any());
+            verify(fcmSender, never()).send(any(), argThat(data -> "SPLIT_ROOM_CHANGED".equals(data.get("type"))));
+        } finally {
+            jdbc.update("UPDATE users SET fcm_token = NULL WHERE id = ?", MINA);
+        }
     }
 
     // ---- 동시 요청 ----

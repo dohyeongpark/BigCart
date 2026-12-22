@@ -204,7 +204,7 @@ ALTER TABLE orders
 | 같은 클래스의 `accept`, `arrive`, `pick`, `soldOut`, `pay`, `depart` | 소분 주문이면 방 전체에 적용한다 |
 | 같은 클래스의 `doorDelivered` | 소분 주문이면 `addPickedQuantityToProducts` 를 부르지 않는다 |
 | 쇼퍼 주문 목록·상세 응답 | `deliveryDate`, `slotId`, `splitRoom {roomId, title, status, products: [{productId, productName, bundlePrice, bundleCount}], orders: [{orderId, customerName, items: [{productId, productName, quantity}], address, distanceFromStoreM, status}]}` 추가. 품절된 상품과 품절로 취소된 주문은 빠진다(모두 취소되면 주문은 남긴다). 상세의 `items` 와 금액은 연 주문이 아니라 방 전체의 것이다. 상품마다 1묶음이고 가격은 묶음 가격이다. `orders` 는 매장에서 가까운 순이고 `status` 는 방 전체의 주문 상태다. 소분 주문은 `slotId` 가 null 이다 |
-| 알림 | 소분 주문을 만들 때는 `notifyNewOrder` 를 부르지 않는다. 방이 다 차면 쇼퍼에게 한 번만 부르고 참여자에게도 알린다. 자동 취소도 참여자에게 알린다. 알림 `type` 은 새로 만들지 않고 `STATUS_CHANGED`, `AUTO_CANCELED` 를 쓴다 |
+| 알림 | 소분 주문을 만들 때는 `notifyNewOrder` 를 부르지 않는다. 방이 다 차면 쇼퍼에게 한 번만 부르고 참여자에게도 알린다. 자동 취소도 참여자에게 알린다. 알림 `type` 은 새로 만들지 않고 `STATUS_CHANGED`, `AUTO_CANCELED` 를 쓴다. 방이 바뀔 때마다(만들기·참여·수량 수정·나가기·삭제·자동 취소·품절 취소) 모든 고객 기기에 화면 갱신용 FCM `{type: SPLIT_ROOM_CHANGED, roomId}` 를 보낸다(2026-12-22 추가). 제목이 없고 알림함에 남지 않는다 |
 
 영수증 요약, 문 앞 사진, 스탬프, 후기는 그대로 둔다. 영수증 요약은 쇼퍼가 연 주문에만 기록된다.
 

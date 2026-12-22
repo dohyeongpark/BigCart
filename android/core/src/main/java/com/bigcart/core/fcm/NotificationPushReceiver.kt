@@ -28,6 +28,7 @@ class NotificationPushReceiver @Inject constructor(
         val session = runBlocking { tokenStore.currentSession() }
         if (session == null || !event.isFor(session)) return
         FcmEventBus.publish(event)
+        if (event.type == FcmType.SPLIT_ROOM_CHANGED) return // 남의 방 소식일 수 있어 알리지 않고 열린 화면만 다시 받는다.
         val title = event.title ?: return
         // 쇼퍼의 새 주문 푸시는 서버가 알림함에 저장하지 않아 안 읽은 수에 들어가지 않는다. 쇼퍼 알림은 합치지 않고 주문마다 따로 띄운다.
         val unreadCount = event.unreadCount.takeIf { session.role == Role.CUSTOMER }
