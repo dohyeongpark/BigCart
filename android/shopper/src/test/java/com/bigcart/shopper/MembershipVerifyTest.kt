@@ -60,9 +60,19 @@ class MembershipVerifyTest {
         assertEquals(MembershipCardType.BUSINESS, r.type)
     }
 
-    @Test fun `회원번호가 12자리가 아니면 거절한다`() {
+    @Test fun `회원번호 자리 수가 모자라면 거절한다`() {
         val bad = rows("본 카드는 대여가 되지 않습니다", "91234567 G 1", "김쇼퍼", "KOREA MEMBER")
         assertEquals(BackCheck.Rejected(MembershipCardVerifier.REASON_NO_NUMBER), MembershipCardVerifier.checkBack(bad, "김쇼퍼", null))
+    }
+
+    @Test fun `11자리 회원번호 카드도 통과하고 종류 글자를 읽는다`() {
+        // 실물 카드(2026-12-21 확인) 줄 순서: 11자리 번호·종류·가족 번호 → 한글 이름 → 영문 이름 → 바코드 숫자 → KOREA MEMBER SINCE
+        val card = rows("91234567801 G 2", "김쇼퍼", "KIM SHOPPER", "851", "KOREA MEMBER", "SINCE 2018/04")
+        val r = MembershipCardVerifier.checkBack(card, "김쇼퍼", null)
+        assertTrue(r.toString(), r is BackCheck.Ok)
+        val ok = r as BackCheck.Ok
+        assertEquals("●●●● ●●●● ●01", ok.memberNumber.masked)
+        assertEquals(MembershipCardType.GOLD_STAR, ok.type)
     }
 
     @Test fun `뒷면이 아니면 거절한다`() {
