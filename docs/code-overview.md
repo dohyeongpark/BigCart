@@ -226,6 +226,8 @@ flowchart TD
 | `fcm/FcmEvents.kt` | `FcmType`(주문 상태 변경·품목 상태 변경·공지), `FcmEvent`(`isFor()`: 지금 로그인한 회원 앞으로 온 푸시인지), `FcmEventBus`(SharedFlow) |
 | `fcm/BigCartMessagingService.kt` | FCM 수신 → 로그인한 회원 것이 아니면 버림 → `data["type"]` 분기 → 이벤트 버스 발행 + 알림 표시. 새 토큰은 서버에 등록 |
 | `fcm/AccountNotifier.kt` | 상단바 알림 표시·삭제. 고객 알림은 하나로 합쳐 안 읽은 수(앱 아이콘 숫자)를 넣고, 쇼퍼 알림은 주문마다 따로 띄운다 |
+| `fcm/NotificationChannels.kt` | 화면 맨 위 팝업으로 뜨는 주문 알림 채널(`order_popup`, 중요도 HIGH). FCM 알림과 쇼퍼 매장 도착 알림이 함께 쓴다 |
+| `fcm/PushBroadcast.kt` | 푸시를 앱 안 broadcast 로 전달. 화면이 받으면 배너(`designsystem/PushBanner.kt`), 받는 화면이 없으면 시스템 팝업 |
 | `util/NameMasker.kt` | 이름 마스킹("김민지" → "김*지" 형태) |
 | `AndroidManifest.xml` | INTERNET, POST_NOTIFICATIONS, FCM 서비스, 네트워크 보안 설정 |
 | `res/font/jua_regular.ttf` | 브랜드 글꼴 Jua (SIL OFL 1.1) |

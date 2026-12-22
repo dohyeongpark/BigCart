@@ -34,7 +34,7 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
     /**
      * @param unreadCount 앱 아이콘에 보일 안 읽은 알림 수. null 이면 합치지 않고 주문마다 따로 띄운다.
      * @param roomId 소분 구매 방 번호. 있으면 알림을 눌렀을 때 주문 상세 대신 그 방의 배달 과정을 연다.
-     * @param silent 소리 없이 띄운다. 방금 온 알림이 아닐 때 쓴다.
+     * @param silent 소리와 화면 위 팝업 없이 상단바에만 띄운다. 방금 온 알림이 아닐 때 쓴다.
      */
     fun show(title: String, body: String?, orderId: Long?, unreadCount: Int?, silent: Boolean = false, roomId: Long? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -44,13 +44,15 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
 
         val manager = NotificationManagerCompat.from(context)
         // setSilent(true) 는 알림을 묶음(group)에 넣는다. 묶인 알림은 홈 화면이 수를 다르게 셀 수 있어 소리 없는 채널을 따로 쓴다.
-        val channel = if (silent) {
-            NotificationChannel(CHANNEL_UNREAD, context.getString(R.string.fcm_channel_unread), NotificationManager.IMPORTANCE_LOW)
+        val channelId = if (silent) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_UNREAD, context.getString(R.string.fcm_channel_unread), NotificationManager.IMPORTANCE_LOW),
+            )
+            CHANNEL_UNREAD
         } else {
-            NotificationChannel(CHANNEL_ORDER, context.getString(R.string.fcm_channel_order), NotificationManager.IMPORTANCE_DEFAULT)
+            ensureOrderChannel(context)
         }
-        manager.createNotificationChannel(channel)
-        val notification = NotificationCompat.Builder(context, channel.id)
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info) // TODO: 앱 아이콘으로 교체
             .setContentTitle(title)
             .setContentText(body)
@@ -63,6 +65,16 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
             // 방 번호와 주문 번호가 같아도 서로 덮어쓰지 않게 소분 구매는 태그로 나눈다.
             roomId != null -> manager.notify(TAG_SPLIT_ROOM, roomId.toInt(), notification)
             else -> manager.notify((orderId ?: 0L).toInt(), notification)
+        }
+    }
+
+    /** 앱 배너를 눌러 확인한 알림을 상단바에서도 지운다. 번호는 [show] 와 같게 고른다. */
+    fun cancel(orderId: Long?, unreadCount: Int?, roomId: Long?) {
+        val manager = NotificationManagerCompat.from(context)
+        when {
+            unreadCount != null -> manager.cancel(INBOX_ID)
+            roomId != null -> manager.cancel(TAG_SPLIT_ROOM, roomId.toInt())
+            else -> manager.cancel((orderId ?: 0L).toInt())
         }
     }
 
@@ -87,7 +99,6 @@ class AccountNotifier @Inject constructor(@ApplicationContext private val contex
     }
 
     private companion object {
-        const val CHANNEL_ORDER = "order"
         const val CHANNEL_UNREAD = "unread"
         const val TAG_SPLIT_ROOM = "splitRoom"
 

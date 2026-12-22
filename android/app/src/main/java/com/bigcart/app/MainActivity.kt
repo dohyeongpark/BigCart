@@ -9,11 +9,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.bigcart.app.navigation.BigCartNavHost
@@ -22,10 +26,15 @@ import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
+import com.bigcart.core.designsystem.PushBannerHost
+import com.bigcart.core.fcm.AccountNotifier
 import com.bigcart.core.fcm.EXTRA_OPEN_ORDER
 import com.bigcart.core.fcm.EXTRA_OPEN_SPLIT_ROOM
+import com.bigcart.core.fcm.PushBannerData
+import com.bigcart.core.fcm.PushBannerReceiver
 import com.bigcart.shopper.device.EXTRA_OPEN_SHOPPER_ORDER
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /** 첫 실행 권한 흐름에서 권한 창 사이에 띄우는 앱 안내. */
 private enum class PermissionNotice { PreciseLocation, BackgroundLocation }
@@ -40,6 +49,17 @@ class MainActivity : ComponentActivity() {
 
     /** 소분 구매 알림을 눌러 들어왔을 때 배달 과정을 열 방. */
     private var openSplitRoom by mutableStateOf<Long?>(null)
+
+    /** 앱을 보고 있을 때 온 푸시. 화면 위쪽 배너로 보여 준다. */
+    private var pushBanner by mutableStateOf<PushBannerData?>(null)
+    private var pushBannerId by mutableIntStateOf(0)
+
+    private val pushReceiver = PushBannerReceiver {
+        pushBanner = it
+        pushBannerId++ // 같은 내용이 또 와도 새 배너로 띄운다
+    }
+
+    @Inject lateinit var notifier: AccountNotifier
 
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
@@ -67,13 +87,40 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             BigCartTheme {
-                BigCartNavHost(
-                    openOrder = openOrder, onOrderOpened = { openOrder = null },
-                    openSplitRoom = openSplitRoom, onSplitRoomOpened = { openSplitRoom = null },
-                )
+                Box {
+                    BigCartNavHost(
+                        openOrder = openOrder, onOrderOpened = { openOrder = null },
+                        openSplitRoom = openSplitRoom, onSplitRoomOpened = { openSplitRoom = null },
+                    )
+                    pushBanner?.let { push ->
+                        PushBannerHost(
+                            id = pushBannerId, title = push.title, body = push.body,
+                            onClick = { openPush(push) }, onDismiss = { pushBanner = null },
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
                 notice?.let { PermissionNoticeDialog(it) }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pushReceiver.register(this)
+    }
+
+    override fun onStop() {
+        unregisterReceiver(pushReceiver)
+        pushBanner = null // 나갔다 돌아왔을 때 지난 배너가 다시 보이지 않게. 알림은 상단바에 남아 있다.
+        super.onStop()
+    }
+
+    /** 배너를 누르면 상단바 알림을 눌렀을 때와 같은 화면을 연다. */
+    private fun openPush(push: PushBannerData) {
+        pushBanner = null
+        notifier.cancel(push.orderId, push.unreadCount, push.roomId)
+        if (push.roomId != null) openSplitRoom = push.roomId else openOrder = push.orderId
     }
 
     override fun onNewIntent(intent: Intent) {

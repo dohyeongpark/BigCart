@@ -2,8 +2,6 @@ package com.bigcart.shopper.device
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -23,8 +21,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
+import com.bigcart.core.fcm.ensureOrderChannel
 import com.bigcart.core.util.openMapSearch
-import com.bigcart.core.R as CoreR
 
 /*
  * F18 길 찾기(지도 앱 Intent)와 S02 매장 도착 감지(화면이 열려 있는 동안 위치 갱신 → 200m 안이면 알림).
@@ -72,17 +70,13 @@ const val EXTRA_OPEN_SHOPPER_ORDER = "com.bigcart.extra.OPEN_SHOPPER_ORDER"
  */
 fun notifyArrival(context: Context, orderId: Long, storeName: String) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !context.hasPermission(Manifest.permission.POST_NOTIFICATIONS)) return
-    val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    manager.createNotificationChannel(
-        NotificationChannel(ORDER_CHANNEL, context.getString(CoreR.string.fcm_channel_order), NotificationManager.IMPORTANCE_DEFAULT),
-    )
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         ?.putExtra(EXTRA_OPEN_SHOPPER_ORDER, orderId)
     val content = launch?.let {
         PendingIntent.getActivity(context, orderId.toInt(), it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
-    val notification = NotificationCompat.Builder(context, ORDER_CHANNEL)
+    val notification = NotificationCompat.Builder(context, ensureOrderChannel(context))
         .setSmallIcon(android.R.drawable.ic_dialog_map) // TODO: 앱 아이콘으로 교체
         .setContentTitle("매장에 도착했어요 · 장보기를 시작할까요?")
         .setContentText("$storeName · 주문 #$orderId")
@@ -91,9 +85,6 @@ fun notifyArrival(context: Context, orderId: Long, storeName: String) {
         .build()
     runCatching { NotificationManagerCompat.from(context).notify(ARRIVAL_NOTIFICATION_BASE + orderId.toInt(), notification) }
 }
-
-/** core 의 FCM 주문 알림 채널(AccountNotifier.CHANNEL_ORDER)과 같은 id. Firebase 클래스를 shopper 에 끌어오지 않으려고 값만 맞춘다. */
-private const val ORDER_CHANNEL = "order"
 
 /** FCM 알림 id(orderId)와 겹치지 않게 띄운다. */
 private const val ARRIVAL_NOTIFICATION_BASE = 700_000
