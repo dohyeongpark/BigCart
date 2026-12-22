@@ -1,7 +1,7 @@
 # 쇼퍼가 맡은 장보기를 본인에게 알림
 
 - Jira: 기록 없음 (관련: SCRUM-13 새 주문 알림, SCRUM-29 FCM 발송·알림함)
-- 커밋: 커밋 전 (브랜치 `feature/shopper-accept-push`)
+- 커밋: `56eac83` (브랜치 `feature/shopper-accept-push`)
 
 ## 배경
 
