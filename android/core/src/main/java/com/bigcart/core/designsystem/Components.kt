@@ -314,12 +314,12 @@ fun CartIconButton(count: Int, onClick: () -> Unit) {
 // ---------------- BottomNavigation (Role=Customer / Shopper) ----------------
 
 enum class CustomerTab(val label: String, val icon: ImageVector) {
-    Home("홈", BcIcons.home),
-    Category("카테고리", BcIcons.category),
-    AiShopping("AI 장보기", BcIcons.sparkle),
+    Home("홈", BcIcons.navHome),
+    Category("카테고리", BcIcons.navCategory),
+    AiShopping("AI 장보기", BcIcons.navAi),
     /** 피그마 2026-12-21: "주문내역" 탭 자리를 "소분 구매"가 대신한다. 주문내역은 마이 탭에서 연다. */
-    GroupBuy("소분 구매", BcIcons.box),
-    My("마이", BcIcons.person),
+    GroupBuy("소분 구매", BcIcons.navGroupBuy),
+    My("마이", BcIcons.navMy),
 }
 
 /** 피그마 BottomNavigation Role=Shopper. shopper 모듈 ShopperMainScreen 이 붙인다. */
@@ -360,8 +360,30 @@ private fun BottomNavContainer(content: @Composable androidx.compose.foundation.
 }
 
 @Composable
-fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) = BottomNavContainer {
-    CustomerTab.entries.forEach { tab -> BottomNavItem(tab.label, tab.icon, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
+fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) {
+    // 시안: 탭 바 네 변에 얇은 테두리. 시스템 내비게이션 영역은 테두리 밖에 둔다.
+    Row(
+        Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding().height(64.dp).border(1.dp, BcColor.Line),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CustomerTab.entries.forEach { tab -> CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
+    }
+}
+
+/** 고객 탭 하나. 선택하면 배경 없이 아이콘과 굵은 글자만 파란색이 된다. 눌러도 리플은 없다. */
+@Composable
+private fun CustomerNavItem(tab: CustomerTab, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val color = if (active) BcColor.Primary else BcColor.NeutralText
+    Column(
+        modifier.fillMaxHeight().clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick,
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterVertically),
+    ) {
+        Icon(tab.icon, null, modifier = Modifier.size(24.dp), tint = color)
+        Text(tab.label, style = if (active) BcType.caption11.copy(fontWeight = FontWeight.Bold) else BcType.caption11, color = color)
+    }
 }
 
 @Composable

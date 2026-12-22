@@ -258,6 +258,9 @@ class CustomerScreenshotTest {
     private fun homeVm(products: ProductRepository = Products(), cart: CartRepository = cartRepo(emptyList())) =
         HomeViewModel(products, StoreSelection(), cart, Orders(), Members())
 
+    /** 하단 탭 선택 모양(시안 update "01_소분구매_방목록"). */
+    @Test fun bottomNavigation_groupBuy() = shot("bottomNavigation_groupBuy") { WithTabs(CustomerTab.GroupBuy) {} }
+
     @Test fun home() = shot("home") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm()) } }
     @Test fun home_withCart() = shot("home_withCart") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(cart = cartRepo())) } }
     @Test fun home_loading() = shot("home_loading") { WithTabs(CustomerTab.Home) { HomeScreen({}, {}, {}, {}, {}, vm = homeVm(HangingProducts())) } }
