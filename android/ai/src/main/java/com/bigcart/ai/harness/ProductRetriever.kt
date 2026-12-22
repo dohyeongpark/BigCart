@@ -71,6 +71,11 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
     /** 이 단어(동의어 포함)가 정확히 맞는 상품. 요청 단어가 카탈로그에 있는지 볼 때 쓴다. */
     fun exactMatches(term: String): List<CatalogItem> = index.filter { rawScore(it, term, fuzzy = false) > 0 }.map { it.item }
 
+    fun findByName(pattern: Regex): Set<Long> = catalog.filter { pattern.containsMatchIn(it.name) }.map { it.id }.toSet()
+
+    /** 이름에 이 단어가 들어 있는 상품. */
+    fun nameMatches(term: String): List<CatalogItem> = index.filter { rawScore(it, term, fuzzy = false) >= 3.0 }.map { it.item }
+
     /** 여러 단어로 같이 찾았을 때 점수가 가장 높은 상품들(유사 추천의 기준 상품). */
     fun bestMatches(terms: List<String>): List<CatalogItem> {
         val scored = index.map { ix -> ix to terms.sumOf { termScore(ix, it) } }.filter { it.second > 0 }
@@ -93,8 +98,18 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
         // 사용자가 직접 쓴 상품 단어("두부")는 이름·태그가 맞는 상품이 있으면 카테고리만 맞는 상품(김치)은 뺀다.
         val strict = slot.origin == SlotOrigin.USER && slot.categories.isEmpty() && slot.queries.isNotEmpty() &&
             index.any { ix -> slot.queries.any { rawScore(ix, it, fuzzy = false) >= 2.0 } }
+        val matched = if (strict) index.filter { ix -> slot.queries.any { rawScore(ix, it, fuzzy = false) >= 2.0 } } else emptyList()
+        val foodOnly = matched.any { it.item.category != HOUSEHOLD }
+        // 이름이 맞는 상품이 많이 모인 카테고리를 앞에 둔다("치즈" 는 치즈 파스타보다 치즈, "새우" 는 새우 완탕보다 새우).
+        val heads = matched.filter { ix -> slot.queries.any { rawScore(ix, it, fuzzy = false) >= HEAD } }
+        val foodHead = heads.any { it.item.category != HOUSEHOLD }
+        val share = heads.groupingBy { it.item.category }.eachCount().mapValues { it.value.toDouble() / heads.size }
+        val shareWeight = if (heads.isEmpty()) 0.0 else slot.queries.maxOf(::idf)
         return index.asSequence()
             .filter { ix -> !strict || slot.queries.any { rawScore(ix, it, fuzzy = false) >= 2.0 } }
+            // "레몬" 에 레몬향 세제가 섞이지 않게: 먹거리가 맞으면 생활용품은 이름 끝이 맞을 때만, 먹거리 이름 끝이 맞으면 모두 뺀다.
+            .filter { ix -> ix.item.category != HOUSEHOLD || !foodHead }
+            .filter { ix -> !foodOnly || ix.item.category != HOUSEHOLD || slot.queries.any { rawScore(ix, it, fuzzy = false) >= HEAD } }
             .filter { slot.categories.isEmpty() || it.item.category in slot.categories }
             .filter { it.item.id !in exclude && it.item.id !in slot.excludeIds }
             .filter { maxPrice == null || it.item.price <= maxPrice }
@@ -104,7 +119,7 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
                 if (slot.queries.isEmpty() && slot.categories.isEmpty()) return@mapNotNull null
                 val c = 0.5 * ctx.count { t -> ix.keywords.any { it == t } }
                 val pop = ln(1.0 + ix.item.popularity.coerceAtLeast(0)) * 0.1
-                ix to (q + c + pop)
+                ix to (q + c + pop + (share[ix.item.category] ?: 0.0) * shareWeight)
             }
             .sortedWith(compareByDescending<Pair<Indexed, Double>> { it.second }.thenBy { it.first.item.price }.thenBy { it.first.item.id })
             .let(::diversify)
@@ -129,6 +144,10 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
     }
 
     companion object {
+        private const val HOUSEHOLD = "생활용품"
+        /** 이름의 낱말 끝이 맞은 점수. */
+        private const val HEAD = 3.5
+
         /** 입력 가드 어휘용(이전 API 유지). */
         fun tokenize(text: String): List<String> = KoreanText.tokenize(text)
     }

@@ -28,9 +28,20 @@ object KoreanText {
         val out = mutableListOf(token)
         PARTICLES.firstOrNull { token.length > it.length && token.endsWith(it) }?.let { out += token.dropLast(it.length) }
         // "딸기맛" → "딸기" (맛 상품이 따로 없으면 그 재료로 찾는다).
-        out.toList().forEach { w -> if (w.length >= 3 && w.endsWith("맛")) out += w.dropLast(1) }
+        // "참치류" → "참치" ("견과류" 는 원형이 먼저 맞는다).
+        out.toList().forEach { w -> if (w.length >= 3 && (w.endsWith("맛") || w.endsWith("류"))) out += w.dropLast(1) }
         return out.distinct()
     }
+
+    /**
+     * 붙여 쓴 요청 표현을 띄운다. "커피추천해줘" → "커피 추천해줘", "방어같은거" → "방어 같은거", "제철과일" → "제철 과일".
+     * "붉은 살 생선" 은 한 낱말로 붙인다.
+     */
+    fun spaceCues(text: String): String = text
+        .replace(Regex("""(?<=[가-힣A-Za-z])(?<!비)(?=추천)"""), " ")
+        .replace(Regex("""(?<=[가-힣A-Za-z])(?<!똑)(?=같은\s*(거|걸|것|게|종류|제품|상품)|비슷한)"""), " ")
+        .replace(Regex("""제철(?=음식|과일|채소|야채|해산물|수산물|생선|식재료|재료|먹거리)"""), "제철 ")
+        .replace(Regex("""(붉은|흰|등\s*푸른)\s*(살\s*)?생선""")) { it.value.replace(" ", "") }
 
     /** 공백 기준 원문 토큰(조사 그대로). 숫자로 시작하는 토큰(예산·인원)은 뺀다. */
     fun rawTokens(text: String): List<String> = text

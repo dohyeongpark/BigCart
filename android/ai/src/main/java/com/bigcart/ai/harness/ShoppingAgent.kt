@@ -16,14 +16,16 @@ import com.bigcart.ai.harness.ShoppingPlanner.Plan
 class ShoppingAgent(
     private val engine: LlmEngine,
     private val catalog: List<CatalogItem>,
+    /** 오늘의 달(1~12). "제철 음식" 추천에 쓴다. 기본은 기기 날짜. */
+    month: () -> Int = SeasonCalendar::currentMonth,
 ) {
     private val catalogById = catalog.associateBy { it.id }
     private val retriever = ProductRetriever(catalog)
-    private val planner = ShoppingPlanner(retriever)
+    private val planner = ShoppingPlanner(retriever, month)
     private val guard = InputGuard(
         catalog.flatMap { listOf(it.name, it.category) + it.keywords }.toSet() +
             ShoppingDictionary.substitutes.keys + ShoppingDictionary.pairings.flatMap { it.bases },
-        extraSignals = ShoppingDictionary.occasions.map { it.triggers } + ShoppingDictionary.PAIRING_CUE,
+        extraSignals = ShoppingDictionary.occasions.map { it.triggers } + ShoppingDictionary.PAIRING_CUE + SeasonCalendar.CUE,
     )
 
     // ---- 세션(기기 메모리) ----
@@ -69,7 +71,10 @@ class ShoppingAgent(
     }
 
     suspend fun run(request: String): Outcome {
-        val followUp = if (lastPlan != null) detectFollowUp(request) else null
+        // "방어 같은 다른 거" 처럼 새 상품을 말하면 직전 추천의 "다른 거" 가 아니라 새 요청이다.
+        val followUp = lastPlan?.let { last ->
+            detectFollowUp(request)?.takeUnless { it in setOf(FollowUp.MORE, FollowUp.RETRY) && namesNewProduct(request, last) }
+        }
 
         // ① 입력 가드 (후속 요청 "다른 거" 처럼 장보기 단어가 없는 짧은 말도 세션 안에서는 통과)
         val guarded = when (val g = guard.check(request, allowWithoutSignal = followUp != null, catalogHit = mentionsProduct(request))) {
@@ -122,7 +127,7 @@ class ShoppingAgent(
             lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
             return Outcome.Recommended(
                 candidates = emptyList(), source = RecommendationSource.RULE_BASED, constraints = constraints,
-                dropped = emptyList(), notices = notices(plan),
+                dropped = emptyList(), notices = if (followUp == FollowUp.MORE) emptyList() else notices(plan, hasItems = false),
                 emptyMessage = if (followUp == FollowUp.MORE || plan.kind == Kind.EXCLUDE_ONLY) MSG_NO_MORE else MSG_NOT_FOUND,
             )
         }
@@ -130,7 +135,7 @@ class ShoppingAgent(
         // ④ 후보표 → 모델 선택(실패하면 규칙 기반)
         val rows = buildTable(pools)
         val reasonOf = { slot: Slot -> reason(plan, slot) }
-        val modelSelection = if (engine.isAvailable()) selectWithModel(guarded.text, constraints, rows, reasonOf) else null
+        val modelSelection = if (engine.isAvailable()) selectWithModel(guarded.text, constraints, rows, hintOf(plan), reasonOf) else null
         val modelPicks = modelSelection?.picks
         val first = modelPicks ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
         // 예산이 남으면 펼친 부분을 채운다(최대 15개).
@@ -150,30 +155,51 @@ class ShoppingAgent(
             source = if (modelPicks != null) RecommendationSource.MODEL else RecommendationSource.RULE_BASED,
             constraints = constraints,
             dropped = validated.dropped,
-            notices = notices(plan),
+            notices = notices(plan, hasItems = validated.candidates.isNotEmpty()),
             emptyMessage = if (validated.candidates.isEmpty()) MSG_NOT_FOUND else null,
             basis = basisOf(pools, validated.candidates),
-            modelMessage = modelSelection?.message,
+            // 매장에 없는 상품을 골랐다고 말하면("방어를 골랐어요") 버리고 하네스 문구를 쓴다.
+            modelMessage = modelSelection?.message?.takeUnless { m ->
+                (plan.missing + plan.substituted.map { it.first }).any { it in m } && !Regex("비슷|대신|없").containsMatchIn(m)
+            },
         )
     }
 
     /** 요청에 상품 단어가 있는지("김치", "새우", "김"). 상품 이름만 입력해도 거절하지 않기 위해 쓴다. */
-    private fun mentionsProduct(text: String): Boolean = KoreanText.rawTokens(text).any { t ->
-        KoreanText.stems(t).any { s ->
-            s !in ShoppingDictionary.GENERIC_WORDS && (
-                s in ShoppingDictionary.COMMON_GOODS || s in ShoppingDictionary.substitutes ||
+    private fun mentionsProduct(text: String): Boolean = productWords(text).isNotEmpty()
+
+    private fun namesNewProduct(text: String, last: Plan): Boolean = productWords(text).any { w ->
+        last.slots.none { s -> s.label.contains(w) || w in s.queries || w in s.categories }
+    }
+
+    private fun productWords(text: String): List<String> = KoreanText.rawTokens(planner.normalize(text)).mapNotNull { t ->
+        val stems = KoreanText.stems(t)
+        if (stems.any { it in ShoppingDictionary.GENERIC_WORDS }) return@mapNotNull null
+        stems.firstOrNull { s ->
+            (
+                RelatedGoods.knows(s) || s in ShoppingDictionary.COMMON_GOODS || s in ShoppingDictionary.substitutes ||
                     ((s.length >= 2 || s in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.exactMatches(s).isNotEmpty())
                 )
         }
     }
 
-    private fun notices(plan: Plan): List<String> {
+    private fun notices(plan: Plan, hasItems: Boolean): List<String> {
         val out = mutableListOf<String>()
+        if (plan.kind == Kind.SEASON) {
+            out += if (hasItems) "${plan.title} 상품으로 골랐어요" else "${plan.title} 상품은 지금 매장에 없어요"
+        }
         if (plan.missing.isNotEmpty()) out += "${KoreanText.topic(plan.missing.joinToString(", "))} 매장 상품에 없어요"
         plan.substituted.groupBy({ it.second }, { it.first }).forEach { (label, words) ->
             out += "${KoreanText.topic(words.joinToString(", "))} 매장 상품에 없어서 ${KoreanText.ro(label)} 골랐어요"
         }
         return out
+    }
+
+    /** 모델에게 알려 줄 고르기 기준. 후보는 이미 앱이 좁혔고, 모델은 이유·답변을 이 기준에 맞춰 쓴다. */
+    private fun hintOf(plan: Plan): String? = when {
+        plan.kind == Kind.SEASON -> "후보는 모두 ${plan.title} 재료다."
+        plan.substituted.isNotEmpty() -> plan.substituted.joinToString(" ") { (word, label) -> "$word 상품은 매장에 없다. 대신 $label 후보에서 고른다." }
+        else -> null
     }
 
     /** 실제로 고른 상품이 속한 슬롯 라벨(우선순위 순, 최대 3개). */
@@ -220,11 +246,12 @@ class ShoppingAgent(
         request: String,
         constraints: Constraints,
         rows: List<PromptBuilder.Row>,
+        hint: String?,
         reasonOf: (Slot) -> String,
     ): ModelSelection? {
         val byNumber = rows.associateBy { it.number }
         val tableCatalog = rows.associate { it.item.id to it.item }
-        val user = PromptBuilder.selectUser(request, constraints, rows)
+        val user = PromptBuilder.selectUser(request, constraints, rows, hint)
         repeat(MAX_FORMAT_RETRIES) {
             val output = runCatching { engine.generate(PromptBuilder.SELECT_SYSTEM, user) }.getOrElse { return null }
             val selection = try {

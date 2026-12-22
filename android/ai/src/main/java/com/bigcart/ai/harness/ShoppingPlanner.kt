@@ -3,14 +3,17 @@ package com.bigcart.ai.harness
 /**
  * ② 장보기 계획(설계안 2-1, 2-1a). 요청 문장을 "채울 칸(슬롯)" 목록으로 바꾼다. 순수 Kotlin, 모델 호출 없음.
  *
- * 판단 순서: 제외("~빼고") → 유사("~비슷한", "~말고") → 어울림("~랑 어울리는", "~안주") → 상황 사전 → 상품 직접.
+ * 판단 순서: 제외("~빼고") → 유사("~비슷한", "~같은 거") → 제철 → 어울림("~랑 어울리는", "~안주") → 상황 사전 → 상품 직접.
  * - 사용자가 쓴 상품 단어는 USER 슬롯. 카탈로그에 없으면 [Plan.missing] 에 넣어 "없어요" 안내.
  * - 사전이 붙인 슬롯은 EXPANDED. 카탈로그에 없으면 검색 단계에서 조용히 빠진다.
  * - 슬롯이 하나도 없으면 [Plan.isEmpty] → 하네스가 LLM 계획 1회를 시도한다.
  */
-class ShoppingPlanner(private val retriever: ProductRetriever) {
+class ShoppingPlanner(
+    private val retriever: ProductRetriever,
+    private val month: () -> Int = SeasonCalendar::currentMonth,
+) {
 
-    enum class Kind { OCCASION, DIRECT, SIMILAR, PAIRING, EXCLUDE_ONLY, NONE }
+    enum class Kind { OCCASION, DIRECT, SIMILAR, PAIRING, SEASON, EXCLUDE_ONLY, NONE }
 
     data class Plan(
         val kind: Kind,
@@ -31,7 +34,29 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
     private data class Span(val start: Int, val end: Int)
     private data class Token(val text: String, val span: Span)
 
-    fun plan(text: String): Plan {
+    /**
+     * 붙여 쓴 말을 띄우고 "방어철인데" 를 정리한다. 다른 상품 단어가 있으면 배경 설명이라 빼고("방어철인데 방어 같은 거"),
+     * 없으면 그 상품을 물은 것으로 본다("딸기철인데 추천해줘" → "딸기 추천해줘").
+     */
+    fun normalize(raw: String): String {
+        val text = KoreanText.spaceCues(raw)
+        val m = IN_SEASON.findAll(text).firstOrNull { isKnownProduct(it.groupValues[1]) } ?: return text
+        val rest = text.removeRange(m.range)
+        val hasOther = TOKEN.findAll(rest).any { t -> KoreanText.stems(t.value).any { !isGeneric(it) && isKnownProduct(it) } }
+        return if (hasOther || SeasonCalendar.CUE.containsMatchIn(rest)) rest.trim() else text.replaceRange(m.range, m.groupValues[1])
+    }
+
+    private fun isKnownProduct(w: String) =
+        RelatedGoods.knows(w) || ((w.length >= 2 || w in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.nameMatches(w).isNotEmpty())
+
+    /** 이 단어로 뺄 상품("고기 빼고" 는 이름에 고기가 없는 등심·목심도). */
+    private fun idsOf(word: String): List<Long> =
+        (retriever.exactMatches(word) + RelatedGoods.types[word]?.let(::itemsOf).orEmpty()).map { it.id }
+
+    private fun itemsOf(d: ShoppingDictionary.SlotDef) = retriever.searchSlot(d.toSlot(), limit = 50)
+
+    fun plan(raw: String): Plan {
+        val text = normalize(raw)
         val tokens = TOKEN.findAll(text).map { Token(it.value, Span(it.range.first, it.range.last + 1)) }
             .filter { !it.text.first().isDigit() }.toList()
         val consumed = mutableListOf<Span>()
@@ -49,46 +74,68 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
             }
             consumed += Span(cueStart, seg.range.first + cue.range.last + 1)
         }
-        val excludeIds = excludeTerms.flatMap { retriever.exactMatches(it) }.map { it.id }.toSet()
+        val excludeIds = excludeTerms.flatMap(::idsOf).toSet()
 
         // 2) "X 말고 (다른) Y"
         MALGO.find(text)?.let { m ->
             val xTokens = tokens.filter { it.span.end <= m.range.first && !it.isConsumed() }
             val xTerms = xTokens.mapNotNull { productStem(it.text) }
             if (xTerms.isNotEmpty()) {
-                val xItems = xTerms.flatMap { retriever.exactMatches(it) }
+                val xItems = xTerms.flatMap(::idsOf)
                 consume(MALGO)
                 xTokens.forEach { consumed += it.span }
                 val rest = plan(text.substring(m.range.last + 1))
-                val allExcluded = excludeIds + xItems.map { it.id }
+                val allExcluded = excludeIds + xItems
                 if (!rest.isEmpty) return rest.copy(excludeIds = rest.excludeIds + allExcluded)
                 // "과일 말고 다른 거": 하네스가 직전 계획에서 X 를 빼서 다시 고른다.
                 return Plan(Kind.EXCLUDE_ONLY, null, emptyList(), excludeIds = allExcluded)
             }
         }
 
-        // 3) 유사: "X 랑 비슷한", "X 같은 거", "X 대신"
-        if (SIMILAR_CUE.containsMatchIn(text)) {
-            val baseTerms = tokens.filter { !it.isConsumed() && !isCueWord(it.text) }.mapNotNull { t ->
-                productStem(t.text)?.takeIf { retriever.exactMatches(it).isNotEmpty() }
-            }
-            val base = retriever.bestMatches(baseTerms)
-            if (base.isNotEmpty()) {
-                val top = base.first()
-                val queries = (KoreanText.rawTokens(top.name).filter { it.length >= 2 && it.none(Char::isDigit) } + top.keywords).distinct()
-                // "딸기 같은 거" 는 딸기 자체도 원하는 말이라 딸기를 먼저 보여 주고 같은 카테고리로 넓힌다.
+        // 3) 유사: "X 랑 비슷한", "X 같은 거", "X 대신". 바로 앞의 상품 단어가 기준이고, 나머지 단어는 아래 단계에서 따로 본다.
+        val similarSlots = mutableListOf<Slot>()
+        SIMILAR_CUE.find(text)?.let { cue ->
+            val baseTokens = tokens.filter { it.span.end <= cue.range.first && !it.isConsumed() }
+                .takeLastWhile { t -> !isSituation(t.text) && productStem(t.text)?.let { retriever.exactMatches(it).isNotEmpty() } == true }
+            val terms = baseTokens.mapNotNull { productStem(it.text) }.distinct()
+            if (terms.isNotEmpty()) {
+                // "딸기 같은 거" 는 딸기 자체도 원하는 말이라 딸기를 먼저 보여 주고 비슷한 상품으로 넓힌다.
                 // "비슷한 / 대신" 은 다른 상품을 원하는 말이라 기준 상품을 뺀다.
                 val includeBase = LIKE_CUE.containsMatchIn(text) && !OTHER_CUE.containsMatchIn(text)
-                val baseSlot = Slot(baseTerms.joinToString(" "), SlotOrigin.USER, queries = baseTerms, weight = 10)
-                val slot = Slot(
-                    label = "${baseTerms.joinToString(" ")} 비슷한 상품",
-                    origin = SlotOrigin.USER,
-                    categories = setOf(top.category),
-                    queries = queries,
-                    weight = 10,
-                    excludeIds = base.map { it.id }.toSet(),
+                val label = terms.joinToString(" ")
+                val base = retriever.bestMatches(terms)
+                val baseIds = (base + if (terms.size == 1) retriever.nameMatches(label) else emptyList()).map { it.id }.toSet()
+                if (includeBase) similarSlots += terms.map(::directSlot)
+                val family = terms.firstNotNullOfOrNull(RelatedGoods::familyOf)
+                val typed = terms.firstNotNullOfOrNull { RelatedGoods.types[it] }
+                if (family != null) {
+                    similarSlots += family.slots.map { Slot("$label · ${it.label}", SlotOrigin.USER, it.categories, it.queries, 10, baseIds) }
+                } else if (typed != null) {
+                    similarSlots += Slot("$label 비슷한 상품", SlotOrigin.USER, typed.categories, weight = 10, excludeIds = itemsOf(typed).map { it.id }.toSet())
+                } else {
+                    val top = base.first()
+                    val queries = (KoreanText.rawTokens(top.name).filter { it.length >= 2 && it.none(Char::isDigit) } + top.keywords).distinct()
+                    similarSlots += Slot("$label 비슷한 상품", SlotOrigin.USER, setOf(top.category), queries, 10, baseIds)
+                }
+                baseTokens.forEach { consumed += it.span }
+            }
+            consumed += Span(cue.range.first, cue.range.last + 1)
+        }
+
+        var seasonExclude: Set<Long> = emptySet()
+        // 3-1) 제철: 오늘의 달(또는 말한 달·계절) 재료. "제철 딸기" 처럼 상품을 직접 말하면 그 상품으로 찾는다.
+        if (similarSlots.isEmpty() && SeasonCalendar.CUE.containsMatchIn(text)) {
+            consume(SeasonCalendar.CUE)
+            consume(SEASON_GROUP)
+            val named = tokens.any { t -> !t.isConsumed() && !isSituation(t.text) && productStem(t.text)?.let(::isKnownProduct) == true }
+            val notSeasonal = retriever.findByName(SeasonCalendar.NOT_SEASONAL)
+            seasonExclude = notSeasonal
+            if (!named) {
+                val period = SeasonCalendar.periodOf(text, month())
+                return Plan(
+                    Kind.SEASON, period.label,
+                    SeasonCalendar.slots(period, SeasonCalendar.groupsOf(text), notSeasonal), excludeIds = excludeIds,
                 )
-                return Plan(Kind.SIMILAR, null, if (includeBase) listOf(baseSlot, slot) else listOf(slot), excludeIds = excludeIds)
             }
         }
 
@@ -118,9 +165,13 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
             }
         }
 
-        // 5) 상황 사전
+        // 5) 상황 사전. "카레 추천" 은 카레 상품을 원하는 말이라 재료 묶음으로 넓히지 않는다.
+        val asksProduct = RECOMMEND_CUE.containsMatchIn(text) && !COOK_CUE.containsMatchIn(text)
         val hits = ShoppingDictionary.occasions.filter { o ->
-            (kind != Kind.PAIRING || (o.label != "안주" && o.label !in pairingBases)) && o.triggers.containsMatchIn(text)
+            (kind != Kind.PAIRING || (o.label != "안주" && o.label !in pairingBases)) && o.triggers.findAll(text).any { m ->
+                // 이미 "X 같은 거" 로 읽은 단어("샐러드 같은 거")는 상황으로 다시 보지 않는다.
+                consumed.none { m.range.first < it.end && it.start <= m.range.last }
+            } && !(o.dish && asksProduct)
         }
         hits.forEach { consume(it.triggers) }
         val occasions = if (hits.any { !it.generic }) hits.filter { !it.generic } else hits
@@ -132,7 +183,6 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
             occasions.flatMap { it.slots }.sortedByDescending { it.weight }.distinctBy { it.label }
                 .forEach { slots += it.toSlot() }
         }
-        consume(SIMILAR_CUE)
 
         // 6) 상품 직접: 남은 단어 중 카탈로그에 있는 것은 USER 슬롯(맨 앞), 없는 상품 단어는 missing
         val userSlots = mutableListOf<Slot>()
@@ -143,13 +193,13 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
             // "먹을" 처럼 일반 단어면 조사를 뗀 "먹" 으로 검색하지 않는다(생수 "먹는샘물"이 끼어들던 문제).
             if (stems.any { isGeneric(it) }) return@forEach
             val found = stems.firstOrNull { s ->
-                (s.length >= 2 || s in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.exactMatches(s).isNotEmpty()
+                RelatedGoods.types[s]?.let { itemsOf(it).isNotEmpty() } == true || (s.length >= 2 || s in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.exactMatches(s).isNotEmpty()
             }
             if (found != null) {
-                // 카테고리 이름 그대로("과일", "간편식")면 그 카테고리 상품만. 이름에 "과일"이 든 건과일이 앞서지 않게.
-                val category = retriever.categories.firstOrNull { KoreanText.compact(it) == KoreanText.compact(found) }
-                val slot = if (category != null) Slot(found, SlotOrigin.USER, categories = setOf(category), weight = 10)
-                else Slot(found, SlotOrigin.USER, queries = listOf(found), weight = 10)
+                val direct = directSlot(found)
+                // "제철 딸기" 는 수입·냉동을 뺀다. 그러면 남는 게 없는 상품(노르웨이 고등어)은 그대로 둔다.
+                val seasonal = direct.copy(excludeIds = seasonExclude)
+                val slot = if (seasonExclude.isNotEmpty() && retriever.searchSlot(seasonal, limit = 1).isNotEmpty()) seasonal else direct
                 if (userSlots.none { it.label == found }) userSlots += slot
             } else {
                 val word = productStem(t.text) ?: return@forEach
@@ -158,23 +208,56 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
                 if (sub != null) {
                     if (substituted.none { it.first == word }) substituted += word to sub.label
                     if (userSlots.none { it.label == sub.label }) userSlots += Slot(sub.label, SlotOrigin.USER, sub.categories, sub.queries, sub.weight)
+                    return@forEach
+                }
+                // 매장에 없으면 비슷한 상품 묶음에서 찾는다("방어" → 연어·고등어·참치).
+                val family = RelatedGoods.familyOf(word)
+                val related = family?.slots.orEmpty().filter { itemsOf(it).isNotEmpty() }
+                if (family != null && related.isNotEmpty()) {
+                    if (substituted.none { it.first == word }) substituted += word to family.label
+                    related.forEach { d ->
+                        if (userSlots.none { it.label == d.label }) userSlots += Slot(d.label, SlotOrigin.USER, d.categories, d.queries, d.weight)
+                    }
                 } else if (word !in missing) {
                     missing += word
                 }
             }
         }
+        // "고등어 추천" 처럼 맞는 상품이 한두 개뿐이면 비슷한 상품 묶음까지만 넓힌다(묶음이 없으면 채우지 않는다).
+        if (kind == Kind.NONE && similarSlots.isEmpty() && seasonExclude.isEmpty() && substituted.isEmpty() && userSlots.size == 1 && RECOMMEND_CUE.containsMatchIn(text)) {
+            val only = userSlots.single()
+            val hits = retriever.searchSlot(only, limit = MIN_DIRECT)
+            if (hits.size < MIN_DIRECT) {
+                val ids = hits.map { it.id }.toSet()
+                RelatedGoods.familyOf(only.label)?.slots.orEmpty().forEach { d ->
+                    userSlots += Slot(d.label, SlotOrigin.USER, d.categories, d.queries, d.weight, ids)
+                }
+            }
+        }
+        if (similarSlots.isNotEmpty() && kind == Kind.NONE) kind = Kind.SIMILAR
         if (userSlots.isNotEmpty() && kind == Kind.NONE) kind = Kind.DIRECT
 
         return Plan(
-            kind = if (userSlots.isEmpty() && slots.isEmpty()) Kind.NONE else kind,
+            kind = if (similarSlots.isEmpty() && userSlots.isEmpty() && slots.isEmpty()) Kind.NONE else kind,
             title = titles.joinToString(" · ").ifBlank { null },
-            slots = userSlots + slots,
+            slots = similarSlots + userSlots + slots,
             context = context.distinct(),
             missing = missing,
             excludeIds = excludeIds,
             substituted = substituted,
         )
     }
+
+    /** 카탈로그에 있는 상품 단어의 칸. 종류 이름은 정해 둔 칸, 카테고리 이름이면 그 카테고리, 나머지는 이름·태그 검색. */
+    private fun directSlot(word: String): Slot {
+        RelatedGoods.types[word]?.takeIf { itemsOf(it).isNotEmpty() }?.let { return Slot(word, SlotOrigin.USER, it.categories, it.queries, 10) }
+        // "과일", "간편식" 이면 그 카테고리 상품만. 이름에 "과일"이 든 건과일이 앞서지 않게.
+        val category = retriever.categories.firstOrNull { KoreanText.compact(it) == KoreanText.compact(word) }
+        return if (category != null) Slot(word, SlotOrigin.USER, categories = setOf(category), weight = 10)
+        else Slot(word, SlotOrigin.USER, queries = listOf(word), weight = 10)
+    }
+
+    private fun isSituation(word: String) = ShoppingDictionary.occasions.any { !it.dish && it.triggers.containsMatchIn(word) && retriever.nameMatches(word).isEmpty() }
 
     /**
      * LLM 계획 결과를 슬롯으로 바꾼다. 카테고리는 실제 카탈로그에 있는 것만 남기고, 검색어는 모든 슬롯의 점수에 쓴다.
@@ -201,22 +284,32 @@ class ShoppingPlanner(private val retriever: ProductRetriever) {
         if (NOT_PRODUCT.matches(s) || NOT_PRODUCT.matches(token)) return null
         if (s.length == 1 && s !in ShoppingDictionary.SINGLE_CHAR_GOODS) return null
         if (VERB_ENDING.containsMatchIn(token) && retriever.exactMatches(s).isEmpty()) return null
+        // "시원한", "기름진" 같은 꾸미는 말은 상품이 아니다.
+        if (ADJECTIVE.containsMatchIn(token) && !isKnownProduct(s) && retriever.exactMatches(s).isEmpty()) return null
         if (GENERIC_PREFIX.any { s.startsWith(it) }) return null
         return s
     }
 
     private fun isGeneric(word: String) = word in ShoppingDictionary.GENERIC_WORDS
-    private fun isCueWord(word: String) = SIMILAR_CUE.containsMatchIn(word)
 
     companion object {
         const val MAX_MODEL_SLOTS = 6
+        /** "ㅇㅇ 추천" 에 맞는 상품이 이보다 적으면 비슷한 상품 묶음으로 넓힌다. */
+        const val MIN_DIRECT = 3
+
+        /** "방어철인데", "굴철이라". "제철" 은 앞 단어가 상품이 아니라 걸리지 않는다. */
+        private val IN_SEASON = Regex("""(?<![가-힣])([가-힣]{1,5})\s?철(인데|이라서|이라|이니까|이니|이고|이면|이야|엔|에|이)?(?![가-힣])""")
+        private val SEASON_GROUP = Regex("""과일|채소|야채|해산물|수산물|생선|해물""")
+        private val RECOMMEND_CUE = Regex("""추천|골라|보여|알려""")
+        private val COOK_CUE = Regex("""재료|만들|만드|해\s*먹|요리|굽|구워|끓|거리|준비|파티|먹고""")
+        private val ADJECTIVE = Regex("""(한|진|운|은|픈|로운)$""")
 
         private val TOKEN = Regex("""[\p{L}\p{N}]+""")
         private val SEGMENT = Regex("""[^,.!?\n]+""")
         private val EXCLUDE_CUE = Regex("""빼고|빼줘|제외|없이|안\s*들어간|들어간\s*(건|거|것)\s*(빼|말고)""")
         private val MALGO = Regex("""말고""")
-        private val SIMILAR_CUE = Regex("""비슷한|비슷하게|비슷한\s*거|유사한|같은\s*(거|걸|것|종류|제품|상품)|대신""")
-        private val LIKE_CUE = Regex("""같은\s*(거|걸|것|종류|제품|상품)""")
+        private val SIMILAR_CUE = Regex("""비슷한|비슷하게|비슷한\s*거|유사한|같은(?=\s|$)|같은\s*(다른\s*)?(거|걸|것|게|종류|제품|상품)|대신""")
+        private val LIKE_CUE = Regex("""같은""")
         private val OTHER_CUE = Regex("""비슷|유사|대신|다른""")
         private val ALSO_BASE = Regex("""도\s*(같이|함께|담아|넣어|추가)""")
         private val NOT_PRODUCT = Regex("""[일이삼사오육칠팔구십백천만\d,.]+(원|만원|천원|명|인|일|박|주|개월|달|개|분|인분|kg|g)?(으로|에|이|은|는|도)?""")
