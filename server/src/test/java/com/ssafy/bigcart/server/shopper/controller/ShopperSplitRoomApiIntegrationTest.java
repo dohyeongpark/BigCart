@@ -272,6 +272,24 @@ class ShopperSplitRoomApiIntegrationTest {
     }
 
     @Test
+    void 같은_고객의_주문_두_건을_두_쇼퍼가_동시에_문_앞_완료해도_둘_다_끝나고_스탬프가_2개다() throws Exception {
+        long otherShopper = insertApprovedShopper();
+        long first = insertOrder(insertRoom("FULL"), 30);
+        long second = insertOrder(insertRoom("FULL"), 30);
+        long customer = jdbc.queryForObject("SELECT customer_id FROM orders WHERE id = ?", Long.class, first);
+        jdbc.update("UPDATE orders SET status = 'DELIVERING', shopper_id = ? WHERE id = ?", SHOPPER, first);
+        jdbc.update("UPDATE orders SET status = 'DELIVERING', shopper_id = ?, customer_id = ? WHERE id = ?",
+                otherShopper, customer, second);
+
+        List<MvcTestResult> results = sendWhileLocked("users", customer,
+                () -> doorDelivered(SHOPPER, first), () -> doorDelivered(otherShopper, second));
+
+        assertThat(results).allSatisfy(result -> assertThat(result).hasStatusOk());
+        assertThat(jdbc.queryForObject("SELECT stamp_count FROM users WHERE id = ?", Integer.class, customer))
+                .isEqualTo(2);
+    }
+
+    @Test
     void 고객의_일반_주문이_배달_완료되는_순간에_같은_상품의_방에_참여해도_둘_다_된다() throws Exception {
         long normal = insertOrder(null, 1);
         jdbc.update("UPDATE orders SET status = 'DELIVERING', shopper_id = ? WHERE id = ?", SHOPPER, normal);
