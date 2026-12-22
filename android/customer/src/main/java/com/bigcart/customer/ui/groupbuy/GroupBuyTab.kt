@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -282,7 +281,7 @@ class GroupBuyViewModel @Inject constructor(
         requote(roomId, start)
     }
 
-    /** −, + 버튼 또는 직접 적은 수량. [q] 가 0 이면 그 상품은 사지 않는다(상품이 하나인 방에서는 칸을 비운 상태라 담기·확인 버튼이 꺼진다). */
+    /** [q] 가 0 이면 그 상품은 사지 않는다. */
     fun setQuantity(productId: Long, q: Int) {
         val roomId = when (val page = _state.value.page) {
             is GroupBuyPage.Quantity -> page.roomId
@@ -497,8 +496,7 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>?, a: GroupBuyActi
         else -> null
     }
     val room = roomId?.let { id -> rooms?.firstOrNull { it.id == id } }
-    // 키보드가 열리면 아래 버튼까지 키보드 위로 올린다.
-    Box(Modifier.fillMaxSize().background(BcColor.Background).imePadding()) {
+    Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
             DetailTopAppBar(title, a.onBack, actions = { CartIconButton(cartCount, a.onCart) }, titleColor = BcColor.Navy)
             if (page == GroupBuyPage.Pick) PickProducts(s, a, Modifier.weight(1f))
@@ -802,7 +800,7 @@ private fun ColumnScope.EditQuantityBody(room: SplitRoom, s: GroupBuyUiState, a:
         room.items.singleOrNull()?.let { SplitInfoLine("소분 단가", "${it.product.unitPrice.toWon()} / 개") }
         SplitInfoLine("상품 금액", s.quote?.itemsAmount?.toWon().orEmpty())
     }
-    if (s.quantities.isEmpty() && room.minQuantity == 0) Text("모두 빼려면 방 상세에서 [참여 취소]를 눌러 주세요.", style = BcType.caption12, color = BcColor.ErrorText)
+    if (s.quantities.isEmpty()) Text("모두 빼려면 방 상세에서 [참여 취소]를 눌러 주세요.", style = BcType.caption12, color = BcColor.ErrorText)
     Text("확인 후에만 내 수량이 바뀌어요.", style = BcType.caption12, color = BcColor.Sub)
 }
 
@@ -940,10 +938,6 @@ private fun DuoDetailPreview() = ManagePreview(joinedDuo, GroupBuyPage.Detail(3)
 @Preview(showBackground = true, heightDp = 1000, name = "상품 2개 방 · 내 수량 수정")
 @Composable
 private fun DuoEditPreview() = ManagePreview(joinedDuo, GroupBuyPage.EditQuantity(3), FakeGroupBuyData.quote(joinedDuo, mapOf(9001L to 1)))
-
-@Preview(showBackground = true, heightDp = 800, name = "내 수량 수정 · 칸을 비움")
-@Composable
-private fun EditQuantityEmptyPreview() = ManagePreview(joinedRoom, GroupBuyPage.EditQuantity(1))
 
 @Preview(showBackground = true, name = "방 삭제 확인")
 @Composable

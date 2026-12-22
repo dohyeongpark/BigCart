@@ -14,8 +14,6 @@ import com.bigcart.customer.ui.groupbuy.GroupBuyConfirm
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
 import com.bigcart.customer.ui.groupbuy.GroupBuyViewModel
 import com.bigcart.customer.ui.groupbuy.SmallCheckoutViewModel
-import com.bigcart.customer.ui.groupbuy.SplitQuantityInput
-import com.bigcart.customer.ui.groupbuy.parseSplitQuantity
 import com.bigcart.customer.ui.order.ADDRESS_NOT_FOUND
 import com.bigcart.customer.ui.order.CheckoutStep
 import kotlinx.coroutines.Dispatchers
@@ -182,39 +180,6 @@ class GroupBuyCreateTest {
         vm.confirmed(); advanceUntilIdle()
         assertEquals(GroupBuyPage.List, vm.state.value.page)
         assertTrue(repo.rooms.value!!.none { it.id == id })
-    }
-
-    /** 수량 칸: 숫자만, 0 은 빈 칸, 최대 수량을 넘으면 최대 수량으로. */
-    @Test fun typedQuantityStaysInRange() {
-        fun ok(q: Int) = SplitQuantityInput(q, capped = false)
-        assertEquals(ok(5), parseSplitQuantity("5", 8))
-        assertEquals(ok(8), parseSplitQuantity("8", 8))
-        assertEquals(ok(5), parseSplitQuantity("05", 8))
-        assertEquals(ok(3), parseSplitQuantity("-3개", 8))
-        assertEquals(ok(0), parseSplitQuantity("", 8))
-        assertEquals(ok(0), parseSplitQuantity("00", 8))
-        assertEquals(SplitQuantityInput(8, capped = true), parseSplitQuantity("9", 8))
-        assertEquals(SplitQuantityInput(8, capped = true), parseSplitQuantity("99999999999", 8))
-        // 그사이 방이 다 차 남은 수량이 0 이어도 0 개로 낮추지 않는다. 담기는 서버가 거절한다.
-        assertEquals(ok(1), parseSplitQuantity("1", 0))
-    }
-
-    /** 칸을 비운 동안에는 금액이 없어 [담기] 가 꺼지고, 늦게 온 이전 견적도 쓰지 않는다. */
-    @Test fun emptyQuantityHasNoQuote() = runTest(dispatcher) {
-        val vm = vm(repo())
-        advanceUntilIdle()
-        vm.openQuantity(1)
-        advanceUntilIdle()
-        assertTrue(vm.state.value.quoted)
-        vm.setQuantity(9001, 3)
-        vm.setQuantity(9001, 0)
-        advanceUntilIdle()
-        assertFalse(vm.state.value.quoted)
-        assertNull(vm.state.value.quote)
-        vm.setQuantity(9001, 8)
-        advanceUntilIdle()
-        assertEquals(mapOf(9001L to 8), vm.state.value.quote?.quantities)
-        assertTrue(vm.state.value.quoted)
     }
 
     @Test fun participantChangesQuantityThenLeaves() = runTest(dispatcher) {

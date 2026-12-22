@@ -109,8 +109,7 @@ fun CustomerMainScreen(
                     AiShoppingRoute(onBack = null, onGoCart = onCart)
                 }
                 // 시스템 내비게이션 바 여백은 하단 탭이 이미 넣었다. 여기서 빼지 않으면 방 상세 버튼 아래에 한 번 더 들어간다.
-                // 키보드가 열렸을 때는 AI 탭처럼 하단 탭 높이도 뺀다.
-                CustomerTab.GroupBuy -> Box(Modifier.consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(WindowInsets(bottom = bottomNavHeight))) {
+                CustomerTab.GroupBuy -> Box(Modifier.consumeWindowInsets(WindowInsets.navigationBars)) {
                     GroupBuyTab(
                         onSmallCart = onSmallCart,
                         onCart = onCart,
