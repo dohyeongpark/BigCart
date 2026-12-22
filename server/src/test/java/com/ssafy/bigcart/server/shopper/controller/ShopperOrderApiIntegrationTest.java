@@ -288,6 +288,10 @@ class ShopperOrderApiIntegrationTest {
                 .satisfies(r -> assertThat(r.getResponse().getContentAsString()).contains("ORDER_ALREADY_ASSIGNED"));
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM order_status_history WHERE order_id = ?", Integer.class, orderId)).isEqualTo(1);
+        // 배정 알림은 주문을 맡은 쇼퍼만 받는다
+        long winner = jdbc.queryForObject("SELECT shopper_id FROM orders WHERE id = ?", Long.class, orderId);
+        assertThat(jdbc.queryForList("SELECT user_id FROM notification WHERE order_id = ? AND title LIKE '%장보기를 맡았어요'",
+                Long.class, orderId)).containsExactly(winner);
     }
 
     @Test

@@ -186,6 +186,11 @@ class ShopperSplitRoomApiIntegrationTest {
         assertThat(get(SHOPPER, "/api/shopper/orders/available"))
                 .hasStatusOk().bodyJson().extractingPath("$[*].id").asArray()
                 .doesNotContainAnyElementsOf(ints(orders));
+        // 방의 주문이 셋이어도 쇼퍼에게는 연 주문으로 한 번만 알린다
+        assertThat(jdbc.queryForList("SELECT CONCAT(n.order_id, ' ', n.title, ' / ', n.body) FROM notification n "
+                + "JOIN orders o ON o.id = n.order_id WHERE o.split_room_id = ? AND n.user_id = ?",
+                String.class, room, SHOPPER)).containsExactly(opened + " 소분 구매 장보기를 맡았어요 / "
+                + "코스트코 대구점 · 농심 신라면 120g x 30개 · 배송지 3곳 · 나에게 배정됐어요");
         assertThat(get(SHOPPER, "/api/shopper/orders"))
                 .hasStatusOk().bodyJson().extractingPath("$[?(@.splitRoom.roomId == " + room + ")].id").asArray()
                 .containsExactlyInAnyOrderElementsOf(ints(orders));
