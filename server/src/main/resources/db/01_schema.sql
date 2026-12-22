@@ -111,7 +111,36 @@ CREATE TABLE product (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 6. 주문
+-- 6. 소분 구매 방 (상품 한 묶음을 여러 고객이 낱개로 나눠 산다)
+--    상태: OPEN(모집 중) -> FULL(다 참), 또는 CANCELED(삭제, 마감까지 안 참, 쇼퍼 없음, 품절)
+--    가격과 낱개 수는 방을 만든 때의 값을 복사한다. 모인 수량과 참여 인원은 저장하지 않고
+--    취소되지 않은 orders 에서 센다(이 행을 잠근 동안에는 바뀌지 않는다).
+-- ---------------------------------------------------------------------
+CREATE TABLE split_room (
+  id            BIGINT      NOT NULL AUTO_INCREMENT,
+  store_id      BIGINT      NOT NULL,
+  product_id    BIGINT      NOT NULL,
+  host_id       BIGINT      NOT NULL COMMENT '방장(방을 만든 고객)',
+  title         VARCHAR(30) NOT NULL,
+  bundle_price  INT         NOT NULL COMMENT '방을 만든 때의 묶음 가격',
+  total_count   INT         NOT NULL COMMENT '방을 만든 때의 product.share_unit_count',
+  unit_price    INT         NOT NULL COMMENT '묶음 가격 ÷ 낱개 수, 100원 단위로 올림',
+  status        VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+  delivery_date DATE        NOT NULL COMMENT '배송하는 토요일',
+  closes_at     DATETIME    NOT NULL COMMENT '모집 마감. 배송일 0시(금요일 밤 12시)',
+  created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_split_room_status (status, delivery_date),
+  CONSTRAINT fk_split_room_store   FOREIGN KEY (store_id)   REFERENCES store (id),
+  CONSTRAINT fk_split_room_product FOREIGN KEY (product_id) REFERENCES product (id),
+  CONSTRAINT fk_split_room_host    FOREIGN KEY (host_id)    REFERENCES users (id),
+  CONSTRAINT ck_split_room_status  CHECK (status IN ('OPEN', 'FULL', 'CANCELED')),
+  CONSTRAINT ck_split_room_amounts CHECK (total_count >= 2 AND bundle_price > 0 AND unit_price > 0)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 7. 주문
 --    상태: PLACED -> ASSIGNED -> SHOPPING -> PAID -> DELIVERING -> COMPLETED, 또는 CANCELED
 --    fee_rate / discount_rate / surcharge_applied 는 주문 시점 값을 복사해 둔다.
 -- ---------------------------------------------------------------------
@@ -120,11 +149,14 @@ CREATE TABLE orders (
   customer_id         BIGINT        NOT NULL,
   shopper_id          BIGINT        NULL,
   store_id            BIGINT        NOT NULL,
+  split_room_id       BIGINT        NULL     COMMENT '소분 주문이면 방 id, 일반 주문은 NULL',
   status              VARCHAR(20)   NOT NULL DEFAULT 'PLACED',
   address             VARCHAR(255)  NOT NULL COMMENT '문 앞 배송 주소 (수령 방식은 문 앞 배송 하나)',
   address_lat         DECIMAL(10,7) NOT NULL,
   address_lng         DECIMAL(10,7) NOT NULL,
   request_note        VARCHAR(255)  NULL     COMMENT '고객 요청 사항 (쇼퍼 화면에 표시)',
+  delivery_date       DATE          NULL     COMMENT '배송 날짜. 앱이 보내기 전의 일반 주문은 NULL',
+  delivery_slot       VARCHAR(10)   NULL     COMMENT '배송 시간대. 예: 14-16. 소분 주문은 NULL',
   fee_rate            DECIMAL(4,3)  NOT NULL COMMENT '예: 0.100',
   discount_rate       DECIMAL(4,3)  NOT NULL DEFAULT 0.000 COMMENT '등급별 수수료 할인율',
   surcharge_applied   BOOLEAN       NOT NULL DEFAULT FALSE,
@@ -150,9 +182,16 @@ CREATE TABLE orders (
   CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES users (id),
   CONSTRAINT fk_orders_shopper  FOREIGN KEY (shopper_id)  REFERENCES users (id),
   CONSTRAINT fk_orders_store    FOREIGN KEY (store_id)    REFERENCES store (id),
+  CONSTRAINT fk_orders_split_room FOREIGN KEY (split_room_id) REFERENCES split_room (id),
   CONSTRAINT ck_orders_status CHECK (status IN
     ('PLACED', 'ASSIGNED', 'SHOPPING', 'PAID', 'DELIVERING', 'COMPLETED', 'CANCELED')),
-  CONSTRAINT ck_orders_cancel_reason CHECK (cancel_reason IS NULL OR cancel_reason IN ('CUSTOMER', 'ALL_SOLD_OUT')),
+  CONSTRAINT ck_orders_cancel_reason CHECK (cancel_reason IS NULL OR cancel_reason IN
+    ('CUSTOMER', 'ALL_SOLD_OUT', 'ROOM_LEFT', 'ROOM_DELETED', 'ROOM_NOT_FILLED', 'NO_SHOPPER')),
+  CONSTRAINT ck_orders_delivery CHECK (
+    (split_room_id IS NOT NULL AND delivery_date IS NOT NULL AND delivery_slot IS NULL)
+    OR (split_room_id IS NULL AND delivery_date IS NULL AND delivery_slot IS NULL)
+    OR (split_room_id IS NULL AND delivery_date IS NOT NULL AND delivery_slot IS NOT NULL
+        AND delivery_slot IN ('14-16', '16-18', '18-20'))),
   CONSTRAINT ck_orders_amounts CHECK (
     item_amount >= 0 AND fee >= 0 AND delivery_fee >= 0 AND approved_amount >= 0
     AND refund_amount >= 0 AND refund_amount <= approved_amount
@@ -160,7 +199,7 @@ CREATE TABLE orders (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 7. 주문 품목 (상품명과 단가는 주문 시점 값을 복사)
+-- 8. 주문 품목 (상품명과 단가는 주문 시점 값을 복사)
 -- ---------------------------------------------------------------------
 CREATE TABLE order_item (
   id            BIGINT       NOT NULL AUTO_INCREMENT,
@@ -182,7 +221,7 @@ CREATE TABLE order_item (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 8. 주문 상태 이력 (6단계 진행 바의 시각). changed_by 가 NULL 이면 시스템
+-- 9. 주문 상태 이력 (6단계 진행 바의 시각). changed_by 가 NULL 이면 시스템
 -- ---------------------------------------------------------------------
 CREATE TABLE order_status_history (
   id         BIGINT      NOT NULL AUTO_INCREMENT,
@@ -199,7 +238,7 @@ CREATE TABLE order_status_history (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 9. 후기. 시드 후기는 주문 품목이 없다 (is_seed = TRUE).
+-- 10. 후기. 시드 후기는 주문 품목이 없다 (is_seed = TRUE).
 --     주문 품목당 후기 1개: UNIQUE 는 NULL 을 여러 개 허용한다.
 -- ---------------------------------------------------------------------
 CREATE TABLE review (
@@ -224,7 +263,7 @@ CREATE TABLE review (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 10. AI 후기 요약 캐시 (A02)
+-- 11. AI 후기 요약 캐시 (A02)
 -- ---------------------------------------------------------------------
 CREATE TABLE review_summary (
   product_id      BIGINT      NOT NULL,
@@ -239,7 +278,7 @@ CREATE TABLE review_summary (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 11. Stamp 이력: 수령 완료된 주문당 1개
+-- 12. Stamp 이력: 수령 완료된 주문당 1개
 -- ---------------------------------------------------------------------
 CREATE TABLE stamp_history (
   id         BIGINT   NOT NULL AUTO_INCREMENT,
@@ -254,7 +293,7 @@ CREATE TABLE stamp_history (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 12. 알림함 (type 에 따라 앱의 FCM 처리가 갈린다)
+-- 13. 알림함 (type 에 따라 앱의 FCM 처리가 갈린다)
 -- ---------------------------------------------------------------------
 CREATE TABLE notification (
   id         BIGINT       NOT NULL AUTO_INCREMENT,
@@ -274,7 +313,7 @@ CREATE TABLE notification (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 13. 찜 목록
+-- 14. 찜 목록
 --     created_at 은 목록을 찜한 순서로 정렬하는 데 쓰므로 다른 테이블과 달리 밀리초까지 둔다.
 -- ---------------------------------------------------------------------
 CREATE TABLE wishlist (
@@ -288,7 +327,7 @@ CREATE TABLE wishlist (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 14. 상품 설명 (코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 \n 으로 나눔).
+-- 15. 상품 설명 (코스트코 몰 설명에서 배송 안내를 뺀 글자, 줄은 \n 으로 나눔).
 --     설명이 있는 상품만 행이 있다
 -- ---------------------------------------------------------------------
 CREATE TABLE product_description (
@@ -299,7 +338,7 @@ CREATE TABLE product_description (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 15. 상품정보제공 고시 항목 (원산지, 보관방법 등). seq 는 코스트코 몰 표시 순서
+-- 16. 상품정보제공 고시 항목 (원산지, 보관방법 등). seq 는 코스트코 몰 표시 순서
 -- ---------------------------------------------------------------------
 CREATE TABLE product_notice (
   product_id BIGINT       NOT NULL,
@@ -311,7 +350,7 @@ CREATE TABLE product_notice (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 16. 장바구니. 이름과 가격은 저장하지 않고 product 에서 읽는다. 상품이 두 매장 공통이라 매장도 저장하지 않는다.
+-- 17. 장바구니. 이름과 가격은 저장하지 않고 product 에서 읽는다. 상품이 두 매장 공통이라 매장도 저장하지 않는다.
 --     created_at 은 목록을 담은 순서로 정렬하는 데 쓰므로 찜 목록처럼 밀리초까지 둔다.
 -- ---------------------------------------------------------------------
 CREATE TABLE cart_item (
@@ -327,7 +366,7 @@ CREATE TABLE cart_item (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 17. 회원별 배송지 목록. 한 회원에 최대 10개이고 개수는 서버가 막는다.
+-- 18. 회원별 배송지 목록. 한 회원에 최대 10개이고 개수는 서버가 막는다.
 --     uk_user_address_default 는 기본 배송지 행만 user_id 를 넣어서, 기본 배송지가 한 회원에 둘이 되는 것을 막는다.
 --     주문에는 이 표를 연결하지 않고 주소를 orders.address 에 복사한다(배송지를 고쳐도 지난 주문은 그대로).
 -- ---------------------------------------------------------------------

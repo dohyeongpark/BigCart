@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 17개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 18개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -63,6 +63,12 @@ erDiagram
     product ||--o{ order_item : "상품 참조 (product_id)"
     orders ||--|{ order_status_history : "상태 이력 (order_id)"
     users |o--o{ order_status_history : "변경 주체 (changed_by)"
+
+%% [소분 구매]
+    store ||--o{ split_room : "장 볼 매장 (store_id)"
+    product ||--o{ split_room : "나눌 상품 (product_id)"
+    users ||--o{ split_room : "방장 (host_id)"
+    split_room |o--o{ orders : "참여 주문 (split_room_id)"
 
 %% [후기]
     users ||--o{ review : "작성 (user_id)"
@@ -154,14 +160,31 @@ erDiagram
     }
 
 %% --- [도메인 3: 주문 · 결제] ---
+    split_room {
+        bigint id PK
+        bigint store_id FK "NOT NULL"
+        bigint product_id FK "NOT NULL"
+        bigint host_id FK "NOT NULL, 방장"
+        varchar title "30자까지"
+        int bundle_price "스냅샷: 방을 만든 때의 묶음 가격"
+        int total_count "스냅샷: 낱개 수, CHECK: 2 이상"
+        int unit_price "묶음 가격 ÷ 낱개 수, 100원 단위로 올림"
+        varchar status "CHECK: OPEN|FULL|CANCELED"
+        date delivery_date "배송하는 토요일"
+        datetime closes_at "모집 마감, 배송일 0시"
+    }
+
     orders {
         bigint id PK
         bigint customer_id FK "NOT NULL"
         bigint shopper_id FK "NULL (배정 전)"
         bigint store_id FK "NOT NULL"
+        bigint split_room_id FK "NULL (일반 주문)"
         varchar status "CHECK: PLACED~COMPLETED|CANCELED"
         varchar address "NOT NULL, 문 앞 배송지"
         varchar request_note "NULL, 고객 요청 사항"
+        date delivery_date "NULL (앱이 보내기 전의 일반 주문)"
+        varchar delivery_slot "NULL (소분 주문), CHECK: 14-16|16-18|18-20"
         decimal fee_rate "스냅샷: 주문 시점 수수료율"
         decimal discount_rate "스냅샷: 주문 시점 할인율"
         boolean surcharge_applied "스냅샷: 할증 적용 여부"
@@ -174,7 +197,7 @@ erDiagram
         int receipt_total "NULL, 기기가 읽은 영수증 합계 (참고용)"
         int receipt_match_count "NULL, 기기가 주문과 일치로 본 품목 수 (참고용)"
         varchar delivery_photo_url "NULL, 문 앞 배달 완료 사진"
-        varchar cancel_reason "NULL, CHECK: CUSTOMER|ALL_SOLD_OUT"
+        varchar cancel_reason "NULL, CHECK: 4장 코드 값"
     }
 
     order_item {
@@ -279,6 +302,7 @@ erDiagram
 | `product_description` | 상품 설명. 코스트코 몰 설명에서 배송 안내를 뺀 글자. 설명이 있는 상품만 행이 있다 | F09 | 349 |
 | `product_notice` | 상품정보제공 고시 항목(원산지, 보관방법 등). 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 행 | F09 | 4,111 (상품 349개) |
 | `orders` | 주문 1건. 상태와 금액을 모두 서버가 관리 | F06, F08, O01~O04 | 3 |
+| `split_room` | 소분 방. 묶음 상품 하나를 여러 고객이 낱개로 나눠 산다. 모인 수량과 참여 인원은 저장하지 않고 취소되지 않은 `orders` 에서 센다 | — | 0 |
 | `order_item` | 주문 품목과 품목별 장보기 상태 | S03, O02 | 7 |
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
 | `review` | 상품 후기 | F10~F13, A02 | 65 |
@@ -298,7 +322,9 @@ erDiagram
 | `users.role` | `CUSTOMER`, `SHOPPER`, `ADMIN` |
 | `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED`. API 가 주는 `EXPIRED`(승인 뒤 1년이 지남)는 저장하지 않고 조회할 때 계산한다 |
 | `orders.status` | `PLACED` 접수 → `ASSIGNED` 배정 → `SHOPPING` 장보기 → `PAID` 결제 → `DELIVERING` 배송 → `COMPLETED` 수령, 또는 `CANCELED` |
-| `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소 |
+| `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소. 소분 주문: `ROOM_LEFT` 방에서 나감, `ROOM_DELETED` 방장이 방을 지움, `ROOM_NOT_FILLED` 마감까지 안 참, `NO_SHOPPER` 배송일 낮 12시까지 수락 없음 |
+| `orders.delivery_slot` | `14-16`, `16-18`, `18-20`. 소분 주문은 시간대를 정하지 않아 NULL |
+| `split_room.status` | `OPEN` 모집 중, `FULL` 다 참(배송이 끝나도 그대로), `CANCELED` 닫힘(삭제, 안 참, 쇼퍼 없음, 품절) |
 | `order_item.status` | `PENDING` 대기, `PICKED` 담음, `SOLD_OUT` 품절 |
 | `notification.type` | `STATUS_CHANGED`, `ITEM_PICKED`, `ITEM_SOLD_OUT`, `AUTO_CANCELED`, `STORE_ARRIVED`, `MEMBERSHIP_RESULT` |
 | `product.zone` | `상온`, `냉장`, `냉동` (쇼퍼 화면의 구역 묶음) |
@@ -324,6 +350,8 @@ erDiagram
 | 한 고객의 장바구니에 같은 상품이 두 줄 | `cart_item` 기본키 `(user_id, product_id)` |
 | 장바구니 수량 1~999 밖 | `ck_cart_item_qty` |
 | 한 고객의 기본 배송지가 두 곳 | `uk_user_address_default` (기본 배송지 행만 `user_id` 를 넣는 함수 인덱스) |
+| 묶음을 1개 이하로 나누기 | `ck_product_share_unit`, `ck_split_room_amounts` |
+| 날짜와 시간대 중 하나만 있는 일반 주문, 날짜가 없거나 시간대가 있는 소분 주문 | `ck_orders_delivery` |
 
 ### 서버 코드가 맡아야 함
 
@@ -346,6 +374,8 @@ delivery_fee    = 3,500 (surcharge_on 이면 4,500)
 approved_amount = item_amount + fee + delivery_fee        ← 주문 시 모의 승인
 refund_amount   = 품절 품목 금액 합 (전 품목 품절·고객 취소면 approved_amount 전액)
 final_amount    = approved_amount − refund_amount         ← PAID 때 확정
+
+소분 주문의 unit_price = split_room.unit_price = 묶음 가격 ÷ 낱개 수   ← 100원 단위로 올림
 ```
 
 ## 6. 데이터 예시
@@ -507,7 +537,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 17개 (제출용 DDL) | 직접 수정 |
+| `01_schema.sql` | 테이블 18개 (제출용 DDL) | 직접 수정 |
 | `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
 | `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
