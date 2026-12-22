@@ -14,7 +14,7 @@ ALTER TABLE product
   ADD COLUMN share_unit_count INT NULL COMMENT '소분 구매 때 묶음을 나누는 낱개 수. 예: 120g x 30개 → 30. NULL 이면 소분할 수 없는 상품' AFTER unit_basis,
   ADD CONSTRAINT ck_product_share_unit CHECK (share_unit_count IS NULL OR share_unit_count >= 2);
 
-UPDATE product SET share_unit_count = 6 WHERE id IN (354, 390);
+UPDATE product SET share_unit_count = 6 WHERE id IN (25, 354, 390);
 UPDATE product SET share_unit_count = 8 WHERE id IN (119, 137);
 UPDATE product SET share_unit_count = 10 WHERE id IN (134, 138, 140, 141, 143);
 UPDATE product SET share_unit_count = 12 WHERE id IN (117, 122, 132, 135, 136);
@@ -24,4 +24,4 @@ UPDATE product SET share_unit_count = 20 WHERE id IN (128, 131);
 UPDATE product SET share_unit_count = 24 WHERE id IN (28, 31, 82);
 UPDATE product SET share_unit_count = 30 WHERE id IN (83, 120, 124, 125, 126, 130);
 UPDATE product SET share_unit_count = 32 WHERE id IN (133);
-UPDATE product SET share_unit_count = 36 WHERE id IN (25, 115, 116);
+UPDATE product SET share_unit_count = 36 WHERE id IN (115, 116);

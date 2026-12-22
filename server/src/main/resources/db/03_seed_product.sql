@@ -32,7 +32,7 @@ INSERT INTO product (id, name, category, zone, price, unit_desc, unit_price, uni
   (22, '룰리커피 스페셜 블랙 원두커피 1.13kg', '커피·차', '상온', 30990, '1.13kg', 274, '10g', NULL, 'https://www.costco.co.kr/medias/sys_master/images/h44/hbc/63948741312542.jpg', '아침,브런치'),
   (23, 'Hamaya 드립백 커피 8g x 36', '커피·차', '상온', 14990, '8g x 36', 520, '10g', NULL, 'https://www.costco.co.kr/medias/sys_master/images/h2e/h07/203679984943134.jpg', '아침,대용량,브런치'),
   (24, '블루보틀 커피 밸런스 원두 1kg', '커피·차', '상온', 41990, '1kg', 420, '10g', NULL, 'https://www.costco.co.kr/medias/sys_master/images/hce/h80/381943922720798.jpg', '아침,브런치'),
-  (25, '커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩', '생수·음료', '상온', 20990, '2L x 6 x 6팩', 29, '100㎖', 36, 'https://www.costco.co.kr/medias/sys_master/images/h57/h37/404374529867806.jpg', '단체,캠핑,대용량'),
+  (25, '커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩', '생수·음료', '상온', 20990, '2L x 6 x 6팩', 29, '100㎖', 6, 'https://www.costco.co.kr/medias/sys_master/images/h57/h37/404374529867806.jpg', '단체,캠핑,대용량'),
   (26, '커클랜드 시그니춰먹는 샘물 500ml x 40 x 4팩', '생수·음료', '상온', 36990, '500ml x 40 x 4팩', 46, '100㎖', NULL, 'https://www.costco.co.kr/medias/sys_master/images/had/h8c/228114321113118.jpg', '단체,캠핑,대용량'),
   (27, '커클랜드 시그니춰 먹는 샘물 2L x 24 + 500ml x 40', '생수·음료', '상온', 23890, '2L x 24 + 500ml x 40', 35, '100㎖', NULL, 'https://www.costco.co.kr/medias/sys_master/images/h3c/h2e/228114285395998.jpg', '단체,캠핑,대용량'),
   (28, '에비앙 천연광천수 500ml x 24', '생수·음료', '상온', 22990, '500ml x 24', 192, '100㎖', 24, 'https://www.costco.co.kr/medias/sys_master/images/h3c/hf2/119825791320094.jpg', '단체,캠핑,대용량'),
