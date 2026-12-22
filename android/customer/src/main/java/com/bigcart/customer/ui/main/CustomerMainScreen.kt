@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,14 +106,17 @@ fun CustomerMainScreen(
                 CustomerTab.AiShopping -> Box(Modifier.consumeWindowInsets(WindowInsets(bottom = bottomNavHeight))) {
                     AiShoppingRoute(onBack = null, onGoCart = onCart)
                 }
-                CustomerTab.GroupBuy -> GroupBuyTab(
-                    onSmallCart = onSmallCart,
-                    onExit = { tab = CustomerTab.Home },
-                    requestedRoomId = requestedSplitRoom,
-                    onRoomConsumed = onSplitRoomConsumed,
-                    joinedRoomId = joinedSplitRoom,
-                    onJoinedConsumed = onJoinedConsumed,
-                )
+                // 시스템 내비게이션 바 여백은 하단 탭이 이미 넣었다. 여기서 빼지 않으면 방 상세 버튼 아래에 한 번 더 들어간다.
+                CustomerTab.GroupBuy -> Box(Modifier.consumeWindowInsets(WindowInsets.navigationBars)) {
+                    GroupBuyTab(
+                        onSmallCart = onSmallCart,
+                        onExit = { tab = CustomerTab.Home },
+                        requestedRoomId = requestedSplitRoom,
+                        onRoomConsumed = onSplitRoomConsumed,
+                        joinedRoomId = joinedSplitRoom,
+                        onJoinedConsumed = onJoinedConsumed,
+                    )
+                }
                 CustomerTab.My -> MyPageScreen(
                     onLoggedOut = onLoggedOut,
                     onNotifications = onNotifications,

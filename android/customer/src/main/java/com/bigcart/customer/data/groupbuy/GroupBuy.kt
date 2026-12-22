@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 data class SplitStore(val id: Long, val name: String)
 
 /**
- * 나눌 묶음 상품. [unitPrice] = 묶음가 ÷ 묶음 수량을 100원 단위로 올린 값(서버가 계산해 준다).
+ * 나눌 묶음 상품. [bundleCount] 는 규격의 마지막 x 뒤 숫자이고, 모인 수량·모집 완료도 이 개수로 센다.
+ * [unitPrice] = 묶음가 ÷ 묶음 수량을 100원 단위로 올린 값(서버가 계산해 준다).
  * 예) 매운라면 250 × 12, 25,000원 → 개당 2,100원.
  */
 data class SplitProduct(
@@ -26,6 +27,10 @@ data class SplitProduct(
     val bundlePrice: Int,
     val bundleCount: Int,
     val unitPrice: Int,
+    /** 상품 추가 목록에 카테고리 탭처럼 보여 줄 값(상품 API). */
+    val category: String = "",
+    val imageUrl: String? = null,
+    val orderCount: Int = 0,
 ) {
     /** 목록·장바구니에 쓰는 전체 이름. 상품 API 의 이름에는 규격이 이미 들어 있어 다시 붙이지 않는다. */
     val fullName: String get() = if (spec in name) name else "$name $spec"

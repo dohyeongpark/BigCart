@@ -18,7 +18,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -522,7 +521,11 @@ fun ProductCardGrid(
     }
 }
 
-/** 피그마 ProductCard List: 썸네일 · 이름/가격/누적 · 카트 담기 버튼. */
+/**
+ * 피그마 ProductCard List: 썸네일 · 이름/가격/누적 · 카트 담기 버튼.
+ * 장바구니가 아닌 곳에 담을 때(소분 구매 상품 추가)는 [addIcon]·[addLabel] 을 바꾼다.
+ * [nameMaxLines] 는 이름 끝의 묶음 규격까지 보여야 하는 화면에서 늘린다.
+ */
 @Composable
 fun ProductCardList(
     name: String,
@@ -534,6 +537,9 @@ fun ProductCardList(
     modifier: Modifier = Modifier,
     added: Boolean = false,
     imageUrl: String? = null,
+    nameMaxLines: Int = 1,
+    addIcon: ImageVector = BcIcons.addCart,
+    addLabel: String = "장바구니 담기",
 ) {
     Row(
         modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
@@ -543,24 +549,30 @@ fun ProductCardList(
     ) {
         ProductThumb(art, Modifier.size(76.dp), iconSize = 28, imageUrl = imageUrl)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = nameMaxLines, overflow = TextOverflow.Ellipsis)
             Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
             if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
         }
-        AddCartButton(added, onAdd)
+        AddCartButton(added, onAdd, icon = addIcon, label = addLabel)
     }
 }
 
 /** 피그마 IconButton: 연파랑 사각 + 카트 담기, 담은 뒤에는 연초록 + 체크. */
 @Composable
-fun AddCartButton(added: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AddCartButton(
+    added: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = BcIcons.addCart,
+    label: String = "장바구니 담기",
+) {
     Box(
         modifier.size(44.dp).clip(ButtonShape).background(if (added) BcColor.SuccessSurface else BcColor.InfoSurface).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            if (added) BcIcons.check else BcIcons.addCart,
-            if (added) "담음" else "장바구니 담기",
+            if (added) BcIcons.check else icon,
+            if (added) "담음" else label,
             tint = if (added) BcColor.SuccessText else BcColor.Primary,
         )
     }
@@ -821,10 +833,13 @@ fun SkeletonCard(modifier: Modifier = Modifier) {
     }
 }
 
-/** 화면 하단 고정 영역(버튼 바). 피그마는 구분선 없이 흰 바탕 위 버튼. */
+/** 화면 하단 고정 영역(버튼 바). 피그마는 구분선 없이 흰 바탕 위 버튼. [bottom] 은 버튼 아래 여백(BcSpace 값). */
 @Composable
-fun BottomActionBar(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding().padding(PaddingValues(BcSpace.lg.dp, BcSpace.md.dp))) { content() }
+fun BottomActionBar(bottom: Int = BcSpace.md, content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding()
+            .padding(start = BcSpace.lg.dp, end = BcSpace.lg.dp, top = BcSpace.md.dp, bottom = bottom.dp),
+    ) { content() }
 }
 
 // ---------------- BottomSheet ----------------
@@ -982,6 +997,8 @@ fun BcFilledField(
     error: String? = null,
     /** 비어 있을 때 칸 안에 보이는 안내. */
     placeholder: String? = null,
+    /** 있으면 칸 오른쪽 끝에 돋보기를 둔다. 돋보기나 키보드의 검색을 누르면 부른다. */
+    onSearch: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
         Text(label, style = BcType.caption12, color = BcColor.Navy)
@@ -993,7 +1010,8 @@ fun BcFilledField(
             textStyle = BcType.body14Regular.copy(color = BcColor.Text),
             cursorBrush = SolidColor(BcColor.Primary),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = if (onSearch != null) ImeAction.Search else imeAction),
+            keyboardActions = if (onSearch != null) KeyboardActions(onSearch = { onSearch() }) else KeyboardActions.Default,
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
                 Row(
@@ -1004,7 +1022,9 @@ fun BcFilledField(
                         if (value.isEmpty() && placeholder != null) Text(placeholder, style = BcType.body14Regular, color = BcColor.Sub)
                         inner()
                     }
-                    if (trailingText != null) {
+                    if (onSearch != null) {
+                        IconBox(BcIcons.search, "검색", onSearch)
+                    } else if (trailingText != null) {
                         if (onTrailingClick != null) {
                             Box(
                                 Modifier.fillMaxHeight().clickable(onClick = onTrailingClick).padding(horizontal = BcSpace.md.dp),

@@ -19,10 +19,12 @@ class BundleSpecTest {
         assertEquals(BundleSpec("250 × 12", 12), parseBundleSpec("매운라면 250 × 12"))
     }
 
-    @Test fun multipliesEveryFactorAfterTheSize() {
-        assertEquals(36, count("커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩"))
-        assertEquals(60, count("크리넥스 수프림소프트 3겹 화장지37m x 30롤x 2팩"))
-        assertEquals(56, count("썬뷰 유기농 건포도 198g(14.14g x 14개입） x 4"))
+    @Test fun countsOnlyTheNumberAfterTheLastX() {
+        assertEquals(2, count("커클랜드 시그니춰먹는샘물 500ml x 40 x 2팩"))
+        assertEquals(6, count("커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩"))
+        assertEquals(2, count("크리넥스 수프림소프트 3겹 화장지37m x 30롤x 2팩"))
+        assertEquals(3, count("풀무원 얇은피고기만두400g x 2 x 3"))
+        assertEquals(4, count("썬뷰 유기농 건포도 198g(14.14g x 14개입） x 4"))
     }
 
     @Test fun lengthIsNotCounted() {

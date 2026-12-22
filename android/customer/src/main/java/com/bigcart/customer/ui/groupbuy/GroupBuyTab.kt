@@ -2,7 +2,6 @@ package com.bigcart.customer.ui.groupbuy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +25,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -54,6 +53,8 @@ import com.bigcart.core.designsystem.ErrorBox
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
+import com.bigcart.core.designsystem.ProductCardList
+import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.fake.FakeGroupBuyData
@@ -63,6 +64,7 @@ import com.bigcart.customer.data.groupbuy.SplitQuote
 import com.bigcart.customer.data.groupbuy.SplitRoom
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.ui.auth.userMessage
+import com.bigcart.customer.ui.common.orderCountText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,7 +122,9 @@ data class GroupBuyUiState(
     val page: GroupBuyPage = GroupBuyPage.List,
     val stores: kotlin.collections.List<SplitStore> = emptyList(),
     val form: CreateForm = CreateForm(),
+    /** 상품 추가의 검색 칸에 적은 글자. 돋보기를 눌러야 [searched] 가 되어 목록이 걸러진다. */
     val query: String = "",
+    val searched: String = "",
     val storesError: String? = null,
     /** 고른 매장에서 나눌 수 있는 상품 전체. */
     val products: kotlin.collections.List<SplitProduct> = emptyList(),
@@ -133,8 +137,7 @@ data class GroupBuyUiState(
 ) {
     /** 상품 추가 목록: 이미 고른 상품을 빼고 검색어로 거른 것. */
     val candidates: kotlin.collections.List<SplitProduct> get() {
-        val q = query.trim()
-        return products.filter { p -> form.products.none { it.id == p.id } && p.fullName.contains(q, ignoreCase = true) }
+        return products.filter { p -> form.products.none { it.id == p.id } && p.fullName.contains(searched, ignoreCase = true) }
     }
 }
 
@@ -191,7 +194,7 @@ class GroupBuyViewModel @Inject constructor(
     /** 상품 추가를 열고, 이 매장 상품을 아직 받지 않았으면 받는다(실패 화면의 [다시 시도]도 이것을 부른다). */
     fun openPick() {
         val storeId = _state.value.form.store?.id ?: return
-        _state.update { it.copy(page = GroupBuyPage.Pick, query = "") }
+        _state.update { it.copy(page = GroupBuyPage.Pick, query = "", searched = "") }
         if (_state.value.products.isNotEmpty()) return
         _state.update { it.copy(productsLoading = true, productsError = null) }
         viewModelScope.launch {
@@ -204,7 +207,11 @@ class GroupBuyViewModel @Inject constructor(
         }
     }
 
-    fun search(q: String) = _state.update { it.copy(query = q) }
+    /** 검색어 입력. 칸을 모두 지우면 바로 전체 목록으로 돌아간다. */
+    fun setQuery(q: String) = _state.update { it.copy(query = q, searched = if (q.isBlank()) "" else it.searched) }
+
+    /** 돋보기 또는 키보드의 검색. */
+    fun search() = _state.update { it.copy(searched = it.query.trim()) }
 
     /** 상품을 골라 방 만들기로 돌아간다(이미 고른 상품은 다시 넣지 않는다). */
     fun addProducts(products: kotlin.collections.List<SplitProduct>) = _state.update {
@@ -362,6 +369,7 @@ fun GroupBuyTab(
             onTitle = vm::setTitle,
             onRetryStores = vm::loadStores,
             onOpenPick = vm::openPick,
+            onQuery = vm::setQuery,
             onSearch = vm::search,
             onAddProducts = vm::addProducts,
             onCreateRoom = vm::create,
@@ -386,7 +394,8 @@ data class GroupBuyActions(
     val onTitle: (String) -> Unit = {},
     val onRetryStores: () -> Unit = {},
     val onOpenPick: () -> Unit = {},
-    val onSearch: (String) -> Unit = {},
+    val onQuery: (String) -> Unit = {},
+    val onSearch: () -> Unit = {},
     val onAddProducts: (List<SplitProduct>) -> Unit = {},
     val onCreateRoom: () -> Unit = {},
     val onShowList: () -> Unit = {},
@@ -442,11 +451,11 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
             }
             val wide = Modifier.fillMaxWidth()
             when (page) {
-                GroupBuyPage.Create -> BottomActionBar {
+                GroupBuyPage.Create -> BottomActionBar(BcSpace.lg) {
                     BcButton(if (s.busy) "만드는 중…" else "방 만들기", a.onCreateRoom, wide, enabled = s.form.canCreate && !s.busy)
                 }
-                is GroupBuyPage.Published -> BottomActionBar { BcButton("방 목록 보기", a.onShowList, wide) }
-                is GroupBuyPage.Detail -> if (room != null) BottomActionBar {
+                is GroupBuyPage.Published -> BottomActionBar(BcSpace.lg) { BcButton("방 목록 보기", a.onShowList, wide) }
+                is GroupBuyPage.Detail -> if (room != null) BottomActionBar(BcSpace.lg) {
                     when {
                         room.isMine -> Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                             BcButton(if (room.myQuantity == 0) "내 수량 설정" else "내 수량 수정", { a.onEditQuantity(room) }, wide, enabled = !s.busy)
@@ -456,11 +465,11 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>, a: GroupBuyActio
                         else -> BcButton("수량 고르기", { a.onPickQuantity(room.id) }, wide)
                     }
                 }
-                is GroupBuyPage.Joined -> if (room != null) BottomActionBar { BcButton("내가 참여한 방 보기", { a.onRoom(room.id) }, wide) }
-                is GroupBuyPage.EditQuantity -> if (room != null) BottomActionBar {
+                is GroupBuyPage.Joined -> if (room != null) BottomActionBar(BcSpace.lg) { BcButton("내가 참여한 방 보기", { a.onRoom(room.id) }, wide) }
+                is GroupBuyPage.EditQuantity -> if (room != null) BottomActionBar(BcSpace.lg) {
                     BcButton("확인", { a.onAsk(GroupBuyConfirm.EditQuantity) }, wide, enabled = s.quote?.quantity == s.quantity && !s.busy)
                 }
-                is GroupBuyPage.Quantity -> if (room != null) BottomActionBar {
+                is GroupBuyPage.Quantity -> if (room != null) BottomActionBar(BcSpace.lg) {
                     BcButton("소액 구매에 담기", a.onPutSmallCart, wide, enabled = s.quote != null && !s.busy)
                 }
                 else -> Unit
@@ -548,34 +557,47 @@ private fun PickProducts(s: GroupBuyUiState, a: GroupBuyActions, modifier: Modif
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         Text(s.form.store?.name.orEmpty(), style = BcType.title20, color = BcColor.Navy)
-        BcFilledField(s.query, a.onSearch, label = "상품 검색", placeholder = "상품 이름을 입력해 주세요", imeAction = ImeAction.Done)
+        val focus = LocalFocusManager.current
+        BcFilledField(
+            s.query, a.onQuery, label = "상품 검색", placeholder = "상품 이름을 입력해 주세요",
+            // 결과가 키보드에 가리지 않게 검색하면 키보드를 내린다.
+            onSearch = { focus.clearFocus(); a.onSearch() },
+        )
         val list = s.candidates
         when {
             s.productsLoading -> LoadingBox()
             s.productsError != null -> ErrorBox(s.productsError, a.onOpenPick)
             list.isEmpty() -> Text(
-                if (s.query.isBlank()) "더 고를 상품이 없어요." else "검색 결과가 없어요. 120g x 30개처럼 여러 개씩 묶인 상품만 나눌 수 있어요.",
+                if (s.searched.isBlank()) "더 고를 상품이 없어요." else "'${s.searched}' 검색 결과가 없어요. 120g x 30개처럼 여러 개씩 묶인 상품만 나눌 수 있어요.",
                 style = BcType.body14Regular, color = BcColor.Sub,
             )
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                items(list, key = { it.id }) { p -> PickRow(p) { a.onAddProducts(listOf(p)) } }
+            else -> {
+                Text(if (s.searched.isBlank()) "${list.size}개 상품" else "'${s.searched}' 검색 결과 ${list.size}개", style = BcType.label14, color = BcColor.Text)
+                // 검색어가 바뀌면 맨 위부터 보여 준다.
+                key(s.searched) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                        items(list, key = { it.id }) { p -> PickRow(p) { a.onAddProducts(listOf(p)) } }
+                    }
+                }
             }
         }
     }
 }
 
-/** 시안의 흰 버튼 "상품명 · 가격". 실제 상품명이 길어 두 줄까지 늘어난다. */
+/** 카테고리 탭과 같은 상품 카드(사진·이름·가격·누적 주문)에 소분 단가를 더했다. 카드나 ＋ 를 누르면 방에 담는다. */
 @Composable
-private fun PickRow(p: SplitProduct, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(BcRadius.button.dp)
-    Text(
-        // 줄바꿈이 숫자와 "원" 사이에서 일어나지 않게 붙임 문자(U+2060)를 넣는다.
-        "${p.fullName} · ${p.bundlePrice.toWon().replace("원", "\u2060원")}",
-        style = BcType.body14Medium, color = BcColor.Primary, textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().clip(shape).background(BcColor.Background).border(1.dp, BcColor.Line, shape)
-            .clickable(onClickLabel = "${p.fullName} 추가", onClick = onClick).padding(BcSpace.lg.dp),
-    )
-}
+private fun PickRow(p: SplitProduct, onAdd: () -> Unit) = ProductCardList(
+    name = p.fullName,
+    priceText = p.bundlePrice.toWon(),
+    orderCountText = listOfNotNull("소분 ${p.unitPrice.toWon()} / 개", orderCountText(p.orderCount)).joinToString(" · "),
+    art = ProductVisual.art(p.name, p.category),
+    imageUrl = p.imageUrl,
+    onClick = onAdd,
+    onAdd = onAdd,
+    nameMaxLines = 2,
+    addIcon = Icons.Default.Add,
+    addLabel = "나눌 상품에 추가",
+)
 
 @Composable
 private fun ColumnScope.Published(room: SplitRoom) {

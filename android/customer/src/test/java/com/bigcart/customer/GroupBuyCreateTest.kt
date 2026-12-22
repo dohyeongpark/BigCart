@@ -6,6 +6,8 @@ import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.fake.FakeGroupBuyRepository
+import com.bigcart.customer.data.groupbuy.toSplitProductOrNull
+import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.ui.groupbuy.GroupBuyConfirm
 import com.bigcart.customer.ui.groupbuy.GroupBuyPage
@@ -62,7 +64,15 @@ class GroupBuyCreateTest {
         advanceUntilIdle()
         // 두 페이지를 모두 받고, 형식이 맞지 않는 호두는 빠진다.
         assertEquals(listOf(124L, 37L), vm.state.value.candidates.map { it.id })
-        vm.search("400g")
+        // 글자만 적으면 그대로이고, 돋보기를 눌러야 걸러진다. 칸을 비우면 전체로 돌아간다.
+        vm.setQuery(" 400g ")
+        assertEquals(2, vm.state.value.candidates.size)
+        vm.search()
+        assertEquals(listOf(37L), vm.state.value.candidates.map { it.id })
+        vm.setQuery("")
+        assertEquals(2, vm.state.value.candidates.size)
+        vm.setQuery("400g")
+        vm.search()
         assertEquals(listOf(37L), vm.state.value.candidates.map { it.id })
 
         vm.addProducts(vm.state.value.candidates)
@@ -122,6 +132,20 @@ class GroupBuyCreateTest {
         advanceUntilIdle()
         assertEquals(GroupBuyPage.List, vm.state.value.page)
         assertTrue(repo.rooms.first().none { it.id == id })
+    }
+
+    /** 500ml x 40 x 2팩은 80병이 아니라 2개로 나누고, 2개가 모이면 모집 완료다. */
+    @Test fun roomFillsByTheNumberAfterTheLastX() = runTest(dispatcher) {
+        val repo = FakeGroupBuyRepository(Products())
+        val water = ProductDto(5, "커클랜드 시그니춰먹는샘물 500ml x 40 x 2팩", "생수", 18_990)
+            .toSplitProductOrNull(FakeGroupBuyData::unitPriceOf)!!
+        assertEquals(9_500, water.unitPrice)
+        val id = repo.createRoom("물", repo.stores().getOrThrow()[0], listOf(water)).getOrThrow().id
+        assertEquals(2, repo.room(id).getOrThrow().totalCount)
+        repo.changeMyQuantity(id, 1).getOrThrow().let { assertEquals(1, it.remainingCount) }
+        repo.changeMyQuantity(id, 2).getOrThrow().let { assertTrue(it.isFull) }
+        assertTrue(repo.changeMyQuantity(id, 3).isFailure)
+        assertEquals(19_000, repo.quote(id, 2).getOrThrow().itemsAmount)
     }
 
     @Test fun participantChangesQuantityAfterOrder() = runTest(dispatcher) {
