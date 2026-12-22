@@ -50,7 +50,9 @@ import com.bigcart.core.designsystem.StatusNoticeKind
 import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.membership.CardPhoto
 import com.bigcart.shopper.membership.CardStep
+import com.bigcart.shopper.membership.MembershipCardVerifier
 import com.bigcart.shopper.membership.ReadCard
+import com.bigcart.shopper.membership.UnreadableGuide
 import com.bigcart.shopper.receipt.MemberNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -125,9 +127,10 @@ fun CardCaptureContent(
             "회원 정보 확인", actions.onBack,
             buttons = { BcButton("다시 촬영", actions.onRetake, Modifier.fillMaxWidth()) },
         ) {
-            StatusNotice(StatusNoticeKind.Error, "회원 정보를 읽지 못했어요", step.reason.ifBlank { "회원 이름이나 번호가 흐리거나 잘려 있어요." })
+            val guide = UnreadableGuide.of(step.reason)
+            StatusNotice(StatusNoticeKind.Error, guide.title, step.reason.ifBlank { "회원 이름이나 번호가 흐리거나 잘려 있어요." })
             CardPhotoFrame(step.photo, NameMasker.mask(memberName), UNREAD_NUMBER)
-            Text("카드를 평평한 곳에 두고 반사를 피해 다시 촬영해 주세요.", style = BcType.body14Regular, color = BcColor.NeutralText)
+            Text(guide.tip, style = BcType.body14Regular, color = BcColor.NeutralText)
         }
     }
 }
@@ -182,7 +185,7 @@ fun MembershipSendingContent(card: ReadCard, onBack: () -> Unit) {
     }
 }
 
-/** 제출 실패(시안 MembershipRequestFailed). 사진과 읽은 값은 그대로 두고 다시 시도한다. [message] 는 실패 이유. */
+/** 가입하기 실패(시안 MembershipRequestFailed). 가입·로그인·사진 전송 중 어디서 실패해도 이 화면이라 제목은 가입 기준으로 쓴다. 사진과 읽은 값은 그대로 두고 다시 시도한다. [message] 는 실패 이유. */
 @Composable
 fun MembershipSendFailedContent(photo: CardPhoto, card: ReadCard, message: String, onBack: () -> Unit, onRetry: () -> Unit, onReview: () -> Unit) {
     MembershipScreen(
@@ -192,7 +195,7 @@ fun MembershipSendFailedContent(photo: CardPhoto, card: ReadCard, message: Strin
             BcButton("회원 정보 다시 보기", onReview, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
         },
     ) {
-        StatusNotice(StatusNoticeKind.Error, "인증 요청을 보내지 못했어요", "사진과 회원 정보는 이 화면에서 유지돼요.")
+        StatusNotice(StatusNoticeKind.Error, "가입을 완료하지 못했어요", "사진과 회원 정보는 이 화면에서 유지돼요.")
         Text(message.ifBlank { "연결을 확인한 뒤 다시 시도해 주세요." }, style = BcType.body14Regular, color = BcColor.NeutralText)
         CardPhotoFrame(photo, card.name, card.number.masked)
     }
@@ -356,6 +359,18 @@ private fun ReviewPreview() = BigCartTheme { CardCaptureContent(CardStep.Review(
 @Composable
 private fun UnreadablePreview() = BigCartTheme {
     CardCaptureContent(CardStep.Unreadable(previewPhoto, "회원번호를 읽지 못했어요. 빛 반사가 없게 다시 찍어 주세요."), "이서진", CardCaptureActions())
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun NameMismatchPreview() = BigCartTheme {
+    CardCaptureContent(CardStep.Unreadable(previewPhoto, MembershipCardVerifier.REASON_NAME_MISMATCH), "이서진", CardCaptureActions())
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun NotBackPreview() = BigCartTheme {
+    CardCaptureContent(CardStep.Unreadable(previewPhoto, MembershipCardVerifier.REASON_NOT_BACK), "이서진", CardCaptureActions())
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)

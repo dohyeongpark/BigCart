@@ -37,6 +37,21 @@ sealed interface CardStep {
     data class Unreadable(val photo: CardPhoto, val reason: String) : CardStep
 }
 
+/** 카드 확인 실패 화면의 제목과 다시 찍는 방법. 실패 이유([CardStep.Unreadable.reason])는 둘 사이에 따로 보여 준다. */
+data class UnreadableGuide(val title: String, val tip: String) {
+    companion object {
+        /** 읽었지만 이름이 다르거나 뒷면이 아닌 경우는 "읽지 못했어요"가 아니므로 제목을 나눈다. */
+        fun of(reason: String): UnreadableGuide = when (reason) {
+            // 이름을 한 글자만 잘못 읽어도 여기로 오므로 본인 카드인 경우의 방법도 알려 준다.
+            MembershipCardVerifier.REASON_NAME_MISMATCH ->
+                UnreadableGuide("회원 이름이 일치하지 않아요", "본인 카드가 맞다면 입력한 이름을 확인하고, 카드의 이름이 잘 보이게 다시 촬영해 주세요.")
+            MembershipCardVerifier.REASON_NOT_BACK ->
+                UnreadableGuide("카드 뒷면을 찍어 주세요", "회원번호와 이름이 적힌 면을 가이드에 맞춰 다시 촬영해 주세요.")
+            else -> UnreadableGuide("회원 정보를 읽지 못했어요", "카드를 평평한 곳에 두고 반사를 피해 다시 촬영해 주세요.")
+        }
+    }
+}
+
 sealed interface CardReadResult {
     data class Readable(val card: ReadCard) : CardReadResult
     data class Unreadable(val reason: String) : CardReadResult

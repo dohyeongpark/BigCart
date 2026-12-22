@@ -9,6 +9,7 @@ import com.android.resources.Density
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.shopper.membership.CardPhoto
 import com.bigcart.shopper.membership.CardStep
+import com.bigcart.shopper.membership.MembershipCardVerifier
 import com.bigcart.shopper.membership.ReadCard
 import com.bigcart.shopper.membership.VerifiedCard
 import com.bigcart.shopper.receipt.MemberNumber
@@ -62,6 +63,11 @@ class ShopperSignupScreenshotTest {
     @Test fun capture_review() = shot("capture_review", capture(CardStep.Review(photo, card)))
     @Test fun capture_unreadable() =
         shot("capture_unreadable", capture(CardStep.Unreadable(photo, "회원 이름이나 번호가 흐리거나 잘려 있어요.")))
+
+    @Test fun capture_nameMismatch() =
+        shot("capture_nameMismatch", capture(CardStep.Unreadable(photo, MembershipCardVerifier.REASON_NAME_MISMATCH)))
+    @Test fun capture_notBack() =
+        shot("capture_notBack", capture(CardStep.Unreadable(photo, MembershipCardVerifier.REASON_NOT_BACK)))
 
     @Test fun card_checked() = shot("card_checked", SignupState(checked, verified, SignupPage.CardChecked))
     @Test fun register_sending() = shot("register_sending", SignupState(checked, verified, SignupPage.Registering))

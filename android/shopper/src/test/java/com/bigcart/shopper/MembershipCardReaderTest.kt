@@ -4,6 +4,7 @@ import com.bigcart.shopper.membership.CardPhoto
 import com.bigcart.shopper.membership.CardReadResult
 import com.bigcart.shopper.membership.MembershipCardReader
 import com.bigcart.shopper.membership.MembershipCardVerifier
+import com.bigcart.shopper.membership.UnreadableGuide
 import com.bigcart.shopper.receipt.OcrFragment
 import com.bigcart.shopper.receipt.PhotoQuality
 import com.bigcart.shopper.receipt.ReceiptReader
@@ -34,6 +35,17 @@ class MembershipCardReaderTest {
     @Test fun `카드 이름이 입력한 이름과 다르면 읽지 못한 것으로 본다`() = runTest {
         val r = MembershipCardReader(Ocr(BACK)).read(photo, "박도형")
         assertEquals(CardReadResult.Unreadable(MembershipCardVerifier.REASON_NAME_MISMATCH), r)
+    }
+
+    @Test fun `실패 화면 제목은 이름이 다를 때와 뒷면이 아닐 때만 다르고 나머지는 읽지 못했다고 한다`() = runTest {
+        suspend fun title(lines: List<String>, name: String) =
+            UnreadableGuide.of((MembershipCardReader(Ocr(lines)).read(photo, name) as CardReadResult.Unreadable).reason).title
+
+        assertEquals("회원 이름이 일치하지 않아요", title(BACK, "박도형"))
+        assertEquals("카드 뒷면을 찍어 주세요", title(listOf("COSTCO", "WHOLESALE", "GOLD STAR MEMBER"), "이서진"))
+        assertEquals("회원 정보를 읽지 못했어요", title(BACK - "9123 4567 8901 G 1", "이서진"))
+        assertEquals("회원 정보를 읽지 못했어요", title(BACK - "이서진", "이서진"))
+        assertEquals("회원 정보를 읽지 못했어요", title(emptyList(), "이서진"))
     }
 
     @Test fun `10MB 를 넘는 사진은 OCR 없이 다시 찍게 한다`() = runTest {
