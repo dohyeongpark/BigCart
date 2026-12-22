@@ -304,6 +304,14 @@ class CustomerScreenshotTest {
         "groupBuy_duo_edit",
         GroupBuyUiState(page = GroupBuyPage.EditQuantity(3), quantities = mapOf(9001L to 1), quote = FakeGroupBuyData.quote(joinedDuo, mapOf(9001L to 1))), joinedDuo,
     )
+    @Test fun groupBuy_quantity_empty() = shotDuo("groupBuy_quantity_empty", GroupBuyUiState(page = GroupBuyPage.Quantity(1)), ramenRoom)
+    @Test fun groupBuy_quantity() = shotDuo(
+        "groupBuy_quantity",
+        GroupBuyUiState(page = GroupBuyPage.Quantity(1), quantities = mapOf(9001L to 3), quote = FakeGroupBuyData.quote(ramenRoom, mapOf(9001L to 3))), ramenRoom,
+    )
+    @Test fun groupBuy_editQuantity() = FakeGroupBuyData.run { ramenRoom.withMine(9001, 2) }.let { room ->
+        shotDuo("groupBuy_editQuantity", GroupBuyUiState(page = GroupBuyPage.EditQuantity(1), quantities = mapOf(9001L to 2), quote = FakeGroupBuyData.quote(room, mapOf(9001L to 2))), room)
+    }
     @Test fun smallCheckout_duo() = shotSmallCheckout("smallCheckout_duo", duoRoom, duoPick)
     @Test fun smallCheckout() = shotSmallCheckout("smallCheckout", ramenRoom, mapOf(9001L to 3))
     private fun shotSmallCheckout(name: String, room: SplitRoom, picked: Map<Long, Int>) = shot(name) {

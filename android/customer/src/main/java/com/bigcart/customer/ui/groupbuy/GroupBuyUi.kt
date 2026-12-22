@@ -1,6 +1,7 @@
 package com.bigcart.customer.ui.groupbuy
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,13 +14,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,25 +138,118 @@ fun SplitQuoteCard(quote: SplitQuote, modifier: Modifier = Modifier) = SplitCard
     SplitLine("예상 합계", quote.total.toWon(), valueColor = BcColor.Primary)
 }
 
-/** 피그마 SplitQuantity: "수량"  [−] n [+]. [min]·[max] 에 닿으면 그쪽 버튼이 비활성화된다. */
+/**
+ * 수량 칸에 적은 글자를 해석한 값.
+ * @param quantity 고른 수량. 칸이 비어 있거나 0 만 적었으면 0.
+ * @param capped 최대 수량보다 큰 수를 적어 최대 수량으로 낮췄다.
+ */
+data class SplitQuantityInput(val quantity: Int, val capped: Boolean)
+
+/** 숫자만 남기고, 앞의 0 은 버리고, [max] 보다 크면 [max] 로 낮춘다. */
+fun parseSplitQuantity(text: String, max: Int): SplitQuantityInput {
+    val digits = text.filter { it in '0'..'9' }.trimStart('0')
+    if (digits.isEmpty()) return SplitQuantityInput(0, capped = false)
+    val limit = max.coerceAtLeast(1)
+    val typed = digits.toIntOrNull() ?: Int.MAX_VALUE // Int 보다 긴 수도 최대 수량으로 낮춘다.
+    return SplitQuantityInput(typed.coerceAtMost(limit), capped = typed > limit)
+}
+
+/** 피그마 SplitQuantity: "수량"  [−] n [+]. 가운데 숫자를 눌러 직접 적을 수도 있다. [min]·[max] 에 닿으면 그쪽 버튼이 비활성화된다. */
 @Composable
 fun SplitQuantityStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("수량", style = BcType.label14, color = BcColor.Navy, modifier = Modifier.weight(1f))
-        StepButton("−", enabled = quantity > min) { onChange(quantity - 1) }
-        Text(quantity.toString(), style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.width(44.dp))
-        StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
+    var capped by remember { mutableStateOf(false) }
+    val step = { q: Int -> capped = false; onChange(q) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+            Text("수량", style = BcType.label14, color = BcColor.Navy, modifier = Modifier.weight(1f))
+            StepButton("−", enabled = quantity > min) { step(quantity - 1) }
+            QuantityField(quantity, min, max, onChange, onCapped = { capped = it })
+            StepButton("+", enabled = quantity < max) { step(quantity + 1) }
+        }
+        QuantityHint(quantity, min, max, capped, TextAlign.End)
     }
 }
 
-/** 내 수량 수정의 넓은 수량 조절: 왼쪽 끝 [−] · 가운데 "2개" · 오른쪽 끝 [+]. */
+/** 내 수량 수정의 넓은 수량 조절: 왼쪽 끝 [−] · 가운데 "2개"(눌러서 직접 적기) · 오른쪽 끝 [+]. */
 @Composable
 fun SplitWideStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        StepButton("−", enabled = quantity > min) { onChange(quantity - 1) }
-        Text("${quantity}개", style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
+    var capped by remember { mutableStateOf(false) }
+    val step = { q: Int -> capped = false; onChange(q) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepButton("−", enabled = quantity > min) { step(quantity - 1) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                QuantityField(quantity, min, max, onChange, onCapped = { capped = it }, unit = "개")
+            }
+            StepButton("+", enabled = quantity < max) { step(quantity + 1) }
+        }
+        QuantityHint(quantity, min, max, capped, TextAlign.Center)
     }
+}
+
+/** 최대 수량으로 낮췄거나, 꼭 골라야 하는 상품의 칸이 비어 있을 때만 이유를 보여 준다. */
+@Composable
+private fun QuantityHint(quantity: Int, min: Int, max: Int, capped: Boolean, align: TextAlign) {
+    val text = when {
+        quantity < min -> "수량을 ${min}개부터 입력해 주세요"
+        capped -> "최대 ${max}개까지 고를 수 있어요"
+        else -> return
+    }
+    Text(text, style = BcType.caption12, color = BcColor.ErrorText, textAlign = align, modifier = Modifier.fillMaxWidth())
+}
+
+/**
+ * 수량을 숫자로 적는 칸. 누르면 적혀 있던 숫자가 모두 선택되어 바로 새로 적을 수 있다.
+ * 비운 동안에는 [onChange] 에 0 을 주고, 빈 채로 칸을 벗어나면 [min] 으로 되돌린다. [min] 이 0 이 아니면 0 은 적을 수 없다.
+ */
+@Composable
+private fun QuantityField(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, onCapped: (Boolean) -> Unit, unit: String? = null) {
+    fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
+    fun label(q: Int) = if (q < min) "" else q.toString()
+    var field by remember { mutableStateOf(atEnd(label(quantity))) }
+    var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    // −, + 버튼처럼 칸 밖에서 바뀐 수량을 따라간다.
+    LaunchedEffect(quantity) { if ((field.text.toIntOrNull() ?: 0) != quantity) field = atEnd(label(quantity)) }
+    // 누른 자리에 커서가 놓인 다음에 전체를 선택한다.
+    LaunchedEffect(focused) { if (focused) field = field.copy(selection = TextRange(0, field.text.length)) }
+    BasicTextField(
+        value = field,
+        onValueChange = { typed ->
+            if (typed.text == field.text) field = typed // 커서만 옮겼다.
+            else {
+                val input = parseSplitQuantity(typed.text, max)
+                val text = if (input.quantity == 0 && '0' !in typed.text) "" else label(input.quantity)
+                field = if (typed.text == text) typed else atEnd(text)
+                onCapped(input.capped)
+                if (input.quantity != quantity) onChange(input.quantity)
+            }
+        },
+        enabled = max > 0, // 다 모인 상품은 더 고를 수 없다.
+        singleLine = true,
+        textStyle = BcType.title18.copy(color = if (max > 0) BcColor.Navy else BcColor.NeutralText, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(BcColor.Primary),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        modifier = Modifier.width((BcSpace.lg * 5).dp).semantics { contentDescription = "수량 입력" }.onFocusChanged {
+            if (focused && !it.isFocused && field.text.isEmpty()) {
+                field = atEnd(label(min))
+                if (quantity != min) onChange(min)
+            }
+            focused = it.isFocused
+        },
+        decorationBox = { inner ->
+            Row(
+                Modifier.height(48.dp).clip(RoundedCornerShape(BcRadius.button.dp)).background(BcColor.Background)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) BcColor.Primary else BcColor.Disabled, RoundedCornerShape(BcRadius.button.dp))
+                    .padding(horizontal = BcSpace.sm.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { inner() }
+                if (unit != null) Text(unit, style = BcType.body14Regular, color = BcColor.Sub)
+            }
+        },
+    )
 }
 
 /** 확인 창: 제목·설명, [취소] / 확인 버튼. [danger] 면 확인 버튼이 빨강(방 삭제). */
