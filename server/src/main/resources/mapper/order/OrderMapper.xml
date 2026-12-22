@@ -42,9 +42,11 @@
 
     <insert id="insertOrder" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO orders (customer_id, store_id, status, address, address_lat, address_lng, request_note,
+                            delivery_date, delivery_slot,
                             fee_rate, discount_rate, surcharge_applied,
                             item_amount, fee, delivery_fee, approved_amount)
         VALUES (#{customerId}, #{storeId}, 'PLACED', #{address}, #{addressLat}, #{addressLng}, #{requestNote},
+                #{deliveryDate}, #{deliverySlot},
                 #{feeRate}, #{discountRate}, #{surchargeApplied},
                 #{itemAmount}, #{fee}, #{deliveryFee}, #{approvedAmount})
     </insert>
@@ -65,7 +67,8 @@
                o.item_amount, o.fee, o.delivery_fee, o.approved_amount, o.refund_amount, o.created_at,
                s.name AS store_name,
                sh.name AS shopper_name, sh.phone AS shopper_phone,
-               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count
+               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
+               o.delivery_date, o.delivery_slot
           FROM orders o
           JOIN store s ON s.id = o.store_id
           LEFT JOIN users sh ON sh.id = o.shopper_id

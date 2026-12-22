@@ -7,6 +7,9 @@ import com.ssafy.bigcart.server.global.error.ErrorCode;
 import com.ssafy.bigcart.server.notification.service.NotificationService;
 import com.ssafy.bigcart.server.order.domain.DeliveryAvailability;
 import com.ssafy.bigcart.server.order.domain.DeliveryRangeChecker;
+import com.ssafy.bigcart.server.order.domain.DeliverySchedule;
+import com.ssafy.bigcart.server.order.domain.DeliverySlot;
+import com.ssafy.bigcart.server.order.domain.DeliveryWindow;
 import com.ssafy.bigcart.server.order.domain.OrderStateMachine;
 import com.ssafy.bigcart.server.order.domain.OrderStatus;
 import com.ssafy.bigcart.server.order.domain.PriceCalculator;
@@ -15,6 +18,8 @@ import com.ssafy.bigcart.server.order.domain.PriceQuote;
 import com.ssafy.bigcart.server.order.domain.PriceSettings;
 import com.ssafy.bigcart.server.order.dto.CreateOrderRequestDto;
 import com.ssafy.bigcart.server.order.dto.CreateOrderResponseDto;
+import com.ssafy.bigcart.server.order.dto.DeliveryDateDto;
+import com.ssafy.bigcart.server.order.dto.DeliverySlotDto;
 import com.ssafy.bigcart.server.order.dto.OrderDetailDto;
 import com.ssafy.bigcart.server.order.dto.OrderInsertDto;
 import com.ssafy.bigcart.server.order.dto.OrderItemRequestDto;
@@ -30,6 +35,10 @@ import com.ssafy.bigcart.server.setting.SettingKey;
 import com.ssafy.bigcart.server.setting.mapper.AppSettingMapper;
 import com.ssafy.bigcart.server.stamp.domain.StampGrade;
 import com.ssafy.bigcart.server.stamp.service.StampService;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,15 +59,17 @@ public class OrderServiceImpl implements OrderService {
     private final AppSettingMapper settingMapper;
     private final NotificationService notificationService;
     private final StampService stampService;
+    private final Clock clock;
     private final PriceCalculator priceCalculator = new PriceCalculator();
     private final DeliveryRangeChecker deliveryRangeChecker = new DeliveryRangeChecker();
 
     public OrderServiceImpl(OrderMapper mapper, AppSettingMapper settingMapper,
-                            NotificationService notificationService, StampService stampService) {
+                            NotificationService notificationService, StampService stampService, Clock clock) {
         this.mapper = mapper;
         this.settingMapper = settingMapper;
         this.notificationService = notificationService;
         this.stampService = stampService;
+        this.clock = clock;
     }
 
     // ---- 견적 · 주문 ----
@@ -82,6 +93,18 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public List<DeliveryDateDto> getDeliverySlots(AuthUser user) {
+        user.requireRole(Role.CUSTOMER);
+        LocalDateTime now = LocalDateTime.now(clock);
+        return DeliverySchedule.openDates(now).stream()
+                .map(date -> new DeliveryDateDto(date, Arrays.stream(DeliverySlot.values())
+                        .map(slot -> new DeliverySlotDto(slot.id(), slot.start().toString(), slot.end().toString(),
+                                new DeliveryWindow(date, slot).isClosed(now)))
+                        .toList()))
+                .toList();
+    }
+
+    @Override
     public CreateOrderResponseDto createOrder(AuthUser user, CreateOrderRequestDto request) {
         user.requireRole(Role.CUSTOMER);
         OrderStoreRowDto store = loadStore(request.storeId());
@@ -89,6 +112,7 @@ public class OrderServiceImpl implements OrderService {
         if (!delivery.available()) {
             throw new BusinessException(ErrorCode.OUT_OF_DELIVERY_RANGE, delivery.reason());
         }
+        DeliverySlot slot = chosenSlot(request.deliveryDate(), request.slotId());
         Priced priced = price(user.id(), request.items());
         PriceQuote q = priced.quote();
 
@@ -101,6 +125,8 @@ public class OrderServiceImpl implements OrderService {
         order.setAddressLng(request.longitude());
         order.setRequestNote(request.requestNote() == null || request.requestNote().isBlank()
                 ? null : request.requestNote().trim());
+        order.setDeliveryDate(request.deliveryDate());
+        order.setDeliverySlot(slot == null ? null : slot.id());
         order.setFeeRate(q.feeRate());
         order.setDiscountRate(q.discountRate());
         order.setSurchargeApplied(q.surchargeApplied());
@@ -121,6 +147,22 @@ public class OrderServiceImpl implements OrderService {
         return new CreateOrderResponseDto(orderId);
     }
 
+    /** 고객이 고른 시간대. 날짜와 시간대를 둘 다 보내지 않았으면 null. */
+    private DeliverySlot chosenSlot(LocalDate date, String slotId) {
+        if (date == null && slotId == null) {
+            return null;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        DeliverySlot slot = DeliverySlot.find(slotId).orElse(null);
+        if (slot == null || date == null || !DeliverySchedule.isDeliveryDate(date, now)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "배송 날짜와 시간대를 다시 골라 주세요.");
+        }
+        if (new DeliveryWindow(date, slot).isClosed(now)) {
+            throw new BusinessException(ErrorCode.DELIVERY_SLOT_CLOSED);
+        }
+        return slot;
+    }
+
     // ---- 조회 ----
 
     @Override
@@ -129,7 +171,8 @@ public class OrderServiceImpl implements OrderService {
         user.requireRole(Role.CUSTOMER);
         return mapper.selectOrdersByCustomer(user.id()).stream()
                 .map(o -> new OrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), o.currentAmount(),
-                        o.getCreatedAt(), o.getItemCount(), o.getRefundAmount()))
+                        o.getCreatedAt(), o.getItemCount(), o.getRefundAmount(),
+                        o.getDeliveryDate(), o.getDeliverySlot()))
                 .toList();
     }
 
@@ -238,6 +281,6 @@ public class OrderServiceImpl implements OrderService {
                 o.getShopperName(), o.getShopperPhone(), mapper.selectItems(o.getId()),
                 o.getItemAmount(), o.getFee(), o.getDeliveryFee(), o.getRefundAmount(), o.currentAmount(),
                 o.getAddress(), null, o.getCreatedAt(), o.getRequestNote(), o.getApprovedAmount(),
-                mapper.selectHistory(o.getId()));
+                mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliverySlot());
     }
 }

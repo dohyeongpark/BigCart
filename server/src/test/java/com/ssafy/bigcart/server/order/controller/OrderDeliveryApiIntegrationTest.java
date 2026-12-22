@@ -1,0 +1,175 @@
+package com.ssafy.bigcart.server.order.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ssafy.bigcart.server.MySqlTestcontainersConfig;
+import com.ssafy.bigcart.server.TestClock;
+import com.ssafy.bigcart.server.TestClockConfig;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * 주문의 배송 날짜·시간대를 확인하는 통합 테스트 (실제 MySQL, 시계 고정).
+ * 시드: 매장 1 = 코스트코 대구점, 고객 2 = 민지, 상품 124 = 신라면 24,990원(30개).
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({MySqlTestcontainersConfig.class, TestClockConfig.class})
+class OrderDeliveryApiIntegrationTest {
+
+    static final long CUSTOMER = 2;
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 22);
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("bigcart.auth.dev-header-enabled", () -> "true");
+    }
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
+
+    @BeforeEach
+    void stopClock() {
+        clock.set(TODAY.atTime(10, 0));
+    }
+
+    // ---- 배송 날짜와 시간대 ----
+
+    @Test
+    void 배송_날짜는_오늘부터_2주_후까지이고_시작이_2시간도_안_남은_시간대는_마감이다() {
+        clock.set(TODAY.atTime(13, 0));
+        List<Object> dates = TODAY.datesUntil(LocalDate.of(2027, 1, 6)).<Object>map(LocalDate::toString).toList();
+
+        assertThat(get(CUSTOMER, "/api/delivery-slots")).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$[*].date").asArray().containsExactlyElementsOf(dates);
+            json.assertThat().extractingPath("$[0].slots").isEqualTo(List.of(
+                    Map.of("id", "14-16", "startTime", "14:00", "endTime", "16:00", "closed", true),
+                    Map.of("id", "16-18", "startTime", "16:00", "endTime", "18:00", "closed", false),
+                    Map.of("id", "18-20", "startTime", "18:00", "endTime", "20:00", "closed", false)));
+            json.assertThat().extractingPath("$[1].slots[*].closed").asArray().containsExactly(false, false, false);
+        });
+    }
+
+    @Test
+    void 배송_시간대는_고객만_볼_수_있다() {
+        assertThat(mvc.get().uri("/api/delivery-slots").header("X-User-Id", 3).header("X-User-Role", "SHOPPER"))
+                .hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void 고른_날짜와_시간대가_주문에_저장되고_목록과_상세에_보인다() throws Exception {
+        long orderId = orderIdOf(order("\"deliveryDate\":\"2026-12-26\",\"slotId\":\"16-18\""));
+
+        assertThat(jdbc.queryForMap("SELECT delivery_date, delivery_slot FROM orders WHERE id = ?", orderId))
+                .containsEntry("delivery_date", java.sql.Date.valueOf("2026-12-26"))
+                .containsEntry("delivery_slot", "16-18");
+        assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
+            json.assertThat().extractingPath("$.slotId").isEqualTo("16-18");
+        });
+        String row = "$[?(@.id == " + orderId + ")]";
+        assertThat(get(CUSTOMER, "/api/orders")).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath(row + ".deliveryDate").asArray().containsExactly("2026-12-26");
+            json.assertThat().extractingPath(row + ".slotId").asArray().containsExactly("16-18");
+        });
+    }
+
+    @Test
+    void 날짜와_시간대를_안_보내면_지금처럼_주문되고_비어_있다() throws Exception {
+        long orderId = orderIdOf(order("\"requestNote\":\"벨 눌러 주세요\""));
+
+        assertThat(get(CUSTOMER, "/api/orders/" + orderId)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.status").isEqualTo("PLACED");
+            json.assertThat().extractingPath("$.deliveryDate").isNull();
+            json.assertThat().extractingPath("$.slotId").isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"deliveryDate\":\"2026-12-26\"",
+            "\"slotId\":\"14-16\"",
+            "\"deliveryDate\":\"2026-12-26\",\"slotId\":\"10-12\"",
+            "\"deliveryDate\":\"2027-01-06\",\"slotId\":\"14-16\"",
+            "\"deliveryDate\":\"12월 26일\",\"slotId\":\"14-16\""})
+    void 하나만_보내거나_고를_수_없는_날짜와_시간대면_INVALID_INPUT이고_주문이_없다(String delivery) {
+        int before = orderCount();
+
+        assertThat(order(delivery)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+
+        assertThat(orderCount()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12-22", "2026-12-25", "2026-12-27", "2027-01-05"})
+    void 오늘부터_2주_후까지는_어느_요일이든_주문된다(String date) {
+        assertThat(order("\"deliveryDate\":\"" + date + "\",\"slotId\":\"14-16\"")).hasStatusOk();
+    }
+
+    @Test
+    void 화면을_열어_둔_사이_마감된_시간대는_DELIVERY_SLOT_CLOSED다() {
+        String lastSlotToday = "\"deliveryDate\":\"2026-12-22\",\"slotId\":\"18-20\"";
+
+        clock.set(TODAY.atTime(15, 59));
+        assertThat(order(lastSlotToday)).hasStatusOk();
+        assertSlotClosed(order("\"deliveryDate\":\"2026-12-22\",\"slotId\":\"16-18\""));
+
+        // 16시가 지나면 오늘은 고를 수 있는 날짜에서 빠지지만, 날짜 오류가 아니라 마감으로 답한다
+        clock.set(TODAY.atTime(16, 1));
+        assertSlotClosed(order(lastSlotToday));
+        clock.set(TODAY.plusDays(1).atTime(9, 0));
+        assertSlotClosed(order(lastSlotToday));
+    }
+
+    // ---- 도우미 ----
+
+    private int orderCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class);
+    }
+
+    private void assertSlotClosed(MvcTestResult result) {
+        assertThat(result).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.code").isEqualTo("DELIVERY_SLOT_CLOSED");
+    }
+
+    /** 신라면 1묶음 주문. extra 는 본문에 더할 필드다. */
+    private MvcTestResult order(String extra) {
+        return mvc.post().uri("/api/orders").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"storeId\":1,\"items\":[{\"productId\":124,\"quantity\":1}],"
+                        + "\"address\":\"대구광역시 북구 복현로 100\",\"latitude\":35.8945,\"longitude\":128.6205," + extra + "}")
+                .exchange();
+    }
+
+    private long orderIdOf(MvcTestResult created) throws Exception {
+        assertThat(created).hasStatusOk();
+        return Long.parseLong(created.getResponse().getContentAsString().replaceAll("\\D+", ""));
+    }
+
+    private MvcTestResult get(long userId, String uri) {
+        return mvc.get().uri(uri).header("X-User-Id", userId).header("X-User-Role", "CUSTOMER").exchange();
+    }
+}

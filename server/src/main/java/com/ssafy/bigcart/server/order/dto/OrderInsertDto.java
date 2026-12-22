@@ -1,6 +1,7 @@
 package com.ssafy.bigcart.server.order.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /** orders INSERT 값. 저장 뒤 id 에 새 주문 번호가 채워진다. */
 public class OrderInsertDto {
@@ -12,6 +13,8 @@ public class OrderInsertDto {
     private double addressLat;
     private double addressLng;
     private String requestNote;
+    private LocalDate deliveryDate;
+    private String deliverySlot;
     private BigDecimal feeRate;
     private BigDecimal discountRate;
     private boolean surchargeApplied;
@@ -34,6 +37,10 @@ public class OrderInsertDto {
     public void setAddressLng(double addressLng) { this.addressLng = addressLng; }
     public String getRequestNote() { return requestNote; }
     public void setRequestNote(String requestNote) { this.requestNote = requestNote; }
+    public LocalDate getDeliveryDate() { return deliveryDate; }
+    public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
+    public String getDeliverySlot() { return deliverySlot; }
+    public void setDeliverySlot(String deliverySlot) { this.deliverySlot = deliverySlot; }
     public BigDecimal getFeeRate() { return feeRate; }
     public void setFeeRate(BigDecimal feeRate) { this.feeRate = feeRate; }
     public BigDecimal getDiscountRate() { return discountRate; }
