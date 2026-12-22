@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 15개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 16개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -78,6 +78,10 @@ erDiagram
 %% [찜]
     users ||--o{ wishlist : "찜 (user_id)"
     product ||--o{ wishlist : "찜 대상 (product_id)"
+
+%% [장바구니]
+    users ||--o{ cart_item : "담기 (user_id)"
+    product ||--o{ cart_item : "담은 상품 (product_id)"
 
 %% ==========================================
 %% 2. 엔티티 정의
@@ -209,7 +213,7 @@ erDiagram
         varchar model "예: gpt-5.4-nano"
     }
 
-%% --- [도메인 5: 혜택 · 알림 · 찜 · 설정] ---
+%% --- [도메인 5: 혜택 · 알림 · 찜 · 장바구니 · 설정] ---
     stamp_history {
         bigint id PK
         bigint user_id FK "NOT NULL"
@@ -230,6 +234,13 @@ erDiagram
     wishlist {
         bigint user_id PK, FK "NOT NULL"
         bigint product_id PK, FK "NOT NULL"
+        datetime created_at "NOT NULL, 밀리초까지"
+    }
+
+    cart_item {
+        bigint user_id PK, FK "NOT NULL"
+        bigint product_id PK, FK "NOT NULL"
+        int quantity "CHECK: 1~999"
         datetime created_at "NOT NULL, 밀리초까지"
     }
 
@@ -258,8 +269,9 @@ erDiagram
 | `stamp_history` | Stamp 적립 이력 | F14 | 2 |
 | `notification` | 알림함 | F17 | 4 |
 | `wishlist` | 고객이 찜한 상품. 고객 한 명이 상품 하나를 한 번만 찜한다(기본키). 찜한 순서는 `created_at` | — | 0 |
+| `cart_item` | 고객별 장바구니. 고객 한 명에 상품 하나당 한 줄(기본키)이고 수량은 1~999. 담은 순서는 `created_at`. 이름과 가격은 저장하지 않고 `product` 에서 읽는다 | F06 | 0 |
 
-앱 로컬(Room)의 `catalog_cache`, `cart_item`, `my_order_history` 는 이 DB에 없다.
+앱 로컬(Room)의 `catalog_cache`, `my_order_history` 는 이 DB에 없다. 앱 로컬에도 이름이 같은 `cart_item` 이 있는데 위 테이블과 다른 것이다. 로컬 쪽에는 회원 구분이 없고, 앱은 아직 로컬 쪽만 쓴다.
 
 ## 4. 코드 값
 
@@ -291,6 +303,8 @@ erDiagram
 | 주문 품목 없는 일반 후기 | `ck_review_source` (`is_seed = TRUE` 일 때만 NULL 허용) |
 | 별점 1~5 밖 | `ck_review_rating` |
 | 같은 상품을 두 번 찜 | `wishlist` 기본키 `(user_id, product_id)` |
+| 한 고객의 장바구니에 같은 상품이 두 줄 | `cart_item` 기본키 `(user_id, product_id)` |
+| 장바구니 수량 1~999 밖 | `ck_cart_item_qty` |
 
 ### 서버 코드가 맡아야 함
 
@@ -300,6 +314,7 @@ erDiagram
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (주문 `COMPLETED` 때 `PICKED` 수량만), `users.stamp_count` (Stamp 적립 때).
 - **알림 읽음**: `notification.read_at` 이 NULL 이면 안 읽음이다. `POST /api/notifications/read-all` 이 `WHERE user_id = ? AND read_at IS NULL` 로 본인의 안 읽은 알림에만 시각을 채운다.
 - **찜**: `PUT /api/wishlist/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 라서 이미 찜한 상품이면 아무것도 바꾸지 않는다(`created_at` 도 그대로). DB 는 푸드코트를 모르므로 없는 상품과 푸드코트 메뉴는 서버가 404 로 막는다.
+- **장바구니**: `PUT /api/cart/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE quantity = ?` 라서 이미 담은 상품이면 수량만 바꾼다(`created_at` 은 그대로). 푸드코트 메뉴는 찜과 같은 기준으로 404 다. 주문을 만들어도 서버는 장바구니를 비우지 않는다.
 - **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
 
 ### 금액 규칙 (원 단위 정수)
@@ -471,7 +486,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 15개 (제출용 DDL) | 직접 수정 |
+| `01_schema.sql` | 테이블 16개 (제출용 DDL) | 직접 수정 |
 | `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
 | `03_seed_product.sql` | 상품 405개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |

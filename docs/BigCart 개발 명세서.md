@@ -221,7 +221,8 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ### 장바구니·주문 (F06, F08, O01\~O04)
 
-- 장바구니는 로컬(Room)에 두고 주문 시 서버로 보낸다.
+- 장바구니는 로컬(Room)에 두고 주문 시 서버로 보낸다. 로컬 장바구니에는 회원 구분이 없어서 한 폰에서 계정을 바꿔 로그인하면 같은 장바구니가 보인다.
+- 서버에는 회원별 장바구니(`cart_item`)와 API(`/api/cart`)가 있다(2026-12-22). 앱은 아직 연결하지 않았고, 연결할 때까지 로컬 장바구니를 쓴다.
 - 수령 방식은 문 앞 배송 하나다(2026-12-14 픽업존 수령 제거). 배송지가 선택한 매장에서 **직선거리 20km(약 30분) 이내**일 때만 가능하다. 창고형 매장이 외곽에 있는 점을 반영한 값이다. 범위 밖이면 주문할 수 없고 사유를 보여준다(`OUT_OF_DELIVERY_RANGE`).
 - 주문 상세 화면은 6단계 진행 바, 품목별 상태(대기/담음/품절), 금액 내역, 담당 쇼퍼, 주문번호, 배송지를 보여준다.
 - 품절 처리 원칙: 대체 상품은 두지 않는다. 대체하면 추가 결제나 가격 변동이 생길 수 있기 때문이다. 품목이 품절되면 주문에서 빼고 환불 금액을 갱신한 뒤 고객에게 푸시를 보낸다.
@@ -266,7 +267,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 
 ## 8. 데이터 모델 (MySQL)
 
-기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림·찜 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
+기존 관통 테이블(user, product, orders, order\_detail, comment, stamp)을 바탕으로 쇼퍼 인증·매장·품목 상태·AI 요약·알림·찜·장바구니 테이블을 추가한다. 상품은 두 매장 공통이라 테이블 하나로 둔다. DDL 스크립트는 최종 제출물에 포함한다.
 
 | 테이블 | 주요 컬럼 | 비고 |
 | --- | --- | --- |
@@ -282,9 +283,10 @@ F21(Beacon 알림)은 사용하지 않는다.
 | stamp\_history | id(PK), user\_id, order\_id, created\_at | 주문 1건당 1행 |
 | notification | id(PK), user\_id, type, title, body, order\_id, created\_at, read\_at | 알림함 (서버 저장). read\_at 이 NULL 이면 안 읽음 |
 | wishlist | user\_id(PK, FK), product\_id(PK, FK), created\_at | 고객이 찜한 상품. 한 상품을 한 번만 찜할 수 있음(기본키), 찜한 순서는 created\_at |
+| cart\_item | user\_id(PK, FK), product\_id(PK, FK), quantity(1\~999), created\_at | 회원별 장바구니. 고객 한 명에 상품 하나당 한 줄(기본키), 담은 순서는 created\_at. 이름·가격은 product에서 읽음 (앱 미연결) |
 | app\_setting | setting\_key(PK), setting\_value | fee\_rate, delivery\_fee, surcharge\_fee, surcharge\_on |
 
-기기 로컬(Room)에는 `catalog_cache`(상품 스냅샷), `cart_item`, `my_order_history`(A01 RAG 검색용)를 둔다.
+기기 로컬(Room)에는 `catalog_cache`(상품 스냅샷), `cart_item`(회원 구분 없는 로컬 장바구니. 앱이 지금 쓰는 것이고 위 서버 테이블과 다르다), `my_order_history`(A01 RAG 검색용)를 둔다.
 
 ## 9. REST API 명세
 
@@ -308,6 +310,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/notifications/read-all | 내 알림을 모두 읽음으로 → 204. 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다 | F17 |
 | GET | /api/wishlist | 내 찜 목록(고객). 상품 목록의 상품 한 개와 같은 모양 `{id, name, category, price, imageUrl, unit, orderCount}` 의 배열을 가장 최근에 찜한 순으로 준다. 페이지 없음. 상품 목록·상세 응답에는 찜 여부가 없으므로 앱은 이 목록의 `id` 로 하트를 칠한다 (앱 미연결) | — |
 | PUT / DELETE | /api/wishlist/{productId} | 찜하기·찜 풀기(고객) → 204. 여러 번 불러도 결과가 같다(이미 찜한 상품을 또 찜하거나 찜하지 않은 상품을 풀어도 204). 없는 상품이나 푸드코트 메뉴를 찜하면 NOT\_FOUND (앱 미연결) | — |
+| GET | /api/cart | 내 장바구니(고객). 상품 목록의 상품 한 개에 수량을 더한 `{id, name, category, price, imageUrl, unit, orderCount, quantity}` 의 배열을 먼저 담은 순으로 준다. 없으면 `[]`. `price` 는 지금 상품 가격이다. 합계는 주지 않으니 금액은 `POST /api/orders/quote` 로 받는다 (앱 미연결) | F06 |
+| PUT | /api/cart/{productId} | 담기·수량 바꾸기(고객) `{quantity}` → 204. `quantity` 는 더할 수량이 아니라 최종 수량(1\~999)이고, 없거나 벗어나면 INVALID\_INPUT. 이미 담은 상품이면 수량만 바뀌고 순서는 그대로다. 없는 상품이나 푸드코트 메뉴면 NOT\_FOUND (앱 미연결) | F06 |
+| DELETE | /api/cart/{productId} | 장바구니에서 빼기(고객) → 204. 담지 않은 상품이나 없는 상품이어도 204. 주문해도 서버는 장바구니를 비우지 않는다 (앱 미연결) | F06 |
 | POST | /api/shoppers/membership | 회원권 사진 제출(multipart `image`) → PENDING. 앱이 기기에서 카드를 확인한 뒤에 부른다. 심사 중이거나 승인이 유효하면 INVALID\_STATUS, 반려·만료 뒤에는 다시 제출할 수 있다 | F02, M01 |
 | GET | /api/shoppers/membership | 내 회원권 상태 `{status, rejectReason, submittedAt, reviewedAt, validUntil}`. `status` 는 PENDING·APPROVED·REJECTED·EXPIRED, `validUntil` 은 승인이 유효한 마지막 날(yyyy-MM-dd, APPROVED·EXPIRED 일 때만). 미제출이면 값이 모두 null | F02, M01 |
 | GET·POST | /admin/login, POST /admin/logout | 관리자 웹 로그인·로그아웃 (Thymeleaf, 세션) | M01 |

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.bigcart.server.cart.mapper.CartMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다 -->
+    <resultMap id="itemMap" type="com.ssafy.bigcart.server.cart.dto.CartItemDto">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="name" javaType="String"/>
+            <arg column="category" javaType="String"/>
+            <arg column="price" javaType="_int"/>
+            <arg column="image" javaType="String"/>
+            <arg column="unit_desc" javaType="String"/>
+            <arg column="total_order_count" javaType="_int"/>
+            <arg column="quantity" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectItems" resultMap="itemMap">
+        SELECT p.id, p.name, p.category, p.price, p.image, p.unit_desc, p.total_order_count, c.quantity
+          FROM cart_item c
+          JOIN product p ON p.id = c.product_id
+         WHERE c.user_id = #{userId}
+         ORDER BY c.created_at, c.product_id
+    </select>
+
+    <!-- created_at 은 바꾸지 않아서 수량을 바꿔도 목록 순서가 그대로다 -->
+    <insert id="upsert">
+        INSERT INTO cart_item (user_id, product_id, quantity) VALUES (#{userId}, #{productId}, #{quantity})
+        ON DUPLICATE KEY UPDATE quantity = #{quantity}
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM cart_item WHERE user_id = #{userId} AND product_id = #{productId}
+    </delete>
+</mapper>

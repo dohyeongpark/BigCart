@@ -307,3 +307,19 @@ CREATE TABLE product_notice (
   PRIMARY KEY (product_id, seq),
   CONSTRAINT fk_notice_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 16. 장바구니. 이름과 가격은 저장하지 않고 product 에서 읽는다. 상품이 두 매장 공통이라 매장도 저장하지 않는다.
+--     created_at 은 목록을 담은 순서로 정렬하는 데 쓰므로 찜 목록처럼 밀리초까지 둔다.
+-- ---------------------------------------------------------------------
+CREATE TABLE cart_item (
+  user_id    BIGINT      NOT NULL,
+  product_id BIGINT      NOT NULL,
+  quantity   INT         NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (user_id, product_id),
+  KEY idx_cart_item_product (product_id),
+  CONSTRAINT fk_cart_item_user    FOREIGN KEY (user_id)    REFERENCES users (id)   ON DELETE CASCADE,
+  CONSTRAINT fk_cart_item_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE,
+  CONSTRAINT ck_cart_item_qty     CHECK (quantity BETWEEN 1 AND 999)
+) ENGINE=InnoDB;
