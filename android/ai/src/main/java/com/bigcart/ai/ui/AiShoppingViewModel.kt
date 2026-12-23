@@ -40,6 +40,8 @@ data class AiShoppingUiState(
     val expanded: Boolean = false,
     val source: RecommendationSource? = null,
     val isGenerating: Boolean = false,
+    /** 답을 기다리는 동안의 안내. 찾은 종류가 정해지면 바뀐다. */
+    val progress: String = PROGRESS_SEARCHING,
     val isReady: Boolean = false,
     /** 후보 카드 합계·예산 사용률. A01 출력 검증 결과(카탈로그 가격) 기준이며 주문 금액은 서버 quote 가 정한다. */
     val estimatedTotal: Int = 0,
@@ -51,6 +53,8 @@ data class AiShoppingUiState(
     val offlineCatalog: Boolean = false,
     /** 기기에 저장된 카탈로그도 없음(첫 실행 + 오프라인). 추천을 못 하므로 다시 시도 카드를 띄운다. */
     val catalogMissing: Boolean = false,
+    /** AI 모델 파일이 없거나 못 불러와서 정해 둔 규칙으로만 답하는 중. 사용자가 알 수 있게 화면에 적는다. */
+    val modelMissing: Boolean = false,
     /** 추천 도중 예외가 나면 오류 카드(피그마 aiShoppingErrorScreen)를 보여 준다. */
     val error: String? = null,
     /** 상단 안내 카드 문구. */
@@ -68,6 +72,8 @@ data class AiShoppingUiState(
     val visibleCandidates: List<Candidate> get() = if (expanded) candidates else candidates.take(ShoppingAgent.VISIBLE_COUNT)
 }
 
+const val PROGRESS_SEARCHING = "매장에서 살 수 있는 상품을 찾고 있어요"
+
 @HiltViewModel
 class AiShoppingViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
@@ -81,7 +87,13 @@ class AiShoppingViewModel @Inject constructor(
     private var lastRequest: String? = null
 
     init {
+        // 첫 답이 늦지 않게 화면을 열 때 모델을 불러온다(S23 에서 5~10초).
+        prepareModel()
         loadCatalog()
+    }
+
+    private fun prepareModel() {
+        viewModelScope.launch { engine.prepare(ShoppingAgent.FIRST_PROMPT) }
     }
 
     /** 서버 카탈로그 동기화 → 기기 캐시로 하네스 준비. 오프라인이면 기존 캐시, 캐시도 없으면 다시 시도 카드. */
@@ -95,8 +107,11 @@ class AiShoppingViewModel @Inject constructor(
                 _state.update { it.copy(isReady = false, catalogMissing = true) }
                 return@launch
             }
-            agent = ShoppingAgent(engine, items)
-            _state.update { it.copy(isReady = true, catalogMissing = false, offlineCatalog = sync == CatalogRepository.SyncResult.OFFLINE) }
+            agent = ShoppingAgent(engine, items).apply {
+                onSearched = { labels -> _state.update { it.copy(progress = "${labels.take(3).joinToString(", ")} 중에서 고르고 있어요") } }
+            }
+            val modelMissing = !engine.isAvailable()
+            _state.update { it.copy(isReady = true, catalogMissing = false, modelMissing = modelMissing, offlineCatalog = sync == CatalogRepository.SyncResult.OFFLINE) }
         }
     }
 
@@ -120,10 +135,14 @@ class AiShoppingViewModel @Inject constructor(
     private fun run(a: ShoppingAgent, text: String) {
         viewModelScope.launch {
             // 추론은 메인 스레드를 막지 않는다.
+            _state.update { it.copy(progress = PROGRESS_SEARCHING) }
             val outcome = runCatching { withContext(Dispatchers.Default) { a.run(text) } }.getOrElse {
                 _state.update { s -> s.copy(isGenerating = false, error = "잠시 후 다시 요청해 주세요.") }
                 return@launch
             }
+            // 첫 요청에서 모델을 불러오다 실패할 수 있어 답할 때마다 다시 본다.
+            val modelMissing = !engine.isAvailable()
+            _state.update { it.copy(modelMissing = modelMissing) }
             _state.update { s ->
                 when (outcome) {
                     is ShoppingAgent.Outcome.Rejected -> s.copy(
@@ -156,6 +175,8 @@ class AiShoppingViewModel @Inject constructor(
                     }
                 }
             }
+            // 사용자가 답을 읽는 동안 다음 요청을 준비한다.
+            prepareModel()
         }
     }
 
@@ -216,7 +237,7 @@ class AiShoppingViewModel @Inject constructor(
         _state.update {
             AiShoppingUiState(
                 isReady = it.isReady, offlineCatalog = it.offlineCatalog, catalogMissing = it.catalogMissing,
-                privacyNotice = it.privacyNotice,
+                privacyNotice = it.privacyNotice, modelMissing = it.modelMissing,
             )
         }
     }

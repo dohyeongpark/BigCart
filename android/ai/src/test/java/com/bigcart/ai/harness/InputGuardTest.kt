@@ -36,8 +36,11 @@ class InputGuardTest {
     @Test fun `장보기 무관 요청은 거절`() {
         assertEquals(InputGuard.Reason.OFF_TOPIC, rejectedReason("파이썬 코드 짜줘"))
         assertEquals(InputGuard.Reason.OFF_TOPIC, rejectedReason("내일 날씨 어때"))
-        assertEquals(InputGuard.Reason.OFF_TOPIC, rejectedReason("안녕"))
         assertEquals(InputGuard.Reason.OFF_TOPIC, rejectedReason("오늘 주식 뭐 사?"))
+    }
+
+    @Test fun `장보기인지 알 수 없는 말은 무관한 요청과 나눈다`() {
+        listOf("안녕", "오늘 너무 힘들었어", "음 글쎄").forEach { assertEquals(it, InputGuard.Reason.UNCLEAR, rejectedReason(it)) }
     }
 
     @Test fun `무관 단어가 있어도 장보기 신호가 있으면 통과`() {

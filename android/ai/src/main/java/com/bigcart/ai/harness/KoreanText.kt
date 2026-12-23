@@ -6,8 +6,11 @@ package com.bigcart.ai.harness
  */
 object KoreanText {
 
+    /** 상품 수백 개에 되풀이해 쓰므로 한 번만 만든다. */
+    private val NOT_WORD = Regex("""[^\p{L}\p{N}]""")
+
     /** 소문자 + 공백·기호 제거. "그릭 요거트" 와 "그릭요거트" 를 같게 본다. */
-    fun compact(text: String): String = text.lowercase().replace(Regex("""[^\p{L}\p{N}]"""), "")
+    fun compact(text: String): String = text.lowercase().replace(NOT_WORD, "")
 
     fun bigrams(text: String): Set<String> {
         val s = compact(text)
@@ -29,7 +32,11 @@ object KoreanText {
         PARTICLES.firstOrNull { token.length > it.length && token.endsWith(it) }?.let { out += token.dropLast(it.length) }
         // "딸기맛" → "딸기" (맛 상품이 따로 없으면 그 재료로 찾는다).
         // "참치류" → "참치" ("견과류" 는 원형이 먼저 맞는다).
-        out.toList().forEach { w -> if (w.length >= 3 && (w.endsWith("맛") || w.endsWith("류"))) out += w.dropLast(1) }
+        // "간식종류로" → "간식". "종류" 를 "류" 로만 떼면 "간식종" 이 남는다.
+        out.toList().forEach { w ->
+            if (w.length >= 4 && w.endsWith("종류")) out += w.dropLast(2)
+            else if (w.length >= 3 && (w.endsWith("맛") || w.endsWith("류"))) out += w.dropLast(1)
+        }
         return out.distinct()
     }
 
@@ -40,6 +47,8 @@ object KoreanText {
     fun spaceCues(text: String): String = text
         .replace(Regex("""(?<=[가-힣A-Za-z])(?<!비)(?=추천)"""), " ")
         .replace(Regex("""(?<=[가-힣A-Za-z])(?<!똑)(?=같은\s*(거|걸|것|게|종류|제품|상품)|비슷한)"""), " ")
+        .replace(Regex("""(?<=[가-힣])(?<!각)(?=종류)"""), " ")
+        .replace(Regex("""(?<=[가-힣]{2})(?<!맛)(?<!재미)(?=(뭐가?\s*)?(있어|있나|있니|있을까|없나|없니|없을까|팔아|파나요)(요|\s|[?!.]|$))"""), " ")
         .replace(Regex("""제철(?=음식|과일|채소|야채|해산물|수산물|생선|식재료|재료|먹거리)"""), "제철 ")
         .replace(Regex("""(붉은|흰|등\s*푸른)\s*(살\s*)?생선""")) { it.value.replace(" ", "") }
 

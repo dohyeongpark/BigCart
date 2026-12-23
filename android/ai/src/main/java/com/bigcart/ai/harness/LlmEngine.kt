@@ -7,6 +7,9 @@ interface LlmEngine {
 
     /** 시스템 지시 + 사용자 메시지로 한 번 생성. 메인 스레드에서 부르지 않는다. */
     suspend fun generate(system: String, user: String): String
+
+    /** 기다리는 시간을 줄이려고 모델과 시스템 지시([system])를 미리 읽어 둔다. 실패해도 예외를 내지 않는다. */
+    suspend fun prepare(system: String) = Unit
 }
 
 /** 모델이 없을 때 쓰는 엔진. 항상 규칙 기반으로 떨어진다. */

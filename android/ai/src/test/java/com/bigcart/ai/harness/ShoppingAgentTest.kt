@@ -152,8 +152,8 @@ class ShoppingAgentTest {
         assertEquals(Constraints(budget = 100_000, days = 7, people = 4), out.constraints)
     }
 
-    @Test fun `세션 밖에서는 짧은 후속 말도 가드가 거절한다`() = runTest {
-        assertTrue(agent().run("다른 거") is ShoppingAgent.Outcome.Rejected)
+    @Test fun `세션 밖에서는 짧은 후속 말에 되묻는다`() = runTest {
+        assertEquals(ShoppingAgent.Outcome.Reply(ShoppingAgent.MSG_ASK_BACK), agent().run("다른 거"))
     }
 
     @Test fun `어울림 - 와인 안주에 치즈가 나온다`() = runTest {

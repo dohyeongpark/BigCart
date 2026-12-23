@@ -29,6 +29,11 @@ class ModelOutputParserTest {
     }
 
     @Test fun `객체 형식 pick 도 읽는다`() {
+        val short = ModelOutputParser.parseSelection("""{"pick":[[2,"굽기 좋아요"],[5,"넉넉해요",3],[7]],"say":"골랐어요."}""")
+        assertEquals(
+            listOf(ModelOutputParser.Pick(2, 1, "굽기 좋아요"), ModelOutputParser.Pick(5, 3, "넉넉해요"), ModelOutputParser.Pick(7, 1, null)),
+            short.picks,
+        )
         val sel = ModelOutputParser.parseSelection("""{"pick":[{"n":2,"q":1,"why":"아침용"}]}""")
         assertEquals(listOf(ModelOutputParser.Pick(2, 1, "아침용")), sel.picks)
     }

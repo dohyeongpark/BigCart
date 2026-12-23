@@ -28,7 +28,7 @@ class EvalRequestsTest {
         load().forEach { (expected, request) ->
             agent.resetSession()
             val out = agent.run(request)
-            val actual = if (out is ShoppingAgent.Outcome.Rejected) "REJECT" else "ACCEPT"
+            val actual = if (out is ShoppingAgent.Outcome.Recommended) "ACCEPT" else "REJECT"
             println("[$actual] $request -> " + when (out) {
                 is ShoppingAgent.Outcome.Rejected -> out.message
                 is ShoppingAgent.Outcome.Reply -> out.message

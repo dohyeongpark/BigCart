@@ -1,5 +1,6 @@
 package com.bigcart.ai.harness
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ln
 
 /**
@@ -10,7 +11,7 @@ import kotlin.math.ln
  */
 class ProductRetriever(private val catalog: List<CatalogItem>) {
 
-    private class Indexed(val item: CatalogItem) {
+    private class Indexed(val position: Int, val item: CatalogItem) {
         val name = KoreanText.compact(item.name)
         /** [name] 안에서 낱말이 시작하는 자리. */
         private val wordStarts: List<Int> = item.name.split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotEmpty() }.let { ws ->
@@ -35,15 +36,23 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
         val lineKey = item.name.replace(Regex("""[0-9A-Za-z.,()/&+%~\-]|팩|개입|개|입|구"""), "").let(KoreanText::compact)
     }
 
-    private val index = catalog.map(::Indexed)
-    private val dfCache = HashMap<String, Int>()
+    private val index = catalog.mapIndexed(::Indexed)
+    /** 검색어별 상품 점수([Indexed.position] 순). 한 요청에서 같은 검색어를 여러 번 보므로 한 번만 계산한다. */
+    private val exactScores = ConcurrentHashMap<String, DoubleArray>()
+    private val fuzzyScores = ConcurrentHashMap<String, DoubleArray>()
 
     val categories: Set<String> = catalog.map { it.category }.toSet()
 
     /** 검색어 하나(+동의어)의 정확 일치 점수. 2-gram 은 [fuzzy] 일 때만. */
-    private fun rawScore(ix: Indexed, term: String, fuzzy: Boolean): Double {
+    private fun rawScore(ix: Indexed, term: String, fuzzy: Boolean): Double =
+        (if (fuzzy) fuzzyScores else exactScores).getOrPut(term) {
+            val variants = variants(term).map { it to KoreanText.bigrams(it) }
+            DoubleArray(index.size) { score(index[it], variants, fuzzy) }
+        }[ix.position]
+
+    private fun score(ix: Indexed, variants: List<Pair<String, Set<String>>>, fuzzy: Boolean): Double {
         var best = 0.0
-        for (v in variants(term)) {
+        for ((v, bg) in variants) {
             var s = 0.0
             // 한국어 합성어는 뒤가 중심어라 "햇사과"·"그릭요거트" 는 사과·요거트이고 "사과식초"·"버터크라상" 은 아니다.
             val head = ix.nameWords.any { it == v || it.endsWith(v) }
@@ -58,7 +67,6 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
                 if (ix.category.contains(v)) s = maxOf(s, 1.5)
             }
             if (s == 0.0 && fuzzy && v.length >= 3) {
-                val bg = KoreanText.bigrams(v)
                 if (bg.isNotEmpty() && bg.count { it in ix.nameBigrams } * 3 >= bg.size * 2) s = 1.0
             }
             best = maxOf(best, s)
@@ -76,7 +84,7 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
     }
 
     private fun idf(term: String): Double {
-        val df = dfCache.getOrPut(term) { index.count { rawScore(it, term, fuzzy = false) > 0 } }
+        val df = index.count { rawScore(it, term, fuzzy = false) > 0 }
         return ln(1.0 + catalog.size.toDouble() / (1 + df))
     }
 
@@ -87,6 +95,14 @@ class ProductRetriever(private val catalog: List<CatalogItem>) {
 
     /** 이 단어(동의어 포함)가 정확히 맞는 상품. 요청 단어가 카탈로그에 있는지 볼 때 쓴다. */
     fun exactMatches(term: String): List<CatalogItem> = index.filter { rawScore(it, term, fuzzy = false) > 0 }.map { it.item }
+
+    /** 온전한 낱말로 맞는지. "크리스" 가 "크리스프" 에 든 것처럼 낱말 앞부분만 맞는 것은 아니다. 붙여 쓴 말을 나눌 때 쓴다. */
+    fun isWholeWord(term: String): Boolean = wholeWords.getOrPut(term) { findWholeWord(term) }
+    private val wholeWords = ConcurrentHashMap<String, Boolean>()
+
+    private fun findWholeWord(term: String): Boolean = variants(term).any { v ->
+        index.any { ix -> ix.category.split("·").any { it == v } || ix.category == v || ix.keywords.any { it == v } || (!isBrandPiece(ix, v) && ix.nameWords.any { it == v || (v.length >= 2 && it.endsWith(v)) }) }
+    }
 
     fun findByName(pattern: Regex): Set<Long> = catalog.filter { pattern.containsMatchIn(it.name) }.map { it.id }.toSet()
 

@@ -38,8 +38,8 @@ class IntentChatTest {
     // ---- 규칙에 없는 말 ----
 
     @Test fun `장보기 단어가 없는 말도 모델이 읽은 상품으로 추천한다`() = runTest {
-        val text = "비 와서 몸이 으슬으슬하네"
-        assertTrue("규칙만으로는 거절", agent(NoModelEngine).run(text) is Outcome.Rejected)
+        val text = "오늘따라 몸이 허하네"
+        assertEquals("규칙만으로는 되묻기", Outcome.Reply(ShoppingAgent.MSG_ASK_BACK), agent(NoModelEngine).run(text))
         val engine = FakeEngine(listOf(u("recommend", listOf("라면", "만두", "두부"), want = "몸을 데울 따뜻한 음식")), """{"pick":[[1,1,"따뜻하게 드세요"]],"say":"따뜻한 걸로 골랐어요."}""")
         val out = agent(engine).run(text) as Outcome.Recommended
         assertEquals(RecommendationSource.MODEL, out.source)
@@ -185,7 +185,7 @@ class IntentChatTest {
         assertEquals(Outcome.Reply("안녕하세요."), agent(retry).run("안녕"))
         assertTrue(retry.understandUsers[1].endsWith(PromptBuilder.FORMAT_REMINDER))
         val broken = FakeEngine(emptyList())
-        val out = agent(broken).run("우유 추천") as Outcome.Recommended
+        val out = agent(broken).run("아침에 마실 우유 추천") as Outcome.Recommended
         assertEquals(ShoppingAgent.MAX_UNDERSTAND_TRIES, broken.understandUsers.size)
         assertTrue(out.candidates.isNotEmpty())
     }

@@ -159,7 +159,7 @@ fun AiShoppingContent(
         DetailTopAppBar("AI 장보기", onBack, actions = { IconBox(BcIcons.refresh, "새 대화", onReset) })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
-                PrivacyCard(state.privacyNotice, state.offlineCatalog)
+                PrivacyCard(state.privacyNotice, state.offlineCatalog, state.modelMissing)
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
                     state = listState,
@@ -179,7 +179,7 @@ fun AiShoppingContent(
                     when {
                         state.isGenerating -> item {
                             Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                                AiNotice("매장에서 살 수 있는 상품을 찾고 있어요")
+                                AiNotice(state.progress)
                                 SkeletonCard()
                             }
                         }
@@ -245,7 +245,7 @@ private fun todayLabel(): String {
 
 /** 피그마: 연파랑 둥근 카드 + 방패 아이콘, 두 줄. 오프라인이면 "저장된 상품으로 추천해요". */
 @Composable
-private fun PrivacyCard(notice: String, offline: Boolean) {
+private fun PrivacyCard(notice: String, offline: Boolean, modelMissing: Boolean) {
     val (title, body) = notice.split(" · ").let { it.first() to it.getOrElse(1) { "" } }
     Row(
         Modifier.padding(horizontal = BcSpace.lg.dp).fillMaxWidth().clip(RoundedCornerShape(BcRadius.thumbnail.dp))
@@ -257,6 +257,7 @@ private fun PrivacyCard(notice: String, offline: Boolean) {
         Column {
             Text(if (offline) "저장된 상품으로 추천해요" else title, style = BcType.label12, color = BcColor.Primary)
             Text(body, style = BcType.caption11, color = BcColor.NeutralText)
+            if (modelMissing) Text("AI 모델이 없어 지금은 간단한 추천만 할 수 있어요", style = BcType.caption11, color = BcColor.NeutralText)
         }
     }
 }

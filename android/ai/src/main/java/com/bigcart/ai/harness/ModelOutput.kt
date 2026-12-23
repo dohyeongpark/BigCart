@@ -24,7 +24,7 @@ object ModelOutputParser {
     data class Selection(val picks: List<Pick>, val say: String? = null)
 
     /**
-     * 선택 결과. {"pick":[[1,2,"이유"],[4,1]],"say":"..."} 또는 {"pick":[1,4]}(수량 1).
+     * 선택 결과. {"pick":[[1,"이유"],[4,"이유",2]],"say":"..."} 또는 {"pick":[1,4]}(수량 1).
      * 이유·say 는 없어도 형식 오류가 아니다(하네스 문구로 대신한다). 숫자 자리에 "2" 같은 문자열 숫자도 받는다.
      */
     fun parseSelection(output: String): Selection {
@@ -34,8 +34,10 @@ object ModelOutputParser {
             when (e) {
                 is JsonArray -> {
                     val n = e.getOrNull(0).asInt() ?: return@mapNotNull null
-                    val q = e.getOrNull(1).asInt() ?: 1
-                    val reason = (e.getOrNull(2) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                    // [번호,"이유"] 또는 [번호,"이유",수량]. 이전 형식 [번호,수량,"이유"] 도 받는다.
+                    val rest = e.drop(1)
+                    val q = rest.firstNotNullOfOrNull { it.asInt() } ?: 1
+                    val reason = rest.filterIsInstance<JsonPrimitive>().firstOrNull { it.isString && it.asInt() == null }?.contentOrNull
                     Pick(n, q, reason)
                 }
                 is JsonObject -> {

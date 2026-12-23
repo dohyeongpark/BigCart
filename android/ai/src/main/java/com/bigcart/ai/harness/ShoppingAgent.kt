@@ -21,6 +21,9 @@ class ShoppingAgent(
     /** 오늘의 달(1~12). "제철 음식" 추천에 쓴다. 기본은 기기 날짜. */
     month: () -> Int = SeasonCalendar::currentMonth,
 ) {
+    /** 모델이 고르기 시작할 때 찾아 둔 종류("과자", "과일")를 알린다. 기다리는 동안 화면에 보여 준다. */
+    var onSearched: (List<String>) -> Unit = {}
+
     private val catalogById = catalog.associateBy { it.id }
     private val retriever = ProductRetriever(catalog)
     private val planner = ShoppingPlanner(retriever, month)
@@ -98,7 +101,10 @@ class ShoppingAgent(
             return (guard.check(request, allowWithoutSignal = true) as? InputGuard.Result.Rejected)?.let { Outcome.Rejected(it.reason.message) }
                 ?: Outcome.Reply(MSG_UNKNOWN_ALLERGY)
         }
-        return respond(request)
+        // 매장에 반려동물용 상품이 없다. 사람 간식(초콜릿, 견과류)을 권하면 위험해서 모델에 맡기지 않는다.
+        if (PET.containsMatchIn(request) && guard.check(request, allowWithoutSignal = true) is InputGuard.Result.Accepted) return Outcome.Reply(MSG_NO_PET)
+        val outcome = respond(request)
+        return if (outcome is Outcome.Recommended && HEALTH.containsMatchIn(request)) outcome.copy(notices = listOf(NOTICE_HEALTH) + outcome.notices) else outcome
     }
 
     /**
@@ -112,12 +118,29 @@ class ShoppingAgent(
                 is InputGuard.Result.Rejected -> return Outcome.Rejected(g.reason.message)
                 is InputGuard.Result.Accepted -> g
             }
+            quickAnswer(guarded)?.let { return it }
             understand(guarded.text)?.let { u ->
                 // "땅콩 없는 걸" 의 땅콩을 찾을 상품으로 적어도 찾지 않는다.
                 return respondTo(u.copy(find = u.find.filterNot { AllergyGuard.isAllergen(it, allergens) }), guarded)
             }
         }
         return respondByRules(request)
+    }
+
+    /** "라면이랑 김치 추천해줘", "휴지 있어?" 처럼 뜻이 분명하면 말뜻 파악을 건너뛴다. 추천은 좁혀 둔 후보에서 모델이 고른다. */
+    private suspend fun quickAnswer(guarded: InputGuard.Result.Accepted): Outcome? {
+        val text = guarded.text
+        if (allergens.isNotEmpty() || HEALTH.containsMatchIn(text)) return null
+        val plan = planner.plainAsk(text) ?: return null
+        if (STOCK_CUE.containsMatchIn(text)) {
+            // 추천을 본 뒤의 "두부 있어" 는 집에 있다는 말일 수 있다.
+            if (lastPlan != null && '?' !in text) return null
+            return if (plan.kind == Kind.DIRECT) answerQuestion(Understanding(Intent.QUESTION, find = plan.slots.map { it.label }), guarded) else null
+        }
+        // 앞 추천에 이어 "과일" 이라고만 하면 더해 달라는 말인지 새로 찾는 말인지 모델이 읽는다.
+        if (lastPlan != null && !ASK_CUE.containsMatchIn(text)) return null
+        shownIds.clear()
+        return recommend(text, plan, sessionConstraints.mergedWith(guarded.constraints), emptySet(), cheaper = false, more = false, hint = hintOf(plan))
     }
 
     private suspend fun understand(text: String): Understanding? {
@@ -170,6 +193,8 @@ class ShoppingAgent(
             !named.isEmpty -> named
             // 무엇을 먹고 싶은지는 말하지 않았다. 가공하지 않은 먹거리에서 고른다.
             AllergyGuard.mentions(text) && ASK_CUE.containsMatchIn(text) -> planner.fromWords(PLAIN_FOODS, "")
+            // "아무거나 추천해줘": 되묻지 않고 여러 종류에서 고른다.
+            rule.isEmpty && named.missing.isEmpty() && u.find.isEmpty() && ASK_CUE.containsMatchIn(text) -> planner.basics()
             else -> rule.copy(missing = named.missing)
         }
         if (base.isEmpty && base.missing.isEmpty()) return Outcome.Reply(safeReply(u.say, text) ?: MSG_ASK_BACK)
@@ -246,7 +271,12 @@ class ShoppingAgent(
 
         // ① 입력 가드 (후속 요청 "다른 거" 처럼 장보기 단어가 없는 짧은 말도 세션 안에서는 통과)
         val guarded = when (val g = guard.check(request, allowWithoutSignal = followUp != null, catalogHit = mentionsProduct(request))) {
-            is InputGuard.Result.Rejected -> return Outcome.Rejected(g.reason.message)
+            is InputGuard.Result.Rejected -> when {
+                g.reason != InputGuard.Reason.UNCLEAR -> return Outcome.Rejected(g.reason.message)
+                !WANT_CUE.containsMatchIn(request) -> return Outcome.Reply(smallTalk(request))
+                // "등산 갈 때 챙길 거": 장보기 단어는 없지만 살 것을 찾는 말이다.
+                else -> InputGuard.Result.Accepted(request.trim(), ConstraintExtractor.extract(request))
+            }
             is InputGuard.Result.Accepted -> g
         }
         var constraints = sessionConstraints.mergedWith(guarded.constraints)
@@ -284,12 +314,27 @@ class ShoppingAgent(
                     shownIds.clear()
                     // 사전에 없는 요청은 요청 단어로 넓게 검색한다.
                     if (AllergyGuard.mentions(guarded.text) && p.slots.all { AllergyGuard.isAllergen(it.label, allergens) }) p = planner.fromWords(PLAIN_FOODS, "")
-                    if (p.isEmpty) p = planner.fromLooseWords(KoreanText.tokenize(guarded.text).filter { it !in ShoppingDictionary.GENERIC_WORDS }, p)
+                    if (p.isEmpty) {
+                        val loose = planner.fromLooseWords(KoreanText.tokenize(guarded.text).filter { it !in ShoppingDictionary.GENERIC_WORDS }, p)
+                        p = when {
+                            // 없는 상품을 물었으면 없다고만 하고 다른 것으로 채우지 않는다.
+                            p.missing.isNotEmpty() || retrieve(loose, constraints, emptySet(), cheaper = false).isNotEmpty() -> loose
+                            WANT_CUE.containsMatchIn(guarded.text) || guarded.constraints.budget != null -> planner.basics(p)
+                            else -> return Outcome.Reply(smallTalk(guarded.text))
+                        }
+                    }
                 }
                 p
             }
         }
         return recommend(guarded.text, plan, constraints, exclude, cheaper, more = followUp == FollowUp.MORE, hint = hintOf(plan))
+    }
+
+    /** 모델 없이 하는 짧은 대답. 장보기로 읽히지 않는 말을 "안 돼요" 로 끊지 않고 이어 간다. */
+    private fun smallTalk(text: String): String = when {
+        THANKS.containsMatchIn(text) -> MSG_THANKS
+        HELLO.containsMatchIn(text) -> MSG_HELLO
+        else -> MSG_ASK_BACK
     }
 
     private suspend fun recommend(
@@ -316,6 +361,7 @@ class ShoppingAgent(
         // ④ 후보표 → 모델 선택(실패하면 규칙 기반)
         val rows = buildTable(pools)
         val reasonOf = { slot: Slot -> reason(plan, slot) }
+        onSearched(rows.map { it.slot.label }.distinct())
         val modelSelection = if (engine.isAvailable()) selectWithModel(text, constraints, rows, hint, reasonOf) else null
         val picks = modelSelection?.picks
             ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
@@ -431,6 +477,7 @@ class ShoppingAgent(
         if (plan.kind == Kind.SEASON) {
             out += if (hasItems) "${plan.title} 상품으로 골랐어요" else "${plan.title} 상품은 지금 매장에 없어요"
         }
+        if (plan.kind == Kind.BASICS && hasItems) out += "여러 종류에서 골고루 골랐어요. 드시고 싶은 음식을 말씀해 주시면 더 맞게 골라 드릴게요"
         if (plan.missing.isNotEmpty()) out += "${KoreanText.topic(plan.missing.joinToString(", "))} 매장 상품에 없어요"
         plan.substituted.groupBy({ it.second }, { it.first }).forEach { (label, words) ->
             out += "${KoreanText.topic(words.joinToString(", "))} 매장 상품에 없어서 ${KoreanText.ro(label)} 골랐어요"
@@ -527,6 +574,8 @@ class ShoppingAgent(
         if (quantity > 1 && Regex("""\d+""").findAll(item.name + " " + item.unitDesc).any { it.value == quantity.toString() }) 1 else quantity
 
     companion object {
+        /** 요청마다 가장 먼저 쓰는 시스템 지시. [LlmEngine.prepare] 로 미리 읽어 둔다. */
+        const val FIRST_PROMPT = PromptBuilder.UNDERSTAND_SYSTEM
         const val VISIBLE_COUNT = 5
         const val MAX_FORMAT_RETRIES = 3
         /** 모델에게 보여 줄 후보 수(10~20개). 많으면 느리고 작은 모델이 헷갈린다. */
@@ -543,6 +592,10 @@ class ShoppingAgent(
         const val MSG_NO_MORE = "더 보여드릴 상품이 없어요"
         const val MSG_CHAT = "네, 말씀해 주세요. 드시고 싶은 음식이나 필요한 상황을 알려 주시면 상품을 찾아볼게요."
         const val MSG_ASK_BACK = "어떤 상품이 필요하신지 조금만 더 알려 주세요. 누구와 언제 드실지 말씀해 주셔도 좋아요."
+        const val MSG_NO_PET = "반려동물용 상품은 매장 상품에 없어요. 사람이 먹는 음식은 반려동물에게 해로울 수 있어서 추천하지 않아요."
+        const val NOTICE_HEALTH = "드셔도 괜찮은지는 제가 확인할 수 없어요. 포장 표시를 보시고, 걱정되면 의사나 약사에게 확인해 주세요"
+        const val MSG_HELLO = "안녕하세요! 드시고 싶은 음식이나 필요한 상품을 말씀해 주시면 매장 상품에서 골라 드릴게요."
+        const val MSG_THANKS = "도움이 되었다니 기뻐요. 더 필요한 상품이 있으면 말씀해 주세요."
         const val MSG_CANNOT_ANSWER = "그건 제가 정확히 알기 어려워요. 찾으시는 상품이나 요리를 알려 주시면 골라 드릴게요."
         const val MSG_CHECK_LABEL = "성분·알레르기·보관 기한은 제가 확인할 수 없어요. 상품 포장의 표시를 꼭 확인해 주세요."
 
@@ -550,6 +603,12 @@ class ShoppingAgent(
         private val PLAIN_FOODS = listOf("과일", "채소", "소고기", "돼지고기", "계란")
         private val SAFETY_CLAIM = Regex("""안전|안심|알레르기|알러지|걱정|없는|없이|무첨가|들어\s*있지|들어가지""")
         private val ASK_CUE = Regex("""추천|골라|담아|찾아\s*줘""")
+        private val PET = Regex("""(강아지|고양이|반려견|반려묘|반려동물|애견|애완|댕댕이|냥이).{0,8}(간식|사료|먹|밥|껌|장난감|용품|줄\s*(거|것)|추천|주려)""")
+        private val HEALTH = Regex("""임산부|임신|수유|당뇨|고혈압|신장\s*질환|환자""")
+        /** 무엇인지는 못 읽었지만 상품을 골라 달라는 말. */
+        private val WANT_CUE = Regex("""추천|골라|담아|챙겨|인기|잘\s*나가|맛있|가성비|먹|마실|사지|살까|살\s*거|사야|사고\s*싶|사\s*가|장\s*봐|비었|채워|재료|(챙길|드실)\s*(거|것)|[한은]\s*(거|것)""")
+        private val HELLO = Regex("""안녕|하이|반가|헬로|처음""")
+        private val THANKS = Regex("""고마|감사|땡큐""")
         private val PRICE_CUE = Regex("""얼마(?!나)|가격|몇\s*원""")
         private val STOCK_CUE = Regex("""(있어|있나|있니|있을까|파나|팔아|파니|팔까)\s*요?\s*[?.!]*\s*$""")
         private val LABEL_CUE = Regex("""알레르기|알러지|성분|임신|임산부|수유|유통\s*기한|소비\s*기한|칼로리|영양\s*정보|원산지""")

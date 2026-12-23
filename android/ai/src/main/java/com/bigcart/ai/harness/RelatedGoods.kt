@@ -86,6 +86,8 @@ object RelatedGoods {
         put("등푸른생선", s("등푸른생선", "수산", q = listOf("고등어")))
         put("흰살생선", s("흰살생선", "수산", q = listOf("갈치")))
         val water = s("생수", "생수·음료", q = listOf("샘물", "광천수", "피지워터"))
+        put("냉동식품", s("냉동식품", "간편식", q = listOf("만두", "피자", "라자냐")))
+        put("청소용품", s("청소용품", "생활용품", q = listOf("세제", "물티슈", "종이타월")))
         put("물", water); put("생수", water)
     }
 

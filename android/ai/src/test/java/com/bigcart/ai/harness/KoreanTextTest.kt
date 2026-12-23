@@ -16,6 +16,13 @@ class KoreanTextTest {
         assertEquals(listOf("우유"), KoreanText.stems("우유"))
     }
 
+    @Test fun `종류는 통째로 뗀다`() {
+        assertEquals("간식", KoreanText.stems("간식종류로").last())
+        assertTrue("간식종" !in KoreanText.stems("간식종류"))
+        assertEquals("견과류", KoreanText.stems("견과류").first())
+        assertEquals("간식 종류로 추천해줘", KoreanText.spaceCues("간식종류로추천해줘"))
+    }
+
     @Test fun `받침에 따라 은 는`() {
         assertEquals("하몽은", KoreanText.topic("하몽"))
         assertEquals("치즈는", KoreanText.topic("치즈"))

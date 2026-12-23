@@ -99,7 +99,7 @@ class OnDeviceEvalTest {
         val out = File(outDir, "ondevice-${System.currentTimeMillis()}.jsonl")
 
         for (file in files) {
-            val engine = LiteRtLmEngine(context, file.name)
+            val engine = LiteRtLmEngine(context, file.name).apply { measureMemory = true }
             for ((id, request) in requests) {
                 val counting = Counting(engine)
                 val agent = ShoppingAgent(counting, catalog)

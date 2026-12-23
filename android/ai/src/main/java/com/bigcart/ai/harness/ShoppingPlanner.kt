@@ -13,7 +13,7 @@ class ShoppingPlanner(
     private val month: () -> Int = SeasonCalendar::currentMonth,
 ) {
 
-    enum class Kind { OCCASION, DIRECT, SIMILAR, PAIRING, SEASON, EXCLUDE_ONLY, NONE }
+    enum class Kind { OCCASION, DIRECT, SIMILAR, PAIRING, SEASON, EXCLUDE_ONLY, BASICS, NONE }
 
     data class Plan(
         val kind: Kind,
@@ -39,11 +39,49 @@ class ShoppingPlanner(
      * 없으면 그 상품을 물은 것으로 본다("딸기철인데 추천해줘" → "딸기 추천해줘").
      */
     fun normalize(raw: String): String {
-        val text = KoreanText.spaceCues(raw)
+        val text = splitGlued(KoreanText.spaceCues(raw))
         val m = IN_SEASON.findAll(text).firstOrNull { isKnownProduct(it.groupValues[1]) } ?: return text
         val rest = text.removeRange(m.range)
         val hasOther = TOKEN.findAll(rest).any { t -> KoreanText.stems(t.value).any { !isGeneric(it) && isKnownProduct(it) } }
         return if (hasOther || SeasonCalendar.CUE.containsMatchIn(rest)) rest.trim() else text.replaceRange(m.range, m.groupValues[1])
+    }
+
+    private val goodsCache = HashMap<String, Boolean>()
+
+    /** 상품이라고 확실히 말할 수 있는 단어(매장에 있거나, 묶음·대체·흔한 상품 사전에 있음). */
+    private fun isGoods(w: String): Boolean = goodsCache.getOrPut(w) {
+        inStore(w) || RelatedGoods.knows(w) || w in ShoppingDictionary.substitutes || w in ShoppingDictionary.COMMON_GOODS
+    }
+
+    private val wholeCache = HashMap<String, Boolean>()
+
+    /** 붙여 쓴 말의 한 조각으로 봐도 되는 상품 낱말("크리스마스" 를 "크리스"(크리스프)와 "마스"(마스카르포네)로 나누지 않는다). */
+    private fun isWholeGoods(w: String): Boolean = wholeCache.getOrPut(w) {
+        RelatedGoods.knows(w) || w in ShoppingDictionary.substitutes || w in ShoppingDictionary.COMMON_GOODS || retriever.isWholeWord(w)
+    }
+
+    /**
+     * 띄어쓰기 없이 붙여 쓴 말을 아는 낱말로 띄운다. "라면이랑김치사고싶어" → "라면이랑 김치 사고 싶어".
+     * 처음부터 끝까지 상품·일반 단어·조사로 나뉠 때만 띄우고, 하나라도 모르는 조각이 있으면 그대로 둔다("새우깡" 을 "새우" 로 줄이지 않는다).
+     */
+    private fun splitGlued(text: String): String = GLUED.replace(text) { m ->
+        val w = m.value
+        if (KoreanText.stems(w).any { isGeneric(it) || isGoods(it) }) w else segment(w)?.joinToString(" ") ?: w
+    }
+
+    /** 조각 수가 가장 적게 나눈 결과. 끝까지 나누지 못하면 null. */
+    private fun segment(w: String): List<String>? {
+        val best = arrayOfNulls<List<String>>(w.length + 1)
+        best[0] = emptyList()
+        for (end in 2..w.length) for (start in 0..end - 2) {
+            val from = best[start] ?: continue
+            val piece = w.substring(start, end)
+            // 앞 조각에 조사가 붙은 꼴("라면이랑")도 한 조각이다. 원형이 먼저다.
+            if (KoreanText.stems(piece).none { it.length >= 2 && (isGeneric(it) || isWholeGoods(it)) }) continue
+            val now = best[end]
+            if (now == null || from.size + 1 < now.size) best[end] = from + piece
+        }
+        return best[w.length]
     }
 
     private fun isKnownProduct(w: String) =
@@ -54,6 +92,21 @@ class ShoppingPlanner(
         (retriever.exactMatches(word) + RelatedGoods.types[word]?.let(::itemsOf).orEmpty()).map { it.id }
 
     private fun itemsOf(d: ShoppingDictionary.SlotDef) = retriever.searchSlot(d.toSlot(), limit = 50)
+
+    /**
+     * 매장에 있는 상품·분류 단어와 부탁하는 말로만 된 요청이면 그 계획, 아니면 null.
+     * 뜻이 분명해서 모델이 말뜻을 읽는 단계를 건너뛴다. "땅콩 빼고", "치킨이랑 어울리는 거", "과자도" 처럼 모르는 말이 하나라도 있으면 모델이 읽는다.
+     */
+    fun plainAsk(raw: String): Plan? {
+        val tokens = TOKEN.findAll(normalize(raw)).map { it.value }.toList()
+        val (asks, goods) = tokens.partition { PLAIN_ASK.matches(it) }
+        if (goods.isEmpty() || goods.size > MAX_PLAIN_GOODS) return null
+        // "두부는 있어"(이미 있다), "과자도"(더해 달라), "매운 라면"(맛)은 뜻을 읽어야 한다.
+        if (goods.any { t -> t.last() in "은는도" && !retriever.isWholeWord(t) || ADJECTIVE.containsMatchIn(t) && !RelatedGoods.knows(t) || KoreanText.stems(t).none { !isGeneric(it) && isWholeGoods(it) && inStore(it) } }) return null
+        return plan(raw).takeIf { p ->
+            p.kind in setOf(Kind.DIRECT, Kind.OCCASION) && p.missing.isEmpty() && p.substituted.isEmpty() && p.excludeIds.isEmpty() && (asks.isNotEmpty() || goods.size == 1)
+        }
+    }
 
     fun plan(raw: String): Plan {
         val text = normalize(raw)
@@ -218,7 +271,8 @@ class ShoppingPlanner(
                     related.forEach { d ->
                         if (userSlots.none { it.label == d.label }) userSlots += Slot(d.label, SlotOrigin.USER, d.categories, d.queries, d.weight)
                     }
-                } else if (word !in missing) {
+                } else if (word !in missing && (isGoods(word) || isAskedDirectly(text, t.span.end, tokens.size))) {
+                    // 상품인지 모르는 말("영화 보면서")은 "없어요" 라고 하지 않는다.
                     missing += word
                 }
             }
@@ -248,13 +302,30 @@ class ShoppingPlanner(
         )
     }
 
+    /** "두리안 추천", "두리안 있어?", "두리안" 처럼 그 단어를 상품으로 물었는지. */
+    private fun isAskedDirectly(text: String, end: Int, tokenCount: Int) = tokenCount == 1 || ASKED_AFTER.containsMatchIn(text.substring(end))
+
+    /** 무엇을 원하는지 상품으로 읽지 못했을 때: 여러 종류에서 골고루. */
+    fun basics(base: Plan = Plan(Kind.NONE, null, emptyList())): Plan {
+        val staples = ShoppingDictionary.occasions.first { it.label == "장보기" }
+        return base.copy(kind = Kind.BASICS, title = "기본 장보기", slots = staples.slots.map { it.toSlot() })
+    }
+
     /** 카탈로그에 있는 상품 단어의 칸. 종류 이름은 정해 둔 칸, 카테고리 이름이면 그 카테고리, 나머지는 이름·태그 검색. */
     private fun directSlot(word: String): Slot {
         RelatedGoods.types[word]?.takeIf { itemsOf(it).isNotEmpty() }?.let { return Slot(word, SlotOrigin.USER, it.categories, it.queries, 10) }
         // "과일", "간편식" 이면 그 카테고리 상품만. 이름에 "과일"이 든 건과일이 앞서지 않게.
         val category = retriever.categories.firstOrNull { KoreanText.compact(it) == KoreanText.compact(word) }
         return if (category != null) Slot(word, SlotOrigin.USER, categories = setOf(category), weight = 10)
-        else Slot(word, SlotOrigin.USER, queries = listOf(word), weight = 10)
+        else Slot(word, SlotOrigin.USER, queries = listOf(word), weight = 10, excludeIds = seasoningsFor(word))
+    }
+
+    /** "치킨" 의 치킨스톡, "스테이크" 의 스테이크소스처럼 그 음식에 넣는 양념. 양념을 물은 것이 아니므로 뺀다. 양념만 있으면 그대로 둔다. */
+    private fun seasoningsFor(word: String): Set<Long> {
+        val (seasonings, rest) = retriever.nameMatches(word).partition { item ->
+            item.category == SEASONING && Regex("""[가-힣A-Za-z]+""").findAll(item.name).none { it.value.endsWith(word) }
+        }
+        return if (rest.isEmpty()) emptySet() else seasonings.map { it.id }.toSet()
     }
 
     /**
@@ -299,7 +370,7 @@ class ShoppingPlanner(
             }
             val occasion = ShoppingDictionary.occasions.firstOrNull { !it.generic && it.triggers.containsMatchIn(raw) }
             if (occasion != null) slots += occasion.slots.map { it.toSlot() }
-            else if (KoreanText.compact(word) in typed) missing += word
+            else if (KoreanText.compact(word).let { w -> w in typed && (isGoods(w) || w == typed || ASKED_AFTER.containsMatchIn(typed.substringAfter(w))) }) missing += word
         }
         if (slots.isEmpty()) slots += fallback
         return Plan(
@@ -360,6 +431,7 @@ class ShoppingPlanner(
         if (VERB_ENDING.containsMatchIn(token) && retriever.exactMatches(s).isEmpty()) return null
         // "시원한", "기름진" 같은 꾸미는 말은 상품이 아니다.
         if (ADJECTIVE.containsMatchIn(token) && !isKnownProduct(s) && retriever.exactMatches(s).isEmpty()) return null
+        if (NOT_NOUN.containsMatchIn(token) && retriever.exactMatches(s).isEmpty()) return null
         if (GENERIC_PREFIX.any { s.startsWith(it) }) return null
         return s
     }
@@ -378,6 +450,11 @@ class ShoppingPlanner(
         private val COOK_CUE = Regex("""재료|만들|만드|해\s*먹|요리|굽|구워|끓|거리|준비|파티|먹고""")
         private val ADJECTIVE = Regex("""(한|진|운|은|픈|로운)$""")
 
+        private const val MAX_PLAIN_GOODS = 4
+        private val PLAIN_ASK = Regex("""(좀|종류|종류로|상품|제품|추천|추천해|추천해줘|추천해줘요|추천해주세요|추천해줄래|추천좀|골라줘|골라주세요|보여줘|보여주세요|찾아줘|찾아주세요|주세요|해줘|해주세요|사고|사고싶어|싶어|싶어요|살래|먹고|먹고싶어|필요해|필요해요|있어|있어요|있나|있나요|있니|팔아|팔아요|파나요)""")
+        private const val SEASONING = "소스·조미료"
+        private val GLUED = Regex("""[가-힣]{4,}""")
+        private val ASKED_AFTER = Regex("""^[은는이가을를도]?\s*(좀\s*)?(추천|있|팔|파나|같은|비슷|주세요|줘|찾|사고|살|사줘|필요|담아|골라|구매|주문|먹고|해\s*먹)""")
         private val TOKEN = Regex("""[\p{L}\p{N}]+""")
         private val SEGMENT = Regex("""[^,.!?\n]+""")
         private val EXCLUDE_CUE = Regex("""빼고|빼줘|제외|없이|안\s*들어간|들어간\s*(건|거|것)\s*(빼|말고)""")
@@ -388,7 +465,9 @@ class ShoppingPlanner(
         private val ALSO_BASE = Regex("""도\s*(같이|함께|담아|넣어|추가)""")
         private val NOT_PRODUCT = Regex("""[일이삼사오육칠팔구십백천만\d,.]+(원|만원|천원|명|인|일|박|주|개월|달|개|분|인분|kg|g)?(으로|에|이|은|는|도)?""")
         /** 동사·어미 꼴(“사는데”, “중이라”, “먹었는데”, “추천하는”). 카탈로그에 맞으면 상품으로 본다. */
-        private val VERB_ENDING = Regex("""(는데|인데|은데|이라|라서|해서|하고|하는|하게|해요|해줘|할게|었는데|았는데|했는데|니까|으면|면서|려고|겠어|다고|래요|줄래|줘요|어요|아요|이야|에요|예요|거든|잖아|하자|하면|싶어)$""")
+        private val VERB_ENDING = Regex("""(는데|인데|은데|이라|라서|해서|하고|하는|하게|해요|해줘|할게|었는데|았는데|했는데|었어|았어|했어|었다|았다|을까|할까|니까|으면|면서|려고|겠어|다고|래요|줄래|줘요|어요|아요|이야|에요|예요|거든|잖아|하자|하면|싶어)$""")
+        /** "쫄깃한거", "할머니드실거", "부드러운음식" 처럼 붙여 쓴 설명. 상품 이름이 아니다. */
+        private val NOT_NOUN = Regex("""(거|것|걸|음식|요리|메뉴)$""")
         private val GENERIC_PREFIX = listOf("추천", "골라", "담아", "알려", "보여", "준비", "필요", "먹", "마시", "구매", "구입", "주문", "해먹", "만들", "굽고", "구워", "끓여", "끓일", "볶아")
     }
 }
