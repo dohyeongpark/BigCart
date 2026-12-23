@@ -196,6 +196,7 @@ class ShopperScreenshotTest {
     @Test fun receipt_queue3() = receipt("receipt_queue3", ReceiptStep.Queue(listOf(r.upper, r.lower, r.extra)))
     @Test fun receipt_result() = receipt("receipt_result", ReceiptStep.Result(r.matched))
     @Test fun receipt_mismatch() = receipt("receipt_mismatch", ReceiptStep.Result(r.mismatch))
+    @Test fun receipt_shortage() = receipt("receipt_shortage", ReceiptStep.Result(r.shortage))
     @Test fun receipt_amountEdit() = receipt("receipt_amountEdit", ReceiptStep.Result(r.mismatch, editing = r.mismatch.lines.last()))
     @Test fun receipt_missingPart() = receipt("receipt_missingPart", ReceiptStep.MissingPart)
     /** 서버가 PAID 로 바꾼 뒤라고 가정한 가짜 주문(금액은 피그마 예시 값). */
