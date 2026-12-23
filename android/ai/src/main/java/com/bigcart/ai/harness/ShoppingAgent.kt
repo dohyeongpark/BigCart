@@ -39,6 +39,8 @@ class ShoppingAgent(
     /** 이번 세션에서 보여 준 상품(펼치기로 숨긴 것 포함). "다른 거" 요청 때 모두 뺀다. */
     private val shownIds = LinkedHashSet<Long>()
     private var lastBatch: Set<Long> = emptySet()
+    /** 직전에 보여 준 상품(펼치기 전)의 금액. "더 저렴하게" 는 이보다 싸야 한다. */
+    private var lastTotal = 0
     /** 고객이 말한 알레르기. 대화를 새로 시작할 때까지 모든 추천에 지킨다. */
     private var allergens: Set<String> = emptySet()
     /** "고기는 빼고" 처럼 피한다고 한 종류. 다시 찾거나 새 대화를 시작할 때까지 기억한다. */
@@ -544,9 +546,23 @@ class ShoppingAgent(
         more: Boolean,
         hint: String?,
     ): Outcome {
-        sessionConstraints = constraints
         // ③ 슬롯별 검색
         val pools = retrieve(plan, constraints, exclude + plan.excludeIds, cheaper)
+        // "더 저렴하게": 방금 보여 준 것과 다른 상품이 있고 합계도 더 싸야 한다. 없으면 같은 상품을 되풀이하지 않고 가장 저렴하다고 말한다.
+        val before = if (cheaper) shownNow().map { it.id }.toSet() else emptySet()
+        val comparable = before.isNotEmpty() && before.any { id -> plan.slots.any { slot -> retriever.searchSlot(slot, plan.context, null, emptySet(), Int.MAX_VALUE).any { it.id == id } } }
+        val limit = if (comparable) constraints.copy(budget = minOf(constraints.budget ?: Int.MAX_VALUE, lastTotal - 1)) else constraints
+        val byRules = { RuleBasedRecommender.pick(pools, limit.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = { reason(plan, it) }) }
+        if (comparable && byRules().all { it.productId in before }) {
+            // 예산을 20% 줄여서 못 찾은 것이면, 줄인 예산 대신 방금 보여 준 금액보다 싸기만 하면 된다.
+            val justBelow = lastTotal - 1
+            if (constraints.budget != null && constraints.budget < justBelow) {
+                return recommend(text, plan, constraints.copy(budget = justBelow), exclude, cheaper, more, hint)
+            }
+            shownIds += lastBatch
+            return Outcome.Reply(cheapest(shownNow().minBy { it.price }))
+        }
+        sessionConstraints = constraints
         if (pools.isEmpty()) {
             // 매장에는 있는데 알레르기 때문에 모두 뺐으면 그렇다고 말한다. "찾지 못했어요" 라고 하면 없는 줄 안다.
             if (!more && riskyIds.isNotEmpty() && retrieve(plan, constraints, exclude + plan.excludeIds, cheaper, emptySet()).isNotEmpty()) {
@@ -567,11 +583,12 @@ class ShoppingAgent(
         val rows = buildTable(pools)
         val reasonOf = { slot: Slot -> reason(plan, slot) }
         onSearched(rows.map { it.slot.label }.distinct())
-        val modelSelection = if (engine.isAvailable()) selectWithModel(text, constraints, rows, hint, reasonOf) else null
+        val modelSelection = (if (engine.isAvailable()) selectWithModel(text, limit, rows, hint, reasonOf) else null)
+            ?.takeUnless { m -> comparable && m.picks.all { it.productId in before } }
         val picks = modelSelection?.picks
-            ?: RuleBasedRecommender.pick(pools, constraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = reasonOf)
-        // 예산이 남으면 펼친 부분을 채운다(최대 15개).
-        val extra = if (constraints.budget != null) {
+            ?: byRules()
+        // 예산이 남으면 펼친 부분을 채운다(최대 15개). 더 싸게 해 달라고 했으면 늘리지 않는다.
+        val extra = if (constraints.budget != null && !comparable) {
             RuleBasedRecommender.pick(pools, constraints.budget, OutputValidator.MAX_CANDIDATES, picks, catalogById, reasonOf)
         } else {
             emptyList()
@@ -601,6 +618,7 @@ class ShoppingAgent(
         lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
         shownIds += validated.candidates.map { it.productId }
         lastBatch = validated.candidates.map { it.productId }.toSet()
+        lastTotal = validated.candidates.take(VISIBLE_COUNT).sumOf { it.unitPrice * it.quantity }
         return Outcome.Recommended(
             candidates = validated.candidates,
             source = source,
@@ -719,11 +737,21 @@ class ShoppingAgent(
         val used = HashSet<Long>()
         val avoidedNow = avoidedIds
         return plan.slots.mapNotNull { slot ->
-            var items = retriever.searchSlot(slot, plan.context, maxPrice, exclude + used + risky + avoidedNow, POOL_SIZE)
-            if (cheaper) items = items.sortedBy { it.price }
+            val without = exclude + used + risky + avoidedNow
+            val items = if (cheaper) cheaperIn(slot, plan, maxPrice, without) else retriever.searchSlot(slot, plan.context, maxPrice, without, POOL_SIZE)
             used += items.map { it.id }
             if (items.isEmpty()) null else SlotPool(slot, items)
         }
+    }
+
+    /** 방금 보여 준 것보다 싼 상품을 싼 순서로. 그런 상품이 없는 슬롯은 보여 준 것 중 가장 싼 것만 남긴다. */
+    private fun cheaperIn(slot: Slot, plan: Plan, maxPrice: Int?, without: Set<Long>): List<CatalogItem> {
+        val before = shownNow().map { it.id }.toSet()
+        val (shown, others) = retriever.searchSlot(slot, plan.context, null, without, Int.MAX_VALUE).partition { it.id in before }
+        val ceiling = shown.maxOfOrNull { it.price } ?: Int.MAX_VALUE
+        val affordable = { item: CatalogItem -> maxPrice == null || item.price <= maxPrice }
+        return others.filter { it.price < ceiling && (shown.isNotEmpty() || affordable(it)) }.take(POOL_SIZE).sortedBy { it.price }
+            .ifEmpty { listOfNotNull(shown.minByOrNull { it.price }) }
     }
 
     private fun buildTable(pools: List<SlotPool>): List<PromptBuilder.Row> {
@@ -789,6 +817,7 @@ class ShoppingAgent(
         /** 요청마다 가장 먼저 쓰는 시스템 지시. [LlmEngine.prepare] 로 미리 읽어 둔다. */
         const val FIRST_PROMPT = PromptBuilder.UNDERSTAND_SYSTEM
         const val VISIBLE_COUNT = 5
+        fun cheapest(item: CatalogItem) = "보여 드린 것보다 더 저렴한 상품은 없어요. 이 중에서는 ${item.name}(${"%,d".format(item.price)}원)의 가격이 가장 낮아요."
         const val MAX_FORMAT_RETRIES = 3
         /** 모델에게 보여 줄 후보 수(10~20개). 많으면 느리고 작은 모델이 헷갈린다. */
         const val MAX_TABLE_ROWS = 20
@@ -857,7 +886,7 @@ class ShoppingAgent(
         private val OWNED = Regex("""([가-힣]+?)[은는]\s*(?:이미\s*|벌써\s*|집에\s*)*(?:있(?:어|음|으니|거든|는데)|질렸|질려)(?![^.,!]*\?)""")
         private val ABSENT_CUE = Regex("비슷|대신|없")
 
-        private val CHEAPER = Regex("""더\s*(저렴|싸|싼)|저렴하게|저렴한\s*(걸|거|것)|싸게|싼\s*(걸|거|것)""")
+        private val CHEAPER = Regex("""더\s*(저렴|싸|싼)|저렴하게|저렴한\s*(걸|거|것)|싸게|싼\s*(걸|거|것)|너무\s*비싸|비싸(요|네|다)""")
         private val RETRY = Regex("""다시\s*(추천|골라|해|뽑|찾)""")
         private val MORE = Regex("""다른\s*(거|것|걸|건|상품|제품|것도)|더\s*(보여|줘|추천|골라|있|없|찾)|^\s*(또|더)\s*$|^\s*또\b|더\s*보기""")
         private val ADD = Regex("""추가|더\s*넣|도\s*(담아|넣어|추가|줘|같이)""")
