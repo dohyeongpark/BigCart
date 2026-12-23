@@ -20,6 +20,7 @@ import java.util.List;
  * @param deliveryDate   배송 날짜. 날짜 없이 주문했으면 null
  * @param deliveryTime   희망 배송 시간. 예: "14:00". 소분 주문이거나 날짜 없이 주문했으면 null
  * @param splitRoom      소분 주문이면 그 방, 일반 주문은 null
+ * @param delivery       배송 중(DELIVERING)일 때의 배달 현황. 그 밖의 상태는 null
  */
 public record OrderDetailDto(
         long id,
@@ -42,5 +43,6 @@ public record OrderDetailDto(
         List<OrderStatusHistoryDto> history,
         LocalDate deliveryDate,
         @JsonFormat(pattern = "HH:mm") LocalTime deliveryTime,
-        OrderSplitRoomDto splitRoom) {
+        OrderSplitRoomDto splitRoom,
+        OrderDeliveryDto delivery) {
 }

@@ -4,6 +4,8 @@ import com.bigcart.core.network.dto.ArriveRequest
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.SettlementPeriod
+import com.bigcart.core.network.dto.ShopperLocationRequest
+import com.bigcart.core.network.dto.ShopperLocationResponse
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.core.network.dto.ShopperSettlementDto
@@ -65,6 +67,13 @@ interface ShopperApi {
     /** 배송 출발(PAID → DELIVERING). */
     @POST("api/shopper/orders/{orderId}/depart")
     suspend fun depart(@Path("orderId") orderId: Long): ShopperOrderDetailDto
+
+    /**
+     * 배송 중 내 위치 보내기(서버 ShopperLocationController, 2026-12-23). 배송 중에 10초마다 부른다.
+     * 서버는 고객 주문 상세의 배달 현황(몇 % 왔는지) 계산에만 쓰고 좌표를 고객에게 주지 않는다.
+     */
+    @POST("api/shopper/location")
+    suspend fun reportLocation(@Body body: ShopperLocationRequest): ShopperLocationResponse
 
     /** 내 회원권 인증 상태(서버 MembershipController). */
     @GET("api/shoppers/membership")

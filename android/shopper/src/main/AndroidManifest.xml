@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- 앱이 꺼져 있어도 매장 도착을 알리기 위한 "항상 허용" 위치. 첫 실행 안내 뒤 설정 화면에서 받는다. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- 배송 중 쇼퍼 위치를 서버로 보내는 포그라운드 서비스(고객 배달 현황용). 다른 앱(지도)을 쓰는 동안에도 보낸다. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!-- 고객 앱과 같은 APK 라서 기능이 없는 기기에도 설치되게 required=false. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -33,6 +36,11 @@
         <receiver
             android:name=".device.GeofenceArrivalReceiver"
             android:exported="false" />
+        <!-- 배송 중(DELIVERING)에만 떠서 10초마다 위치를 보내고, 서버가 배송이 끝났다고 답하면 스스로 꺼진다. -->
+        <service
+            android:name=".device.DeliveryLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <!-- 문 앞 배달 사진을 시스템 카메라가 저장할 임시 파일(cache 아래 photos). -->
         <provider
             android:name="androidx.core.content.FileProvider"

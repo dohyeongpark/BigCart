@@ -628,9 +628,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     }
 
     private static int distanceFromStoreM(ShopperOrderRowDto o) {
-        return (int) Math.round(1000 * DeliveryRangeChecker.distanceKm(
+        return DeliveryRangeChecker.distanceM(
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue(),
-                o.getAddressLat().doubleValue(), o.getAddressLng().doubleValue()));
+                o.getAddressLat().doubleValue(), o.getAddressLng().doubleValue());
     }
 
     private static boolean isAssigned(ShopperOrderRowDto o) {

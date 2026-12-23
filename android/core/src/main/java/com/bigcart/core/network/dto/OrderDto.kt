@@ -94,6 +94,36 @@ data class OrderDetailDto(
     val deliveryTime: String? = null,
     /** 소분 주문이면 그 방, 일반 주문은 null. */
     val splitRoom: OrderSplitRoomDto? = null,
+    /** 배송 중(DELIVERING)일 때의 배달 현황. 그 밖의 상태이거나 이전 서버면 null. */
+    val delivery: OrderDeliveryDto? = null,
+)
+
+/**
+ * 배송 중인 주문의 배달 현황(서버 OrderDeliveryDto, 2026-12-23). 매장이 0, 내 문 앞이 100 인 막대 위의 위치를 서버가 정하고 앱은 그대로 그린다.
+ * 쇼퍼의 좌표와 다른 고객의 주소는 오지 않는다.
+ */
+@Serializable
+data class OrderDeliveryDto(
+    /** 쇼퍼의 위치 0~99. */
+    val progressPercent: Int,
+    /** 쇼퍼 앱이 보낸 위치가 방금 것이 아니라 서버가 시간으로 추정했으면 true. */
+    val estimated: Boolean = true,
+    /** 프로필 사진 경로(/uploads/profile/파일명). 없으면 null. */
+    val shopperProfileImageUrl: String? = null,
+    val myProfileImageUrl: String? = null,
+    /** 나보다 먼저 받는 고객(배송 순서대로). 일반 주문이거나 내가 첫 번째면 비어 있다. */
+    val stopsBeforeMe: List<OrderDeliveryStopDto> = emptyList(),
+)
+
+/** 나보다 먼저 받는 고객 한 명. [name] 은 서버가 이미 가린 표시 이름(닉네임, 없으면 "정○○"). */
+@Serializable
+data class OrderDeliveryStopDto(
+    val name: String,
+    val profileImageUrl: String? = null,
+    /** 막대 위의 위치 1~99. */
+    val positionPercent: Int,
+    /** 문 앞 배달을 마쳤다. */
+    val delivered: Boolean = false,
 )
 
 /** 고객 주문에 붙는 소분 방. 방이 차기를 기다리는 주문은 PLACED 이고 [status] 가 OPEN 이다. */

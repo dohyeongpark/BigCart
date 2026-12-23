@@ -69,6 +69,10 @@
          WHERE o.id = #{orderId}
     </select>
 
+    <select id="existsDeliveringOrder" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM orders WHERE shopper_id = #{shopperId} AND status = 'DELIVERING')
+    </select>
+
     <!-- 고른 주문은 취소됐어도 넣는다. 그래야 상태와 담당 쇼퍼를 일반 주문과 똑같이 확인한다.
          FOR UPDATE 는 orders 행만 잠근다 -->
     <select id="lockOrders" resultType="com.ssafy.bigcart.server.shopper.dto.ShopperOrderRowDto">

@@ -229,6 +229,9 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 서버에는 회원별 배송지 목록(`user_address`, 최대 10개)과 API(`/api/addresses`)가 있다(2026-12-22). 앱 주문서의 "배송지 변경"에서 조회·추가·삭제·기본 지정을 한다. 배송지 이름은 선택 입력(20자)이고, 비우면 "새 배송지"로 저장된다.
 - 수령 방식은 문 앞 배송 하나다(2026-12-14 픽업존 수령 제거). 배송지가 선택한 매장에서 **직선거리 20km(약 30분) 이내**일 때만 가능하다. 창고형 매장이 외곽에 있는 점을 반영한 값이다. 범위 밖이면 주문할 수 없고 사유를 보여준다(`OUT_OF_DELIVERY_RANGE`).
 - 주문 상세 화면은 6단계 진행 바, 품목별 상태(대기/담음/품절), 금액 내역, 담당 쇼퍼, 주문번호, 배송지를 보여준다.
+- 배송 중(`DELIVERING`)인 주문 상세에는 배달 현황 막대를 보여준다(2026-12-23). 매장이 왼쪽 끝, 내 문 앞이 오른쪽 끝이고, 막대 위에서 쇼퍼의 프로필 사진이 내 프로필 사진 쪽으로 다가온다. 소분 주문에서 나보다 먼저 받는 고객은 쇼퍼와 나 사이에 프로필 사진으로 보이고, 배달을 마친 고객에는 체크 표시가 붙는다. 프로필 사진이 없으면 사람 아이콘을 그린다.
+- 배달 현황의 위치(%)는 서버가 정하고 앱은 그리기만 한다. 길은 매장 → 나보다 먼저 받는 배송지 → 내 문 앞을 직선으로 이은 것이다. 쇼퍼 앱이 60초 안에 보낸 위치가 있으면 다음 배송지까지 남은 직선거리로 놓고 "실시간 위치"로 표시한다. 없으면 마지막으로 아는 지점(출발한 매장, 배달을 마친 앞 배송지, 마지막으로 받은 위치)에서 시속 20km 로 왔다고 추정하고 "예상 위치"로 표시한다. 추정은 그 구간의 90% 에서 멈춘다.
+- 고객에게는 %와 가린 이름·프로필 사진만 준다. 쇼퍼의 좌표와 다른 고객의 주소는 주지 않는다. 쇼퍼 위치는 서버 메모리에만 두고 DB 에 저장하지 않는다.
 - 품절 처리 원칙: 대체 상품은 두지 않는다. 대체하면 추가 결제나 가격 변동이 생길 수 있기 때문이다. 품목이 품절되면 주문에서 빼고 환불 금액을 갱신한 뒤 고객에게 푸시를 보낸다.
 - 모든 품목이 품절이면 주문을 자동 취소하고 "모든 상품이 품절돼 주문이 취소됐어요 · 전액 환불돼요" 알림을 보낸다.
 - 고객은 쇼퍼 배정 전(접수 상태)에만 주문을 취소할 수 있다. 그 뒤에는 취소 버튼을 숨긴다.
@@ -253,6 +256,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 - 품목은 매장 구역(냉장·유제품, 베이커리 등)별로 묶여 표시되고, 품목마다 \[담음\] \[품절\] 버튼이 있다. \[품절\]은 확인 후 처리한다.
 - 모든 품목을 처리하면 \[영수증 찍기\]가 열리고, 기기의 A03 대조 결과를 확인해 \[결제 완료 처리\]하면 `PAID`가 된다. 영수증 숫자를 서버에 저장하는 것은 결제 조건이 아니다.
 - &#91;배송 출발\]로 `DELIVERING`, \[배달 완료\](문 앞 사진)로 `COMPLETED` 처리한다.
+- 배송 중에는 쇼퍼 앱이 10초마다 위치를 서버로 보낸다(`POST /api/shopper/location`, 2026-12-23). 지도 앱을 보는 동안에도 보내도록 포그라운드 서비스로 돌리고, 보내는 동안 "배달 중 · 위치를 보내고 있어요" 알림을 띄운다. 서버가 배송 중인 주문이 없다고 답하면 멈춘다. 위치 권한이 없거나 보내지 못해도 배달은 그대로 진행되고, 고객 화면은 서버가 추정한 위치를 보여준다.
 
 ## 6. 주문 상태 흐름
 
@@ -354,7 +358,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | GET | /api/delivery-slots | 오늘부터 2주 후까지의 배송 날짜와 고를 수 있는 시간(고객). 요일 제한은 없고, 오늘은 고를 시간이 남아 있을 때만 들어간다 `[{date, times: ["11:00", …]}]`. 시간은 11:00~20:00 정각이고 3시간이 안 남은 시간은 뺀다 (앱 미연결) | F06 |
 | POST | /api/orders | 주문 생성 + 모의 승인 (`PLACED`). `deliveryDate`(yyyy-MM-dd)·`deliveryTime`(HH:mm) 은 함께 보내거나 둘 다 생략한다. 2주를 넘긴 날짜나 11:00~20:00 정각이 아닌 시간이면 INVALID\_INPUT, 3시간이 안 남은 시간이면 DELIVERY\_SLOT\_CLOSED | F06 |
 | GET | /api/orders | 내 주문 목록. 주문마다 `totalAmount`(승인 금액 − 환불액, 취소면 0)·`refundAmount`(환불액, 없으면 0)·`deliveryDate`·`deliveryTime`(소분 주문은 null)·`splitRoom`(`{roomId, title, status, collectedCount, totalCount, closesAt}`, 일반 주문은 null) | F07, F22 |
-| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null). `deliveryDate`·`deliveryTime`·`splitRoom` 은 목록과 같다 | F08, O01, F10 |
+| GET | /api/orders/{orderId} | 주문 상세(품목 상태·금액·이력). 품목마다 `orderItemId`·`reviewId`(후기를 안 썼으면 null)·`imageUrl`(상품 사진 주소, 없으면 null). `deliveryDate`·`deliveryTime`·`splitRoom` 은 목록과 같다. 배송 중(`DELIVERING`)이면 배달 현황 `delivery`(`{progressPercent, estimated, shopperProfileImageUrl, myProfileImageUrl, stopsBeforeMe: [{name, profileImageUrl, positionPercent, delivered}]}`)가 오고 그 밖의 상태는 null 이다. `progressPercent` 는 쇼퍼 위치(매장 0, 내 문 앞 100 인 막대에서 0\~99), `estimated` 는 쇼퍼 앱의 위치가 60초 안에 오지 않아 서버가 시간으로 추정했으면 true, `stopsBeforeMe` 는 소분 주문에서 나보다 먼저 받는 고객(배송 순서대로, `name` 은 닉네임 또는 가린 이름, `positionPercent` 는 1\~99, 일반 주문은 `[]`) | F08, O01, F10 |
 | POST | /api/orders/{orderId}/cancel | 주문 취소 (`PLACED`에서만). 소분 주문은 언제나 ORDER\_NOT\_CANCELABLE | O04 |
 | GET | /api/split-rooms/products | 나눌 수 있는 상품 전체(고객) `[{id, name, spec, imageUrl, bundlePrice, bundleCount, unitPrice}]` | — |
 | GET | /api/split-rooms | 소분 방 목록(고객). 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 빠진다 | — |
@@ -376,6 +380,7 @@ F21(Beacon 알림)은 사용하지 않는다.
 | POST | /api/shopper/orders/{orderId}/pay | 결제 완료 → `PAID`, 차액 확정 | S04 |
 | POST | /api/shopper/orders/{orderId}/depart | 배송 출발 → `DELIVERING`. 소분 주문이면 방 전체가 출발한다 | O01 |
 | POST | /api/shopper/orders/{orderId}/door-delivered | 문 앞 배달 완료 사진(multipart) → `COMPLETED`, Stamp 적립. 소분 주문도 배송지마다 부른다 | O01, F14 |
+| POST | /api/shopper/location | 배송 중 쇼퍼의 지금 위치 `{latitude?, longitude?}` → `{delivering}`. 배송 중(`DELIVERING`)인 주문이 있으면 서버 메모리에 기억하고(DB 저장 없음) 고객 주문 상세의 `delivery` 계산에만 쓴다. 위치를 못 얻었으면 좌표 없이 보내고, 그때는 계속 보낼지만 답한다. `delivering` 이 false 면 배송 중인 주문이 없으니 앱은 보내기를 멈춘다. 위도·경도 중 하나만 있거나 범위를 벗어나면 INVALID\_INPUT, 쇼퍼가 아니면 FORBIDDEN | O01 |
 | GET | /api/shopper/settlements?period= | 배달비 정산 내역. `period`: `DAY`(기본값, 오늘), `WEEK`(이번 주 월~일), `MONTH`(이번 달 1일~말일), 한국 날짜 기준. 완료한 배달 한 건마다 3,500원으로 기간(`startDate`·`endDate`), 건수 `deliveryCount`, 합계 `totalAmount` 를 준다. `DAY` 는 배달별 `deliveries`(`orderId`·`storeName`·`completedAt`·`amount`), `WEEK` 는 날짜별, `MONTH` 는 주별 `groups`(`startDate`·`endDate`·`deliveryCount`·`amount`). 상품값·대행 수수료는 넣지 않고, 소분 주문은 배송지 한 곳이 한 건 | SCRUM-122 |
 
 ### 오류 코드

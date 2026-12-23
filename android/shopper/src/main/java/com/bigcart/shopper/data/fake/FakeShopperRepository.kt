@@ -332,4 +332,8 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
 
     override suspend fun doorDelivered(orderId: Long, photo: ByteArray) =
         update(orderId, setOf(OrderStatus.DELIVERING)) { it.copy(status = OrderStatus.COMPLETED, completedAt = now()) }
+
+    /** 서버 흉내: 위치는 쓰지 않고, 맡은 주문 가운데 배송 중인 것이 있는지만 답한다. */
+    override suspend fun reportLocation(latitude: Double?, longitude: Double?): Result<Boolean> =
+        Result.success(orders.values.any { it.id in mine && it.status == OrderStatus.DELIVERING })
 }

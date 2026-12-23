@@ -29,6 +29,9 @@ public interface ShopperOrderMapper {
 
     ShopperOrderRowDto selectOrder(@Param("orderId") long orderId);
 
+    /** 쇼퍼가 지금 배송 중(DELIVERING)인 주문이 있다. */
+    boolean existsDeliveringOrder(@Param("shopperId") long shopperId);
+
     /**
      * 쇼퍼의 한 동작이 처리할 주문을 트랜잭션이 끝날 때까지 잠그고 읽는다.
      * 일반 주문(splitRoomId 가 null)이면 그 주문 하나, 소분 주문이면 방의 취소되지 않은 주문 전부(id 순서)다.

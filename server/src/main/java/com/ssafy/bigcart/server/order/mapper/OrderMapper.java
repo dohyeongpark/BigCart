@@ -1,5 +1,6 @@
 package com.ssafy.bigcart.server.order.mapper;
 
+import com.ssafy.bigcart.server.order.dto.OrderDeliveryRowDto;
 import com.ssafy.bigcart.server.order.dto.OrderInsertDto;
 import com.ssafy.bigcart.server.order.dto.OrderItemDto;
 import com.ssafy.bigcart.server.order.dto.OrderRowDto;
@@ -47,6 +48,12 @@ public interface OrderMapper {
     List<OrderItemDto> selectItems(@Param("orderId") long orderId);
 
     List<OrderStatusHistoryDto> selectHistory(@Param("orderId") long orderId);
+
+    /**
+     * 주문과 같은 길로 배송하는 주문 가운데 출발한 것(DELIVERING·COMPLETED).
+     * 일반 주문이면 그 주문 하나, 소분 주문이면 같은 방의 주문 전부다. 주문이 출발하지 않았으면 빈 목록.
+     */
+    List<OrderDeliveryRowDto> selectDeliveryRoute(@Param("orderId") long orderId);
 
     /** 고객 취소: PLACED 이고 쇼퍼가 없을 때만 바뀐다. 전액 환불. */
     int cancelByCustomer(@Param("orderId") long orderId);

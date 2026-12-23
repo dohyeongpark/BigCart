@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -53,12 +54,14 @@ import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.DeliveryProgressCard
 import com.bigcart.core.designsystem.DeliveryTimeLine
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.NotificationAction
 import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.DetailTopAppBar
@@ -74,8 +77,10 @@ import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.OrderDeliveryDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderSummaryDto
+import com.bigcart.core.util.DeliveryStop
 import com.bigcart.core.util.NameMasker
 import com.bigcart.core.util.openDialer
 import com.bigcart.core.util.openMapSearch
@@ -387,6 +392,8 @@ internal fun OrderDetailBody(
         // 고객이 고른 희망 시간이다. TODO(명세 9장): 피그마의 "오늘 오후 6시 예정" 같은 예상 시각은 API 에 없다.
         DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
         if (!canceled) OrderStepper(stepperLabels, o.status.step)
+        // 배송 중일 때만 서버가 준다. 쇼퍼가 나에게 다가오는 막대(소분 구매는 먼저 받는 고객도 함께).
+        o.delivery?.let { DeliveryProgress(it) }
 
         val picked = o.items.count { it.status == ItemStatus.PICKED }
         when {
@@ -425,4 +432,42 @@ internal fun OrderDetailBody(
         }
         error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
     }
+}
+
+/** 배달 현황. 위치(%)·사진·먼저 받는 고객은 모두 서버가 준 값이고 여기서는 그리기만 한다. */
+@Composable
+internal fun DeliveryProgress(d: OrderDeliveryDto, modifier: Modifier = Modifier) = DeliveryProgressCard(
+    shopperPercent = d.progressPercent,
+    estimated = d.estimated,
+    shopperImagePath = d.shopperProfileImageUrl,
+    myImagePath = d.myProfileImageUrl,
+    modifier = modifier,
+    stopsBeforeMe = d.stopsBeforeMe.map { DeliveryStop(it.name, it.profileImageUrl, it.positionPercent, it.delivered) },
+    // 주문 상세를 다시 불러오는 간격과 같게 해서, 다음 값이 올 때까지 쇼퍼가 멈추지 않고 움직인다.
+    refreshMs = OrderDetailViewModel.POLL_INTERVAL_MS.toInt(),
+)
+
+/** 배송 중인 일반 주문. 쇼퍼 앱이 보낸 위치로 절반쯤 왔다. */
+internal val previewDeliveringOrder = previewDeliveredOrder.copy(
+    status = OrderStatus.DELIVERING, shopperName = "박도형", shopperPhone = "010-0000-0000", history = emptyList(),
+    delivery = OrderDeliveryDto(progressPercent = 45, estimated = false),
+)
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "배송 중 · 배달 현황")
+@Composable
+private fun OrderDeliveringPreview() = BigCartTheme { OrderDetailBody(previewDeliveringOrder, error = null, modifier = Modifier, onReview = {}) }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "배송 중 · 쇼퍼 위치를 못 받아 추정")
+@Composable
+private fun OrderDeliveringEstimatedPreview() = BigCartTheme {
+    OrderDetailBody(
+        previewDeliveringOrder.copy(delivery = OrderDeliveryDto(progressPercent = 20, estimated = true)),
+        error = null, modifier = Modifier, onReview = {},
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "배송 중 · 배달 현황을 주지 않는 이전 서버")
+@Composable
+private fun OrderDeliveringWithoutProgressPreview() = BigCartTheme {
+    OrderDetailBody(previewDeliveringOrder.copy(delivery = null), error = null, modifier = Modifier, onReview = {})
 }

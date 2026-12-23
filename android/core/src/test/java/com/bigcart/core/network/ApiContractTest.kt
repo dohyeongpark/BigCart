@@ -11,6 +11,8 @@ import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
+import com.bigcart.core.network.dto.ShopperLocationRequest
+import com.bigcart.core.network.dto.ShopperLocationResponse
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperSettlementDto
 import com.bigcart.core.network.dto.SignupRequest
@@ -265,5 +267,48 @@ class ApiContractTest {
         assertEquals(1, r.receiptMatchCount)
         assertEquals(11980, r.receiptTotal)
         assertEquals(listOf(11980, null), r.items.map { it.receiptPrice })
+    }
+
+    // 서버 OrderDeliveryDto·OrderDeliveryStopDto (2026-12-23): 배송 중일 때만 온다.
+    @Test fun `customer order detail reads delivery progress while delivering`() {
+        val r = json.decodeFromString(
+            OrderDetailDto.serializer(),
+            """
+            {"id":7,"storeName":"코스트코 대구점","status":"DELIVERING","receiveType":"DELIVERY",
+             "shopperName":"박도형","shopperPhone":"01011112222","items":[],
+             "itemsAmount":0,"serviceFee":0,"deliveryFee":0,"refundAmount":0,"totalAmount":0,
+             "address":"대구 동구","lockerName":null,"createdAt":"2026-12-23T13:00:00","requestNote":null,"approvedAmount":0,
+             "history":[],"deliveryDate":"2026-12-26","deliveryTime":null,"splitRoom":null,
+             "delivery":{"progressPercent":40,"estimated":false,"shopperProfileImageUrl":"/uploads/profile/3-a.jpg",
+                         "myProfileImageUrl":null,
+                         "stopsBeforeMe":[{"name":"정○○","profileImageUrl":null,"positionPercent":20,"delivered":true},
+                                          {"name":"장보기왕","profileImageUrl":"/uploads/profile/9-b.jpg","positionPercent":50,"delivered":false}]}}
+            """.trimIndent(),
+        )
+        val d = r.delivery!!
+        assertEquals(40, d.progressPercent)
+        assertFalse(d.estimated)
+        assertEquals("/uploads/profile/3-a.jpg", d.shopperProfileImageUrl)
+        assertNull(d.myProfileImageUrl)
+        assertEquals(listOf("정○○" to true, "장보기왕" to false), d.stopsBeforeMe.map { it.name to it.delivered })
+        assertEquals(listOf(20, 50), d.stopsBeforeMe.map { it.positionPercent })
+    }
+
+    @Test fun `customer order detail has no delivery progress when server sends null or omits it`() {
+        val order = """"id":7,"storeName":"코스트코 대구점","status":"PAID","items":[],"itemsAmount":0,"serviceFee":0,"deliveryFee":0,"totalAmount":0,"createdAt":"2026-12-23T13:00:00""""
+        assertNull(json.decodeFromString(OrderDetailDto.serializer(), """{$order,"delivery":null}""").delivery)
+        // 배달 현황을 주기 전의 서버
+        assertNull(json.decodeFromString(OrderDetailDto.serializer(), "{$order}").delivery)
+    }
+
+    // 서버 ShopperLocationRequestDto·ShopperLocationResponseDto (2026-12-23)
+    @Test fun `shopper location request sends coordinates or an empty object`() {
+        assertEquals(
+            """{"latitude":35.90637,"longitude":128.618092}""",
+            json.encodeToString(ShopperLocationRequest.serializer(), ShopperLocationRequest(35.90637, 128.618092)),
+        )
+        // 위치를 못 얻었을 때: 서버는 좌표가 없으면 계속 보낼지만 답한다.
+        assertEquals("{}", json.encodeToString(ShopperLocationRequest.serializer(), ShopperLocationRequest()))
+        assertFalse(json.decodeFromString(ShopperLocationResponse.serializer(), """{"delivering":false}""").delivering)
     }
 }

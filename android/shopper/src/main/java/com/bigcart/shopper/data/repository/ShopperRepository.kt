@@ -53,4 +53,11 @@ interface ShopperRepository {
 
     suspend fun depart(orderId: Long): Result<ShopperOrderDetailDto>
     suspend fun doorDelivered(orderId: Long, photo: ByteArray): Result<ShopperOrderDetailDto>
+
+    /**
+     * 배송 중 내 위치 보내기(POST /api/shopper/location). 위치를 못 얻었으면 둘 다 null.
+     * 서버가 돌려준 "배송 중인 주문이 있는지"를 그대로 준다. false 면 보내기를 멈춘다(판단은 서버).
+     * 서버는 이 위치를 고객의 배달 현황 계산에만 쓴다.
+     */
+    suspend fun reportLocation(latitude: Double?, longitude: Double?): Result<Boolean>
 }

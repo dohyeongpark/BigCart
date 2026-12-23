@@ -4,6 +4,8 @@ import com.bigcart.shopper.data.remote.RemoteShopperRepository
 import com.bigcart.shopper.data.remote.RemoteSplitDeliveryRepository
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.data.repository.SplitDeliveryRepository
+import com.bigcart.shopper.device.DeliveryLocationStarter
+import com.bigcart.shopper.device.ServiceDeliveryLocationStarter
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -21,4 +23,7 @@ abstract class ShopperRepositoryModule {
     @Binds @Singleton abstract fun bindShopper(impl: RemoteShopperRepository): ShopperRepository
 
     @Binds @Singleton abstract fun bindSplitDelivery(impl: RemoteSplitDeliveryRepository): SplitDeliveryRepository
+
+    /** 배송 중 위치 보내기를 켜는 곳. 실제 저장소(RemoteShopperRepository)만 쓴다. */
+    @Binds abstract fun bindDeliveryLocationStarter(impl: ServiceDeliveryLocationStarter): DeliveryLocationStarter
 }

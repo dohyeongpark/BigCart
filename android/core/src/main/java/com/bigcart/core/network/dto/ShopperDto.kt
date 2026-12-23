@@ -147,6 +147,14 @@ data class ShopperSettlementGroupDto(val startDate: String, val endDate: String,
 @Serializable
 data class ArriveRequest(val latitude: Double? = null, val longitude: Double? = null)
 
+/** POST api/shopper/location. 배송 중인 쇼퍼의 지금 위치. 위치를 못 얻었으면 둘 다 null 로 보낸다(본문은 빈 객체가 된다). */
+@Serializable
+data class ShopperLocationRequest(val latitude: Double? = null, val longitude: Double? = null)
+
+/** [delivering] 이 false 면 배송 중인 주문이 없으니 위치 보내기를 멈춘다. */
+@Serializable
+data class ShopperLocationResponse(val delivering: Boolean)
+
 /**
  * POST .../receipt. 기기가 대조한 영수증 요약(A03, 서버 SCRUM-36). 사진은 보내지 않는다.
  * 서버는 대조·금액 검증 없이 기록만 하고, 다시 보내면 통째로 덮어쓴다. 금액은 참고용이라 결제·환불 계산에 쓰지 않는다.

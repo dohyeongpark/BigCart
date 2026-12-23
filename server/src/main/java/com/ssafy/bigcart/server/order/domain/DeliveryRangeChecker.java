@@ -44,6 +44,14 @@ public class DeliveryRangeChecker {
         return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1.0, Math.sqrt(a)));
     }
 
+    /**
+     * 두 좌표 사이 직선거리 (m, 반올림). 소분 방의 배송 순서는 매장에서 이 거리가 가까운 순이고,
+     * 쇼퍼 화면과 고객 화면의 순서가 같도록 둘 다 이 값으로 줄 세운다.
+     */
+    public static int distanceM(double lat1, double lng1, double lat2, double lng2) {
+        return (int) Math.round(1000 * distanceKm(lat1, lng1, lat2, lng2));
+    }
+
     private static void validate(double lat, double lng) {
         if (Double.isNaN(lat) || Double.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
             throw new IllegalArgumentException("좌표가 범위를 벗어났습니다: " + lat + ", " + lng);

@@ -7,6 +7,8 @@ import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.OrderDeliveryDto
+import com.bigcart.core.network.dto.OrderDeliveryStopDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderItemDto
 import com.bigcart.core.network.dto.OrderSplitRoomDto
@@ -89,6 +91,19 @@ object FakeGroupBuyData {
         Triple(OrderStatus.PAID, "계산을 마쳤어요", "쇼퍼가 계산을 마쳤어요. 최종 결제 금액을 확인해 주세요."),
         Triple(OrderStatus.DELIVERING, "배송을 시작했어요", "쇼퍼가 문 앞으로 출발했어요."),
         Triple(OrderStatus.COMPLETED, "배달이 완료됐어요", "주문하신 상품이 문 앞에 도착했어요."),
+    )
+
+    /**
+     * 서버 흉내: 배송 중인 동안의 배달 현황. 나보다 먼저 받는 고객 둘 가운데 한 곳을 마치고 다음 곳으로 가는 중.
+     * 위치(%)는 "서버가 줬다고 가정한 값"이다. 앱은 계산하지 않고 그리기만 한다.
+     */
+    val delivery = OrderDeliveryDto(
+        progressPercent = 40,
+        estimated = false,
+        stopsBeforeMe = listOf(
+            OrderDeliveryStopDto("정○○", null, positionPercent = 25, delivered = true),
+            OrderDeliveryStopDto("장보기왕", null, positionPercent = 60),
+        ),
     )
 
     /** 서버 흉내: 주문을 [status] 로 넘긴다. 계산을 마치면 품목은 담은 것이 된다. */
@@ -202,7 +217,9 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
     /** 서버 흉내: 다 참 → 배달 완료까지 한 단계씩 넘기며 알린다. */
     private suspend fun runOrder(roomId: Long) = FakeGroupBuyData.orderSteps.forEach { (status, title, body) ->
         if (status != OrderStatus.PLACED) delay(FakeGroupBuyData.STEP_MS)
+        // 배달 현황은 서버처럼 배송 중일 때만 붙인다.
         val order = FakeGroupBuyData.advance(orders.getValue(roomId), status)
+            .copy(delivery = FakeGroupBuyData.delivery.takeIf { status == OrderStatus.DELIVERING })
         orders[roomId] = order
         push.receive(FcmEvent(FcmType.ORDER_STATUS_CHANGED, order.id, title, body, roomId = roomId))
     }
