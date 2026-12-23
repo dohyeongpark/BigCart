@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>녹화 확인</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; }
+  .row { display: flex; gap: 8px; padding: 8px; align-items: flex-start; }
+  figure { margin: 0; }
+  video { height: 470px; background: #000; display: block; }
+  figcaption { padding: 4px 0; }
+</style>
+</head>
+<body>
+<!-- 쓰는 법: check.html?f=ep1_a_1_p10.mp4,ep1_a_1_s23.mp4&t=30  (t = 초) -->
+<div class="row" id="row"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const files = (q.get('f') || '').split(',').filter(Boolean);
+  const t = parseFloat(q.get('t') || '0');
+  window.vids = files.map(name => {
+    const fig = document.createElement('figure');
+    const v = document.createElement('video');
+    v.src = 'raw/' + name; v.muted = true; v.preload = 'auto';
+    const cap = document.createElement('figcaption');
+    cap.textContent = name;
+    fig.append(v, cap);
+    document.getElementById('row').append(fig);
+    v.addEventListener('loadedmetadata', () => { v.currentTime = Math.min(t, v.duration - 0.1); cap.textContent = name + ' · ' + v.duration.toFixed(1) + '초'; });
+    return v;
+  });
+  window.seek = s => Promise.all(window.vids.map(v => new Promise(r => { v.onseeked = () => r(v.currentTime); v.currentTime = Math.min(s, v.duration - 0.1); })));
+</script>
+</body>
+</html>
