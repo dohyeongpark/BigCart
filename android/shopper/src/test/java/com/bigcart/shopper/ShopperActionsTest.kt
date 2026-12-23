@@ -1,5 +1,7 @@
 package com.bigcart.shopper
 
+import com.bigcart.shopper.ui.order.needsPickConfirm
+import com.bigcart.shopper.data.fake.FakeShopperData
 import androidx.lifecycle.SavedStateHandle
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.model.ItemStatus
@@ -147,6 +149,14 @@ class ShopperActionsTest {
         assertEquals(OrderStatus.DELIVERING, vm.order().status)
         vm.doorDelivered(ByteArray(8)); advanceUntilIdle()
         assertEquals(OrderStatus.COMPLETED, vm.order().status)
+    }
+
+    @Test fun `담음은 일반 주문에서 2개 이상일 때만 수량을 묻는다`() {
+        val item = FakeShopperData.myOrders.first { it.id == 1024L }.items.first()
+        assertFalse(item.copy(quantity = 1).needsPickConfirm(null))
+        assertTrue(item.copy(quantity = 2).needsPickConfirm(null))
+        val room = FakeShopperData.splitOrder(OrderStatus.SHOPPING).splitRoom
+        assertFalse(item.copy(quantity = 2).needsPickConfirm(room)) // 소분 구매는 1묶음
     }
 
     @Test fun `품절 처리하면 서버가 계산한 환불액을 표시하고 전 품목 품절이면 취소로 바뀐다`() = runTest(dispatcher) {

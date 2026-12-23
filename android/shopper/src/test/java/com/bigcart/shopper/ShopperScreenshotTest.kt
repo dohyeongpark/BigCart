@@ -146,6 +146,11 @@ class ShopperScreenshotTest {
     }
 
     @Test fun picking_ready() = shot("picking_ready") { ShopperOrderContent(readyOrder, onBack = {}) }
+    /** 2개 이상 담을 때 수량을 묻는 팝업. */
+    @Test fun picking_pickConfirm() = shot("picking_pickConfirm") {
+        val o = order(1024)
+        ShopperOrderContent(o.copy(items = o.items.map { if (it.orderItemId == 3L) it.copy(quantity = 3) else it }), onBack = {}, initialPickConfirm = 3)
+    }
     @Test fun picking_soldOutConfirm() = shot("picking_soldOutConfirm") { ShopperOrderContent(order(1024), onBack = {}, initialSoldOutConfirm = 3) }
 
     private val done = homeData.myOrders.filter { it.status == OrderStatus.COMPLETED }
