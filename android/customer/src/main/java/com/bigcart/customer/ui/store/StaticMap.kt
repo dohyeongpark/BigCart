@@ -3,14 +3,16 @@ package com.bigcart.customer.ui.store
 import com.bigcart.customer.data.location.LatLng
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
 /*
- * 카카오 정적 지도(REST) 한 장의 중심·확대 단계와, 그 그림 위 표식 자리 계산(순수 Kotlin, JVM 테스트 대상).
+ * 카카오 정적 지도(REST) 한 장의 중심·확대 단계와, 손으로 움직인 시점과 표식 자리 계산(순수 Kotlin, JVM 테스트 대상).
  * https://developers.kakao.com/docs/ko/kakaomap/rest-api
  */
 
@@ -19,17 +21,68 @@ internal data class StaticMap(val center: LatLng, val level: Int, val width: Int
     val url: String
         get() = "https://dapi.kakao.com/v2/maps/staticmap?center=${center.longitude},${center.latitude}&size=${width}x$height&lv=$level&scale=2"
 
+    /** 이 그림이 화면에 꼭 맞게 보이는 시점. */
+    val camera: MapCamera = toMeters(center).let { (x, y) -> MapCamera(x, y, level.toDouble()) }
+
     /** 그림 가운데에서 [p] 까지의 거리(dp). 오른쪽·아래쪽이 +. */
-    fun offsetOf(p: LatLng): Pair<Float, Float> {
-        val (cx, cy) = toMeters(center)
-        val (x, y) = toMeters(p)
-        val metersPerDp = 2.0.pow(level - 3)
-        return ((x - cx) / metersPerDp).toFloat() to ((cy - y) / metersPerDp).toFloat()
-    }
+    fun offsetOf(p: LatLng): Pair<Float, Float> = camera.offsetOf(p)
 }
 
+/** 지금 보고 있는 시점. 가운데 자리(m)와 확대 단계이고, 손가락으로 움직이는 동안에는 단계가 소수가 된다. */
+internal data class MapCamera(val x: Double, val y: Double, val level: Double) {
+    private val metersPerDp get() = 2.0.pow(level - 3)
+
+    /** 화면 가운데에서 [p] 까지의 거리(dp). 오른쪽·아래쪽이 +. */
+    fun offsetOf(p: LatLng): Pair<Float, Float> = toMeters(p).let { (px, py) -> offsetOf(px, py) }
+
+    /** 다른 시점으로 받은 그림을 지금 시점에 맞춰 놓을 자리(dp). */
+    fun offsetOf(other: MapCamera): Pair<Float, Float> = offsetOf(other.x, other.y)
+
+    /** 다른 시점으로 받은 그림을 지금 시점에 맞춰 키우는 배율. */
+    fun scaleOf(other: MapCamera): Float = 2.0.pow(other.level - level).toFloat()
+
+    private fun offsetOf(px: Double, py: Double) = ((px - x) / metersPerDp).toFloat() to ((y - py) / metersPerDp).toFloat()
+
+    /**
+     * [zoom] 배로 키우고 [panX]·[panY] dp 만큼 끈 시점. 화면 가운데에서 [focusX]·[focusY] dp 떨어진 곳(두 손가락 사이)이 손가락을 따라간다.
+     */
+    fun moved(zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f, focusX: Float = 0f, focusY: Float = 0f): MapCamera {
+        val newLevel = (level - log2(zoom.toDouble())).coerceIn(MIN_ZOOM_LEVEL.toDouble(), MAX_LEVEL.toDouble())
+        val newMetersPerDp = 2.0.pow(newLevel - 3)
+        return MapCamera(
+            x = (x + focusX * metersPerDp - (focusX + panX) * newMetersPerDp).coerceIn(KOREA_X),
+            y = (y - focusY * metersPerDp + (focusY + panY) * newMetersPerDp).coerceIn(KOREA_Y),
+            level = newLevel,
+        )
+    }
+
+    /**
+     * 손을 뗐을 때 새로 받을 지도. 카카오 지도는 단계가 정수라서 [startLevel] 에서 조금만 벌리거나 오므려도 그 방향의 다음 단계로 간다.
+     */
+    fun settled(startLevel: Int, focusX: Float, focusY: Float, width: Int, height: Int): StaticMap {
+        val change = level - startLevel
+        val target = when {
+            change > SNAP -> maxOf(startLevel + 1, level.roundToInt())
+            change < -SNAP -> minOf(startLevel - 1, level.roundToInt())
+            else -> startLevel
+        }.coerceIn(MIN_ZOOM_LEVEL, MAX_LEVEL)
+        return moved(zoom = 2.0.pow(level - target).toFloat(), focusX = focusX, focusY = focusY).toMap(target, width, height)
+    }
+
+    fun toMap(level: Int, width: Int, height: Int): StaticMap = StaticMap(toLatLng(x, y), level, width, height)
+}
+
+/** 처음 보여 줄 때는 5단계보다 가까이 가지 않는다. 손으로는 1단계(가장 가까이)까지 키울 수 있다. */
 private const val MIN_LEVEL = 5
-private const val MAX_LEVEL = 15
+internal const val MIN_ZOOM_LEVEL = 1
+internal const val MAX_LEVEL = 14
+
+/** 이 값(단계)보다 많이 벌리거나 오므리면 다음 단계로 넘어간다. 0.2단계는 약 1.15배다. */
+private const val SNAP = 0.2
+
+/** 지도를 끌 수 있는 범위(m). 국내를 벗어나면 빈 그림이 온다. */
+private val KOREA_X = -300_000.0..500_000.0
+private val KOREA_Y = 3_650_000.0..4_330_000.0
 
 /**
  * 모든 점이 가장자리에서 [marginX]·[marginY] dp 안쪽에 들어오는 가장 자세한 지도. 국내가 아닌 점이 있으면 null.
@@ -65,4 +118,14 @@ private fun toMeters(p: LatLng): Pair<Double, Double> {
     val x = n * (d + (1 - t + c) * d.pow(3) / 6)
     val y = m + n * tan(lat) * (d * d / 2 + (5 - t + 9 * c) * d.pow(4) / 24)
     return x to y
+}
+
+/** [toMeters] 의 반대. 어림값에서 시작해 차이만큼 고치기를 되풀이한다. 카카오에 보내는 값이라 소수점 여섯째 자리(약 0.1m)로 맞춘다. */
+private fun toLatLng(x: Double, y: Double): LatLng {
+    var p = LatLng(36.0, 127.0)
+    repeat(8) {
+        val (px, py) = toMeters(p)
+        p = LatLng(p.latitude + (y - py) / 111_000, p.longitude + (x - px) / (111_320 * cos(Math.toRadians(p.latitude))))
+    }
+    return LatLng(round(p.latitude * 1e6) / 1e6, round(p.longitude * 1e6) / 1e6)
 }

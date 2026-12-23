@@ -101,6 +101,39 @@ class StoreSelectTest {
         assertTrue(map.url, map.url.contains("center=128.674,35.888&size=360x240&lv=${map.level}"))
     }
 
+    @Test fun `두 손가락 사이에 있던 곳은 확대해도 손가락을 따라간다`() {
+        val map = StaticMap(LatLng(35.892, 128.674), 8, 360, 240)
+        val store = LatLng(daegu.latitude, daegu.longitude)
+        val (x, y) = map.offsetOf(store)
+        val moved = map.camera.moved(zoom = 1.7f, panX = 10f, panY = -5f, focusX = x, focusY = y)
+        assertEquals(x + 10f, moved.offsetOf(store).first, 0.01f)
+        assertEquals(y - 5f, moved.offsetOf(store).second, 0.01f)
+        assertEquals(1.7f, moved.scaleOf(map.camera), 0.001f)
+    }
+
+    @Test fun `손을 떼면 벌린 방향의 다음 단계 지도를 받고 보던 곳은 그대로다`() {
+        val map = StaticMap(LatLng(35.892, 128.674), 8, 360, 240)
+        fun settledLevel(zoom: Float) = map.camera.moved(zoom).settled(8, 0f, 0f, 360, 240).level
+        assertEquals(8, settledLevel(1.05f))
+        assertEquals(7, settledLevel(1.3f))
+        assertEquals(6, settledLevel(4f))
+        assertEquals(9, settledLevel(0.8f))
+        assertEquals(1, settledLevel(100_000f))
+        assertEquals(14, settledLevel(0.00001f))
+        val store = LatLng(daegu.latitude, daegu.longitude)
+        val (x, y) = map.offsetOf(store)
+        val next = map.camera.moved(1.3f, focusX = x, focusY = y).settled(8, x, y, 360, 240)
+        assertEquals(x, next.offsetOf(store).first, 0.1f)
+        assertEquals(y, next.offsetOf(store).second, 0.1f)
+    }
+
+    @Test fun `받아 올 지도의 가운데 좌표가 보던 시점과 같고 국내를 벗어나지 않는다`() {
+        val camera = StaticMap(LatLng(33.25, 126.56), 1, 360, 240).camera
+        assertEquals(LatLng(33.25, 126.56), camera.toMap(1, 360, 240).center)
+        val far = camera.copy(level = 14.0).moved(panX = 100_000f, panY = -100_000f).toMap(14, 360, 240).center
+        assertTrue("$far", far.latitude > 32 && far.longitude > 123)
+    }
+
     @Test fun `국내가 아닌 위치가 섞이면 지도 대신 약도를 쓴다`() {
         assertNull(staticMapFor(listOf(nearInnovation, LatLng(37.42, -122.08)), 360, 240, 56, 60))
         assertNull(staticMapFor(emptyList(), 360, 240, 56, 60))

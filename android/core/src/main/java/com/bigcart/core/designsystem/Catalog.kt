@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddShoppingCart
 import androidx.compose.material.icons.outlined.AssignmentTurnedIn
@@ -85,6 +87,8 @@ private fun lineIcon(name: String, pathData: String): ImageVector =
  */
 object BcIcons {
     val search: ImageVector = Icons.Default.Search
+    val zoomIn: ImageVector = Icons.Default.Add
+    val zoomOut: ImageVector = Icons.Default.Remove
     val notifications: ImageVector = Icons.Outlined.Notifications
     val back: ImageVector = Icons.AutoMirrored.Filled.ArrowBack
     val home: ImageVector = Icons.Outlined.Home
