@@ -39,6 +39,7 @@ import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
 import com.bigcart.customer.data.repository.RoleMismatchException
 import com.bigcart.customer.data.repository.ServerCartRepository
+import com.bigcart.core.util.profileImagePart
 import javax.inject.Inject
 
 /** 실제 서버 구현. 서버(B)가 API 를 열면 RepositoryModule 바인딩을 여기로 바꾼다. */
@@ -148,6 +149,7 @@ class RemoteMemberRepository @Inject constructor(
 ) : MemberRepository {
     override suspend fun getMe() = apiCall { api.getMe() }
     override suspend fun updateNickname(nickname: String) = apiCall { api.updateNickname(NicknameRequest(nickname)) }
+    override suspend fun updateProfileImage(jpeg: ByteArray) = apiCall { api.updateProfileImage(profileImagePart(jpeg)) }
     override suspend fun getNotifications() = apiCall { api.getNotifications() }
     override suspend fun markAllNotificationsRead() =
         apiCall { api.markAllNotificationsRead() }.onSuccess { notifier.clear() } // 다 읽었으니 앱 아이콘 숫자도 없앤다

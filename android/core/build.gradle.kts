@@ -53,6 +53,9 @@ dependencies {
     api(platform(libs.firebase.bom))
     api(libs.firebase.messaging)
     implementation(libs.androidx.core.ktx)
+    // 프로필 사진 고르기(Photo Picker)와 회전 보정.
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.exifinterface)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

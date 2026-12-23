@@ -120,6 +120,12 @@ interface MemberRepository {
     suspend fun getMe(): Result<MemberDto>
     /** PUT /api/members/me/nickname. 겹치면 NICKNAME_DUPLICATED, 비속어면 NICKNAME_NOT_ALLOWED. */
     suspend fun updateNickname(nickname: String): Result<Unit>
+    /**
+     * PUT /api/members/me/profile-image. [jpeg] 는 줄여 둔 JPEG 이고, 바뀐 내 정보를 돌려준다.
+     * 기본 구현은 이 기능을 쓰지 않는 테스트용 가짜를 위한 것이다.
+     */
+    suspend fun updateProfileImage(jpeg: ByteArray): Result<MemberDto> =
+        Result.failure(UnsupportedOperationException("updateProfileImage"))
     suspend fun getNotifications(): Result<List<NotificationDto>>
     suspend fun markAllNotificationsRead(): Result<Unit>
     /** 이미 지워졌거나 남의 알림이면 NOT_FOUND. */

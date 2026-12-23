@@ -8,6 +8,7 @@ import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.shopper.data.repository.ShopperRepository
 import okhttp3.MediaType.Companion.toMediaType
+import com.bigcart.core.util.profileImagePart
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
@@ -25,6 +26,7 @@ class RemoteShopperRepository @Inject constructor(
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }
     override suspend fun getSettlement(period: SettlementPeriod) = apiCall { api.getSettlement(period) }
     override suspend fun getProfile() = apiCall { memberApi.getMe() }
+    override suspend fun updateProfileImage(jpeg: ByteArray) = apiCall { memberApi.updateProfileImage(profileImagePart(jpeg)) }
     override suspend fun getNotifications() = apiCall { memberApi.getNotifications() }
 
     override suspend fun accept(orderId: Long) = apiCall { api.accept(orderId) }

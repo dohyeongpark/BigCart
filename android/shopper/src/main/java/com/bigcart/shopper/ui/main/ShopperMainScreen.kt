@@ -37,6 +37,7 @@ import com.bigcart.shopper.ui.home.NewDeliveryTab
 import com.bigcart.shopper.ui.home.ShopperBell
 import com.bigcart.shopper.ui.home.ShopperHomeContent
 import com.bigcart.shopper.ui.home.ShopperHomeData
+import com.bigcart.core.designsystem.rememberProfileImagePicker
 import com.bigcart.shopper.ui.home.ShopperHomeViewModel
 
 /*
@@ -50,6 +51,9 @@ data class ShopperMyActions(
     val onLogout: () -> Unit = {},
     val onNotificationSettings: () -> Unit = {},
     val onHelp: () -> Unit = {},
+    /** 프로필 사진을 눌렀을 때. null 이면 누를 수 없다(미리보기·스냅샷). */
+    val onProfilePhoto: (() -> Unit)? = null,
+    val photoUploading: Boolean = false,
 )
 
 /** 고객센터 전화번호. TODO: 운영 번호가 정해지면 넣는다(지금은 null 이라 안내 토스트만 띄운다). */
@@ -82,6 +86,12 @@ fun ShopperMainScreen(
     LaunchedEffect(Unit) { splitVm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
     val photo = rememberPhotoCapture(onDenied = { Toast.makeText(context, "카메라 권한을 허용해야 배달 사진을 찍을 수 있어요.", Toast.LENGTH_SHORT).show() })
     LaunchedEffect(Unit) { vm.loadProfile() }
+    val photoUploading by vm.photoUploading.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    val pickPhoto = rememberProfileImagePicker(
+        onPicked = vm::changeProfileImage,
+        onUnreadable = { Toast.makeText(context, "사진을 읽지 못했어요. 다른 사진을 골라 주세요.", Toast.LENGTH_SHORT).show() },
+    )
     var tab by rememberSaveable { mutableStateOf(ShopperTab.Today) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -104,6 +114,8 @@ fun ShopperMainScreen(
             if (SUPPORT_PHONE == null) Toast.makeText(context, "도움말과 고객센터 번호를 준비하고 있어요.", Toast.LENGTH_SHORT).show()
             else dial(context, SUPPORT_PHONE)
         },
+        onProfilePhoto = pickPhoto,
+        photoUploading = photoUploading,
     )
     ShopperMainContent(
         tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,

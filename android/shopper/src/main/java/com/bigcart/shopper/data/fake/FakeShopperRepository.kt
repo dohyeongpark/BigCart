@@ -259,9 +259,18 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         return Result.success(FakeShopperData.settlement(completed, period, LocalDate.now()))
     }
 
+    private var profileImageUrl: String? = null
+
     override suspend fun getProfile(): Result<MemberDto> {
         delay(FAKE_DELAY)
-        return Result.success(FakeShopperData.profile)
+        return Result.success(FakeShopperData.profile.copy(profileImageUrl = profileImageUrl))
+    }
+
+    /** 서버 흉내: 사진을 기기 임시 파일로 두고 그 주소를 돌려준다. */
+    override suspend fun updateProfileImage(jpeg: ByteArray): Result<MemberDto> {
+        val file = java.io.File.createTempFile("profile", ".jpg").apply { writeBytes(jpeg) }
+        profileImageUrl = file.toURI().toString()
+        return getProfile()
     }
 
     override suspend fun accept(orderId: Long) =

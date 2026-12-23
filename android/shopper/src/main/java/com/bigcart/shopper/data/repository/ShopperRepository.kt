@@ -26,6 +26,13 @@ interface ShopperRepository {
     /** 마이 탭 프로필(GET /api/members/me). */
     suspend fun getProfile(): Result<MemberDto>
 
+    /**
+     * 프로필 사진 바꾸기(PUT /api/members/me/profile-image). [jpeg] 는 줄여 둔 JPEG 이고, 바뀐 내 정보를 돌려준다.
+     * 기본 구현은 이 기능을 쓰지 않는 테스트용 가짜를 위한 것이다.
+     */
+    suspend fun updateProfileImage(jpeg: ByteArray): Result<MemberDto> =
+        Result.failure(UnsupportedOperationException("updateProfileImage"))
+
     /** 상단 종 버튼의 안 읽음 점(GET /api/notifications). 알림함 화면은 고객과 같은 화면을 쓴다. */
     suspend fun getNotifications(): Result<List<NotificationDto>>
 

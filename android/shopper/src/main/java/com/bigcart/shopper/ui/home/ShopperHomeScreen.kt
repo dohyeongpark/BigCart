@@ -67,8 +67,12 @@ import com.bigcart.shopper.ui.common.productsText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -113,6 +117,35 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
     fun loadProfile() = viewModelScope.launch {
         launch { repo.getProfile().onSuccess { _profile.value = it } }
         launch { repo.getMembershipStatus().onSuccess { _membership.value = it } }
+    }
+
+    /** 프로필 사진을 올리는 중. 그동안 사진을 다시 누를 수 없다. */
+    private val _photoUploading = MutableStateFlow(false)
+    val photoUploading = _photoUploading.asStateFlow()
+
+    /** 한 번 보여 주고 끝나는 안내(토스트). */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val messages = _messages.asSharedFlow()
+
+    /** 고른 사진([jpeg])을 올리고 서버가 돌려준 내 정보로 바꾼다. 실패하면 전 사진을 그대로 둔다. */
+    fun changeProfileImage(jpeg: ByteArray) {
+        if (_photoUploading.value) return
+        _photoUploading.value = true
+        viewModelScope.launch {
+            repo.updateProfileImage(jpeg)
+                .onSuccess {
+                    _profile.value = it
+                    _messages.tryEmit("프로필 사진을 바꿨어요.")
+                }
+                .onFailure { e ->
+                    val invalid = (e as? ApiException)?.code == ApiErrorCode.INVALID_INPUT
+                    _messages.tryEmit(
+                        if (invalid) "이 사진은 올릴 수 없어요. 다른 사진을 골라 주세요."
+                        else (e as? ApiException)?.message ?: "프로필 사진을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.",
+                    )
+                }
+            _photoUploading.value = false
+        }
     }
 
     /** 당겨서 새로고침 중. 목록은 그대로 두고 위에 표시만 한다. */

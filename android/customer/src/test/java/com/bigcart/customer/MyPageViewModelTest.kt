@@ -1,6 +1,8 @@
 package com.bigcart.customer
 
 import com.bigcart.core.model.ItemStatus
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NotificationDto
@@ -10,6 +12,7 @@ import com.bigcart.customer.data.fake.FakeProductRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.ui.mypage.MyPageViewModel
 import com.bigcart.customer.ui.mypage.orderTitle
+import com.bigcart.customer.ui.mypage.profileImageError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -62,6 +65,35 @@ class MyPageViewModelTest {
         assertFalse(vm.state.value.memberFailed)
     }
 
+    @Test fun `프로필 사진을 올리면 서버가 준 사진으로 바뀐다`() = runTest(dispatcher) {
+        val members = Members(Result.success(member(3)))
+        members.uploaded = Result.success(member(3).copy(profileImageUrl = "/uploads/profile/1-new.jpg"))
+        val vm = vm(members)
+        vm.loadMember()
+        advanceUntilIdle()
+        vm.changeProfileImage(byteArrayOf(1))
+        assertTrue(vm.state.value.photoUploading)
+        vm.changeProfileImage(byteArrayOf(2)) // 올리는 중에 또 누르면 무시한다
+        advanceUntilIdle()
+        assertEquals(1, members.uploadCount)
+        assertFalse(vm.state.value.photoUploading)
+        assertEquals("/uploads/profile/1-new.jpg", vm.state.value.member?.profileImageUrl)
+    }
+
+    @Test fun `프로필 사진을 못 올리면 전 사진을 그대로 둔다`() = runTest(dispatcher) {
+        val members = Members(Result.success(member(3).copy(profileImageUrl = "/uploads/profile/1-old.jpg")))
+        members.uploaded = Result.failure(ApiException(ApiErrorCode.INVALID_INPUT))
+        val vm = vm(members)
+        vm.loadMember()
+        advanceUntilIdle()
+        vm.changeProfileImage(byteArrayOf(1))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.photoUploading)
+        assertEquals("/uploads/profile/1-old.jpg", vm.state.value.member?.profileImageUrl)
+        assertEquals("이 사진은 올릴 수 없어요. 다른 사진을 골라 주세요.", profileImageError(ApiException(ApiErrorCode.INVALID_INPUT)))
+        assertEquals(ApiErrorCode.NETWORK.message, profileImageError(ApiException(ApiErrorCode.NETWORK)))
+    }
+
     @Test fun `주문 품목을 한 줄로 줄인다`() {
         assertNull(orderTitle(emptyList()))
         assertEquals("특란", orderTitle(listOf(item("특란"))))
@@ -78,7 +110,14 @@ class MyPageViewModelTest {
     private fun vm(members: MemberRepository) = MyPageViewModel(members, noAuth, FakeProductRepository(), offlineCart())
 
     private class Members(var me: Result<MemberDto>) : MemberRepository {
+        var uploaded: Result<MemberDto> = Result.failure(IllegalStateException("no upload"))
+        var uploadCount = 0
         override suspend fun getMe() = me
+        override suspend fun updateProfileImage(jpeg: ByteArray): Result<MemberDto> {
+            uploadCount++
+            kotlinx.coroutines.yield()
+            return uploaded
+        }
         override suspend fun updateNickname(nickname: String): Result<Unit> = Result.success(Unit)
         override suspend fun getNotifications(): Result<List<NotificationDto>> = Result.success(emptyList())
         override suspend fun markAllNotificationsRead(): Result<Unit> = Result.success(Unit)

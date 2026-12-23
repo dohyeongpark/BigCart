@@ -15,6 +15,8 @@ data class MemberDto(
     val nickname: String? = null,
     /** Stamp 등급(서버 MeResponseDto.grade: WELCOME·SILVER·GOLD·VIP). 화면 이름은 [gradeLabel]. */
     val grade: String? = null,
+    /** 프로필 사진 경로(/uploads/profile/파일명). 없으면 null. 화면에서는 ProfileAvatar 가 서버 주소를 붙인다. */
+    val profileImageUrl: String? = null,
 ) {
     /** 화면에 쓰는 등급 이름. 앱이 모르는 등급이면 null. */
     val gradeLabel: String?

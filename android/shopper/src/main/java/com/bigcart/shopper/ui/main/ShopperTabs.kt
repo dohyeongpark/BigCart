@@ -47,6 +47,7 @@ import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcSubTabs
 import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.ProfileAvatar
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.DeliveryTimeLine
@@ -508,7 +509,7 @@ internal fun ShopperMyTab(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current),
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
-            ProfileCard(profile, membership)
+            ProfileCard(profile, membership, actions)
             SectionHeader("쇼퍼 활동", Modifier.padding(top = BcSpace.sm.dp))
             BcCard(Modifier.fillMaxWidth()) {
                 Column {
@@ -533,15 +534,17 @@ internal fun ShopperMyTab(
 }
 
 @Composable
-private fun ProfileCard(profile: MemberDto?, membership: MembershipStatusDto?) {
+private fun ProfileCard(profile: MemberDto?, membership: MembershipStatusDto?, actions: ShopperMyActions) {
     Column(
         Modifier.fillMaxWidth().clip(CardShape).background(BcColor.InfoSurface).padding(BcSpace.lg.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(BcColor.Primary), contentAlignment = Alignment.Center) {
-                Icon(BcIcons.person, null, tint = BcColor.OnPrimary, modifier = Modifier.size(24.dp))
-            }
+            // 내 정보를 읽은 뒤에만 사진을 바꿀 수 있다.
+            ProfileAvatar(
+                profile?.profileImageUrl, size = 52, background = BcColor.Primary, iconTint = BcColor.OnPrimary,
+                uploading = actions.photoUploading, onClick = actions.onProfilePhoto.takeIf { profile != null },
+            )
             Column(Modifier.weight(1f)) {
                 Text(profile?.let { "${it.name} 님" } ?: "쇼퍼님", style = BcType.title20, color = BcColor.Navy)
                 Text("BigCart 인증 쇼퍼", style = BcType.caption12, color = BcColor.NeutralText)

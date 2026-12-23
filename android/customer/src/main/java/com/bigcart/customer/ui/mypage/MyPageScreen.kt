@@ -1,5 +1,6 @@
 package com.bigcart.customer.ui.mypage
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -56,7 +56,11 @@ import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NoticeCard
 import com.bigcart.core.designsystem.NoticeTone
 import com.bigcart.core.designsystem.NotificationAction
+import com.bigcart.core.designsystem.ProfileAvatar
+import com.bigcart.core.designsystem.rememberProfileImagePicker
 import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.OrderItemDto
 import com.bigcart.core.network.dto.OrderSummaryDto
@@ -76,8 +80,10 @@ import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -98,6 +104,8 @@ data class MyPageUiState(
     val recentOrderTitle: String? = null,
     /** 종 아이콘 빨간 점(안 읽은 알림이 있을 때만). */
     val hasUnread: Boolean = false,
+    /** 프로필 사진을 올리는 중. 그동안 사진을 다시 누를 수 없다. */
+    val photoUploading: Boolean = false,
 )
 
 /** 주문 품목을 한 줄로 줄인다: 첫 상품 이름 + 나머지 종류 수. 품목이 없으면 null. */
@@ -105,6 +113,11 @@ internal fun orderTitle(items: List<OrderItemDto>): String? {
     val first = items.firstOrNull() ?: return null
     return if (items.size == 1) first.name else "${first.name} 외 ${items.size - 1}종"
 }
+
+/** 프로필 사진을 못 올렸을 때 문구. 형식·크기 오류(INVALID_INPUT)는 사진 문제로 알려 준다. */
+internal fun profileImageError(e: Throwable): String =
+    if ((e as? ApiException)?.code == ApiErrorCode.INVALID_INPUT) "이 사진은 올릴 수 없어요. 다른 사진을 골라 주세요."
+    else (e as? ApiException)?.message ?: "프로필 사진을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요."
 
 /** 마이 탭에서 띄우는 시트. */
 enum class MySheet { Stores, Privacy }
@@ -149,6 +162,25 @@ class MyPageViewModel @Inject constructor(
         _state.update { if (it.recentOrder?.id == recent.id) it.copy(recentOrderTitle = title) else it }
     }
 
+    /** 한 번 보여 주고 끝나는 안내(토스트). */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val messages = _messages.asSharedFlow()
+
+    /** 고른 사진([jpeg])을 올리고 서버가 돌려준 내 정보로 바꾼다. 실패하면 전 사진을 그대로 둔다. */
+    fun changeProfileImage(jpeg: ByteArray) {
+        if (_state.value.photoUploading) return
+        _state.update { it.copy(photoUploading = true) }
+        viewModelScope.launch {
+            members.updateProfileImage(jpeg)
+                .onSuccess { m ->
+                    _state.update { it.copy(member = m, memberFailed = false) }
+                    _messages.tryEmit("프로필 사진을 바꿨어요.")
+                }
+                .onFailure { e -> _messages.tryEmit(profileImageError(e)) }
+            _state.update { it.copy(photoUploading = false) }
+        }
+    }
+
     fun loadStores() = viewModelScope.launch {
         _state.update { it.copy(stores = UiState.Loading) }
         products.getStores()
@@ -181,6 +213,12 @@ fun MyPageScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.loadMember() }
     LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
     var sheet by rememberSaveable { mutableStateOf<MySheet?>(null) }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    val pickPhoto = rememberProfileImagePicker(
+        onPicked = vm::changeProfileImage,
+        onUnreadable = { Toast.makeText(context, "사진을 읽지 못했어요. 다른 사진을 골라 주세요.", Toast.LENGTH_SHORT).show() },
+    )
     MyPageContent(
         s, sheet,
         onSheet = { sheet = it; if (it == MySheet.Stores) vm.loadStores() },
@@ -191,6 +229,7 @@ fun MyPageScreen(
         onCart = onCart,
         onWishlist = onWishlist,
         onOrder = onOrder,
+        onProfilePhoto = pickPhoto,
     )
 }
 
@@ -209,6 +248,8 @@ fun MyPageContent(
     onCart: () -> Unit = {},
     onWishlist: () -> Unit = {},
     onOrder: (Long) -> Unit = {},
+    /** 프로필 사진을 눌렀을 때. null 이면 누를 수 없다(미리보기·스냅샷). */
+    onProfilePhoto: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(BcColor.Background)) {
@@ -221,7 +262,7 @@ fun MyPageContent(
                 NotificationAction(onNotifications, hasUnread = s.hasUnread)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                ProfileCard(s.member, s.memberFailed)
+                ProfileCard(s.member, s.memberFailed, s.photoUploading, onProfilePhoto)
                 // 시안 12-21 "내 쇼핑": 주문내역 · 찜 내역 카드, 그 아래 "최근 주문".
                 Text("내 쇼핑", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.padding(top = BcSpace.sm.dp))
                 ShoppingCard(Icons.AutoMirrored.Outlined.ReceiptLong, "주문내역", "지난 주문을 확인하고 다시 담을 수 있어요", onOrders)
@@ -261,13 +302,12 @@ fun MyPageContent(
  * 스탬프 수와 등급은 서버가 준 값만 보여 준다. 0개도 "0개"로 보이고, 아직 못 읽었으면 0과 헷갈리지 않게 "-"로 둔다.
  */
 @Composable
-private fun ProfileCard(member: MemberDto?, failed: Boolean) {
+private fun ProfileCard(member: MemberDto?, failed: Boolean, photoUploading: Boolean, onPhoto: (() -> Unit)?) {
     BcCard(Modifier.fillMaxWidth(), background = BcColor.InfoSurface, bordered = false) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                Box(Modifier.size(48.dp).background(BcColor.Background, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(BcIcons.person, null, tint = BcColor.Primary)
-                }
+                // 내 정보를 읽은 뒤에만 사진을 바꿀 수 있다.
+                ProfileAvatar(member?.profileImageUrl, uploading = photoUploading, onClick = onPhoto.takeIf { member != null })
                 Column(Modifier.weight(1f)) {
                     // 닉네임이 있으면 닉네임, 없으면 가린 이름(서버 GET /api/members/me 의 nickname).
                     val name = when {
