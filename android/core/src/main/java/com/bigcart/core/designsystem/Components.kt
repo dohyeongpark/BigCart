@@ -71,6 +71,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -386,20 +391,57 @@ fun BottomNavScaffold(
     contentUnderBar: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    androidx.compose.ui.layout.SubcomposeLayout(modifier.background(BcColor.Background)) { constraints ->
+    // 탭 바가 유리처럼 비출 뒤 화면. 화면 배경색까지 함께 담아야 탭 바 뒤가 비어 보이지 않는다.
+    val backdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val bars = subcompose("bar", bottomBar).map { it.measure(loose) }
+        val bars = subcompose("bar") {
+            androidx.compose.runtime.CompositionLocalProvider(LocalNavBackdrop provides backdrop, content = bottomBar)
+        }.map { it.measure(loose) }
         val barHeight = bars.maxOfOrNull { it.height } ?: 0
         val inset = if (contentUnderBar) barHeight.toDp() else 0.dp
-        val bodyHeight = if (contentUnderBar) constraints.maxHeight else (constraints.maxHeight - barHeight).coerceAtLeast(0)
         val bodies = subcompose("content") {
-            androidx.compose.runtime.CompositionLocalProvider(LocalBottomNavInset provides inset, content = content)
-        }.map { it.measure(loose.copy(maxHeight = bodyHeight)) }
+            Box(
+                Modifier.fillMaxSize().background(BcColor.Background).layerBackdrop(backdrop)
+                    .padding(bottom = if (contentUnderBar) 0.dp else barHeight.toDp()),
+            ) { androidx.compose.runtime.CompositionLocalProvider(LocalBottomNavInset provides inset, content = content) }
+        }.map { it.measure(constraints) }
         layout(constraints.maxWidth, constraints.maxHeight) {
             bodies.forEach { it.place(0, 0) }
             bars.forEach { it.place(0, constraints.maxHeight - barHeight) }
         }
     }
+}
+
+/** 하단 탭 바가 비출 뒤 화면. [BottomNavScaffold] 안에서만 있고, 없으면 탭 바를 불투명하게 그린다(미리보기 등). */
+private val LocalNavBackdrop = androidx.compose.runtime.staticCompositionLocalOf<com.kyant.backdrop.backdrops.LayerBackdrop?> { null }
+
+/**
+ * 리퀴드 글래스 표면: 뒤 화면을 흐리게 비추고, 가장자리에서 빛이 굴절하며, 테두리에 빛이 맺힌다.
+ * [tint] 는 유리 위에 얹는 색. 굴절은 모서리가 둥근 사각형 모양([lens] = true)에서만 쓸 수 있다.
+ * 흐림은 안드로이드 12, 굴절은 13 부터 된다. 그보다 낮으면 뒤 화면이 그대로 비치니 [tint] 를 거의 불투명하게 올린다.
+ * 뒤 화면이 없으면(null) [fallback] 으로 그린다.
+ */
+@Composable
+private fun Modifier.navGlass(
+    shape: androidx.compose.ui.graphics.Shape,
+    tint: Color,
+    lens: Boolean,
+    fallback: Modifier,
+): Modifier {
+    val backdrop = LocalNavBackdrop.current ?: return this.then(fallback)
+    val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val surface = if (canBlur) tint else tint.copy(alpha = 0.94f)
+    return this.drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(BcSpace.sm.dp.toPx())
+            if (lens) lens(BcSpace.md.dp.toPx(), (BcSpace.lg + BcSpace.sm).dp.toPx())
+        },
+        onDrawSurface = { drawRect(surface) },
+    )
 }
 
 /** 떠 있는 하단 탭 바의 둘레 여백. 둘레는 비워서 밑으로 지나가는 화면이 보인다. 시스템 내비게이션 영역은 그 밖에 둔다. */
@@ -416,8 +458,12 @@ private fun BottomNavPill(
 ) {
     Row(
         modifier
-            .shadow(BcSpace.md.dp, shape, ambientColor = BcColor.Navy.copy(alpha = 0.15f), spotColor = BcColor.Navy.copy(alpha = 0.15f))
-            .background(BcColor.Background, shape).border(1.dp, BcColor.Line, shape)
+            .navGlass(
+                shape, BcColor.Background.copy(alpha = 0.55f), lens = shape is androidx.compose.foundation.shape.CornerBasedShape,
+                fallback = Modifier
+                    .shadow(BcSpace.md.dp, shape, ambientColor = BcColor.Navy.copy(alpha = 0.15f), spotColor = BcColor.Navy.copy(alpha = 0.15f))
+                    .background(BcColor.Background, shape).border(1.dp, BcColor.Line, shape),
+            )
             // 둥근 바 안쪽을 누른 것이 뒤 화면으로 넘어가지 않게 받는다.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .height(NAV_PILL_HEIGHT.dp).padding(padding),
@@ -509,8 +555,12 @@ fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> U
 private fun CustomerAiNavButton(active: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.size(NAV_AI_SIZE.dp)
-            .shadow(BcSpace.md.dp, CircleShape, ambientColor = BcColor.Primary, spotColor = BcColor.Primary)
-            .background(if (active) BcColor.Navy else BcColor.Primary, CircleShape)
+            .navGlass(
+                CircleShape, (if (active) BcColor.Navy else BcColor.Primary).copy(alpha = 0.78f), lens = true,
+                fallback = Modifier
+                    .shadow(BcSpace.md.dp, CircleShape, ambientColor = BcColor.Primary, spotColor = BcColor.Primary)
+                    .background(if (active) BcColor.Navy else BcColor.Primary, CircleShape),
+            )
             .clip(CircleShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = BcSpace.sm.dp),

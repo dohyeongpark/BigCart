@@ -68,6 +68,8 @@ dependencies {
     // 상품 사진. 네트워크는 Coil 기본 OkHttp 클라이언트를 쓴다(앱 API 클라이언트는 JWT 를 붙이므로 외부 이미지 서버에 쓰지 않는다).
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    // 하단 탭 바의 리퀴드 글래스 효과.
+    implementation(libs.kyant.backdrop)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
