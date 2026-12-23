@@ -224,6 +224,9 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         SplitRoomViewRowDto room = lockRoom(user, roomId);
         requireRecruiting(room);
         requireJoined(room);
+        if (room.getHostId() == user.id()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "방장은 참여를 취소할 수 없어요. 다른 참여자가 없으면 방을 삭제해 주세요.");
+        }
         cancelMyOrder(user, room, OrderCancelReason.ROOM_LEFT);
         notificationService.refreshSplitRooms(roomId);
     }

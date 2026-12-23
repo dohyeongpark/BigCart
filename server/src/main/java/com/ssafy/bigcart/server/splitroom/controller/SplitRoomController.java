@@ -104,7 +104,7 @@ public class SplitRoomController {
 
     @Operation(summary = "나가기",
             description = "내 주문을 취소하고 전액 환불한다. 모집이 끝났으면 409 SPLIT_ROOM_CLOSED, "
-                    + "참여하지 않은 방이면 404 NOT_FOUND")
+                    + "참여하지 않은 방이면 404 NOT_FOUND, 방장이면 403 FORBIDDEN(방장은 방 삭제로만 빠진다)")
     @DeleteMapping("/{roomId}/orders/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(@LoginUser AuthUser user, @PathVariable long roomId) {

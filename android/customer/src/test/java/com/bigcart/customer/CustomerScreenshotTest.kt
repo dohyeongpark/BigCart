@@ -279,6 +279,23 @@ class CustomerScreenshotTest {
         WithTabs(CustomerTab.GroupBuy) { GroupBuyContent(s, rooms, GroupBuyActions()) }
     }
     @Test fun groupBuy_list() = shotRoom("groupBuy_list", ramenRoom, GroupBuyPage.List)
+    /** 방장·참여 중·남의 방과 모집 중·모집 완료·모집 마감이 한 목록에 있다. */
+    private val mixedRooms = FakeGroupBuyData.run {
+        listOf(
+            ramenRoom.withMine(9001, 1).copy(isHost = true),
+            ramenRoom.copy(id = 4, title = "라면 다 모였어요", status = SplitRoomStatus.FULL, items = ramenRoom.items.map { it.copy(collectedCount = it.totalCount) }),
+            yogurtRoom.copy(id = 5, title = "어제 마감한 요거트", closesAt = java.time.LocalDateTime.of(2026, 1, 1, 0, 0)),
+            duoRoom.withMine(9001, 2),
+            yogurtRoom,
+        )
+    }
+    private fun shotList(name: String, filter: com.bigcart.customer.ui.groupbuy.RoomFilter, rooms: List<SplitRoom> = mixedRooms) = shot(name) {
+        WithTabs(CustomerTab.GroupBuy) { GroupBuyContent(GroupBuyUiState(filter = filter), rooms, GroupBuyActions()) }
+    }
+    @Test fun groupBuy_list_mixed() = shotList("groupBuy_list_mixed", com.bigcart.customer.ui.groupbuy.RoomFilter.All)
+    @Test fun groupBuy_list_mine() = shotList("groupBuy_list_mine", com.bigcart.customer.ui.groupbuy.RoomFilter.Mine)
+    @Test fun groupBuy_list_recruiting() = shotList("groupBuy_list_recruiting", com.bigcart.customer.ui.groupbuy.RoomFilter.Recruiting)
+    @Test fun groupBuy_list_mine_empty() = shotList("groupBuy_list_mine_empty", com.bigcart.customer.ui.groupbuy.RoomFilter.Mine, listOf(ramenRoom))
     @Test fun groupBuy_detail() = shotRoom("groupBuy_detail", ramenRoom)
     @Test fun groupBuy_joined() = shotRoom("groupBuy_joined", ramenRoom.copy(isHost = true, myOrderId = 1, items = ramenRoom.items.map { it.copy(myQuantity = 1) }))
     @Test fun groupBuy_full() = shotRoom("groupBuy_full", FakeGroupBuyData.run { ramenRoom.withMine(9001, 8) }.copy(status = SplitRoomStatus.FULL))
@@ -293,6 +310,13 @@ class CustomerScreenshotTest {
     @Test fun groupBuy_duo_create() = shotDuo(
         "groupBuy_duo_create",
         GroupBuyUiState(page = GroupBuyPage.Create, form = CreateForm("라면이랑 요거트 나눠요", FakeGroupBuyData.costco, FakeGroupBuyData.products)),
+    )
+    @Test fun groupBuy_duo_create_mine() = shotDuo(
+        "groupBuy_duo_create_mine",
+        GroupBuyUiState(
+            page = GroupBuyPage.Create,
+            form = CreateForm("라면이랑 요거트 나눠요", FakeGroupBuyData.costco, FakeGroupBuyData.products, mapOf(9001L to 2)),
+        ),
     )
     @Test fun groupBuy_duo_list() = shotDuo("groupBuy_duo_list", GroupBuyUiState())
     @Test fun groupBuy_duo_detail() = shotDuo("groupBuy_duo_detail", GroupBuyUiState(page = GroupBuyPage.Detail(3)))

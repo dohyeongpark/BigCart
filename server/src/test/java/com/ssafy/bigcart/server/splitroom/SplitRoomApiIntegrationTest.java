@@ -452,6 +452,22 @@ class SplitRoomApiIntegrationTest {
     }
 
     @Test
+    void 방장은_참여한_뒤_나갈_수_없고_수량_수정과_방_삭제만_할_수_있다() {
+        long roomId = newRoom();
+        long orderId = joined(HOST, roomId, 3);
+
+        assertError(leave(HOST, roomId), HttpStatus.FORBIDDEN, "FORBIDDEN");
+
+        assertThat(getRoom(HOST, roomId)).hasStatusOk().bodyJson().satisfies(json -> {
+            json.assertThat().extractingPath("$.myOrderId").isEqualTo((int) orderId);
+            json.assertThat().extractingPath("$.products[0].collectedCount").isEqualTo(3);
+        });
+        assertThat(changeQuantity(HOST, roomId, 2)).hasStatusOk();
+        assertThat(deleteRoom(HOST, roomId)).hasStatus(HttpStatus.NO_CONTENT);
+        assertRefunded(orderId, "ROOM_DELETED", HOST);
+    }
+
+    @Test
     void 나가면_전액_환불되고_남은_수량이_늘어나며_다시_참여할_수_있다() {
         long roomId = newRoom();
         long first = joined(MINA, roomId, 29);

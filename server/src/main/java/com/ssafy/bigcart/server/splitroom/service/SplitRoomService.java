@@ -40,7 +40,7 @@ public interface SplitRoomService {
     /** 내 주문의 상품과 수량을 items 로 바꾼다. 참여하지 않았으면 NOT_FOUND. 딱 맞게 모이면 참여와 똑같이 FULL 이 된다. */
     SplitRoomDto changeItems(AuthUser user, long roomId, List<SplitItemRequestDto> items);
 
-    /** 내 주문을 취소하고 전액 환불한다. 참여하지 않았으면 NOT_FOUND. */
+    /** 내 주문을 취소하고 전액 환불한다. 참여하지 않았으면 NOT_FOUND, 방장이면 FORBIDDEN(방장은 방 삭제로만 빠진다). */
     void leave(AuthUser user, long roomId);
 
     /**

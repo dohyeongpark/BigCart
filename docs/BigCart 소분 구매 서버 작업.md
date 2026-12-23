@@ -28,7 +28,7 @@
 - 방의 상품 가운데 필요한 것만 골라 산다. 한 개 이상은 골라야 한다. 배달비는 상품 수와 상관없이 한 번만 낸다.
 - 주문(모의 결제)하면 참여한다. 한 사람은 한 방에 주문을 하나만 가질 수 있다. 나갔으면 다시 참여할 수 있다.
 - 장바구니에 담아 둔 수량은 맡아 두지 않는다. 주문하는 순간 남은 수량을 확인한다.
-- 모집 중에는 수량을 고치거나 나갈 수 있다. 나가면 전액 환불한다.
+- 모집 중에는 수량을 고치거나 나갈 수 있다. 나가면 전액 환불한다. 방장은 나갈 수 없고, 다른 참여자가 없을 때 방을 삭제해서만 빠진다(2026-12-23 변경).
 - 방이 다 차면 수량 수정도 나가기도 할 수 없다. 주문 취소 API 는 소분 주문이면 언제나 거절한다.
 
 **배송일과 마감**
@@ -145,7 +145,7 @@ ALTER TABLE orders
 | `POST /api/split-rooms/{roomId}/quote` | 수량별 금액. 이미 참여했으면 내 수량까지 더해 고를 수 있는 수량을 보고, 금액도 수량 수정과 같은 방식으로 계산한다 | `{items: [{productId, quantity}], latitude?, longitude?}` → `{items: [{productId, quantity, unitPrice, amount}], itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason}` |
 | `POST /api/split-rooms/{roomId}/orders` | 참여(주문) | `{items: [{productId, quantity}], address, latitude, longitude, requestNote?}` → `{orderId}` |
 | `PATCH /api/split-rooms/{roomId}/orders/me` | 수량 수정. 주문에 저장된 수수료율·할인율로 다시 계산하고 배달비는 그대로 둔다. `items` 는 최종 수량이고, 뺀 상품은 사지 않는다 | `{items: [{productId, quantity}]}` → `방` |
-| `DELETE /api/split-rooms/{roomId}/orders/me` | 나가기. 주문을 `CANCELED` 로 바꾸고 전액 환불한다 | 204 |
+| `DELETE /api/split-rooms/{roomId}/orders/me` | 나가기. 주문을 `CANCELED` 로 바꾸고 전액 환불한다. 방장은 `FORBIDDEN` | 204 |
 | `GET /api/delivery-slots` | 일반 주문에서 고를 날짜와 시간대. 오늘부터 2주 후까지 요일 제한이 없다. 소분 주문에는 쓰지 않는다 | `[{date, slots: [{id, startTime, endTime, closed}]}]` |
 
 `방` 의 모양. 다른 참여자의 이름과 주소는 넣지 않는다.
@@ -189,7 +189,7 @@ ALTER TABLE orders
 | `SPLIT_ROOM_HAS_MEMBERS` | 409 | 다른 참여자가 있는 방을 삭제 |
 | `DELIVERY_SLOT_CLOSED` | 409 | 마감된 시간대로 주문 |
 
-나머지는 지금 있는 코드를 쓴다. 나눌 수 없는 상품이나 6개 이상으로 방 만들기, 같은 상품을 두 번 넣거나 방에 없는 상품을 고르는 것, 아무것도 고르지 않는 것은 `INVALID_INPUT`, 방장이 아닌 사람의 삭제는 `FORBIDDEN`, 참여하지 않은 방의 수량 수정·나가기는 `NOT_FOUND`, 20km 밖은 `OUT_OF_DELIVERY_RANGE` 다.
+나머지는 지금 있는 코드를 쓴다. 나눌 수 없는 상품이나 6개 이상으로 방 만들기, 같은 상품을 두 번 넣거나 방에 없는 상품을 고르는 것, 아무것도 고르지 않는 것은 `INVALID_INPUT`, 방장이 아닌 사람의 삭제와 방장의 나가기는 `FORBIDDEN`, 참여하지 않은 방의 수량 수정·나가기는 `NOT_FOUND`, 20km 밖은 `OUT_OF_DELIVERY_RANGE` 다.
 
 ## 4. 고친 코드
 
@@ -257,6 +257,6 @@ ALTER TABLE orders
 ## 7. 이번에 하지 않는 것
 
 - 참여 인원 상한. 30개짜리 방에 30명이 1개씩 주문하면 쇼퍼 한 명이 30집을 돌게 된다.
-- 방 제목 수정, 방장 넘기기, 참여자 내보내기. 방장이 나가도 방은 남고, 다른 참여자가 없으면 방장이 지울 수 있다.
+- 방 제목 수정, 방장 넘기기, 참여자 내보내기. 방장은 나갈 수 없고(2026-12-23 변경), 다른 참여자가 없으면 방을 지울 수 있다.
 - 참여한 뒤 주소 바꾸기. 모집 중이면 나갔다가 다시 참여한다.
 - 일반 주문에서 시간대마다 받는 주문 수 제한.

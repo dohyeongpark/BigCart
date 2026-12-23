@@ -105,6 +105,62 @@ class GroupBuyCreateTest {
         assertFalse(room.isJoined)
     }
 
+    /** 방장이 방을 만들면서 내 수량을 고르면, 만든 방의 그 수량이 소액 구매에 담기고 장바구니가 열린다. */
+    @Test fun createWithMyQuantityPutsItInSmallCart() = runTest(dispatcher) {
+        val repo = repo()
+        val vm = vm(repo)
+        advanceUntilIdle()
+        vm.startCreate()
+        vm.openPick()
+        advanceUntilIdle()
+        vm.pickProduct(vm.state.value.candidates.first { it.id == 9001L })
+        vm.openPick()
+        vm.pickProduct(vm.state.value.candidates.first { it.id == 9002L })
+
+        // 묶음 수량(라면 12개)보다 많이 고를 수 없고, 0 으로 내리면 고르지 않은 것이 된다.
+        vm.setCreateQuantity(9001, 99)
+        assertEquals(mapOf(9001L to 12), vm.state.value.form.myQuantities)
+        vm.setCreateQuantity(9001, 2)
+        vm.setCreateQuantity(9002, 1)
+        vm.setCreateQuantity(9002, 0)
+        assertEquals(ramen(2), vm.state.value.form.myQuantities)
+
+        var cartOpened = false
+        vm.create { cartOpened = true }
+        advanceUntilIdle()
+        val cart = repo.smallCart.value!!
+        assertTrue(cart.room.isHost)
+        assertEquals(ramen(2), cart.quote.quantities)
+        assertEquals(GroupBuyPage.Detail(cart.room.id), vm.state.value.page)
+        assertTrue(cartOpened)
+        // 결제 전이라 아직 참여한 것은 아니다.
+        assertFalse(vm.rooms.value!!.first { it.id == cart.room.id }.isJoined)
+    }
+
+    /** 고른 상품을 빼면 그 상품의 내 수량도 지워지고, 내 수량이 없으면 장바구니를 열지 않고 완료 화면을 보여 준다. */
+    @Test fun createWithoutMyQuantityShowsPublished() = runTest(dispatcher) {
+        val repo = repo()
+        val vm = vm(repo)
+        advanceUntilIdle()
+        vm.startCreate()
+        vm.openPick()
+        advanceUntilIdle()
+        val ramenProduct = vm.state.value.candidates.first { it.id == 9001L }
+        vm.pickProduct(ramenProduct)
+        vm.openPick()
+        vm.pickProduct(vm.state.value.candidates.first { it.id == 9002L })
+        vm.setCreateQuantity(9001, 3)
+        vm.removeProduct(ramenProduct)
+        assertTrue(vm.state.value.form.myQuantities.isEmpty())
+
+        var cartOpened = false
+        vm.create { cartOpened = true }
+        advanceUntilIdle()
+        assertTrue(vm.state.value.page is GroupBuyPage.Published)
+        assertNull(repo.smallCart.value)
+        assertFalse(cartOpened)
+    }
+
     /** 하단 탭 "소분 구매"를 누르면 부르는 [GroupBuyViewModel.showList]. 어느 안쪽 화면에서든 방 목록이 된다. */
     @Test fun showListReturnsToRoomListFromAnyPage() = runTest(dispatcher) {
         val vm = vm(repo())
@@ -419,6 +475,19 @@ class GroupBuyCreateTest {
         vm.confirmed(); advanceUntilIdle()
         assertEquals(GroupBuyPage.List, vm.state.value.page)
         assertTrue(repo.rooms.value!!.none { it.id == id })
+    }
+
+    /** 방장은 참여한 뒤 나갈 수 없다. 수량 수정과 방 삭제는 된다. */
+    @Test fun hostCannotLeave() = runTest(dispatcher) {
+        val repo = repo()
+        val room = repo.createRoom("라면 나눠요", FakeGroupBuyData.costco.id, listOf(9001L)).getOrThrow()
+        repo.putSmallCart(room.id, ramen(2)).getOrThrow()
+        repo.placeSmallOrder(home.roadAddress, point).getOrThrow()
+
+        assertEquals(ApiErrorCode.FORBIDDEN, (repo.leave(room.id).exceptionOrNull() as ApiException).code)
+        assertTrue(repo.room(room.id).getOrThrow().isJoined)
+        assertTrue(repo.changeMyQuantity(room.id, ramen(1)).isSuccess)
+        assertTrue(repo.deleteRoom(room.id).isSuccess)
     }
 
     @Test fun participantChangesQuantityThenLeaves() = runTest(dispatcher) {

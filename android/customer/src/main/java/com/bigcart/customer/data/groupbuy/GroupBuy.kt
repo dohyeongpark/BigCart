@@ -142,7 +142,7 @@ interface GroupBuyRepository {
     suspend fun deleteRoom(roomId: Long): Result<Unit>
     /** 참여한 방의 내 수량을 최종 수량 [quantities] 로 바꾼다. 뺀 상품은 사지 않는다. */
     suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>): Result<SplitRoom>
-    /** 참여한 방에서 나간다(전액 환불). */
+    /** 참여한 방에서 나간다(전액 환불). 방장은 나갈 수 없어 서버가 거절한다. */
     suspend fun leave(roomId: Long): Result<Unit>
 
     /** 수량별 금액. [point] 를 주면 배송 가능 여부도 판정한다. */

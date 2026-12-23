@@ -1,6 +1,7 @@
 package com.bigcart.customer.ui.groupbuy
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,13 +13,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -27,6 +45,7 @@ import androidx.compose.ui.window.Dialog
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcSubTabs
@@ -83,6 +102,39 @@ fun SplitInfoLine(label: String, value: String, modifier: Modifier = Modifier) {
 @Composable
 fun SplitFullLabel(text: String = "모집 완료") = Text(text, style = BcType.label14, color = BcColor.SuccessText)
 
+/** 방 카드 오른쪽 위의 모집 상태: 흰 알약 안에 색 점과 글자. 회색 카드 위에서 또렷하게 보인다. */
+@Composable
+fun SplitRoomBadge(badge: RoomBadge, modifier: Modifier = Modifier) {
+    val color = when (badge) {
+        RoomBadge.Recruiting -> BcColor.Primary
+        RoomBadge.Full -> BcColor.SuccessText
+        RoomBadge.Closed -> BcColor.NeutralText
+        RoomBadge.Canceled -> BcColor.ErrorText
+    }
+    Row(
+        modifier.clip(CircleShape).background(BcColor.Background).padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (badge == RoomBadge.Full) Icon(BcIcons.check, null, tint = color, modifier = Modifier.size(BcSpace.md.dp))
+        else Box(Modifier.size(BcSpace.sm.dp).clip(CircleShape).background(color))
+        Text(badge.label, style = BcType.label12, color = color)
+    }
+}
+
+/** 내가 속한 방 표시. 방장은 남색, 참여만 한 방은 파란색으로 채운다. */
+@Composable
+fun SplitMineTag(host: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(CircleShape).background(if (host) BcColor.Navy else BcColor.Primary).padding(horizontal = BcSpace.sm.dp, vertical = (BcSpace.xs / 2).dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (host) BcIcons.sparkle else BcIcons.check, null, tint = BcColor.OnPrimary, modifier = Modifier.size(BcSpace.md.dp))
+        Text(if (host) "방장" else "참여 중", style = BcType.label12, color = BcColor.OnPrimary)
+    }
+}
+
 /** 모인 수량 진행 바. 피그마: 파란 바 + 회색 트랙. */
 @Composable
 fun SplitProgressBar(collected: Int, total: Int, modifier: Modifier = Modifier) {
@@ -122,11 +174,11 @@ fun SplitQuoteCard(quote: SplitQuote, modifier: Modifier = Modifier) = SplitCard
 
 /** 피그마 SplitQuantity: "수량"  [−] n [+]. [min]·[max] 에 닿으면 그쪽 버튼이 비활성화된다. */
 @Composable
-fun SplitQuantityStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SplitQuantityStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "수량") {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("수량", style = BcType.label14, color = BcColor.Navy, modifier = Modifier.weight(1f))
+        Text(label, style = BcType.label14, color = BcColor.Navy, modifier = Modifier.weight(1f))
         StepButton("−", enabled = quantity > min) { onChange(quantity - 1) }
-        Text(quantity.toString(), style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.width(44.dp))
+        QuantityInput(quantity, min, max, onChange, Modifier.padding(horizontal = BcSpace.sm.dp))
         StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
     }
 }
@@ -136,9 +188,53 @@ fun SplitQuantityStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> U
 fun SplitWideStepper(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         StepButton("−", enabled = quantity > min) { onChange(quantity - 1) }
-        Text("${quantity}개", style = BcType.title18, color = BcColor.Navy, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            QuantityInput(quantity, min, max, onChange)
+            Text("개", style = BcType.title18, color = BcColor.Navy)
+        }
         StepButton("+", enabled = quantity < max) { onChange(quantity + 1) }
     }
+}
+
+/** 수량 칸에 적을 수 있는 가장 긴 숫자. */
+private const val QUANTITY_DIGITS = 3
+
+/**
+ * 수량 칸에 적은 글자 [typed] 를 수량으로 바꾼다. 숫자가 아닌 글자는 버리고 [min]..[max] 안으로 맞춘다.
+ * 아무 숫자도 없으면(칸을 지우는 중) null.
+ */
+fun typedQuantity(typed: String, min: Int, max: Int): Int? =
+    typed.filter { it.isDigit() }.take(QUANTITY_DIGITS).toIntOrNull()?.coerceIn(min, maxOf(min, max))
+
+/**
+ * −, + 사이의 수량 칸. 눌러서 숫자를 바로 적을 수 있다. 범위를 벗어난 숫자는 적는 즉시 [min]..[max] 로 맞추고,
+ * 칸을 비운 채 다른 곳을 누르면 원래 수량으로 돌아간다.
+ */
+@Composable
+private fun QuantityInput(quantity: Int, min: Int, max: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    var text by remember { mutableStateOf(quantity.toString()) }
+    var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    // −, + 나 서버가 수량을 바꾸면 칸도 따라간다. 지우는 중(빈 칸)에는 건드리지 않는다.
+    LaunchedEffect(quantity, focused) { if (!(focused && text.isEmpty()) && text.toIntOrNull() != quantity) text = quantity.toString() }
+    val shape = RoundedCornerShape(BcRadius.button.dp)
+    BasicTextField(
+        value = text,
+        onValueChange = { typed ->
+            val value = typedQuantity(typed, min, max)
+            text = value?.toString().orEmpty()
+            if (value != null && value != quantity) onChange(value)
+        },
+        modifier = modifier.width(56.dp).height(48.dp).clip(shape).border(1.dp, if (focused) BcColor.Primary else BcColor.Line, shape)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = "수량 입력" },
+        textStyle = BcType.title18.copy(color = BcColor.Navy, textAlign = TextAlign.Center),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        cursorBrush = SolidColor(BcColor.Primary),
+        decorationBox = { field -> Box(contentAlignment = Alignment.Center) { field() } },
+    )
 }
 
 /** 확인 창: 제목·설명, [취소] / 확인 버튼. [danger] 면 확인 버튼이 빨강(방 삭제). */

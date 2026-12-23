@@ -166,7 +166,7 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
     }
 
     override suspend fun leave(roomId: Long): Result<Unit> = runCatching {
-        joined(roomId)
+        if (joined(roomId).isHost) fail(ApiErrorCode.FORBIDDEN) // 방장은 방 삭제로만 빠진다.
         delay(300)
         orders.remove(roomId)
         setMyQuantities(roomId, emptyMap(), null)
