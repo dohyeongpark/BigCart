@@ -428,8 +428,39 @@ private fun Modifier.navGlass(
     tint: Color,
     lens: Boolean,
     fallback: Modifier,
+): Modifier = glassSurface(LocalNavBackdrop.current, shape, tint, lens, fallback)
+
+/** 화면 안에서 떠 있는 것(장바구니 바 등)이 유리처럼 비출 뒤 화면. [rememberBcBackdrop] 로 만들고 [bcGlassSource] 로 담는다. */
+class BcBackdrop internal constructor(internal val layer: com.kyant.backdrop.backdrops.LayerBackdrop)
+
+@Composable
+fun rememberBcBackdrop(): BcBackdrop {
+    val layer = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    return remember(layer) { BcBackdrop(layer) }
+}
+
+/** 이 영역에 그려지는 화면을 [backdrop] 에 담는다. 유리로 그릴 것은 이 영역 밖(형제)에 둬야 한다. */
+fun Modifier.bcGlassSource(backdrop: BcBackdrop): Modifier = layerBackdrop(backdrop.layer)
+
+/** [backdrop] 을 비추는 리퀴드 글래스 표면. [backdrop] 이 없으면 [fallback] 으로 그린다. 나머지는 탭 바와 같다. */
+@Composable
+fun Modifier.bcGlass(
+    backdrop: BcBackdrop?,
+    shape: androidx.compose.ui.graphics.Shape,
+    tint: Color,
+    lens: Boolean = false,
+    fallback: Modifier,
+): Modifier = glassSurface(backdrop?.layer, shape, tint, lens, fallback)
+
+@Composable
+private fun Modifier.glassSurface(
+    backdrop: com.kyant.backdrop.backdrops.LayerBackdrop?,
+    shape: androidx.compose.ui.graphics.Shape,
+    tint: Color,
+    lens: Boolean,
+    fallback: Modifier,
 ): Modifier {
-    val backdrop = LocalNavBackdrop.current ?: return this.then(fallback)
+    if (backdrop == null) return this.then(fallback)
     val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val surface = if (canBlur) tint else tint.copy(alpha = 0.94f)
     return this.drawBackdrop(
@@ -625,14 +656,20 @@ fun FloatingCartBar(
     countText: String? = null,
     trailingIcon: ImageVector = BcIcons.arrow,
     onTrailingClick: (() -> Unit)? = null,
+    // 뒤 화면을 넘기면 반투명 유리로, 없으면 불투명하게 그린다.
+    backdrop: BcBackdrop? = null,
 ) {
     Row(
         modifier
             .fillMaxWidth()
             .height(56.dp)
-            .shadow(20.dp, CardShape, ambientColor = BcColor.Navy.copy(alpha = 0.15f), spotColor = BcColor.Navy.copy(alpha = 0.15f))
+            .bcGlass(
+                backdrop, CardShape, BcColor.Navy.copy(alpha = 0.72f), lens = true,
+                fallback = Modifier
+                    .shadow(20.dp, CardShape, ambientColor = BcColor.Navy.copy(alpha = 0.15f), spotColor = BcColor.Navy.copy(alpha = 0.15f))
+                    .background(BcColor.Navy, CardShape),
+            )
             .clip(CardShape)
-            .background(BcColor.Navy)
             .clickable(onClick = onClick)
             .padding(start = BcSpace.lg.dp, end = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,

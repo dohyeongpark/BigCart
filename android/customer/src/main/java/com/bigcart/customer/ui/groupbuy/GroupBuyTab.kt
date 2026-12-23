@@ -693,12 +693,20 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>?, a: GroupBuyActi
         else -> null
     }
     val room = roomId?.let { id -> rooms?.firstOrNull { it.id == id } }
+    // 떠 있는 하단 탭 바 높이. 아래 버튼이 있는 화면은 버튼을 탭 바 위에 두고, 없는 화면은 목록이 탭 바 밑으로 지나가게 끝에 여백만 준다.
+    val navInset = com.bigcart.core.designsystem.LocalBottomNavInset.current
+    val hasActions = when (page) {
+        GroupBuyPage.Create, is GroupBuyPage.Published -> true
+        is GroupBuyPage.Detail, is GroupBuyPage.Joined, is GroupBuyPage.EditQuantity, is GroupBuyPage.Quantity -> room != null
+        else -> false
+    }
+    val listEnd = if (hasActions) 0.dp else navInset
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(bottom = if (hasActions) navInset else 0.dp)) {
             DetailTopAppBar(title, a.onBack, actions = { CartIconButton(cartCount, a.onCart) }, titleColor = BcColor.Navy)
             if (page == GroupBuyPage.Pick) PickProducts(s, a, Modifier.weight(1f))
             else Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp).padding(bottom = listEnd),
                 verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
             ) {
                 when (page) {
@@ -753,7 +761,7 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>?, a: GroupBuyActi
                 shape = CircleShape,
                 containerColor = BcColor.Primary,
                 contentColor = BcColor.OnPrimary,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(BcSpace.lg.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = navInset).padding(BcSpace.lg.dp),
             ) { Icon(Icons.Default.Add, "방 만들기") }
         }
     }
@@ -906,7 +914,10 @@ private fun PickProducts(s: GroupBuyUiState, a: GroupBuyActions, modifier: Modif
                 Text(if (s.searched.isBlank()) "${list.size}개 상품" else "'${s.searched}' 검색 결과 ${list.size}개", style = BcType.label14, color = BcColor.Text)
                 // 검색어가 바뀌면 맨 위부터 보여 준다.
                 key(s.searched) {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current),
+                    ) {
                         items(list, key = { it.id }) { p -> PickRow(p) { a.onPickProduct(p) } }
                     }
                 }

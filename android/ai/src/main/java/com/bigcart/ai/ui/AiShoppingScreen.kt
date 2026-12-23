@@ -49,6 +49,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import com.bigcart.core.designsystem.bcGlass
+import com.bigcart.core.designsystem.bcGlassSource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bigcart.ai.harness.Candidate
@@ -157,13 +160,21 @@ fun AiShoppingContent(
     ) {
         // 피그마는 오른쪽에 알림 버튼이지만, 이 화면은 알림함으로 갈 길이 없어 "새 대화"를 둔다.
         DetailTopAppBar("AI 장보기", onBack, actions = { IconBox(BcIcons.refresh, "새 대화", onReset) })
+        // 입력 창과 장바구니 바는 대화 목록 위에 떠 있고, 목록이 그 밑으로 지나가며 유리처럼 비친다.
+        val glass = com.bigcart.core.designsystem.rememberBcBackdrop()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var bottomHeight by androidx.compose.runtime.remember { mutableStateOf(0) }
+        var cartBarHeight by androidx.compose.runtime.remember { mutableStateOf(0) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().bcGlassSource(glass).background(BcColor.Background)) {
                 PrivacyCard(state.privacyNotice, state.offlineCatalog, state.modelMissing)
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+                    contentPadding = PaddingValues(
+                        start = BcSpace.lg.dp, end = BcSpace.lg.dp, top = BcSpace.sm.dp,
+                        bottom = BcSpace.sm.dp + with(density) { bottomHeight.toDp() },
+                    ),
                     verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                 ) {
                     item { TimeLabel(timeLabel) }
@@ -214,25 +225,33 @@ fun AiShoppingContent(
                         }
                     }
                 }
-                InputBar(value = input, onValueChange = onInput, enabled = state.isReady && !state.isGenerating, onSend = { onSend(input) })
             }
-            if (cartExpanded) CartSheet(cart, Modifier.align(Alignment.BottomCenter))
+            // 흰 유리판은 장바구니 바(유리)를 감싸지 않고 뒤에 따로 깐다. 유리 안에 유리를 넣으면 그릴 때 오류가 난다.
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { bottomHeight.toDp() })
+                    .bcGlass(glass, androidx.compose.ui.graphics.RectangleShape, BcColor.Background.copy(alpha = 0.6f), fallback = Modifier.background(BcColor.Background)),
+            )
+            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }) {
+                InputBar(value = input, onValueChange = onInput, enabled = state.isReady && !state.isGenerating, onSend = { onSend(input) })
+                val count = cart.count
+                FloatingCartBar(
+                    count = count,
+                    amountText = cart.amountText,
+                    updating = cart.updating,
+                    // 담기 버튼에서 이미 장바구니에 넣었으므로, 여기서는 장바구니 화면으로 가서 확인만 한다.
+                    onClick = { if (count > 0) onGoCart() else cartExpanded = !cartExpanded },
+                    title = "장바구니 확인",
+                    countText = "${count}개",
+                    trailingIcon = if (cartExpanded) BcIcons.down else BcIcons.up,
+                    onTrailingClick = { cartExpanded = !cartExpanded },
+                    // 키보드가 올라와 있으면 아래 여백 없이 키보드에 바로 붙인다.
+                    modifier = Modifier.onSizeChanged { cartBarHeight = it.height }.padding(horizontal = BcSpace.lg.dp)
+                        .padding(top = BcSpace.sm.dp, bottom = if (WindowInsets.isImeVisible) 0.dp else BcSpace.sm.dp),
+                    backdrop = glass,
+                )
+            }
+            if (cartExpanded) CartSheet(cart, Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { cartBarHeight.toDp() }))
         }
-        val count = cart.count
-        FloatingCartBar(
-            count = count,
-            amountText = cart.amountText,
-            updating = cart.updating,
-            // 담기 버튼에서 이미 장바구니에 넣었으므로, 여기서는 장바구니 화면으로 가서 확인만 한다.
-            onClick = { if (count > 0) onGoCart() else cartExpanded = !cartExpanded },
-            title = "장바구니 확인",
-            countText = "${count}개",
-            trailingIcon = if (cartExpanded) BcIcons.down else BcIcons.up,
-            onTrailingClick = { cartExpanded = !cartExpanded },
-            // 키보드가 올라와 있으면 아래 여백 없이 키보드에 바로 붙인다.
-            modifier = Modifier.padding(horizontal = BcSpace.lg.dp)
-                .padding(top = BcSpace.sm.dp, bottom = if (WindowInsets.isImeVisible) 0.dp else BcSpace.sm.dp),
-        )
     }
 }
 

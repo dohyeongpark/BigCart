@@ -45,6 +45,7 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.FloatingCartBar
+import com.bigcart.core.designsystem.bcGlassSource
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.ProductCardGrid
 import com.bigcart.core.designsystem.ProductVisual
@@ -168,8 +169,10 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
+    // 장바구니 바가 유리처럼 비출 뒤 화면(상품 목록).
+    val glass = com.bigcart.core.designsystem.rememberBcBackdrop()
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().bcGlassSource(glass).background(BcColor.Background)) {
             StoreTopAppBar(
                 s.storeName, onStoreClick = { storeSheet = true }, onNotifications = onNotifications, hasUnread = s.hasUnread,
                 cartCount = cartCount, onCart = onCart,
@@ -226,6 +229,7 @@ fun HomeScreen(
                 amountText = cart.amount?.toWon(),
                 onClick = onCart,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current).padding(BcSpace.lg.dp),
+                backdrop = glass,
             )
         }
     }
