@@ -622,7 +622,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 orders.stream()
                         .sorted(Comparator.comparingInt(ShopperOrderServiceImpl::distanceFromStoreM))
                         .map(o -> new ShopperSplitRoomOrderDto(o.getId(), customerDisplayName(o),
-                                items.getOrDefault(o.getId(), List.of()), visibleAddress(o),
+                                items.getOrDefault(o.getId(), List.of()),
+                                isAssigned(o) ? o.getAddress() : neighborhood(o.getAddress()),
                                 isAssigned(o) ? distanceFromStoreM(o) : null, o.getStatus()))
                         .toList());
     }
@@ -647,6 +648,26 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
      */
     private static String customerDisplayName(ShopperOrderRowDto o) {
         return NameMasker.displayName(o.getCustomerNickname(), o.getCustomerName());
+    }
+
+    /**
+     * 소분 방 배송지를 수락 전에 보여 줄 동네: 동(읍·면·리·가)까지, 도로명 주소는 길 이름까지.
+     * 예: "대구 북구 침산동 12-3 2층" → "대구 북구 침산동", "대구광역시 북구 침산로 1 101동" → "대구광역시 북구 침산로".
+     * 건물 번호·아파트 동·호수는 주지 않는다. 쇼퍼 앱의 SplitRooms.kt 도 같은 규칙으로 화면에 적는다.
+     */
+    static String neighborhood(String address) {
+        if (address == null || address.isBlank()) {
+            return null;
+        }
+        String[] words = address.trim().split("\\s+");
+        int end = Math.min(2, words.length);
+        while (end < words.length && words[end].matches("[^0-9]+[구군읍면동리가로길]")) {
+            end++;
+            if (!words[end - 1].matches(".+[구군읍면]")) {
+                break;
+            }
+        }
+        return String.join(" ", List.of(words).subList(0, end));
     }
 
     /** 정확한 주소 대신 보여 줄 동네: 주소 앞 두 단어(예: "대구광역시 북구"). */

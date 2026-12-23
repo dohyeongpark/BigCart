@@ -168,7 +168,7 @@ class ShopperSplitRoomApiIntegrationTest {
 
         assertThat(get(SHOPPER, "/api/shopper/orders/available")).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath(stops + ".address").asArray()
-                    .containsExactly("대구광역시 북구", "대구광역시 북구", "대구광역시 중구");
+                    .containsExactly("대구광역시 북구 대현로", "대구광역시 북구 침산로", "대구광역시 중구 동인로");
             json.assertThat().extractingPath(stops + ".distanceFromStoreM").asArray().containsExactly(null, null, null);
         });
 
@@ -534,7 +534,7 @@ class ShopperSplitRoomApiIntegrationTest {
     private static Map<String, Object> stopBeforeAccept(long orderId, String customerName, int quantity) {
         Map<String, Object> stop = new HashMap<>(Map.of("orderId", (int) orderId, "customerName", customerName,
                 "items", List.of(Map.of("productId", 124, "productName", "농심 신라면 120g x 30개", "quantity", quantity)),
-                "address", "대구광역시 북구", "status", "PLACED"));
+                "address", "대구광역시 북구 복현로", "status", "PLACED"));
         stop.put("distanceFromStoreM", null);
         return stop;
     }

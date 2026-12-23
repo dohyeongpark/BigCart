@@ -95,6 +95,7 @@ import com.bigcart.shopper.ui.common.ShopperTopBar
 import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.groupByZone
 import com.bigcart.shopper.ui.common.currentOrder
+import com.bigcart.shopper.ui.common.neighborhood
 import com.bigcart.shopper.ui.common.splitText
 import com.bigcart.shopper.ui.common.withRoomStatus
 import com.bigcart.shopper.ui.common.zoneTitle
@@ -345,7 +346,7 @@ fun ShopperOrderContent(
 @Composable
 private fun StatusCard(o: ShopperOrderDetailDto) {
     when (o.status) {
-        OrderStatus.PLACED -> NoticeCard("새 주문 요청", "${o.storeName} · ${o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: "상품 ${o.items.size}개"} · 문 앞 배송", NoticeTone.Info)
+        OrderStatus.PLACED -> NoticeCard("새 주문 요청", if (o.splitRoom != null) o.storeName else "${o.storeName} · 상품 ${o.items.size}개 · 문 앞 배송", NoticeTone.Info)
         OrderStatus.ASSIGNED -> NoticeCard("${o.storeName}(으)로 이동해 주세요", "매장에 도착하면 GPS로 확인 후 장보기가 시작돼요", NoticeTone.Info, icon = BcIcons.location)
         OrderStatus.SHOPPING -> NoticeCard(
             "${o.storeName}에 도착했어요", "매장 도착 확인 · ${formatHm(o.arrivedAt)} 장보기 시작", NoticeTone.Success, icon = BcIcons.check,
@@ -533,7 +534,6 @@ private fun SplitRoomCard(room: ShopperSplitRoomDto, onDirections: () -> Unit) {
     val oneProduct = room.products.size == 1
     BcCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-            Text(room.title, style = BcType.body15Medium, color = BcColor.Navy)
             // 상품이 모두 품절돼 닫힌 방은 살 것이 없다.
             if (room.products.isNotEmpty()) Text(if (oneProduct) "1묶음을 사서 ${room.splitText}" else room.buyText, style = BcType.label12, color = BcColor.Primary)
             room.orders.forEach { stop ->
@@ -545,7 +545,7 @@ private fun SplitRoomCard(room: ShopperSplitRoomDto, onDirections: () -> Unit) {
                             style = BcType.body14Medium, color = BcColor.Text,
                         )
                         if (!oneProduct) stop.items.forEach { Text("${it.productName} · ${it.quantity}개", style = BcType.body14Regular, color = BcColor.Text) }
-                        Text(stop.address, style = BcType.caption12, color = BcColor.Sub)
+                        Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub)
                     }
                     if (room.status == OrderStatus.DELIVERING) Text(
                         if (stop.status == OrderStatus.COMPLETED) "완료" else if (current) "지금 배달" else "대기",

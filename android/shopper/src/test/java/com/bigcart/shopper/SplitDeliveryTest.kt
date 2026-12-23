@@ -13,6 +13,7 @@ import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.receipt.ReceiptMatcher
 import com.bigcart.shopper.ui.common.currentOrder
 import com.bigcart.shopper.ui.common.buyText
+import com.bigcart.shopper.ui.common.neighborhood
 import com.bigcart.shopper.ui.common.onePerSplitRoom
 import com.bigcart.shopper.ui.common.productsText
 import com.bigcart.shopper.ui.common.splitText
@@ -116,6 +117,18 @@ class SplitDeliveryTest {
         // 방 전체가 출발하므로 요청은 한 번이다.
         assertEquals(listOf("depart 5001"), server.calls)
         assertEquals(5002L, vm.ramen().currentStop?.orderId)
+    }
+
+    /** 서버 ShopperOrderServiceImplTest 와 같은 예시다. */
+    @Test fun `배송지는 동이나 길 이름까지만 적는다`() {
+        assertEquals("대구 북구 침산동", neighborhood("대구 북구 침산동 12-3 2층"))
+        assertEquals("대구 수성구 범어동", neighborhood("대구 수성구 범어동 ○○아파트 101동"))
+        assertEquals("대구광역시 북구 침산로", neighborhood("대구광역시 북구 침산로 1 101동"))
+        assertEquals("대구 수성구 달구벌대로", neighborhood(" 대구 수성구  달구벌대로 12, 101동 1001호"))
+        assertEquals("경기 성남시 분당구 정자동", neighborhood("경기 성남시 분당구 정자동 5"))
+        assertEquals("경북 경산시 하양읍 대학로", neighborhood("경북 경산시 하양읍 대학로 13"))
+        assertEquals("대구 북구", neighborhood("대구 북구 123-4"))
+        assertEquals("대구광역시 북구", neighborhood("대구광역시 북구"))
     }
 
     /** 상품이 여러 개인 방: 누구에게 무엇을 몇 개 줄지 상품마다 보여 준다. */

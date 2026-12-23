@@ -256,21 +256,27 @@ internal fun EmptyLine(text: String) {
 /** @param showKind 카드 맨 위에 일반 구매·소분 구매 표시를 붙인다. 이때 제목에는 "소분 구매"를 다시 쓰지 않는다. */
 @Composable
 internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false, showKind: Boolean = false) {
+    // 새 배송 탭의 소분 구매 카드는 방 제목·주문 시각·나누는 방법을 빼고 상품명과 매장만 보여 준다.
+    val splitBrief = o.splitRoom?.takeIf { showKind }
     Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClick = onClick)) {
         BcCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showKind) PurchaseKindBadge(split = o.splitRoom != null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(o.splitRoom?.let { if (showKind) it.title else "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                    Text(splitBrief?.productsText ?: o.splitRoom?.let { "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                     StatusPill(o.status)
                 }
-                Text("${o.storeName} · ${o.splitRoom?.productsText ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
+                Text(
+                    if (splitBrief != null) o.storeName
+                    else "${o.storeName} · ${o.splitRoom?.productsText ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문",
+                    style = BcType.caption12, color = BcColor.Sub,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
                 DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
-                Text(o.splitRoom?.buyText ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
+                if (splitBrief == null) Text(o.splitRoom?.buyText ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
                 if (actionLabel != null) {
                     Spacer(Modifier.height(8.dp))
                     BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
