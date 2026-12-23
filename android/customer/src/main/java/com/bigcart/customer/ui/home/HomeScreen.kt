@@ -176,7 +176,7 @@ fun HomeScreen(
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = 96.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
                 horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
                 verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -225,7 +225,7 @@ fun HomeScreen(
                 count = cart.count,
                 amountText = cart.amount?.toWon(),
                 onClick = onCart,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(BcSpace.lg.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current).padding(BcSpace.lg.dp),
             )
         }
     }

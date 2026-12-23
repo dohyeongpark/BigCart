@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bigcart.core.designsystem.BigCartTheme
+import com.bigcart.core.designsystem.BottomNavScaffold
 import com.bigcart.core.designsystem.ShopperBottomNavigation
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.designsystem.UiState
@@ -139,8 +140,8 @@ fun ShopperMainContent(
     /** 배달 탭에서 처음 열 세부 탭(미리보기·스냅샷용). */
     initialDeliveryTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+    BottomNavScaffold(bottomBar = { ShopperBottomNavigation(selected = tab, onSelect = onTab) }, modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             when (tab) {
                 ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh, bell)
                 ShopperTab.NewDelivery -> NewDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell)
@@ -148,7 +149,6 @@ fun ShopperMainContent(
                 ShopperTab.My -> ShopperMyTab((state as? UiState.Success)?.data, profile, membership, myActions, onCompleted, onSettlement, bell)
             }
         }
-        ShopperBottomNavigation(selected = tab, onSelect = onTab)
     }
 }
 

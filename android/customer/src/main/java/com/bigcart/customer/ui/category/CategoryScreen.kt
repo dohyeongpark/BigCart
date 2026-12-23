@@ -215,7 +215,7 @@ fun CategoryScreen(
                 key(s.category, s.sub, query) {
                     when (s.layout) {
                         ProductLayout.List -> LazyColumn(
-                            contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
+                            contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
                             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                         ) {
                             items(shown, key = { it.id }) { item ->
@@ -228,7 +228,7 @@ fun CategoryScreen(
                         }
                         ProductLayout.Grid -> LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp),
+                            contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
                             horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                         ) {

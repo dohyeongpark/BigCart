@@ -173,7 +173,7 @@ fun ShopperHomeContent(
                 val available = state.data.available.onePerSplitRoom()
                 val inProgress = mine.filter { it.status != OrderStatus.COMPLETED && it.status != OrderStatus.CANCELED }
                 val finished = mine - inProgress.toSet()
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     item { GreetingCard(inProgress.size, available.size) }
                     item { SectionHeader("진행 중인 주문", Modifier.padding(top = 8.dp), trailing = "${inProgress.size}건") }
                     if (inProgress.isEmpty()) item { EmptyLine("진행 중인 주문이 없어요") }
@@ -224,7 +224,7 @@ internal fun NewDeliveryTab(
             is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
                 // 새로 들어온 주문이 맨 위. 소분 방은 가장 늦게 들어온 주문의 시각을 따른다.
                 val orders = state.data.available.sortedByDescending { it.createdAt }.onePerSplitRoom()
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     item { SectionHeader("받을 수 있는 배송", trailing = "${orders.size}건") }
                     if (orders.isEmpty()) {
                         item { ContentStateCard(BcIcons.box, "지금은 새 배송이 없어요", "새 주문이 들어오면 여기에 보여요.") }

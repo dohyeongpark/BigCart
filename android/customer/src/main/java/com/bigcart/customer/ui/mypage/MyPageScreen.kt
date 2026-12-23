@@ -220,7 +220,7 @@ fun MyPageContent(
                 CartIconButton(cartCount, onCart)
                 NotificationAction(onNotifications, hasUnread = s.hasUnread)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                 ProfileCard(s.member, s.memberFailed)
                 // 시안 12-21 "내 쇼핑": 주문내역 · 찜 내역 카드, 그 아래 "최근 주문".
                 Text("내 쇼핑", style = BcType.title20, color = BcColor.Navy, modifier = Modifier.padding(top = BcSpace.sm.dp))

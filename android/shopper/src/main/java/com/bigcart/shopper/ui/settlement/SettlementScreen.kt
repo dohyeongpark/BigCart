@@ -41,6 +41,7 @@ import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.NotificationAction
 import com.bigcart.core.designsystem.SectionHeader
+import com.bigcart.core.designsystem.BottomNavScaffold
 import com.bigcart.core.designsystem.ShopperBottomNavigation
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.designsystem.UiState
@@ -127,17 +128,18 @@ fun SettlementContent(
     bell: ShopperBell = ShopperBell(),
     onTab: (ShopperTab) -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
-        ShopperTopBar("정산 내역", onBack, showMode = false) { NotificationAction(bell.onClick, bell.hasUnread) }
-        PeriodButtons(period, onPeriod)
-        Box(Modifier.weight(1f)) {
-            when (state) {
-                UiState.Loading -> LoadingBox()
-                is UiState.Error -> ContentState(BcIcons.warning, "정산 내역을 불러오지 못했어요", state.message, "다시 시도", onRetry)
-                is UiState.Success -> SettlementList(state.data, onOrder)
+    BottomNavScaffold(bottomBar = { ShopperBottomNavigation(selected = ShopperTab.My, onSelect = onTab) }, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+            ShopperTopBar("정산 내역", onBack, showMode = false) { NotificationAction(bell.onClick, bell.hasUnread) }
+            PeriodButtons(period, onPeriod)
+            Box(Modifier.weight(1f)) {
+                when (state) {
+                    UiState.Loading -> LoadingBox()
+                    is UiState.Error -> ContentState(BcIcons.warning, "정산 내역을 불러오지 못했어요", state.message, "다시 시도", onRetry)
+                    is UiState.Success -> SettlementList(state.data, onOrder)
+                }
             }
         }
-        ShopperBottomNavigation(selected = ShopperTab.My, onSelect = onTab)
     }
 }
 
@@ -176,7 +178,7 @@ private fun PeriodButtons(selected: SettlementPeriod, onSelect: (SettlementPerio
 private fun SettlementList(data: ShopperSettlementDto, onOrder: (Long) -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = BcSpace.lg.dp, vertical = BcSpace.md.dp),
+        contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.md.dp, end = BcSpace.lg.dp, bottom = BcSpace.md.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
         verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         item { TotalCard(data) }

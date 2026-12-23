@@ -136,7 +136,7 @@ private fun <T> OrdersTab(
             is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(BcSpace.lg.dp),
+                    contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
                     verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
                 ) { content(state.data) }
             }
@@ -505,7 +505,7 @@ internal fun ShopperMyTab(
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         TabTopBar("마이", bell)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current),
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             ProfileCard(profile, membership)

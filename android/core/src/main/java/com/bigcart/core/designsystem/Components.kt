@@ -70,6 +70,7 @@ import com.bigcart.core.util.deliveryLabel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -370,22 +371,161 @@ private fun BottomNavItem(label: String, icon: ImageVector, active: Boolean, onC
     }
 }
 
+/** 떠 있는 하단 탭 바가 화면 아래를 가리는 높이. 탭 바 밑으로 지나가는 목록은 끝 여백에 이만큼 더한다. */
+val LocalBottomNavInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/**
+ * 화면 위에 하단 탭 바를 겹쳐 놓는 틀.
+ * [contentUnderBar] 가 true 면 화면이 탭 바 밑까지 차고 [LocalBottomNavInset] 으로 가려지는 높이를 알려 준다.
+ * false 면 화면을 탭 바 위에서 끝낸다(아래에 고정 버튼·입력창이 있는 화면).
+ */
 @Composable
-private fun BottomNavContainer(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(BcColor.Background)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+fun BottomNavScaffold(
+    bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    contentUnderBar: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.SubcomposeLayout(modifier.background(BcColor.Background)) { constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val bars = subcompose("bar", bottomBar).map { it.measure(loose) }
+        val barHeight = bars.maxOfOrNull { it.height } ?: 0
+        val inset = if (contentUnderBar) barHeight.toDp() else 0.dp
+        val bodyHeight = if (contentUnderBar) constraints.maxHeight else (constraints.maxHeight - barHeight).coerceAtLeast(0)
+        val bodies = subcompose("content") {
+            androidx.compose.runtime.CompositionLocalProvider(LocalBottomNavInset provides inset, content = content)
+        }.map { it.measure(loose.copy(maxHeight = bodyHeight)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            bodies.forEach { it.place(0, 0) }
+            bars.forEach { it.place(0, constraints.maxHeight - barHeight) }
+        }
     }
 }
 
+/** 떠 있는 하단 탭 바의 둘레 여백. 둘레는 비워서 밑으로 지나가는 화면이 보인다. 시스템 내비게이션 영역은 그 밖에 둔다. */
+private fun Modifier.bottomNavStrip() = fillMaxWidth().navigationBarsPadding()
+    .padding(start = BcSpace.lg.dp, end = BcSpace.lg.dp, top = BcSpace.xs.dp, bottom = BcSpace.md.dp)
+
+/** 하단 탭 묶음 하나: [shape] 모양에 그림자를 넣어 떠 있는 것처럼 보인다. */
+@Composable
+private fun BottomNavPill(
+    modifier: Modifier,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
+    padding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(horizontal = BcSpace.sm.dp),
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Row(
+        modifier
+            .shadow(BcSpace.md.dp, shape, ambientColor = BcColor.Navy.copy(alpha = 0.15f), spotColor = BcColor.Navy.copy(alpha = 0.15f))
+            .background(BcColor.Background, shape).border(1.dp, BcColor.Line, shape)
+            // 둥근 바 안쪽을 누른 것이 뒤 화면으로 넘어가지 않게 받는다.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+            .height(NAV_PILL_HEIGHT.dp).padding(padding),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** 쇼퍼 탭 바 틀: 묶음 하나. */
+@Composable
+private fun BottomNavContainer(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Box(Modifier.bottomNavStrip()) { BottomNavPill(Modifier.fillMaxWidth(), content = content) }
+}
+
+private const val NAV_PILL_HEIGHT = 64
+/** 가운데 AI 원형 버튼의 지름. */
+private const val NAV_AI_SIZE = 76
+/** AI 원과 그것을 감싸는 양옆 묶음 사이의 틈. */
+private const val NAV_AI_GAP = 6
+/** 양옆 묶음을 오목하게 파내는 원의 반지름. AI 원과 중심이 같다. */
+private const val NAV_AI_CUT = NAV_AI_SIZE / 2f + NAV_AI_GAP
+/** 묶음의 안쪽 끝(위·아래 모서리)에서 AI 원 중심까지의 거리. 파내는 원이 묶음 모서리를 정확히 지나게 하는 값. */
+private val NAV_AI_REACH = kotlin.math.sqrt(NAV_AI_CUT * NAV_AI_CUT - (NAV_PILL_HEIGHT / 2f) * (NAV_PILL_HEIGHT / 2f))
+
+/**
+ * AI 원을 감싸는 묶음 모양: 바깥쪽 끝은 둥글고, 안쪽 끝은 AI 원을 따라 오목하게 파였다.
+ * [cutOnEnd] 가 true 면 오른쪽 끝이 파이고(왼쪽 묶음), false 면 왼쪽 끝이 파인다(오른쪽 묶음).
+ */
+private class NavWrapShape(private val cutOnEnd: Boolean) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+        val square = androidx.compose.ui.geometry.CornerRadius.Zero
+        val body = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    0f, 0f, size.width, size.height,
+                    topLeftCornerRadius = if (cutOnEnd) round else square, bottomLeftCornerRadius = if (cutOnEnd) round else square,
+                    topRightCornerRadius = if (cutOnEnd) square else round, bottomRightCornerRadius = if (cutOnEnd) square else round,
+                ),
+            )
+        }
+        val reach = with(density) { NAV_AI_REACH.dp.toPx() }
+        val cut = androidx.compose.ui.graphics.Path().apply {
+            addOval(
+                androidx.compose.ui.geometry.Rect(
+                    center = androidx.compose.ui.geometry.Offset(if (cutOnEnd) size.width + reach else -reach, size.height / 2),
+                    radius = with(density) { NAV_AI_CUT.dp.toPx() },
+                ),
+            )
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(
+            androidx.compose.ui.graphics.Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, body, cut),
+        )
+    }
+}
+
+/**
+ * 고객 탭 바: 왼쪽 묶음(홈·상품 둘러보기) · 가운데 AI 장보기 원형 버튼 · 오른쪽 묶음(소분 구매·마이), 세 덩어리가 따로 떠 있다.
+ * 양옆 묶음은 안쪽 끝이 오목해서 가운데 원을 감싼다.
+ */
 @Composable
 fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) {
-    // 시안: 탭 바 네 변에 얇은 테두리. 시스템 내비게이션 영역은 테두리 밖에 둔다.
-    Row(
-        Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding().height(64.dp).border(1.dp, BcColor.Line),
-        verticalAlignment = Alignment.CenterVertically,
+    val ai = CustomerTab.entries.indexOf(CustomerTab.AiShopping)
+    // 오목하게 파인 쪽은 가운데 높이에서 가장 깊으니, 그만큼 안쪽 여백을 더 준다.
+    val inner = (NAV_AI_CUT - NAV_AI_REACH).dp + BcSpace.xs.dp
+    @Composable
+    fun Pill(tabs: List<CustomerTab>, cutOnEnd: Boolean, modifier: Modifier) = BottomNavPill(
+        modifier, remember(cutOnEnd) { NavWrapShape(cutOnEnd) },
+        androidx.compose.foundation.layout.PaddingValues(start = if (cutOnEnd) BcSpace.sm.dp else inner, end = if (cutOnEnd) inner else BcSpace.sm.dp),
     ) {
-        CustomerTab.entries.forEach { tab -> CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
+        tabs.forEach { tab -> CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
+    }
+    // 묶음의 안쪽 모서리가 AI 원의 위·아래를 감싸도록, 원이 차지한 네모 안으로 조금 겹쳐 놓는다.
+    val overlap = (NAV_AI_REACH - NAV_AI_SIZE / 2f).dp
+    Row(Modifier.bottomNavStrip(), horizontalArrangement = Arrangement.spacedBy(overlap), verticalAlignment = Alignment.CenterVertically) {
+        Pill(CustomerTab.entries.take(ai), cutOnEnd = true, Modifier.weight(1f))
+        // 겹친 자리에서도 원이 먼저 눌리게 위에 둔다.
+        Box(Modifier.zIndex(1f)) { CustomerAiNavButton(selected == CustomerTab.AiShopping) { onSelect(CustomerTab.AiShopping) } }
+        Pill(CustomerTab.entries.drop(ai + 1), cutOnEnd = false, Modifier.weight(1f))
+    }
+}
+
+/** 가운데 AI 장보기 버튼: 양옆 묶음보다 큰 파란 원 안에 아이콘과 이름을 넣는다. 선택하면 남색으로 바뀐다. */
+@Composable
+private fun CustomerAiNavButton(active: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.size(NAV_AI_SIZE.dp)
+            .shadow(BcSpace.md.dp, CircleShape, ambientColor = BcColor.Primary, spotColor = BcColor.Primary)
+            .background(if (active) BcColor.Navy else BcColor.Primary, CircleShape)
+            .clip(CircleShape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = BcSpace.sm.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterVertically),
+    ) {
+        Icon(CustomerTab.AiShopping.icon, null, modifier = Modifier.size(24.dp), tint = BcColor.OnPrimary)
+        // 기기 글자 크기를 키워도 원 밖으로 넘치지 않게, 넘칠 때만 글자를 줄인다.
+        Text(
+            CustomerTab.AiShopping.label,
+            style = BcType.caption11.copy(fontWeight = FontWeight.Bold),
+            color = BcColor.OnPrimary,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = BcType.caption11.fontSize, stepSize = 0.5.sp),
+        )
     }
 }
 

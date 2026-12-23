@@ -130,11 +130,11 @@ class CustomerScreenshotTest {
         paparazzi.snapshot(name) { BigCartTheme { content() } }
 
     @Composable
-    private fun WithTabs(tab: CustomerTab, content: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) { content() }
-            CustomerBottomNavigation(selected = tab, onSelect = {})
-        }
+    private fun WithTabs(tab: CustomerTab, underBar: Boolean = tab != CustomerTab.GroupBuy, content: @Composable () -> Unit) {
+        com.bigcart.core.designsystem.BottomNavScaffold(
+            bottomBar = { CustomerBottomNavigation(selected = tab, onSelect = {}) },
+            modifier = Modifier.fillMaxSize(), contentUnderBar = underBar, content = content,
+        )
     }
 
     // ---------- 테스트용 가짜 저장소(지연 없음) ----------
@@ -367,12 +367,12 @@ class CustomerScreenshotTest {
     }
     @Test fun orderList() {
         val vm = OrderListViewModel(Orders(list = ORDER_LIST), reorder()).also { it.load() }
-        shot("orderList") { WithTabs(CustomerTab.My) { OrderListScreen({}, vm) } }
+        shot("orderList") { WithTabs(CustomerTab.My, underBar = false) { OrderListScreen({}, vm) } }
     }
 
     @Test fun orderList_empty() {
         val vm = OrderListViewModel(Orders(list = emptyList()), reorder()).also { it.load() }
-        shot("orderList_empty") { WithTabs(CustomerTab.My) { OrderListScreen({}, vm) } }
+        shot("orderList_empty") { WithTabs(CustomerTab.My, underBar = false) { OrderListScreen({}, vm) } }
     }
 
     @Test fun myPage() = shot("myPage") { WithTabs(CustomerTab.My) { MyPageScreen({}, {}, {}, MyPageViewModel(Members(), Auth(), Products(), cartRepo(emptyList())).also { it.loadMember() }) } }

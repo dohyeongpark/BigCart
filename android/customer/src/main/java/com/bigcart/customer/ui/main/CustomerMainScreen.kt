@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import com.bigcart.core.designsystem.BottomNavScaffold
 import com.bigcart.core.designsystem.CustomerBottomNavigation
 import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.designsystem.ProductVisual
@@ -78,8 +79,21 @@ fun CustomerMainScreen(
     val tabStates = rememberSaveableStateHolder()
     var bottomNavHeight by remember { mutableIntStateOf(0) }
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+    // 홈·상품 둘러보기·마이는 목록이 떠 있는 탭 바 밑으로 지나간다. 아래에 입력창·고정 버튼이 있는 화면은 탭 바 위에서 끝낸다.
+    val underBar = (tab == CustomerTab.Home && !homeSearch) || tab == CustomerTab.Category || tab == CustomerTab.My
+    BottomNavScaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentUnderBar = underBar,
+        bottomBar = {
+            Box(Modifier.onSizeChanged { bottomNavHeight = it.height }) {
+                CustomerBottomNavigation(selected = tab, onSelect = {
+                    if (it == CustomerTab.GroupBuy) groupBuyListRequested = true
+                    tab = it
+                })
+            }
+        },
+    ) {
+        Box(Modifier.fillMaxSize()) {
             when (tab) {
                 CustomerTab.Home -> if (homeSearch) {
                     // 시안 12-21 "07 홈 검색": 하단 탭은 그대로 두고 홈 탭 안에서 검색 화면을 연다.
@@ -135,12 +149,6 @@ fun CustomerMainScreen(
                     onOrder = onOrder,
                 )
             }
-        }
-        Box(Modifier.onSizeChanged { bottomNavHeight = it.height }) {
-            CustomerBottomNavigation(selected = tab, onSelect = {
-                if (it == CustomerTab.GroupBuy) groupBuyListRequested = true
-                tab = it
-            })
         }
     }
 }
