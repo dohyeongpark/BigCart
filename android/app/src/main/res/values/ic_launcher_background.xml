@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#E8F0FB</color>
+    <!-- 시작 화면 애니메이션: 뒷바퀴가 날리는 먼지 구름 -->
+    <color name="splash_dust">#9DAECD</color>
+    <!-- 시작 화면 애니메이션: 카트 밑 그림자와 튀는 자갈(카트 바퀴와 같은 남색) -->
+    <color name="splash_ink">#16264F</color>
+    <!-- 시작 화면 애니메이션: 카트 뒤로 남는 속도선(카트 몸통과 같은 파랑) -->
+    <color name="splash_streak">#2B47D9</color>
+</resources>

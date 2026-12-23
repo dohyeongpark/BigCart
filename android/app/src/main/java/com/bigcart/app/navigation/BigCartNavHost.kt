@@ -14,6 +14,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.platform.LocalContext
+import com.bigcart.app.SplashGate
 import com.bigcart.shopper.device.StoreGeofence
 import androidx.navigation.toRoute
 import com.bigcart.core.datastore.TokenStore
@@ -82,6 +83,11 @@ fun BigCartNavHost(
 
     // 알림 → 그 주문 화면. 자동 로그인(Splash)이 끝나 고객 화면이나 승인된 쇼퍼 화면에 온 뒤에 연다.
     val current by nav.currentBackStackEntryAsState()
+    // 자동 로그인 확인이 끝나 첫 화면으로 넘어가면 시작 화면 애니메이션이 출발해도 된다고 알린다.
+    LaunchedEffect(current) {
+        val here = current?.destination
+        if (here != null && !here.hasRoute(Route.Splash::class)) SplashGate.firstScreenShown = true
+    }
     LaunchedEffect(openOrder, openSplitRoom, current) {
         if (openOrder == null && openSplitRoom == null) return@LaunchedEffect
         val here = current?.destination ?: return@LaunchedEffect

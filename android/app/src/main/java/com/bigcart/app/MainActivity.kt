@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.bigcart.app.navigation.BigCartNavHost
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
@@ -79,7 +80,9 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen() // super.onCreate 보다 먼저 불러야 한다
         super.onCreate(savedInstanceState)
+        splash.runCartOutOnExit()
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             askStartupPermissionsOnce()
