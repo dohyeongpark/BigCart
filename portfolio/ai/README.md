@@ -33,6 +33,9 @@
 | 12-21 | [모델이 쓴 이유 검사](2026-12-21-a01-model-reason-guard.md) | SCRUM-18 | `c35ea99` |
 | 12-22 | [추천 요청 넓히기: 상품 이름, 같은 거, 제철](2026-12-22-a01-recommend-similar-season.md) | SCRUM-18 | `63049d8` |
 | 12-22 | [모델이 말뜻부터 읽는 대화](2026-12-22-a01-intent-first-chat.md) | SCRUM-18 | `d4068ab` `3aa7d76` |
+| 12-23 | [모델이 없는 폰에서도 말이 끊기지 않게](2026-12-23-a01-flexible-without-model.md) | SCRUM-18 | `88401ea` |
+| 12-23 | [답변 속도 줄이기: 단어로 먼저 좁히기 비교](2026-12-23-a01-faster-answers.md) | SCRUM-18 | `88401ea` |
+| 12-23 | [전체 정리: RAG와 하네스를 어떻게 만들었나](2026-12-23-a01-rag-harness-overview.md) | SCRUM-18, 19 | `88401ea` |
 
 ### 영수증과 회원권 OCR
 
