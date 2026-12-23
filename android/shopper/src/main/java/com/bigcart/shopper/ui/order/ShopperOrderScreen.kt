@@ -291,6 +291,7 @@ fun ShopperOrderScreen(
 }
 /**
  * @param initialSoldOutConfirm 품절 확인 팝업을 연 채로 그릴 품목 id(미리보기·스냅샷용).
+ * @param initialPickConfirm 담음 수량 확인 팝업을 연 채로 그릴 품목 id(미리보기·스냅샷용).
  */
 @Composable
 fun ShopperOrderContent(
@@ -299,10 +300,12 @@ fun ShopperOrderContent(
     actions: ShopperOrderActions = ShopperOrderActions(),
     onOpenReceipt: () -> Unit = {},
     initialSoldOutConfirm: Long? = null,
+    initialPickConfirm: Long? = null,
     busy: Boolean = false,
     arrival: ArrivalInfo? = null,
 ) {
     var soldOutTarget by remember { mutableStateOf(initialSoldOutConfirm) }
+    var pickTarget by remember { mutableStateOf(initialPickConfirm) }
     Box(Modifier.fillMaxSize().background(BcColor.Background)) {
         Column(Modifier.fillMaxSize()) {
             ShopperTopBar(if (o.splitRoom != null) "소분 구매" else "주문 #${o.id}", onBack) {
@@ -322,7 +325,11 @@ fun ShopperOrderContent(
                 o.splitRoom?.let { SplitRoomCard(it, actions.onDirectionsToCustomer) }
                 if (o.status == OrderStatus.ASSIGNED) ArrivalCard(o, arrival, actions)
                 when (o.status) {
-                    OrderStatus.SHOPPING -> ShoppingChecklist(o, actions, busy, onSoldOut = { soldOutTarget = it })
+                    OrderStatus.SHOPPING -> ShoppingChecklist(
+                        o, actions, busy,
+                        onPick = { if (it.needsPickConfirm(o.splitRoom)) pickTarget = it.orderItemId else actions.onPick(it.orderItemId) },
+                        onSoldOut = { soldOutTarget = it },
+                    )
                     else -> {
                         ItemsReadOnly(o, actions.onProduct)
                         if (o.status.step >= OrderStatus.PAID.step && o.splitRoom == null) AmountBox(o)
@@ -339,6 +346,14 @@ fun ShopperOrderContent(
                 target, o.splitRoom,
                 onConfirm = { actions.onSoldOut(target.orderItemId); soldOutTarget = null }, // 고객 알림·환불액 계산은 서버
                 onDismiss = { soldOutTarget = null },
+            )
+        }
+        val picking = o.items.firstOrNull { it.orderItemId == pickTarget }
+        if (picking != null) {
+            ConfirmPopup(
+                "${picking.quantity}개를 담으셨나요?", picking.name, body = null,
+                onConfirm = { actions.onPick(picking.orderItemId); pickTarget = null },
+                onDismiss = { pickTarget = null },
             )
         }
     }
@@ -410,7 +425,7 @@ private fun ArrivalCard(o: ShopperOrderDetailDto, arrival: ArrivalInfo?, actions
 // ---------------- 피그마 pickingScreen: 품목별 장보기 ----------------
 
 @Composable
-private fun ShoppingChecklist(o: ShopperOrderDetailDto, actions: ShopperOrderActions, busy: Boolean, onSoldOut: (Long) -> Unit) {
+private fun ShoppingChecklist(o: ShopperOrderDetailDto, actions: ShopperOrderActions, busy: Boolean, onPick: (ShopperOrderItemDto) -> Unit, onSoldOut: (Long) -> Unit) {
     val picked = o.items.count { it.status == ItemStatus.PICKED }
     val soldOut = o.items.count { it.status == ItemStatus.SOLD_OUT }
     val pending = o.items.size - picked - soldOut
@@ -447,7 +462,7 @@ private fun ShoppingChecklist(o: ShopperOrderDetailDto, actions: ShopperOrderAct
                 actions = if (item.status == ItemStatus.PENDING) {
                     {
                         Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                            BcButton("담음", { actions.onPick(item.orderItemId) }, Modifier.weight(1f), enabled = !busy)
+                            BcButton("담음", { onPick(item) }, Modifier.weight(1f), enabled = !busy)
                             BcButton("품절", { onSoldOut(item.orderItemId) }, Modifier.weight(1f), type = BcButtonType.Secondary, enabled = !busy)
                         }
                     }
@@ -464,12 +479,27 @@ private fun ProgressBar(fraction: Float) {
     }
 }
 
+/** 2개 이상이면 담기 전에 수량을 묻는다. 소분 구매는 상품마다 1묶음만 사므로 묻지 않는다. */
+internal fun ShopperOrderItemDto.needsPickConfirm(room: ShopperSplitRoomDto?) = room == null && quantity >= 2
+
+@Composable
+private fun SoldOutConfirmPopup(item: ShopperOrderItemDto, room: ShopperSplitRoomDto?, onConfirm: () -> Unit, onDismiss: () -> Unit) =
+    ConfirmPopup(
+        "상품을 품절 처리할까요?", item.name,
+        body = if (room?.products?.size == 1) "소분 구매가 취소되고 되돌릴 수 없어요. 참여한 ${room.orders.size}명에게 알리고 전액 자동 환불해요."
+        else if (room != null) {
+            val buyers = room.orders.count { o -> o.items.any { it.productId == item.productId } }
+            "이 상품을 고른 ${buyers}명에게 상품 금액을 자동 환불해요. 이 상품만 고른 주문은 취소되고 전액 환불돼요."
+        } else "고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.",
+        onConfirm, onDismiss,
+    )
+
 /**
- * 품절 확인 팝업(화면 가운데). [확인]을 누르기 전까지 서버에 아무것도 보내지 않는다. 바깥을 누르거나 뒤로 가면 취소와 같다.
+ * 담음·품절 확인 팝업(화면 가운데). [확인]을 누르기 전까지 서버에 아무것도 보내지 않는다. 바깥을 누르거나 뒤로 가면 취소와 같다.
  * BcBottomSheet 처럼 화면 위에 겹쳐 그려 미리보기·스냅샷에서도 그대로 보인다.
  */
 @Composable
-private fun SoldOutConfirmPopup(item: ShopperOrderItemDto, room: ShopperSplitRoomDto?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun ConfirmPopup(title: String, itemName: String, body: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     BackHandler(onBack = onDismiss)
     Box(
         Modifier.fillMaxSize().background(BcColor.Scrim)
@@ -483,16 +513,9 @@ private fun SoldOutConfirmPopup(item: ShopperOrderItemDto, room: ShopperSplitRoo
                 .padding(BcSpace.lg.dp + BcSpace.xs.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
-            Text("상품을 품절 처리할까요?", style = BcType.title18, color = BcColor.Navy)
-            Text(item.name, style = BcType.body14Medium, color = BcColor.Text)
-            Text(
-                if (room?.products?.size == 1) "소분 구매가 취소되고 되돌릴 수 없어요. 참여한 ${room.orders.size}명에게 알리고 전액 자동 환불해요."
-                else if (room != null) {
-                    val buyers = room.orders.count { o -> o.items.any { it.productId == item.productId } }
-                    "이 상품을 고른 ${buyers}명에게 상품 금액을 자동 환불해요. 이 상품만 고른 주문은 취소되고 전액 환불돼요."
-                } else "고객에게 알리고 ${(item.price * item.quantity).toWon()}을 자동 환불해요.",
-                style = BcType.caption12, color = BcColor.Sub,
-            )
+            Text(title, style = BcType.title18, color = BcColor.Navy)
+            Text(itemName, style = BcType.body14Medium, color = BcColor.Text)
+            if (body != null) Text(body, style = BcType.caption12, color = BcColor.Sub)
             Row(Modifier.padding(top = BcSpace.sm.dp), horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                 BcButton("취소", onDismiss, Modifier.weight(1f), type = BcButtonType.Tonal)
                 BcButton("확인", onConfirm, Modifier.weight(1f))
@@ -675,6 +698,13 @@ private fun ShoppingPreview() = BigCartTheme { ShopperOrderContent(previewOrder(
 @Preview(showBackground = true, heightDp = 860, name = "품절 확인 팝업")
 @Composable
 private fun SoldOutConfirmPreview() = BigCartTheme { ShopperOrderContent(previewOrder(1024), onBack = {}, initialSoldOutConfirm = 3) }
+
+@Preview(showBackground = true, heightDp = 860, name = "담음 수량 확인 팝업")
+@Composable
+private fun PickConfirmPreview() = BigCartTheme {
+    val o = previewOrder(1024)
+    ShopperOrderContent(o.copy(items = o.items.map { if (it.orderItemId == 3L) it.copy(quantity = 3) else it }), onBack = {}, initialPickConfirm = 3)
+}
 
 @Preview(showBackground = true, heightDp = 860, name = "수락 전")
 @Composable
