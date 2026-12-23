@@ -1,5 +1,7 @@
 package com.bigcart.customer
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.bigcart.core.designsystem.BigCartTheme
@@ -30,7 +32,12 @@ class StoreSelectScreenshotTest {
     )
 
     private fun shot(name: String, s: StoreSelectUiState, location: MyLocation = MyLocation.Found(me)) =
-        paparazzi.snapshot(name) { BigCartTheme { StoreSelectContent(s, location) } }
+        paparazzi.snapshot(name) {
+            // 카카오 지도를 받지 않고 늘 약도를 그리게 한다. 받게 두면 응답이 늦은 테스트만 빈 지도로 찍힌다.
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                BigCartTheme { StoreSelectContent(s, location) }
+            }
+        }
 
     @Test fun near() = shot("near", ready)
     @Test fun searched() = shot("searched", ready.copy(query = "신서동", selectedId = 2))

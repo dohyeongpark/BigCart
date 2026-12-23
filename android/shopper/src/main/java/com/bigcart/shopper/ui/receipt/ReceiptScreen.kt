@@ -1044,16 +1044,16 @@ object FakeReceiptData {
 
     val matched = ReceiptCheck(
         lines = listOf(
-            ReceiptLine("무항생제 특란 30구", 9_490, 9_490, true),
-            ReceiptLine("그릭요거트 1kg", 7_980, 7_980, true),
-            ReceiptLine("우유 2.3L × 2", 7_980, 7_980, true),
+            ReceiptLine("무항생제 특란 30구", 9_490, 9_490, true, orderItemId = 1),
+            ReceiptLine("그릭요거트 1kg", 7_980, 7_980, true, orderItemId = 2),
+            ReceiptLine("우유 2.3L × 2", 7_980, 7_980, true, orderItemId = 3),
         ),
         matchedCount = 3, recognizedTotal = 25_450, orderTotal = 25_450,
         soldOutText = "플레인 베이글 12입 · 8,990원 자동 환불",
     )
 
     val mismatch = matched.copy(
-        lines = matched.lines.dropLast(1) + ReceiptLine("우유 2.3L × 2", 7_380, 7_980, false),
+        lines = matched.lines.dropLast(1) + ReceiptLine("우유 2.3L × 2", 7_380, 7_980, false, orderItemId = 3),
         matchedCount = 2, recognizedTotal = 24_850, soldOutText = null,
     )
 

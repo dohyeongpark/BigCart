@@ -32,6 +32,7 @@ Android 앱의 성능 개선, 구조 변경, 기술 선택 근거를 수치로 �
 | 12-15 | [모듈 구조](2026-12-15-android-module-structure.md) | SCRUM-42 | `e062d04` |
 | 12-17 | [서버 API 연결](2026-12-17-server-api-connection.md) | SCRUM-28, 14, 15, 16, 52, 43 | `d70be2f` `3415da2` `20efd69` `8ce6b18` `3d60024` `eff9755` `c43ed3a` `91afb25` `49f276a` `e99a498` `a53fb78` |
 | 12-22 | [하단 탭과 키보드 여백](2026-12-22-navigation-and-keyboard.md) | 기록 없음 | `4b9ff60` `24bf99a` `23ff710`, 문서를 고친 커밋 |
+| 12-23 | [화면 그림 비교 테스트 16개가 실패한 원인](2026-12-23-snapshot-test-failure.md) | 기록 없음 | 문서와 같은 커밋 |
 
 ### 상품 찾기, 장바구니, 주문
 
@@ -101,15 +102,15 @@ Android 앱의 성능 개선, 구조 변경, 기술 선택 근거를 수치로 �
 
 ## 전체 테스트 결과
 
-2026-12-22, `a4299cc` 기준. `./gradlew testDebugUnitTest --continue` 를 Windows PC 에서 실행했다.
+2026-12-23, `553270d` 에 화면 그림 비교 테스트 수정을 더한 코드 기준. Windows PC 에서 customer, shopper, ai 는 `verifyPaparazziDebug`, app 과 core 는 `testDebugUnitTest` 로 실행했다.
 
 | 모듈 | 테스트 | 실패 |
 | --- | --- | --- |
 | app | 2 | 0 |
-| core | 32 | 0 |
-| customer | 255 | 2 |
-| shopper | 174 | 0 |
-| ai | 151 | 0 |
-| 합계 | 614 | 2 |
+| core | 50 | 0 |
+| customer | 312 | 0 |
+| shopper | 217 | 0 |
+| ai | 207 | 0 |
+| 합계 | 788 | 0 |
 
-실패한 2개는 `CheckoutViewModelTest` 에 있고, 그 뒤에 고쳤다. 원인은 [주문서 테스트 2개가 실패한 원인](2026-12-22-checkout-test-failure.md)에 적었다.
+12-22 에 실패한 `CheckoutViewModelTest` 2개의 원인은 [주문서 테스트 2개가 실패한 원인](2026-12-22-checkout-test-failure.md)에, 12-23 에 고친 화면 그림 비교 16개의 원인은 [화면 그림 비교 테스트 16개가 실패한 원인](2026-12-23-snapshot-test-failure.md)에 적었다.

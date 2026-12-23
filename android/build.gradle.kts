@@ -10,3 +10,11 @@ plugins {
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.paparazzi) apply false
 }
+
+// 화면 그림 비교는 PC 의 언어에 따라 "○" 같은 글자를 다른 글꼴로 그린다. 어느 PC 에서나 같게 한국어로 고정한다.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        systemProperty("user.language", "ko")
+        systemProperty("user.country", "KR")
+    }
+}
