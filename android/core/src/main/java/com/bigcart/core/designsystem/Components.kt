@@ -701,11 +701,13 @@ fun OrderStepper(labels: List<String>, currentStep: Int, modifier: Modifier = Mo
 
 /** 고객이 고른 배송 날짜와 희망 시간 한 줄. 값이 없으면 아무것도 그리지 않는다. */
 @Composable
-fun DeliveryTimeLine(date: String?, time: String?, modifier: Modifier = Modifier) {
+fun DeliveryTimeLine(date: String?, time: String?, modifier: Modifier = Modifier, compact: Boolean = false) {
     val label = deliveryLabel(date, time) ?: return
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
-        Icon(BcIcons.clock, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
-        Text(label, style = BcType.body14Medium, color = BcColor.Primary)
+        // compact: 목록 카드용. 다른 줄과 같은 작은 글자에 본문 색으로 적는다.
+        val color = if (compact) BcColor.Text else BcColor.Primary
+        Icon(BcIcons.clock, null, tint = color, modifier = Modifier.size(16.dp))
+        Text(label, style = if (compact) BcType.caption12 else BcType.body14Medium, color = color)
     }
 }
 

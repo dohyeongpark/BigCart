@@ -76,6 +76,7 @@ import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderItemDto
 import com.bigcart.core.network.dto.ShopperSplitRoomDto
+import com.bigcart.core.network.dto.ShopperSplitRoomOrderDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.ARRIVAL_RADIUS_M
@@ -96,6 +97,7 @@ import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.groupByZone
 import com.bigcart.shopper.ui.common.currentOrder
 import com.bigcart.shopper.ui.common.neighborhood
+import com.bigcart.shopper.ui.common.shortProductName
 import com.bigcart.shopper.ui.common.splitText
 import com.bigcart.shopper.ui.common.withRoomStatus
 import com.bigcart.shopper.ui.common.zoneTitle
@@ -315,7 +317,8 @@ fun ShopperOrderContent(
             ) {
                 Spacer(Modifier.height(BcSpace.xs.dp))
                 StatusCard(o)
-                DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
+                // 새 주문 요청 카드는 배송일을 카드 안에 적는다.
+                if (o.status != OrderStatus.PLACED) DeliveryTimeLine(o.deliveryDate, o.deliveryTime, compact = true)
                 o.splitRoom?.let { SplitRoomCard(it, actions.onDirectionsToCustomer) }
                 if (o.status == OrderStatus.ASSIGNED) ArrivalCard(o, arrival, actions)
                 when (o.status) {
@@ -346,7 +349,9 @@ fun ShopperOrderContent(
 @Composable
 private fun StatusCard(o: ShopperOrderDetailDto) {
     when (o.status) {
-        OrderStatus.PLACED -> NoticeCard("새 주문 요청", if (o.splitRoom != null) o.storeName else "${o.storeName} · 상품 ${o.items.size}개 · 문 앞 배송", NoticeTone.Info)
+        OrderStatus.PLACED -> NoticeCard("새 주문 요청", if (o.splitRoom != null) o.storeName else "${o.storeName} · 상품 ${o.items.size}개 · 문 앞 배송", NoticeTone.Info) {
+            DeliveryTimeLine(o.deliveryDate, o.deliveryTime, compact = true)
+        }
         OrderStatus.ASSIGNED -> NoticeCard("${o.storeName}(으)로 이동해 주세요", "매장에 도착하면 GPS로 확인 후 장보기가 시작돼요", NoticeTone.Info, icon = BcIcons.location)
         OrderStatus.SHOPPING -> NoticeCard(
             "${o.storeName}에 도착했어요", "매장 도착 확인 · ${formatHm(o.arrivedAt)} 장보기 시작", NoticeTone.Success, icon = BcIcons.check,
@@ -528,34 +533,53 @@ private fun ItemsReadOnly(o: ShopperOrderDetailDto, onProduct: (Long) -> Unit) {
 private fun ShopperOrderItemDto.detailText(room: ShopperSplitRoomDto?) =
     if (room != null) "1묶음 · ${price.toWon()}" else "${quantity}개 · ${price.toWon()}"
 
-/** 소분 구매 방: 묶음을 누구에게 몇 개씩 나눌지와 배송지 목록(매장에서 가까운 순, 서버 값). */
+/** 소분 구매 방: 배송지마다 나눠 줄 상품과 개수(매장에서 가까운 순, 서버 값). 배송지 한 곳이 칸 하나다. */
 @Composable
 private fun SplitRoomCard(room: ShopperSplitRoomDto, onDirections: () -> Unit) {
     val oneProduct = room.products.size == 1
+    Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+        // 상품이 모두 품절돼 닫힌 방은 살 것이 없다.
+        SectionHeader("나눠 담기", trailing = if (room.products.isEmpty()) null else if (oneProduct) "1묶음을 ${room.splitText}" else room.buyText)
+        room.orders.forEachIndexed { index, stop -> SplitStopCard(index + 1, stop, room) }
+        if (room.currentOrder != null) {
+            BcButton("배송지 길 찾기", onDirections, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, leadingIcon = BcIcons.directions)
+        }
+    }
+}
+
+/** 배송지 한 곳: 배달 순서 번호, 받는 사람과 동네, 나눠 줄 상품마다 이름과 개수. */
+@Composable
+private fun SplitStopCard(number: Int, stop: ShopperSplitRoomOrderDto, room: ShopperSplitRoomDto) {
+    val done = stop.status == OrderStatus.COMPLETED
+    val current = stop == room.currentOrder
     BcCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-            // 상품이 모두 품절돼 닫힌 방은 살 것이 없다.
-            if (room.products.isNotEmpty()) Text(if (oneProduct) "1묶음을 사서 ${room.splitText}" else room.buyText, style = BcType.label12, color = BcColor.Primary)
-            room.orders.forEach { stop ->
-                val current = stop == room.currentOrder
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${stop.customerName} 님" + if (oneProduct) " · ${stop.items.sumOf { it.quantity }}개" else "",
-                            style = BcType.body14Medium, color = BcColor.Text,
-                        )
-                        if (!oneProduct) stop.items.forEach { Text("${it.productName} · ${it.quantity}개", style = BcType.body14Regular, color = BcColor.Text) }
-                        Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub)
-                    }
-                    if (room.status == OrderStatus.DELIVERING) Text(
-                        if (stop.status == OrderStatus.COMPLETED) "완료" else if (current) "지금 배달" else "대기",
-                        style = BcType.label12,
-                        color = if (stop.status == OrderStatus.COMPLETED) BcColor.SuccessText else if (current) BcColor.Primary else BcColor.Sub,
-                    )
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(if (done) BcColor.SuccessSurface else BcColor.Navy), contentAlignment = Alignment.Center) {
+                    if (done) Icon(BcIcons.check, null, tint = BcColor.SuccessText, modifier = Modifier.size(BcSpace.lg.dp))
+                    else Text("$number", style = BcType.label14, color = BcColor.OnPrimary)
                 }
+                Column(Modifier.weight(1f)) {
+                    Text("${stop.customerName} 님", style = BcType.body15Medium, color = BcColor.Navy)
+                    Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub, maxLines = 1)
+                }
+                if (room.status == OrderStatus.DELIVERING) Text(
+                    if (done) "완료" else if (current) "지금 배달" else "대기",
+                    style = BcType.label12,
+                    color = if (done) BcColor.SuccessText else if (current) BcColor.Primary else BcColor.Sub,
+                )
             }
-            if (room.currentOrder != null) {
-                BcButton("배송지 길 찾기", onDirections, Modifier.fillMaxWidth(), type = BcButtonType.Secondary, leadingIcon = BcIcons.directions)
+            if (stop.items.isNotEmpty()) {
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
+                stop.items.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                        Text(shortProductName(item.productName), style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.weight(1f))
+                        Text(
+                            "${item.quantity}개", style = BcType.label14, color = BcColor.Primary,
+                            modifier = Modifier.clip(CircleShape).background(BcColor.InfoSurface).padding(horizontal = BcSpace.md.dp, vertical = BcSpace.xs.dp),
+                        )
+                    }
+                }
             }
         }
     }

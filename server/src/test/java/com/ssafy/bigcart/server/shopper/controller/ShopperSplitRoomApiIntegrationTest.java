@@ -140,7 +140,7 @@ class ShopperSplitRoomApiIntegrationTest {
         // 목록에 없는 주문도 승인된 쇼퍼는 열 수 있다. 연락처와 상세 주소는 일반 주문처럼 수락한 뒤에 보인다
         assertThat(get(SHOPPER, order(second))).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.customerPhone").isNull();
-            json.assertThat().extractingPath("$.address").isEqualTo("대구광역시 북구");
+            json.assertThat().extractingPath("$.address").isEqualTo("대구광역시 북구 복현로");
             json.assertThat().extractingPath("$.deliveryDate").isEqualTo("2026-12-26");
             json.assertThat().extractingPath("$.deliveryTime").isNull();
             json.assertThat().extractingPath("$.splitRoom.orders[*].orderId")

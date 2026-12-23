@@ -16,6 +16,7 @@ import com.bigcart.shopper.ui.common.buyText
 import com.bigcart.shopper.ui.common.neighborhood
 import com.bigcart.shopper.ui.common.onePerSplitRoom
 import com.bigcart.shopper.ui.common.productsText
+import com.bigcart.shopper.ui.common.shortProductName
 import com.bigcart.shopper.ui.common.splitText
 import com.bigcart.shopper.ui.receipt.receiptInputs
 import com.bigcart.shopper.ui.receipt.toCheck
@@ -129,6 +130,15 @@ class SplitDeliveryTest {
         assertEquals("경북 경산시 하양읍 대학로", neighborhood("경북 경산시 하양읍 대학로 13"))
         assertEquals("대구 북구", neighborhood("대구 북구 123-4"))
         assertEquals("대구광역시 북구", neighborhood("대구광역시 북구"))
+    }
+
+    @Test fun `나눠 줄 상품 이름에서 규격을 뺀다`() {
+        assertEquals("농심 신라면", shortProductName("농심 신라면 120g x 30개"))
+        assertEquals("매운라면", shortProductName("매운라면 250 × 12"))
+        assertEquals("무가당 그릭요거트", shortProductName("무가당 그릭요거트 400g x 6"))
+        assertEquals("3겹 화장지", shortProductName("3겹 화장지 30롤"))
+        assertEquals("바나나", shortProductName(" 바나나 "))
+        assertEquals("", shortProductName(""))
     }
 
     /** 상품이 여러 개인 방: 누구에게 무엇을 몇 개 줄지 상품마다 보여 준다. */

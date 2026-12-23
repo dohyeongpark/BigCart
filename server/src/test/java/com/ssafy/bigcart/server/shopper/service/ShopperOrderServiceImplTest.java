@@ -8,7 +8,7 @@ class ShopperOrderServiceImplTest {
 
     /** 쇼퍼 앱 SplitDeliveryTest 와 같은 예시다. */
     @Test
-    void 소분_방_배송지는_수락_전에_동이나_길_이름까지만_준다() {
+    void 배송지는_수락_전에_동이나_길_이름까지만_준다() {
         assertThat(ShopperOrderServiceImpl.neighborhood("대구 북구 침산동 12-3 2층")).isEqualTo("대구 북구 침산동");
         assertThat(ShopperOrderServiceImpl.neighborhood("대구 수성구 범어동 ○○아파트 101동")).isEqualTo("대구 수성구 범어동");
         assertThat(ShopperOrderServiceImpl.neighborhood("대구광역시 북구 침산로 1 101동")).isEqualTo("대구광역시 북구 침산로");

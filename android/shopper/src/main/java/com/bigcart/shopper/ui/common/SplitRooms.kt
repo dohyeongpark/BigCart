@@ -56,3 +56,14 @@ internal fun neighborhood(address: String): String {
 }
 
 private val unitWord = Regex("[^0-9]+[구군읍면동리가로길]")
+
+/**
+ * 나눠 줄 상품 줄에 적는 이름: 규격(용량·묶음 수)을 뺀 상품 이름.
+ * 서버는 이름과 규격을 한 문자열로 준다. 숫자로 시작하는 첫 단어부터 규격으로 본다(맨 앞 단어는 이름).
+ * 예: "농심 신라면 120g x 30개" → "농심 신라면", "3겹 화장지 30롤" → "3겹 화장지"
+ */
+internal fun shortProductName(name: String): String {
+    val words = name.trim().split(Regex("\\s+"))
+    val spec = (1 until words.size).firstOrNull { words[it].first().isDigit() } ?: words.size
+    return words.take(spec).joinToString(" ")
+}

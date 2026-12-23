@@ -58,11 +58,9 @@ import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
-import com.bigcart.shopper.ui.common.buyText
 import com.bigcart.shopper.ui.common.ShopperTopBar
 import com.bigcart.shopper.ui.common.completedDeliveries
 import com.bigcart.shopper.ui.common.formatDayTime
-import com.bigcart.shopper.ui.common.formatHm
 import com.bigcart.shopper.ui.common.onePerSplitRoom
 import com.bigcart.shopper.ui.common.shopperLabel
 import com.bigcart.shopper.ui.common.productsText
@@ -224,13 +222,14 @@ internal fun NewDeliveryTab(
             UiState.Loading -> LoadingBox()
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
             is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
-                val orders = state.data.available.onePerSplitRoom()
+                // 새로 들어온 주문이 맨 위. 소분 방은 가장 늦게 들어온 주문의 시각을 따른다.
+                val orders = state.data.available.sortedByDescending { it.createdAt }.onePerSplitRoom()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     item { SectionHeader("받을 수 있는 배송", trailing = "${orders.size}건") }
                     if (orders.isEmpty()) {
                         item { ContentStateCard(BcIcons.box, "지금은 새 배송이 없어요", "새 주문이 들어오면 여기에 보여요.") }
                     }
-                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기", showKind = true) }
+                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기") }
                 }
             }
         }
@@ -253,30 +252,31 @@ internal fun EmptyLine(text: String) {
     Text(text, style = BcType.body14Regular, color = BcColor.Sub, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
 }
 
-/** @param showKind 카드 맨 위에 일반 구매·소분 구매 표시를 붙인다. 이때 제목에는 "소분 구매"를 다시 쓰지 않는다. */
+/**
+ * 오늘 주문·새 배송·완료한 배달이 함께 쓰는 주문 카드.
+ * 맨 위에 구매 종류와 매장, 그 아래 제목(소분은 상품명, 일반은 주문 번호와 상품 수)·배송지·배송 시간을 적는다.
+ * @param showDate 지난 주문 목록에서 주문한 날짜와 시각을 적는다.
+ */
 @Composable
-internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false, showKind: Boolean = false) {
-    // 새 배송 탭의 소분 구매 카드는 방 제목·주문 시각·나누는 방법을 빼고 상품명과 매장만 보여 준다.
-    val splitBrief = o.splitRoom?.takeIf { showKind }
+internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false) {
     Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClick = onClick)) {
         BcCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (showKind) PurchaseKindBadge(split = o.splitRoom != null)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                    PurchaseKindBadge(split = o.splitRoom != null)
+                    Text(o.storeName, style = BcType.caption12, color = BcColor.Sub, maxLines = 1, modifier = Modifier.weight(1f))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(splitBrief?.productsText ?: o.splitRoom?.let { "소분 구매 · ${it.title}" } ?: "주문 #${o.id}", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
+                    // 상품이 모두 품절돼 닫힌 방은 상품명이 없다.
+                    Text(o.splitRoom?.let { it.productsText.ifEmpty { "소분 구매" } } ?: "주문 #${o.id} · 상품 ${o.itemCount}개", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
                     StatusPill(o.status)
                 }
-                Text(
-                    if (splitBrief != null) o.storeName
-                    else "${o.storeName} · ${o.splitRoom?.productsText ?: "상품 ${o.itemCount}개"} · ${if (showDate) formatDayTime(o.createdAt) else formatHm(o.createdAt)} 주문",
-                    style = BcType.caption12, color = BcColor.Sub,
-                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
                     (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
                 }
-                DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
-                if (splitBrief == null) Text(o.splitRoom?.buyText ?: "고객 ${o.customerName}님", style = BcType.caption12, color = BcColor.Sub)
+                DeliveryTimeLine(o.deliveryDate, o.deliveryTime, compact = true)
+                if (showDate) Text("${formatDayTime(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
                 if (actionLabel != null) {
                     Spacer(Modifier.height(8.dp))
                     BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)

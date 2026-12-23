@@ -536,7 +536,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 .toList();
     }
 
-    /** 담당 쇼퍼가 정해지기 전에는 전화번호·요청 사항(공동현관 비밀번호 등)을 빼고 주소는 동네만 준다. */
+    /** 담당 쇼퍼가 정해지기 전에는 전화번호·요청 사항(공동현관 비밀번호 등)을 빼고 주소는 동이나 길 이름까지만 준다. */
     private ShopperOrderDetailDto detail(long orderId) {
         ShopperOrderRowDto o = mapper.selectOrder(orderId);
         List<ShopperOrderItemRowDto> itemRows = itemsToShop(orderId, o.getSplitRoomId());
@@ -580,7 +580,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     private static ShopperOrderSummaryDto toSummary(ShopperOrderRowDto o, ShopperSplitRoomDto splitRoom) {
         return new ShopperOrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                customerDisplayName(o), o.getItemCount(), o.getCreatedAt(), destination(o),
+                customerDisplayName(o), o.getItemCount(), o.getCreatedAt(), neighborhood(o.getAddress()),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue(),
                 o.getDeliveryDate(), o.getDeliveryTime(), splitRoom);
     }
@@ -622,8 +622,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 orders.stream()
                         .sorted(Comparator.comparingInt(ShopperOrderServiceImpl::distanceFromStoreM))
                         .map(o -> new ShopperSplitRoomOrderDto(o.getId(), customerDisplayName(o),
-                                items.getOrDefault(o.getId(), List.of()),
-                                isAssigned(o) ? o.getAddress() : neighborhood(o.getAddress()),
+                                items.getOrDefault(o.getId(), List.of()), visibleAddress(o),
                                 isAssigned(o) ? distanceFromStoreM(o) : null, o.getStatus()))
                         .toList());
     }
@@ -639,7 +638,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     }
 
     private static String visibleAddress(ShopperOrderRowDto o) {
-        return isAssigned(o) ? o.getAddress() : destination(o);
+        return isAssigned(o) ? o.getAddress() : neighborhood(o.getAddress());
     }
 
     /**
@@ -651,7 +650,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     }
 
     /**
-     * 소분 방 배송지를 수락 전에 보여 줄 동네: 동(읍·면·리·가)까지, 도로명 주소는 길 이름까지.
+     * 정확한 주소 대신 수락 전에 보여 줄 동네: 동(읍·면·리·가)까지, 도로명 주소는 길 이름까지.
      * 예: "대구 북구 침산동 12-3 2층" → "대구 북구 침산동", "대구광역시 북구 침산로 1 101동" → "대구광역시 북구 침산로".
      * 건물 번호·아파트 동·호수는 주지 않는다. 쇼퍼 앱의 SplitRooms.kt 도 같은 규칙으로 화면에 적는다.
      */
@@ -668,15 +667,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             }
         }
         return String.join(" ", List.of(words).subList(0, end));
-    }
-
-    /** 정확한 주소 대신 보여 줄 동네: 주소 앞 두 단어(예: "대구광역시 북구"). */
-    static String destination(ShopperOrderRowDto o) {
-        if (o.getAddress() == null || o.getAddress().isBlank()) {
-            return null;
-        }
-        String[] words = o.getAddress().trim().split("\\s+");
-        return words.length <= 2 ? String.join(" ", words) : words[0] + " " + words[1];
     }
 
 }

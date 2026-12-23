@@ -337,7 +337,7 @@ class ShopperOrderApiIntegrationTest {
             json.assertThat().extractingPath("$.status").isEqualTo("PLACED");
             json.assertThat().extractingPath("$.customerPhone").isNull();
             json.assertThat().extractingPath("$.requestNote").isNull();
-            json.assertThat().extractingPath("$.address").asString().hasSizeLessThan(12);
+            json.assertThat().extractingPath("$.address").isEqualTo("대구광역시 북구 복현로");
         });
         assertThat(get(PENDING_SHOPPER, order))
                 .hasStatus(HttpStatus.FORBIDDEN)
