@@ -224,6 +224,24 @@ class AllergyDialogueTest {
         assertEquals(ShoppingAgent.MSG_ASK_FOOD_ALLERGY, agent().say("꽃가루 알레르기 있어요"))
     }
 
+    @Test fun `알러지라는 말을 없는 상품으로 안내하지 않는다`() = runTest {
+        val engines = listOf("", "\"간식\"", "\"알러지\",\"간식\"").map { find ->
+            object : LlmEngine {
+                override suspend fun isAvailable() = true
+                override suspend fun generate(system: String, user: String) =
+                    if (system == PromptBuilder.SELECT_SYSTEM) "형식 오류" else """{"intent":"recommend","want":"","find":[$find],"not":[],"say":""}"""
+            }
+        } + NoModelEngine
+        for (word in listOf("알러지", "알레르기", "앨러지", "알레지", "알러쥐", "두드러기")) for (e in engines) for (t in listOf(
+            "내가 과일하고 견과류 ${word}가 있는데 간식으로 추천할 만한 상품이 있을까?", "우유 ${word}가 있는데 간식 추천해줘", "땅콩 $word 있는 아이 간식 추천해줘",
+        )) {
+            val out = ShoppingAgent(e, ServerCatalog.items).run(t)
+            val said = if (out is Outcome.Recommended) out.notices.joinToString("\n") else (out as Outcome.Reply).message
+            assertTrue("$t $said", "매장 상품에 없어요" !in said)
+            assertTrue("$t $said", out !is Outcome.Recommended || out.candidates.isNotEmpty())
+        }
+    }
+
     @Test fun `안내는 두 번째부터 짧다`() = runTest {
         val a = agent()
         a.say("땅콩 알러지 있어요")

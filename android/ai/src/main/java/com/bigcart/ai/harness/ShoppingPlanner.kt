@@ -438,7 +438,8 @@ class ShoppingPlanner(
         return s
     }
 
-    private fun isGeneric(word: String) = word in ShoppingDictionary.GENERIC_WORDS
+    /** 상품이 아닌 말. "알러지", "앨러지", "두드러기" 처럼 여러 가지로 쓰는 알레르기 말도 상품으로 읽지 않는다. */
+    private fun isGeneric(word: String) = word in ShoppingDictionary.GENERIC_WORDS || AllergyGuard.CUE.containsMatchIn(word)
 
     companion object {
         const val MAX_LOOSE_SLOTS = 6
