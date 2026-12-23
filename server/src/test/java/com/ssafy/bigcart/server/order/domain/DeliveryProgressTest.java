@@ -35,11 +35,10 @@ class DeliveryProgressTest {
     // ---- 쇼퍼 위치를 받지 못했을 때: 시간으로 추정 ----
 
     @Test
-    void 방금_출발했으면_0퍼센트이고_내_배송지는_100퍼센트다() {
+    void 방금_출발했으면_0퍼센트다() {
         Result result = DeliveryProgress.of(매장, List.of(배달_전(10)), 0, null);
 
         assertThat(result.shopperPercent()).isZero();
-        assertThat(result.stopPercents()).containsExactly(100);
         assertThat(result.estimated()).isTrue();
     }
 
@@ -60,10 +59,11 @@ class DeliveryProgressTest {
     }
 
     @Test
-    void 먼저_받는_배송지는_길_위의_거리_비율에_놓인다() {
-        Result result = DeliveryProgress.of(매장, List.of(배달_전(2), 배달_전(5), 배달_전(10)), 0, null);
+    void 길은_매장에서_배송지를_차례로_이은_거리다() {
+        // 앞 배송지는 북쪽 3km, 내 배송지는 남쪽 4km 라서 길은 3 + 7 = 10km 다. 앞 배송지를 방금 배달했으면 3km 지점이다.
+        Result result = DeliveryProgress.of(매장, List.of(배달_완료(3, 0), 배달_전(-4)), 3600, null);
 
-        assertThat(result.stopPercents()).containsExactly(20, 50, 100);
+        assertThat(result.shopperPercent()).isEqualTo(30);
     }
 
     @Test
@@ -91,18 +91,20 @@ class DeliveryProgressTest {
     }
 
     @Test
-    void 거리가_거의_없는_이웃도_막대에서_겹치지_않게_최소_구간을_둔다() {
-        // 구간이 모두 0.3km 로 잡혀 3등분된다.
-        Result result = DeliveryProgress.of(매장, List.of(배달_전(0), 배달_전(0), 배달_전(0)), 0, null);
-
-        assertThat(result.stopPercents()).containsExactly(33, 67, 100);
+    void 거리가_거의_없는_이웃도_구간마다_최소_길이를_둔다() {
+        // 구간이 모두 0.3km 로 잡혀 3등분된다. 한 곳을 방금 배달할 때마다 3분의 1씩 다가온다.
+        assertThat(DeliveryProgress.of(매장, List.of(배달_완료(0, 0), 배달_전(0), 배달_전(0)), 3600, null)
+                .shopperPercent()).isEqualTo(33);
+        assertThat(DeliveryProgress.of(매장, List.of(배달_완료(0, 3600), 배달_완료(0, 0), 배달_전(0)), 7200, null)
+                .shopperPercent()).isEqualTo(67);
     }
 
     @Test
-    void 내_바로_앞_배송지가_아주_가까워도_100퍼센트가_되지_않는다() {
-        Result result = DeliveryProgress.of(매장, List.of(배달_전(100), 배달_전(100)), 0, null);
+    void 방금_배달한_앞_배송지가_내_바로_옆이어도_99퍼센트다() {
+        // 100km 를 와서 남은 구간은 최소 길이 0.3km 뿐이다. 반올림하면 100 이지만 배달 완료 전에는 99 다.
+        Result result = DeliveryProgress.of(매장, List.of(배달_완료(100, 0), 배달_전(100)), 3600, null);
 
-        assertThat(result.stopPercents()).containsExactly(99, 100);
+        assertThat(result.shopperPercent()).isEqualTo(99);
     }
 
     @Test

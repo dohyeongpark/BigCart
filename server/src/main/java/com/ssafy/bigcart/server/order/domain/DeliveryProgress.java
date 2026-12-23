@@ -1,6 +1,5 @@
 package com.ssafy.bigcart.server.order.domain;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -15,7 +14,7 @@ public final class DeliveryProgress {
     /** 추정할 때 쓰는 직선 거리 기준 이동 속도 (km/h). 신호·골목·주차를 감안해 느리게 잡았다. */
     static final double SPEED_KMH = 20.0;
 
-    /** 한 구간의 최소 길이 (km). 같은 건물 이웃처럼 거리가 0 에 가까워도 막대에서 겹치지 않게 한다. */
+    /** 한 구간의 최소 길이 (km). 같은 건물 이웃처럼 거리가 0 에 가까워도 구간마다 막대의 몫이 남아, 앞 배송지를 마친 뒤에도 쇼퍼가 더 다가온다. */
     static final double MIN_LEG_KM = 0.3;
 
     /** 추정만으로 갈 수 있는 구간의 비율. */
@@ -47,11 +46,10 @@ public final class DeliveryProgress {
     }
 
     /**
-     * @param shopperPercent 쇼퍼의 위치 0~99
-     * @param stopPercents   배송지마다의 위치. 마지막(나)은 100, 그 앞은 1~99
+     * @param shopperPercent 쇼퍼의 위치 0~99. 내 배송지가 100 이다
      * @param estimated      방금 받은 위치가 없어 시간으로 추정했으면 true
      */
-    public record Result(int shopperPercent, List<Integer> stopPercents, boolean estimated) {
+    public record Result(int shopperPercent, boolean estimated) {
     }
 
     /**
@@ -104,13 +102,7 @@ public final class DeliveryProgress {
             double capKm = legStartKm + (legEndKm - legStartKm) * LEG_CAP;
             shopperKm += Math.min(knownSeconds / 3600.0 * SPEED_KMH, Math.max(0, capKm - knownKm));
         }
-
-        List<Integer> stopPercents = new ArrayList<>();
-        for (int i = 0; i < route.size() - 1; i++) {
-            stopPercents.add(Math.clamp(percent(reachedKm[i], totalKm), 1, 99));
-        }
-        stopPercents.add(100);
-        return new Result(Math.clamp(percent(shopperKm, totalKm), 0, 99), List.copyOf(stopPercents), estimated);
+        return new Result(Math.clamp(percent(shopperKm, totalKm), 0, 99), estimated);
     }
 
     private static double distanceKm(Point a, Point b) {

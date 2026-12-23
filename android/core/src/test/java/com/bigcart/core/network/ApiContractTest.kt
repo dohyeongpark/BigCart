@@ -8,6 +8,7 @@ import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NicknameRule
+import com.bigcart.core.network.dto.OrderDeliveryDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
@@ -269,7 +270,7 @@ class ApiContractTest {
         assertEquals(listOf(11980, null), r.items.map { it.receiptPrice })
     }
 
-    // 서버 OrderDeliveryDto·OrderDeliveryStopDto (2026-12-23): 배송 중일 때만 온다.
+    // 서버 OrderDeliveryDto (2026-12-23): 배송 중일 때만 온다. 소분 주문에서 먼저 받는 다른 고객은 오지 않고 남은 배송지 수만 온다.
     @Test fun `customer order detail reads delivery progress while delivering`() {
         val r = json.decodeFromString(
             OrderDetailDto.serializer(),
@@ -280,9 +281,7 @@ class ApiContractTest {
              "address":"대구 동구","lockerName":null,"createdAt":"2026-12-23T13:00:00","requestNote":null,"approvedAmount":0,
              "history":[],"deliveryDate":"2026-12-26","deliveryTime":null,"splitRoom":null,
              "delivery":{"progressPercent":40,"estimated":false,"shopperProfileImageUrl":"/uploads/profile/3-a.jpg",
-                         "myProfileImageUrl":null,
-                         "stopsBeforeMe":[{"name":"정○○","profileImageUrl":null,"positionPercent":20,"delivered":true},
-                                          {"name":"장보기왕","profileImageUrl":"/uploads/profile/9-b.jpg","positionPercent":50,"delivered":false}]}}
+                         "myProfileImageUrl":null,"remainingStopsBeforeMe":2}}
             """.trimIndent(),
         )
         val d = r.delivery!!
@@ -290,8 +289,14 @@ class ApiContractTest {
         assertFalse(d.estimated)
         assertEquals("/uploads/profile/3-a.jpg", d.shopperProfileImageUrl)
         assertNull(d.myProfileImageUrl)
-        assertEquals(listOf("정○○" to true, "장보기왕" to false), d.stopsBeforeMe.map { it.name to it.delivered })
-        assertEquals(listOf(20, 50), d.stopsBeforeMe.map { it.positionPercent })
+        assertEquals(2, d.remainingStopsBeforeMe)
+    }
+
+    @Test fun `customer order detail delivery progress has no other stops for a regular order`() {
+        val d = json.decodeFromString(OrderDeliveryDto.serializer(), """{"progressPercent":0,"estimated":true,"remainingStopsBeforeMe":0}""")
+        assertEquals(0, d.remainingStopsBeforeMe)
+        assertTrue(d.estimated)
+        assertNull(d.shopperProfileImageUrl)
     }
 
     @Test fun `customer order detail has no delivery progress when server sends null or omits it`() {

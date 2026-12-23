@@ -8,7 +8,6 @@ import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderDeliveryDto
-import com.bigcart.core.network.dto.OrderDeliveryStopDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderItemDto
 import com.bigcart.core.network.dto.OrderSplitRoomDto
@@ -94,17 +93,10 @@ object FakeGroupBuyData {
     )
 
     /**
-     * 서버 흉내: 배송 중인 동안의 배달 현황. 나보다 먼저 받는 고객 둘 가운데 한 곳을 마치고 다음 곳으로 가는 중.
-     * 위치(%)는 "서버가 줬다고 가정한 값"이다. 앱은 계산하지 않고 그리기만 한다.
+     * 서버 흉내: 배송 중인 동안의 배달 현황. 쇼퍼가 나보다 먼저 들를 배송지가 한 곳 남았다.
+     * 위치(%)와 남은 배송지 수는 "서버가 줬다고 가정한 값"이다. 앱은 계산하지 않고 그리기만 한다.
      */
-    val delivery = OrderDeliveryDto(
-        progressPercent = 40,
-        estimated = false,
-        stopsBeforeMe = listOf(
-            OrderDeliveryStopDto("정○○", null, positionPercent = 25, delivered = true),
-            OrderDeliveryStopDto("장보기왕", null, positionPercent = 60),
-        ),
-    )
+    val delivery = OrderDeliveryDto(progressPercent = 40, estimated = false, remainingStopsBeforeMe = 1)
 
     /** 서버 흉내: 주문을 [status] 로 넘긴다. 계산을 마치면 품목은 담은 것이 된다. */
     fun advance(order: OrderDetailDto, status: OrderStatus): OrderDetailDto {

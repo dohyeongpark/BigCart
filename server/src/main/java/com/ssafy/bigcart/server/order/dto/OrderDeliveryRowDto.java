@@ -2,7 +2,7 @@ package com.ssafy.bigcart.server.order.dto;
 
 import com.ssafy.bigcart.server.order.domain.DeliveryRangeChecker;
 
-/** 배송 중인 길 위의 주문 한 건 (배송지·고객·쇼퍼 사진·지난 시간). 매퍼 조회 결과용. */
+/** 배송 중인 길 위의 주문 한 건 (배송지·고객 사진·쇼퍼 사진·지난 시간). 매퍼 조회 결과용. */
 public class OrderDeliveryRowDto {
 
     private long orderId;
@@ -10,8 +10,6 @@ public class OrderDeliveryRowDto {
     private double addressLng;
     private double storeLat;
     private double storeLng;
-    private String customerName;
-    private String customerNickname;
     private String customerProfileImageUrl;
     private String shopperProfileImageUrl;
     private Long secondsSinceDeparted;
@@ -32,10 +30,6 @@ public class OrderDeliveryRowDto {
     public void setStoreLat(double storeLat) { this.storeLat = storeLat; }
     public double getStoreLng() { return storeLng; }
     public void setStoreLng(double storeLng) { this.storeLng = storeLng; }
-    public String getCustomerName() { return customerName; }
-    public void setCustomerName(String customerName) { this.customerName = customerName; }
-    public String getCustomerNickname() { return customerNickname; }
-    public void setCustomerNickname(String customerNickname) { this.customerNickname = customerNickname; }
     public String getCustomerProfileImageUrl() { return customerProfileImageUrl; }
     public void setCustomerProfileImageUrl(String customerProfileImageUrl) { this.customerProfileImageUrl = customerProfileImageUrl; }
     public String getShopperProfileImageUrl() { return shopperProfileImageUrl; }

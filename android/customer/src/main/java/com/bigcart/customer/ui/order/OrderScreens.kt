@@ -80,7 +80,6 @@ import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderDeliveryDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderSummaryDto
-import com.bigcart.core.util.DeliveryStop
 import com.bigcart.core.util.NameMasker
 import com.bigcart.core.util.openDialer
 import com.bigcart.core.util.openMapSearch
@@ -392,7 +391,7 @@ internal fun OrderDetailBody(
         // 고객이 고른 희망 시간이다. TODO(명세 9장): 피그마의 "오늘 오후 6시 예정" 같은 예상 시각은 API 에 없다.
         DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
         if (!canceled) OrderStepper(stepperLabels, o.status.step)
-        // 배송 중일 때만 서버가 준다. 쇼퍼가 나에게 다가오는 막대(소분 구매는 먼저 받는 고객도 함께).
+        // 배송 중일 때만 서버가 준다. 쇼퍼가 나에게 다가오는 막대(소분 구매에서도 쇼퍼와 나만 보인다).
         o.delivery?.let { DeliveryProgress(it) }
 
         val picked = o.items.count { it.status == ItemStatus.PICKED }
@@ -434,7 +433,7 @@ internal fun OrderDetailBody(
     }
 }
 
-/** 배달 현황. 위치(%)·사진·먼저 받는 고객은 모두 서버가 준 값이고 여기서는 그리기만 한다. */
+/** 배달 현황. 위치(%)·사진·먼저 들를 배송지 수는 모두 서버가 준 값이고 여기서는 그리기만 한다. */
 @Composable
 internal fun DeliveryProgress(d: OrderDeliveryDto, modifier: Modifier = Modifier) = DeliveryProgressCard(
     shopperPercent = d.progressPercent,
@@ -442,7 +441,7 @@ internal fun DeliveryProgress(d: OrderDeliveryDto, modifier: Modifier = Modifier
     shopperImagePath = d.shopperProfileImageUrl,
     myImagePath = d.myProfileImageUrl,
     modifier = modifier,
-    stopsBeforeMe = d.stopsBeforeMe.map { DeliveryStop(it.name, it.profileImageUrl, it.positionPercent, it.delivered) },
+    remainingStops = d.remainingStopsBeforeMe,
     // 주문 상세를 다시 불러오는 간격과 같게 해서, 다음 값이 올 때까지 쇼퍼가 멈추지 않고 움직인다.
     refreshMs = OrderDetailViewModel.POLL_INTERVAL_MS.toInt(),
 )

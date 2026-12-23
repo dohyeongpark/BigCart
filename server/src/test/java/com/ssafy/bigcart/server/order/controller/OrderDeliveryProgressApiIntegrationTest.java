@@ -89,7 +89,7 @@ class OrderDeliveryProgressApiIntegrationTest {
         assertThat(order(customer, orderId)).hasStatusOk().bodyJson().extractingPath("$.delivery")
                 .isEqualTo(Map.of("progressPercent", 0, "estimated", true,
                         "shopperProfileImageUrl", "/uploads/profile/shopper.jpg",
-                        "myProfileImageUrl", "/uploads/profile/me.jpg", "stopsBeforeMe", List.of()));
+                        "myProfileImageUrl", "/uploads/profile/me.jpg", "remainingStopsBeforeMe", 0));
     }
 
     @Test
@@ -231,13 +231,14 @@ class OrderDeliveryProgressApiIntegrationTest {
         assertProgress(customer, orderId, 50, true);
     }
 
-    // ---- 소분 구매: 나보다 먼저 받는 고객 ----
+    // ---- 소분 구매: 나보다 먼저 들르는 배송지 ----
 
     @Test
-    void 소분_주문은_매장에서_가까운_순서로_나보다_먼저_받는_고객을_보여_준다() {
+    void 소분_주문은_나보다_먼저_들를_배송지_수만_주고_그_고객이_누구인지는_주지_않는다() {
         long shopper = insertShopper(null);
+        String middleNickname = nickname("둘째");
         long far = insertCustomer("박하나", null, null);
-        long middle = insertCustomer("이두리", nickname("둘째"), null);
+        long middle = insertCustomer("이두리", middleNickname, null);
         long near = insertCustomer("정하늘", null, "/uploads/profile/near.jpg");
         long room = insertRoom(far);
         // 먼 곳부터 주문해도 순서는 거리로 정한다.
@@ -247,21 +248,24 @@ class OrderDeliveryProgressApiIntegrationTest {
         for (long orderId : List.of(farOrder, middleOrder, nearOrder)) {
             depart(orderId, 0);
         }
-        String middleName = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, middle);
 
-        assertThat(order(near, nearOrder)).hasStatusOk().bodyJson()
-                .extractingPath("$.delivery.stopsBeforeMe").asArray().isEmpty();
-        assertThat(order(middle, middleOrder)).hasStatusOk().bodyJson()
-                .extractingPath("$.delivery.stopsBeforeMe").asArray()
-                .containsExactly(stop("정○○", "/uploads/profile/near.jpg", 40, false));
-        // 실명은 가리고 닉네임은 그대로, 주소나 좌표는 없다.
-        assertThat(order(far, farOrder)).hasStatusOk().bodyJson()
-                .extractingPath("$.delivery.stopsBeforeMe").asArray()
-                .containsExactly(stop("정○○", "/uploads/profile/near.jpg", 20, false), stop(middleName, null, 50, false));
+        assertRemainingStops(near, nearOrder, 0);
+        assertRemainingStops(middle, middleOrder, 1);
+        // 배달 현황에는 아래 다섯 값뿐이고, 응답 어디에도 먼저 받는 고객의 이름·닉네임·사진·주소는 없다.
+        Map<String, Object> delivery = new HashMap<>();
+        delivery.put("progressPercent", 0);
+        delivery.put("estimated", true);
+        delivery.put("shopperProfileImageUrl", null);
+        delivery.put("myProfileImageUrl", null);
+        delivery.put("remainingStopsBeforeMe", 2);
+        assertThat(order(far, farOrder)).hasStatusOk().bodyJson().extractingPath("$.delivery").isEqualTo(delivery);
+        assertThat(order(far, farOrder)).bodyText()
+                .contains("가상로 100")
+                .doesNotContain("near.jpg", middleNickname, "정하늘", "정○○", "이두리", "이○○", "가상로 20", "가상로 50");
     }
 
     @Test
-    void 앞_배송지를_배달하면_그곳부터_다시_추정하고_배달_완료로_표시한다() {
+    void 앞_배송지를_배달하면_그곳부터_다시_추정하고_남은_배송지_수가_줄어든다() {
         long shopper = insertShopper(null);
         long far = insertCustomer("박하나", null, null);
         long middle = insertCustomer("이두리", null, null);
@@ -277,15 +281,14 @@ class OrderDeliveryProgressApiIntegrationTest {
         // 첫 배송지(2km)를 배달하기 전에는 오래 지나도 그 구간의 90% 인 1.8km 에서 멈춘다.
         assertProgress(far, farOrder, 18, true);
         assertProgress(middle, middleOrder, 36, true);
+        assertRemainingStops(far, farOrder, 2);
 
         // 2km 지점에서 배달을 마친 지 6분(2km) → 4km 지점
         complete(nearOrder, 6 * 60);
-        assertThat(order(far, farOrder)).hasStatusOk().bodyJson().satisfies(json -> {
-            json.assertThat().extractingPath("$.delivery.progressPercent").isEqualTo(40);
-            json.assertThat().extractingPath("$.delivery.stopsBeforeMe").asArray()
-                    .containsExactly(stop("정○○", null, 20, true), stop("이○○", null, 50, false));
-        });
+        assertProgress(far, farOrder, 40, true);
+        assertRemainingStops(far, farOrder, 1);
         assertProgress(middle, middleOrder, 80, true);
+        assertRemainingStops(middle, middleOrder, 0);
         assertThat(order(near, nearOrder)).hasStatusOk().bodyJson().extractingPath("$.delivery").isNull();
     }
 
@@ -324,11 +327,13 @@ class OrderDeliveryProgressApiIntegrationTest {
         depart(firstOrder, 0);
         depart(secondOrder, 0);
 
-        assertThat(order(first, firstOrder)).hasStatusOk().bodyJson()
-                .extractingPath("$.delivery.stopsBeforeMe").asArray().isEmpty();
-        // 같은 곳이어도 막대에서 겹치지 않게 300m 떨어진 것으로 놓는다: 5 / 5.3
-        assertThat(order(second, secondOrder)).hasStatusOk().bodyJson()
-                .extractingPath("$.delivery.stopsBeforeMe").asArray().containsExactly(stop("정○○", null, 94, false));
+        assertRemainingStops(first, firstOrder, 0);
+        assertRemainingStops(second, secondOrder, 1);
+
+        // 같은 곳이어도 한 구간은 300m 로 본다. 첫 배달을 방금 마쳤으면 5 / 5.3
+        complete(firstOrder, 0);
+        assertProgress(second, secondOrder, 94, true);
+        assertRemainingStops(second, secondOrder, 0);
     }
 
     @Test
@@ -339,10 +344,11 @@ class OrderDeliveryProgressApiIntegrationTest {
         long room = insertRoom(far);
         insertOrder(canceled, shopper, room, "CANCELED", 2);
         long farOrder = insertOrder(far, shopper, room, "DELIVERING", 10);
-        depart(farOrder, 0);
+        depart(farOrder, QUARTER_HOUR);
 
-        assertThat(order(far, farOrder)).hasStatusOk().bodyJson()
-                .extractingPath("$.delivery.stopsBeforeMe").asArray().isEmpty();
+        // 취소된 배송지(2km)가 길에 있었다면 그 앞에서 멈춰 18% 였을 것이다.
+        assertProgress(far, farOrder, 50, true);
+        assertRemainingStops(far, farOrder, 0);
     }
 
     // ---- 도우미 ----
@@ -354,13 +360,9 @@ class OrderDeliveryProgressApiIntegrationTest {
         });
     }
 
-    private static Map<String, Object> stop(String name, String profileImageUrl, int positionPercent, boolean delivered) {
-        Map<String, Object> stop = new HashMap<>();
-        stop.put("name", name);
-        stop.put("profileImageUrl", profileImageUrl);
-        stop.put("positionPercent", positionPercent);
-        stop.put("delivered", delivered);
-        return stop;
+    private void assertRemainingStops(long customerId, long orderId, int count) {
+        assertThat(order(customerId, orderId)).hasStatusOk().bodyJson()
+                .extractingPath("$.delivery.remainingStopsBeforeMe").isEqualTo(count);
     }
 
     private MvcTestResult order(long customerId, long orderId) {

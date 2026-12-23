@@ -133,7 +133,7 @@ private val previewOrder = FakeGroupBuyData.order(FakeGroupBuyData.run { ramenRo
 @Composable
 private fun PlacedPreview() = BigCartTheme { SplitOrderContent(UiState.Success(previewOrder), {}, {}) }
 
-/** 배송 중: 나보다 먼저 받는 고객이 쇼퍼와 나 사이에 보인다. */
+/** 배송 중: 쇼퍼가 다른 배송지를 먼저 들르는 중이다. 다른 고객은 보이지 않고 남은 배송지 수만 한 줄로 나온다. */
 internal val previewDeliveringSplitOrder = FakeGroupBuyData.advance(previewOrder, OrderStatus.DELIVERING).copy(delivery = FakeGroupBuyData.delivery)
 
 @Preview(showBackground = true, heightDp = 800, name = "소분 구매 배달 중")

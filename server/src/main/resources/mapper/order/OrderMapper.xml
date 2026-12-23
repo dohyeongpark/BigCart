@@ -142,7 +142,6 @@
     <!-- 지난 시간은 DB 시계끼리 뺀다. 출발 이력(changed_at)과 completed_at 을 모두 DB 가 NOW() 로 적기 때문이다 -->
     <select id="selectDeliveryRoute" resultType="com.ssafy.bigcart.server.order.dto.OrderDeliveryRowDto">
         SELECT o.id AS order_id, o.address_lat, o.address_lng, s.lat AS store_lat, s.lng AS store_lng,
-               c.name AS customer_name, c.nickname AS customer_nickname,
                c.profile_image_url AS customer_profile_image_url,
                sh.profile_image_url AS shopper_profile_image_url,
                TIMESTAMPDIFF(SECOND, (SELECT MAX(h.changed_at) FROM order_status_history h

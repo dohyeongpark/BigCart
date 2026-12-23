@@ -4,7 +4,6 @@ import com.ssafy.bigcart.server.global.auth.AuthUser;
 import com.ssafy.bigcart.server.global.auth.Role;
 import com.ssafy.bigcart.server.global.error.BusinessException;
 import com.ssafy.bigcart.server.global.error.ErrorCode;
-import com.ssafy.bigcart.server.member.domain.NameMasker;
 import com.ssafy.bigcart.server.notification.service.NotificationService;
 import com.ssafy.bigcart.server.order.domain.DeliveryAvailability;
 import com.ssafy.bigcart.server.order.domain.DeliveryProgress;
@@ -19,7 +18,6 @@ import com.ssafy.bigcart.server.order.dto.DeliveryDateDto;
 import com.ssafy.bigcart.server.order.dto.NewOrderDto;
 import com.ssafy.bigcart.server.order.dto.OrderDeliveryDto;
 import com.ssafy.bigcart.server.order.dto.OrderDeliveryRowDto;
-import com.ssafy.bigcart.server.order.dto.OrderDeliveryStopDto;
 import com.ssafy.bigcart.server.order.dto.OrderDetailDto;
 import com.ssafy.bigcart.server.order.dto.OrderItemRequestDto;
 import com.ssafy.bigcart.server.order.dto.OrderRowDto;
@@ -220,7 +218,7 @@ public class OrderServiceImpl implements OrderService {
     /**
      * 배송 중인 주문의 배달 현황. 그 밖의 상태는 null.
      * 소분 주문은 쇼퍼 화면과 같은 순서(매장에서 가까운 순, 같으면 주문 번호 순)로 배달한다고 보고,
-     * 나보다 먼저 받는 고객까지만 길에 넣는다.
+     * 나보다 먼저 받는 배송지까지만 길에 넣는다. 먼저 받는 고객이 누구인지는 주지 않고 남은 배송지 수만 준다.
      */
     private OrderDeliveryDto delivery(OrderRowDto o) {
         if (OrderStatus.valueOf(o.getStatus()) != OrderStatus.DELIVERING) {
@@ -246,15 +244,9 @@ public class OrderServiceImpl implements OrderService {
                         .toList(),
                 me.getSecondsSinceDeparted() == null ? 0 : me.getSecondsSinceDeparted(),
                 shopperLocationService.lastFix(o.getShopperId()));
-        List<OrderDeliveryStopDto> stopsBeforeMe = IntStream.range(0, mine)
-                .mapToObj(i -> {
-                    OrderDeliveryRowDto r = route.get(i);
-                    return new OrderDeliveryStopDto(NameMasker.displayName(r.getCustomerNickname(), r.getCustomerName()),
-                            r.getCustomerProfileImageUrl(), progress.stopPercents().get(i),
-                            r.getSecondsSinceDelivered() != null);
-                })
-                .toList();
+        int remainingStopsBeforeMe = (int) route.subList(0, mine).stream()
+                .filter(r -> r.getSecondsSinceDelivered() == null).count();
         return new OrderDeliveryDto(progress.shopperPercent(), progress.estimated(),
-                me.getShopperProfileImageUrl(), me.getCustomerProfileImageUrl(), stopsBeforeMe);
+                me.getShopperProfileImageUrl(), me.getCustomerProfileImageUrl(), remainingStopsBeforeMe);
     }
 }
