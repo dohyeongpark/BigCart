@@ -45,7 +45,7 @@ class AllergyGuardTest {
         val a = agent(NoModelEngine)
         a.run(ask)
         assertSafe(a.run("다른 거 보여줘"))
-        assertSafe(a.run("견과류 추천해줘"))
+        assertTrue((a.run("견과류 추천해줘") as Outcome.Reply).message.contains("뺐어요"))
         a.resetSession()
         val fresh = a.run("견과류 추천해줘") as Outcome.Recommended
         assertTrue(risky(fresh).isNotEmpty())
@@ -64,10 +64,9 @@ class AllergyGuardTest {
         assertEquals(ShoppingAgent.MSG_CHECK_LABEL, (a.run("아이가 땅콩 알레르기 있는데 이거 먹어도 돼?") as Outcome.Reply).message)
     }
 
-    @Test fun `모르는 알레르기면 추천하지 않고 되묻는다`() = runTest {
-        assertEquals(ShoppingAgent.MSG_UNKNOWN_ALLERGY, (agent(NoModelEngine).run("복숭아 알레르기 있는데 간식 추천해줘") as Outcome.Reply).message)
-        assertFalse(AllergyGuard.mentions("알레르기는 없어"))
-        assertTrue(AllergyGuard.mentions("우유 알러지가 있어"))
+    @Test fun `알레르기가 없다는 말과 있다는 말을 나눈다`() {
+        for (t in listOf("알레르기는 없어", "알러지 없어요", "땅콩 알레르기는 아니야")) assertFalse(t, AllergyGuard.mentions(t))
+        for (t in listOf("우유 알러지가 있어", "앨러지 있어요", "알레지가 있어", "알러쥐 있음", "알레르지 있어요", "알르레기가 있어요", "알러지 없는 걸로 추천해줘", "새우 먹으면 두드러기 나요", "땅콩 알레르기는 없고 새우 알레르기가 있어")) assertTrue(t, AllergyGuard.mentions(t))
     }
 
     @Test fun `알레르기마다 어떤 말로 물어도 그 재료의 상품이 나오지 않는다`() = runTest {

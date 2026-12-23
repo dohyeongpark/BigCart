@@ -73,7 +73,7 @@ import com.bigcart.core.designsystem.toWon
 import java.time.LocalTime
 
 /** 기획서 ②의 후속 요청 칩. 누르면 그대로 다음 요청으로 보낸다(세션 제약은 ShoppingAgent 가 이어 받음). */
-private val FOLLOW_UPS = listOf("더 저렴하게", "과일 추가", "다시 추천")
+private val FOLLOW_UPS = listOf("더 저렴하게", "다시 추천")
 
 private val CardShape = RoundedCornerShape(BcRadius.card.dp)
 

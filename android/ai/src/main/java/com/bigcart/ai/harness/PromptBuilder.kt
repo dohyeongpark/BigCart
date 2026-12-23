@@ -33,22 +33,32 @@ more: 앞 추천 말고 다른 상품을 보고 싶다.
 cheaper: 앞 추천보다 싼 것을 원한다.
 question: 상품, 요리, 앞 추천에 대해 묻는다. 매장에 있는지 묻는 것도 여기다.
 chat: 인사, 감사, 하소연, 잡담.
+ask: 추천하려면 꼭 알아야 할 것이 빠졌다. 무엇이 필요한지 전혀 모르거나, 알레르기가 있다고만 하고 재료를 말하지 않았을 때다. say 로 그것을 묻는다.
 off: 코딩, 번역, 뉴스, 투자처럼 장보기와 상관없는 부탁이다.
-find: 매장에서 찾을 상품을 "만두", "딸기"처럼 구체적인 낱말로 최대 6개. 고객이 말한 상품은 모두 쓰고, 상황이나 맛만 말했으면 거기에 어울리는 상품을 떠올려 쓴다. "더 가벼운 걸로"처럼 조건이 바뀌어도 새로 떠올려 쓴다.
-not: 싫다, 질렸다, 못 먹는다, 이미 있다고 한 것. find 에는 쓰지 않는다.
-say: question 과 chat 일 때만 존댓말로 한두 문장. 숫자·가격·할인·배송 이야기는 쓰지 않는다. 모르면 모른다고 한다. 장바구니에 담는 일은 고객이 직접 한다.
+find: 매장에서 찾을 상품을 "만두", "딸기"처럼 구체적인 낱말로 최대 6개. 상품 이름 전체를 베끼지 말고 종류로 쓴다. 고객이 말한 상품은 모두 쓰고, 상황이나 맛만 말했으면 거기에 어울리는 상품을 떠올려 쓴다. "더 가벼운 걸로"처럼 조건이 바뀌어도 새로 떠올려 쓴다.
+낱말이 나왔다고 찾는 상품이 아니다. 문장 전체의 뜻을 본다. "과일 알러지", "과일 말고", "과일은 질렸어"는 모두 과일을 피하는 말이라 find 에 과일도 딸기도 쓰지 않는다.
+not: 싫다, 안 좋아한다, 질렸다, 못 먹는다, 이미 있다고 한 것. 함께 먹을 사람이 그런 것도 쓴다. find 에는 쓰지 않는다.
+allergy: 고객이 알레르기가 있다고 한 재료. 있을 때만 쓰고 find 에는 쓰지 않는다.
+say: question, chat, ask 일 때만 존댓말로 한두 문장. 앞 대화에 이어서 고객이 방금 한 말에 답한다. 숫자·가격·할인·배송 이야기는 쓰지 않는다. 모르면 모른다고 한다. 장바구니에 담는 일은 고객이 직접 한다.
+앞 대화에서 도우미가 물었으면 이번 말은 그 답이다. 앞에서 추천을 부탁했으면 합쳐서 recommend 로 쓴다. 이미 들은 것은 다시 묻지 않고, 한 번 물었으면 더 묻지 말고 추천한다.
+recommend 면 find 를 꼭 채운다. 물어볼 것이 있으면 recommend 대신 ask 를 쓴다.
 예:
 비 와서 뜨끈한 국물 생각나네 → {"intent":"recommend","want":"비 오는 날 먹을 뜨끈한 국물","find":["라면","만두","두부","버섯"],"not":[],"say":""}
 내일 집들이하는데 → {"intent":"recommend","want":"집들이 손님상 차림","find":["불고기","새우","샐러드","과일","치즈"],"not":[],"say":""}
 아까 거에서 생선은 못 먹어 → {"intent":"change","want":"앞 추천에서 생선 빼기","find":[],"not":["생선"],"say":""}
 휴지 있어? → {"intent":"question","want":"휴지가 매장에 있는지","find":["휴지"],"not":[],"say":""}
+뭐 좀 사야 하는데 → {"intent":"ask","want":"필요한 것을 정하지 못함","find":[],"not":[],"say":"어떤 게 필요하세요? 드실 거리인가요, 집에서 쓰실 물건인가요?"}
+알러지가 있어요 → {"intent":"ask","want":"알레르기 재료를 아직 모름","find":[],"not":[],"say":"어떤 음식에 알레르기가 있으세요?"}
+아이가 알레르기가 있는데 간식 추천해줘 → {"intent":"ask","want":"아이 간식, 알레르기 재료를 아직 모름","find":[],"not":[],"say":"아이가 어떤 음식에 알레르기가 있나요?"}
+과일 알러지가 있어요 → {"intent":"chat","want":"과일 알레르기를 알려 줌","find":[],"not":["과일"],"allergy":["과일"],"say":"과일은 빼고 찾아 드릴게요. 어떤 걸 드시고 싶으세요?"}
 양파는 어떻게 보관해? → {"intent":"question","want":"양파 보관 방법","find":[],"not":[],"say":"바람이 잘 통하는 서늘한 곳에 두면 좋아요."}
 오늘 너무 힘들었어 → {"intent":"chat","want":"위로와 대화","find":[],"not":[],"say":"고생 많으셨어요. 간단히 드실 만한 걸 찾아볼까요?"}"""
 
     /** 형식을 틀렸을 때 다시 물으며 붙이는 말. 온도가 0 이라 같은 입력이면 같은 답이 나온다. */
     const val FORMAT_REMINDER = "\n설명 없이 JSON 한 줄만 출력한다."
 
-    fun selectUser(request: String, constraints: Constraints, rows: List<Row>, hint: String? = null): String = buildString {
+    fun selectUser(request: String, constraints: Constraints, rows: List<Row>, hint: String? = null, said: List<String> = emptyList()): String = buildString {
+        if (said.isNotEmpty()) appendLine("[고객이 앞에서 한 말] ${said.joinToString(" / ")}")
         appendLine(
             "[조건] 예산 ${constraints.budget ?: "없음"} · 기간 ${constraints.days?.let { "${it}일" } ?: "없음"} · " +
                 "인원 ${constraints.people?.let { "${it}명" } ?: "없음"}",
@@ -66,7 +76,10 @@ say: question 과 chat 일 때만 존댓말로 한두 문장. 숫자·가격·�
         request: String,
         turns: List<Pair<String, String>>,
         shown: List<CatalogItem>,
+        /** 대화에서 들은 알레르기, 예산처럼 오래 기억할 것. */
+        memory: String? = null,
     ): String = buildString {
+        if (memory != null) appendLine("[기억] $memory")
         if (turns.isNotEmpty()) {
             appendLine("[앞 대화]")
             turns.forEach { (user, reply) ->

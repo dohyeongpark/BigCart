@@ -12,6 +12,9 @@ object ModelTextGuard {
     const val MAX_REASON = 24
     const val MAX_MESSAGE = 80
     const val MAX_SENTENCES = 2
+    /** 추천 없이 말로만 답할 때. 끝에 붙인 질문이 잘리면 대화가 끊긴다. */
+    const val REPLY_SENTENCES = 3
+    const val MAX_REPLY = 120
 
     private val DIGIT = Regex("""[0-9０-９]""")
     /** 한글 숫자로 쓴 가격·개수("만 원", "두 개", "삼만")도 숫자로 본다. */
@@ -32,11 +35,11 @@ object ModelTextGuard {
     }
 
     /** 사용자에게 할 말. 숫자·금지어가 든 문장은 빼고 최대 [MAX_SENTENCES] 문장. 남는 게 없으면 null. */
-    fun message(text: String?): String? {
+    fun message(text: String?, maxSentences: Int = MAX_SENTENCES, maxLength: Int = MAX_MESSAGE): String? {
         val t = clean(text) ?: return null
-        val sentences = t.split(SENTENCE_END).map { it.trim() }.filter { it.isNotEmpty() && isSafe(it) }.take(MAX_SENTENCES)
+        val sentences = t.split(SENTENCE_END).map { it.trim() }.filter { it.isNotEmpty() && isSafe(it) }.take(maxSentences)
         val joined = sentences.joinToString(" ")
-        if (joined.isEmpty() || joined.length > MAX_MESSAGE) return null
+        if (joined.isEmpty() || joined.length > maxLength) return null
         return joined
     }
 

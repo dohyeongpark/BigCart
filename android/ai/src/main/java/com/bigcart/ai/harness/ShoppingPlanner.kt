@@ -350,7 +350,9 @@ class ShoppingPlanner(
                 slots += Slot(word, SlotOrigin.USER, queries = tokens, weight = 10, excludeIds = others)
                 return@forEach
             }
-            val candidates = (listOf(KoreanText.compact(word)) + tokens.reversed()).distinct()
+            // "파스타면" 은 매장 상품 이름에 "파스타" 라고만 적혀 있다.
+            val noodle = tokens.last().takeIf { it.length >= 4 && it.endsWith("면") }?.dropLast(1)
+            val candidates = (listOf(KoreanText.compact(word)) + tokens.reversed() + listOfNotNull(noodle)).distinct()
             val found = candidates.firstOrNull(::inStore)
             if (found != null) {
                 slots += directSlot(found)

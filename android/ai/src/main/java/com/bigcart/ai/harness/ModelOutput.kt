@@ -52,7 +52,7 @@ object ModelOutputParser {
         return Selection(picks, say)
     }
 
-    private val PICK_CHUNK = Regex("""[{\[]\s*(?:"n"\s*:\s*)?"?(\d{1,3})(?=\D)([^{}\[\]]*)""")
+    private val PICK_CHUNK = Regex("""(?:[{\[]\s*(?:"n"\s*:\s*)?|"n"\s*:\s*)"?(\d{1,3})(?=\D)([^{}\[\]]*)""")
     private val PICK_QTY = Regex(""""q"\s*:\s*"?(\d{1,3})""")
     private val SAY = Regex(""""say"\s*:\s*"((?:[^"\\]|\\.)*)"""")
     private val KOREAN_STRING = Regex(""""([^"]*[가-힣][^"]*)"""")
@@ -80,7 +80,7 @@ object ModelOutputParser {
     private fun kotlinx.serialization.json.JsonElement?.asInt(): Int? =
         (this as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.toIntOrNull() }
 
-    enum class Intent { RECOMMEND, CHANGE, MORE, CHEAPER, QUESTION, CHAT, OFF }
+    enum class Intent { RECOMMEND, CHANGE, MORE, CHEAPER, QUESTION, CHAT, ASK, OFF }
 
     /** 말뜻 파악 결과(검사 전). [find]·[not] 은 상품 단어일 뿐이라 카탈로그에서 다시 찾고, [say] 는 ModelTextGuard 를 거친다. */
     data class Understanding(
@@ -89,6 +89,8 @@ object ModelOutputParser {
         val find: List<String> = emptyList(),
         val not: List<String> = emptyList(),
         val say: String? = null,
+        /** 고객이 알레르기가 있다고 한 재료. 앱이 기억해 두고 그 재료의 상품을 뺀다. */
+        val allergy: List<String> = emptyList(),
     )
 
     private const val MAX_WORDS = 6
@@ -100,7 +102,7 @@ object ModelOutputParser {
         val intent = Intent.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
             ?: Intent.QUESTION.takeIf { name.equals("find", ignoreCase = true) } // "라면 있어?" 를 가끔 find 라고 쓴다.
             ?: throw ModelFormatException("모르는 intent: $name")
-        return Understanding(intent, obj.text("want"), obj.strings("find").take(MAX_WORDS), obj.strings("not").take(MAX_WORDS), obj.text("say"))
+        return Understanding(intent, obj.text("want"), obj.strings("find").take(MAX_WORDS), obj.strings("not").take(MAX_WORDS), obj.text("say"), obj.strings("allergy").take(MAX_WORDS))
     }
 
     private fun JsonObject.text(key: String): String? =
