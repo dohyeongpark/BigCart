@@ -127,7 +127,12 @@ data class ReceiptLine(
     val quantity: Int = 1,
     /** 같은 품목이 두 번 읽혔다(시안 ReceiptDuplicate). 삭제하거나 수정해야 결제 완료를 누를 수 있다. */
     val duplicate: Boolean = false,
+    /** 접수한 주문 수량(서버 값). 쇼퍼가 추가한 줄처럼 주문 품목이 아니면 null. */
+    val orderQuantity: Int? = null,
 ) {
+    /** 영수증에 찍힌 개수가 주문 수량보다 적다. 못 찾은 품목은 개수를 모르므로 넣지 않는다. */
+    val short: Boolean get() = found && !matched && orderQuantity != null && quantity < orderQuantity
+
     /** 쇼퍼가 [＋ 상품 추가] 로 넣은 줄(주문 품목이 아님). 영수증 요약의 품목별 금액에는 넣지 않는다. */
     val added: Boolean get() = orderItemId <= 0
 }
@@ -184,8 +189,10 @@ fun ReceiptMatch.toCheck(order: ShopperOrderDetailDto): ReceiptCheck {
     return ReceiptCheck(
         lines = lines.map { l ->
             // 영수증에 찍힌 개수를 보여 준다. 못 읽었을 때만 주문 수량.
-            val qty = l.recognizedQuantity ?: order.items.firstOrNull { it.orderItemId == l.orderItemId }?.quantity ?: 1
-            ReceiptLine(l.name, l.recognizedAmount ?: 0, l.orderAmount, l.matched, l.orderItemId, found = l.found, quantity = qty)
+            ReceiptLine(
+                l.name, l.recognizedAmount ?: 0, l.orderAmount, l.matched, l.orderItemId,
+                found = l.found, quantity = l.recognizedQuantity ?: l.quantity, orderQuantity = l.quantity,
+            )
         },
         // TODO: ReceiptMatcher 가 같은 품목을 두 번 읽었을 때 duplicate 줄을 만들어 주면 시안 ReceiptDuplicate 가 실제로 뜬다(지금은 미리보기 데이터만).
         matchedCount = matchedCount,
@@ -896,6 +903,8 @@ private fun LineCard(line: ReceiptLine, actions: ReceiptActions) {
                     line.matched -> "일치"
                     line.added -> "추가한 상품"
                     line.confirmed -> "직접 확인함"
+                    line.short -> "수량 부족"
+                    line.found && line.orderQuantity != null && line.quantity > line.orderQuantity -> "수량 다름"
                     line.found -> "가격 다름"
                     else -> "영수증에서 못 찾음"
                 },
@@ -913,7 +922,10 @@ private fun LineCard(line: ReceiptLine, actions: ReceiptActions) {
                 style = BcType.body15Regular, color = if (ok) BcColor.NeutralText else BcColor.ErrorText,
             )
         }
-        if (!line.matched && !line.added) Text("주문 금액 ${line.orderAmount.toWon()}", style = BcType.caption12, color = BcColor.Sub)
+        if (!line.matched && !line.added) Text(
+            listOfNotNull(line.orderQuantity?.let { "주문 수량 ${it}개" }, "주문 금액 ${line.orderAmount.toWon()}").joinToString(" · "),
+            style = BcType.caption12, color = BcColor.Sub,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
             BcButton("수정", { actions.onEditAmount(line) }, Modifier.weight(1f), type = BcButtonType.Secondary)
             BcButton("삭제", { actions.onAskDelete(line) }, Modifier.weight(1f), type = BcButtonType.Secondary)
@@ -975,7 +987,7 @@ private fun LineFormSheet(line: ReceiptLine?, actions: ReceiptActions, busy: Boo
         }
         // 가격이 주문과 다르면 주문 금액(서버 값)을 바로 넣을 수 있게 한다(시안 "영수증 예시 금액 적용").
         if (line != null && !line.matched && !line.added && line.orderAmount > 0) {
-            val orderUnit = line.orderAmount / line.quantity.coerceAtLeast(1)
+            val orderUnit = line.orderAmount / (line.orderQuantity ?: line.quantity).coerceAtLeast(1)
             if (u != orderUnit) {
                 BcButton("주문 금액 ${orderUnit.toWon()} 적용", { unit = orderUnit.toString() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
             }
@@ -1057,6 +1069,14 @@ object FakeReceiptData {
         matchedCount = 2, recognizedTotal = 24_850, soldOutText = null,
     )
 
+    /** 요거트를 2개 주문했는데 영수증에는 1개만 찍힘. */
+    val shortage = matched.copy(
+        lines = matched.lines.map {
+            if (it.orderItemId == 2L) it.copy(orderAmount = 15_960, matched = false, quantity = 1, orderQuantity = 2) else it
+        },
+        matchedCount = 2, orderTotal = 33_430, soldOutText = null,
+    )
+
     /** 시안 12-21 ReceiptDuplicate: 우유가 두 번 읽힘. */
     val duplicate = matched.copy(
         lines = matched.lines + ReceiptLine("우유 2.3L × 2", 7_980, 7_980, true, orderItemId = -1, duplicate = true),
@@ -1083,6 +1103,12 @@ private fun ResultPreview() = BigCartTheme { ReceiptContent(previewOrder, Receip
 @Preview(showBackground = true, heightDp = 860, name = "대조 불일치")
 @Composable
 private fun MismatchPreview() = BigCartTheme { ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.mismatch), {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "수량 부족")
+@Composable
+private fun ShortagePreview() = BigCartTheme {
+    ReceiptContent(previewOrder, ReceiptStep.Result(FakeReceiptData.shortage), {})
+}
 
 @Preview(showBackground = true, heightDp = 860, name = "중복 인식")
 @Composable

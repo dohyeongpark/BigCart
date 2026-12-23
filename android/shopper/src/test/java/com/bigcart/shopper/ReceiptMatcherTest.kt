@@ -123,6 +123,18 @@ class ReceiptMatcherTest {
         assertEquals(1, m.lines.count { it.found })
     }
 
+    @Test fun `같은 상품이 두 줄로 찍히면 주문 수량까지 더한다`() {
+        val rows = listOf(frag("그릭요거트 1KG 1 7,980", 0, 20), frag("그릭요거트 1KG 1 7,980", 0, 70), frag("합계 15,960", 0, 120))
+        val two = ReceiptMatcher.match(listOf(rows), listOf(yogurt.copy(quantity = 2))).lines.single()
+        assertTrue(two.matched)
+        assertEquals(2, two.recognizedQuantity)
+        assertEquals(15_960, two.recognizedAmount)
+
+        val three = ReceiptMatcher.match(listOf(rows), listOf(yogurt.copy(quantity = 3))).lines.single()
+        assertFalse("세 개 주문이면 두 줄을 더해도 모자란다", three.matched)
+        assertEquals(2, three.recognizedQuantity)
+    }
+
     @Test fun `합계 줄이 없으면 합계는 null`() {
         val m = ReceiptMatcher.match(listOf(page1), listOf(eggs, yogurt))
         assertNull(m.recognizedTotal)

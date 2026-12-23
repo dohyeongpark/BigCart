@@ -84,7 +84,8 @@ object ReceiptMatcher {
         pairs.forEach { (i, c, _) -> if (i !in itemToCand && c !in usedCand) { itemToCand[i] = c; usedCand += c } }
 
         val lines = items.mapIndexed { i, item ->
-            val cand = itemToCand[i]?.let { candidates[it] }
+            val first = itemToCand[i]?.let { candidates[it] }
+            val cand = first?.let { mergeSplitLines(it, item.quantity, candidates, usedCand) }
             MatchedLine(
                 orderItemId = item.orderItemId, name = item.name, quantity = item.quantity, orderAmount = item.orderAmount,
                 found = cand != null,
@@ -96,6 +97,23 @@ object ReceiptMatcher {
         }
 
         return ReceiptMatch(lines, receipt.total, receipt.takeIf { rowsByPhoto.any { it.isNotEmpty() } })
+    }
+
+    /**
+     * 같은 상품을 한 개씩 따로 계산하면 영수증에 같은 이름이 여러 줄 찍힌다.
+     * 주문 수량에 모자란 만큼만 아직 안 쓴 같은 이름의 줄을 더해, 다 샀는데 부족하다고 알리지 않게 한다.
+     */
+    private fun mergeSplitLines(first: ReceiptItem, ordered: Int, candidates: List<ReceiptItem>, used: MutableSet<Int>): ReceiptItem {
+        var quantity = first.quantity ?: return first
+        var amount = first.amount
+        candidates.forEachIndexed { c, other ->
+            val more = other.quantity ?: return@forEachIndexed
+            if (quantity >= ordered || c in used || normalize(other.name) != normalize(first.name)) return@forEachIndexed
+            used += c
+            quantity += more
+            amount += other.amount
+        }
+        return first.copy(quantity = quantity, amount = amount)
     }
 
     /**

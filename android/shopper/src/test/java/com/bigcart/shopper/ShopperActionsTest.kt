@@ -332,6 +332,44 @@ class ShopperActionsTest {
         assertNull(stored.receiptMatchCount)
     }
 
+    /** 1024 의 요거트(2)만 [quantity] 개 주문한 것으로 바꾼 서버. */
+    private class YogurtOrdered(private val delegate: FakeShopperRepository, private val quantity: Int) : ShopperRepository by delegate {
+        override suspend fun getOrder(orderId: Long) = delegate.getOrder(orderId).map { o ->
+            o.copy(items = o.items.map { if (it.orderItemId == 2L) it.copy(quantity = quantity, status = ItemStatus.PICKED) else it })
+        }
+    }
+
+    private fun TestScope.recognized(quantity: Int): ReceiptViewModel {
+        val vm = receiptVm(1024, server = YogurtOrdered(repo, quantity))
+        advanceUntilIdle()
+        vm.onCaptured(byteArrayOf(1)); vm.onPicked(listOf(byteArrayOf(2))); vm.addSelected()
+        vm.recognize(); advanceUntilIdle()
+        return vm
+    }
+
+    @Test fun `주문은 2개인데 영수증에 1개면 수량 부족으로 표시하고 결제를 막는다`() = runTest(dispatcher) {
+        val check = (recognized(quantity = 2).step.value as ReceiptStep.Result).check
+        val short = check.lines.single { it.short }
+        assertEquals(2L, short.orderItemId)
+        assertEquals(2, short.orderQuantity)
+        assertEquals(1, short.quantity)
+        assertFalse(check.allChecked)
+    }
+
+    @Test fun `수량이 같거나 영수증이 더 많거나 못 찾은 품목은 수량 부족이 아니다`() = runTest(dispatcher) {
+        // 우유는 주문 1개, 영수증 2개라 불일치지만 부족은 아니다.
+        val check = (recognized(quantity = 1).step.value as ReceiptStep.Result).check
+        assertTrue(check.lines.none { it.short })
+
+        // 윗부분만 찍으면 우유를 못 찾는다. 개수를 모르므로 부족으로 보지 않는다.
+        val vm = receiptVm(1024, server = YogurtOrdered(repo, 2))
+        advanceUntilIdle()
+        vm.onCaptured(byteArrayOf(1))
+        vm.recognize(); advanceUntilIdle()
+        vm.skipTotal()
+        assertEquals(listOf(2L), (vm.step.value as ReceiptStep.Result).check.lines.filter { it.short }.map { it.orderItemId })
+    }
+
     @Test fun `영수증 화면의 뒤로 가기는 단계 안에서 먼저 돌아간다`() = runTest(dispatcher) {
         val vm = receiptVm(1024)
         advanceUntilIdle()
