@@ -137,6 +137,10 @@ class SplitDeliveryTest {
         assertEquals("매운라면", shortProductName("매운라면 250 × 12"))
         assertEquals("무가당 그릭요거트", shortProductName("무가당 그릭요거트 400g x 6"))
         assertEquals("3겹 화장지", shortProductName("3겹 화장지 30롤"))
+        // 규격을 이름에 붙여 쓴 상품(서버 카탈로그의 실제 이름)
+        assertEquals("커클랜드 시그니춰 먹는 샘물", shortProductName("커클랜드 시그니춰 먹는 샘물2L x 6 x 6팩"))
+        assertEquals("트레비 탄산수 레몬", shortProductName("트레비 탄산수 레몬 300mlx 30"))
+        assertEquals("피지워터", shortProductName("피지워터 330ml X 24"))
         assertEquals("바나나", shortProductName(" 바나나 "))
         assertEquals("", shortProductName(""))
     }
