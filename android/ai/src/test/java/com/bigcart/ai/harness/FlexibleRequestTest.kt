@@ -64,14 +64,24 @@ class FlexibleRequestTest {
 
     // ---- S23 의 실제 모델에서 찾은 문제(2026-12-23) ----
 
+    @Test fun `상품 목록에 반려동물 상품이 있으면 그 상품만 보여 준다`() = runTest {
+        fun item(id: Long, name: String) = CatalogItem(id = id, name = name, category = "반려동물", price = 20000, popularity = 0, keywords = listOf("간식"), unitDesc = "")
+        val items = ServerCatalog.items + item(9001, "강아지 덴탈껌 1kg") + item(9002, "고양이 참치 간식 60개입")
+        for ((t, name) in listOf("강아지 간식 있어?" to "강아지 덴탈껌 1kg", "고양이 간식 추천해줘" to "고양이 참치 간식 60개입")) {
+            val out = ShoppingAgent(NoModelEngine, items).run(t) as Outcome.Recommended
+            assertEquals(listOf(name), out.candidates.map { it.name })
+        }
+        assertEquals(Outcome.Reply("강아지 사료는 매장 상품에 없어요."), ShoppingAgent(NoModelEngine, items).run("강아지 사료 있어?"))
+    }
+
     @Test fun `반려동물 간식에 사람 음식을 권하지 않는다 - 모델이 있어도`() = runTest {
         val engine = object : LlmEngine {
             override suspend fun isAvailable() = true
             override suspend fun generate(system: String, user: String) = error("모델을 부르면 안 됨")
         }
-        listOf("강아지간식있어?", "고양이 간식 추천해줘", "우리 강아지 줄 거 있어?").forEach {
-            assertEquals(it, Outcome.Reply(ShoppingAgent.MSG_NO_PET), run(it))
-            assertEquals(it, Outcome.Reply(ShoppingAgent.MSG_NO_PET), ShoppingAgent(engine, ServerCatalog.items).run(it))
+        mapOf("강아지간식있어?" to "강아지 간식은", "고양이 간식 추천해줘" to "고양이 간식은", "우리 강아지 줄 거 있어?" to "강아지 용품은").forEach { (it, label) ->
+            assertEquals(it, Outcome.Reply("$label 매장 상품에 없어요."), run(it))
+            assertEquals(it, Outcome.Reply("$label 매장 상품에 없어요."), ShoppingAgent(engine, ServerCatalog.items).run(it))
         }
     }
 

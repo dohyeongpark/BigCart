@@ -88,7 +88,7 @@ class ShoppingPlanner(
         RelatedGoods.knows(w) || ((w.length >= 2 || w in ShoppingDictionary.SINGLE_CHAR_GOODS) && retriever.nameMatches(w).isNotEmpty())
 
     /** 이 단어로 뺄 상품("고기 빼고" 는 이름에 고기가 없는 등심·목심도). */
-    private fun idsOf(word: String): List<Long> =
+    private fun idsOf(word: String): List<Long> = if (AvoidedGoods.isKind(word)) emptyList() else // 넓은 종류는 [AvoidedGoods] 가 뺀다.
         (retriever.exactMatches(word) + RelatedGoods.types[word]?.let(::itemsOf).orEmpty()).map { it.id }
 
     private fun itemsOf(d: ShoppingDictionary.SlotDef) = retriever.searchSlot(d.toSlot(), limit = 50)

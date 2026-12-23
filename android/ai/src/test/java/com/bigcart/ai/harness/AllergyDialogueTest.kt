@@ -220,7 +220,7 @@ class AllergyDialogueTest {
     }
 
     @Test fun `반려동물과 음식이 아닌 알레르기`() = runTest {
-        assertEquals(ShoppingAgent.MSG_NO_PET, agent().say("강아지가 알러지 있는데 간식 추천해줘"))
+        assertEquals("강아지 간식은 매장 상품에 없어요.", agent().say("강아지가 알러지 있는데 간식 추천해줘"))
         assertEquals(ShoppingAgent.MSG_ASK_FOOD_ALLERGY, agent().say("꽃가루 알레르기 있어요"))
     }
 

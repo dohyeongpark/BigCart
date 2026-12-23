@@ -41,6 +41,9 @@ class ShoppingAgent(
     private var lastBatch: Set<Long> = emptySet()
     /** 고객이 말한 알레르기. 대화를 새로 시작할 때까지 모든 추천에 지킨다. */
     private var allergens: Set<String> = emptySet()
+    /** "고기는 빼고" 처럼 피한다고 한 종류. 다시 찾거나 새 대화를 시작할 때까지 기억한다. */
+    private var avoided = AvoidedGoods.Said()
+    private val avoidedIds: Set<Long> get() = if (avoided.avoided.isEmpty()) emptySet() else catalog.filter { AvoidedGoods.isAvoided(it, avoided) }.map { it.id }.toSet()
     /** 이 상품 낱말이 고객이 말한 알레르기 재료인지. */
     internal fun avoids(word: String): Boolean = AllergyGuard.isAllergen(word, allergens)
     /** 무엇에 알레르기가 있는지 되물은 상태. [request] 는 답을 들은 뒤 이어서 할 부탁, [tries] 는 되물은 횟수. */
@@ -95,6 +98,7 @@ class ShoppingAgent(
         shownIds.clear()
         lastBatch = emptySet()
         allergens = emptySet()
+        avoided = AvoidedGoods.Said()
         allergyQuestion = null
         allergyNoticed = false
         askedBack = false
@@ -113,11 +117,11 @@ class ShoppingAgent(
         return outcome
     }
 
-    /** 알레르기 대화와 반려동물 간식은 틀리면 위험해서 모델에 맡기지 않고 앱이 읽는다. 나머지는 [respond]. */
+    /** 반려동물 상품은 상품 목록만 보고 답하고, 나머지는 [respond]. 모델이 없으면 알레르기 대화를 앱이 이어 간다. */
     private suspend fun respondSafely(request: String): Outcome {
         (guard.check(request, allowWithoutSignal = true) as? InputGuard.Result.Rejected)?.let { return Outcome.Rejected(it.reason.message) }
-        // 매장에 반려동물용 상품이 없다. 사람 간식(초콜릿, 견과류)을 권하면 위험해서 모델에 맡기지 않는다.
-        if (PET.containsMatchIn(request) || PET_ALLERGY.containsMatchIn(request) && AllergyGuard.mentions(request)) return Outcome.Reply(MSG_NO_PET)
+        avoided = AvoidedGoods.merge(avoided, AvoidedGoods.read(request))
+        if (PET.containsMatchIn(request) || PET_ALLERGY.containsMatchIn(request) && AllergyGuard.mentions(request)) return petGoods(request)
         // 모델이 있으면 모델이 앞 대화를 읽고 되물을지 정한다. 없을 때만 앱이 정해 둔 질문으로 이어 간다.
         val outcome = (if (engine.isAvailable()) null else talkAllergy(request)) ?: respond(request)
         return if (outcome is Outcome.Recommended && HEALTH.containsMatchIn(request)) outcome.copy(notices = listOf(NOTICE_HEALTH) + outcome.notices) else outcome
@@ -176,6 +180,26 @@ class ShoppingAgent(
     private fun askAllergy(message: String, request: String?, waiting: AllergyQuestion?): Outcome {
         allergyQuestion = AllergyQuestion(request, (waiting?.tries ?: 0) + 1)
         return Outcome.Reply(message)
+    }
+
+    /** "강아지 간식 있어?": 상품 목록에 있으면 보여 주고, 없으면 없다고 답한다. 사람 간식을 대신 권하지 않는다. */
+    private fun petGoods(request: String): Outcome {
+        val cat = CAT.containsMatchIn(request)
+        val goods = PET_GOODS.find(request)?.value
+        val label = "${if (cat) "고양이" else if (DOG.containsMatchIn(request)) "강아지" else "반려동물"} ${goods ?: "용품"}"
+        val items = catalog.filter { item ->
+            val text = (listOf(item.name, item.category) + item.keywords).joinToString(" ")
+            val forCat = CAT_ITEM.containsMatchIn(text)
+            val forDog = DOG_ITEM.containsMatchIn(text)
+            val fits = if (cat) forCat || PET_ITEM.containsMatchIn(text) && !forDog else forDog || PET_ITEM.containsMatchIn(text) && !forCat
+            fits && (goods == null || goods == "용품" || goods in text || goods == "간식" && PET_SNACK.containsMatchIn(text))
+        }.filter { it.id !in riskyIds }
+        if (items.isEmpty()) return Outcome.Reply("${KoreanText.topic(label)} 매장 상품에 없어요.")
+        val plan = Plan(Kind.DIRECT, null, listOf(Slot(label, SlotOrigin.USER, weight = 10)))
+        val pools = listOf(SlotPool(plan.slots.single(), items))
+        shownIds.clear()
+        val picks = RuleBasedRecommender.pick(pools, sessionConstraints.budget, VISIBLE_COUNT, catalog = catalogById, reasonOf = { reason(plan, it) })
+        return finish(plan, sessionConstraints, pools, picks, RecommendationSource.RULE_BASED, message = null, answer = "${KoreanText.topic(label)} 매장에 있어요.")
     }
 
     private fun isFoodWord(w: String) = RelatedGoods.knows(w) || w in ShoppingDictionary.COMMON_GOODS || w in ShoppingDictionary.substitutes || w in FOODS
@@ -276,6 +300,7 @@ class ShoppingAgent(
     /** 앞 대화가 길어져 잘려도 모델이 알고 있어야 하는 것. */
     private fun memory(known: Set<String>): String? = listOfNotNull(
         known.takeIf { it.isNotEmpty() }?.let { "알레르기 ${it.joinToString(", ")}" },
+        avoided.avoided.takeIf { it.isNotEmpty() }?.let { "빼기로 한 것 ${it.joinToString(", ")}" },
         sessionConstraints.budget?.let { "예산 ${it}원" },
         sessionConstraints.people?.let { "${it}명" },
         sessionConstraints.days?.let { "${it}일" },
@@ -321,8 +346,10 @@ class ShoppingAgent(
     }
     private var askingBack = false
 
-    private suspend fun recommendFor(u: Understanding, guarded: InputGuard.Result.Accepted, rule: Plan): Outcome {
+    private suspend fun recommendFor(read: Understanding, guarded: InputGuard.Result.Accepted, rule: Plan): Outcome {
         val text = guarded.text
+        val reversed = AvoidedGoods.wanted(text).filter { it in read.not }
+        val u = if (reversed.isEmpty()) read else read.copy(find = read.find + reversed, not = read.not - reversed.toSet())
         val previous = lastPlan
         // 고객이 추천해 달라고 한 상품이 매장에 없는데 모델이 비슷한 상품만 적었으면, 없다는 안내를 위해 그 상품도 넣는다.
         val asked = if (ASK_CUE.containsMatchIn(text)) rule.substituted.map { it.first }.filter { it !in u.not && !AllergyGuard.isAllergen(it, allergens) } else emptyList()
@@ -360,8 +387,18 @@ class ShoppingAgent(
         val owned = if (previous == null) emptyList() else {
             OWNED.findAll(text).map { it.groupValues[1] }.filter { w -> previous.slots.any { it.label == w || w in it.queries } }.toList()
         }
-        val not = (u.not.filter { it !in u.find } + owned).distinct()
-        val plan = base.copy(excludeIds = base.excludeIds + rule.excludeIds + planner.idsToExclude(not, text))
+        // "고기는 빼고" 를 모델이 앞에서 추천한 상품 이름으로 적으면 고기가 아닌 상품(야채모둠)까지 빠진다. 앱이 읽은 종류를 쓴다.
+        // 앱이 모르는 말투("고기를 못 드셔서")는 모델이 읽은 것을 쓴다.
+        val byModel = AvoidedGoods.fromModel(u.not.filter { it !in u.find }, text)
+        avoided = AvoidedGoods.merge(avoided, byModel)
+        val said = AvoidedGoods.read(text).avoided + byModel.avoided
+        val fromModel = u.not.filter { it !in u.find && (said.isEmpty() || KoreanText.compact(it) in KoreanText.compact(text)) }
+        val not = (fromModel.filterNot(AvoidedGoods::isKind) + avoided.avoided + owned).distinct()
+        val plan = base.copy(excludeIds = base.excludeIds + rule.excludeIds + planner.idsToExclude(not.filter { it !in avoided.avoided }, text))
+        // "남편이 고기를 안 좋아해" 처럼 피할 것만 말하고 찾는 것은 아직 말하지 않았다.
+        if (said.isNotEmpty() && previous == null && u.find.isEmpty() && !ASK_CUE.containsMatchIn(text) && retrieve(plan, Constraints(), plan.excludeIds, cheaper = false).isEmpty()) {
+            return askBack("네, ${KoreanText.topic(said.joinToString(", "))} 빼고 찾아 드릴게요. 어떤 걸 찾으세요?")
+        }
         val cheaper = u.intent == Intent.CHEAPER
         val more = u.intent == Intent.MORE || (keepsPrevious && !cheaper)
         var constraints = sessionConstraints.mergedWith(guarded.constraints)
@@ -516,6 +553,9 @@ class ShoppingAgent(
                 return Outcome.Reply(AllergyGuard.allRemoved(allergens))
             }
             lastPlan = plan.copy(missing = emptyList(), substituted = emptyList())
+            if (!more && plan.slots.isNotEmpty() && avoided.avoided.isNotEmpty() && plan.missing.isEmpty()) {
+                return Outcome.Reply("${avoided.avoided.joinToString(", ")} 종류를 빼면 남는 상품이 없어요. 다른 종류로 찾아 드릴까요?")
+            }
             return Outcome.Recommended(
                 candidates = emptyList(), source = RecommendationSource.RULE_BASED, constraints = constraints,
                 dropped = emptyList(), notices = if (more) emptyList() else notices(plan, hasItems = false),
@@ -677,8 +717,9 @@ class ShoppingAgent(
         // 예산 감안: 슬롯이 여럿이면 한 상품이 예산의 60% 를 넘지 않게(15만원에 9만원짜리 갈비 방지).
         val maxPrice = c.budget?.let { if (plan.slots.size >= 2) it * 6 / 10 else it }
         val used = HashSet<Long>()
+        val avoidedNow = avoidedIds
         return plan.slots.mapNotNull { slot ->
-            var items = retriever.searchSlot(slot, plan.context, maxPrice, exclude + used + risky, POOL_SIZE)
+            var items = retriever.searchSlot(slot, plan.context, maxPrice, exclude + used + risky + avoidedNow, POOL_SIZE)
             if (cheaper) items = items.sortedBy { it.price }
             used += items.map { it.id }
             if (items.isEmpty()) null else SlotPool(slot, items)
@@ -765,7 +806,6 @@ class ShoppingAgent(
         const val MSG_CHAT = "네, 말씀해 주세요. 드시고 싶은 음식이나 필요한 상황을 알려 주시면 상품을 찾아볼게요."
         const val MSG_ASK_BACK = "어떤 상품이 필요하세요? 누가 언제 드실지 말씀해 주시면 거기에 맞춰 골라 드릴게요."
         const val MSG_ASK_AGAIN = "제가 잘 못 알아들었어요. '라면', '아이 간식', '집들이 음식'처럼 말씀해 주시겠어요?"
-        const val MSG_NO_PET = "반려동물용 상품은 매장 상품에 없어요. 사람이 먹는 음식은 반려동물에게 해로울 수 있어서 추천하지 않아요."
         const val NOTICE_HEALTH = "드셔도 괜찮은지는 제가 확인할 수 없어요. 포장 표시를 보시고, 걱정되면 의사나 약사에게 확인해 주세요"
         const val MSG_HELLO = "안녕하세요! 드시고 싶은 음식이나 필요한 상품을 말씀해 주시면 매장 상품에서 골라 드릴게요."
         const val MSG_THANKS = "도움이 되었다니 기뻐요. 더 필요한 상품이 있으면 말씀해 주세요."
@@ -785,6 +825,14 @@ class ShoppingAgent(
         private val NOT_SURE = Regex("""모르|몰라|기억\s*(이|안)|글쎄""")
         private val RECALL = Regex("""기억|뭐였|뭐라고|말했""")
         private val MORE_ALLERGY = Regex("""다른|또|하나\s*더|[지기쥐]도\s*있""")
+        private val CAT = Regex("""고양이|반려묘|냥이""")
+        private val DOG = Regex("""강아지|반려견|애견|댕댕이""")
+        private val PET_GOODS = Regex("""간식|사료|껌|장난감|용품""")
+        /** 상품 이름·분류·태그에서 반려동물용인지 보는 말. */
+        private val CAT_ITEM = Regex("""고양이|반려묘|애묘|(?<![가-힣])캣""")
+        private val DOG_ITEM = Regex("""강아지|반려견|애견""")
+        private val PET_ITEM = Regex("""반려동물|펫푸드|사료""")
+        private val PET_SNACK = Regex("""껌|져키|저키|육포|트릿|덴탈""")
         private val PET_ALLERGY = Regex("""(강아지|고양이|반려견|반려묘|댕댕이|냥이)(가|한테|는|도)\s""")
         /** 매장이나 사전에 없지만 알레르기 재료로 흔히 말하는 것. */
         private val FOODS = setOf("망고", "바나나", "사과", "키위", "참외", "수박", "파인애플", "아보카도", "딸기", "포도", "마늘", "양파", "버섯", "감자", "옥수수", "쌀", "꿀", "번데기", "카페인", "초콜릿")
