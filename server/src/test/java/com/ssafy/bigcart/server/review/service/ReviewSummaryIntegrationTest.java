@@ -23,7 +23,7 @@ import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /**
- * A02 후기 요약 통합 테스트 (실제 MySQL, 가짜 요약 클라이언트). 실제 GMS 는 부르지 않는다.
+ * A02 후기 요약 통합 테스트 (실제 MySQL, 가짜 요약 클라이언트). 실제 AI API 는 부르지 않는다.
  * 테스트마다 상품을 새로 만들어 서로 영향을 주지 않게 한다.
  */
 @SpringBootTest

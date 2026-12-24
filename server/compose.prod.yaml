@@ -44,10 +44,11 @@ services:
       # FCM 서비스 계정 키(JSON) 의 컨테이너 안 경로. 비어 있으면 알림함에만 저장하고 FCM 은 보내지 않는다.
       # 키 파일은 /srv/bigcart/secrets/ 에 두고 아래 secrets 볼륨으로 읽기 전용 마운트한다.
       BIGCART_FCM_CREDENTIALS: ${BIGCART_FCM_CREDENTIALS:-}
-      # A02 후기 요약용 SSAFY GMS 키. 비어 있으면 요약 카드를 숨긴다.
-      GMS_API_KEY: ${GMS_API_KEY:-}
-      # (선택) 요약 모델. 비워 두면 gpt-5.4-nano
-      GMS_MODEL: ${GMS_MODEL:-gpt-5.4-nano}
+      # A02 후기 요약용 AI API 키(OpenAI 호환). 비어 있으면 요약 카드를 숨긴다.
+      AI_API_KEY: ${AI_API_KEY:-}
+      # (선택) 호출 주소와 요약 모델. 비워 두면 OpenAI 주소와 gpt-5.4-nano
+      AI_API_URL: ${AI_API_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
       # 비밀번호 재설정 인증번호 메일(Gmail 계정, Gmail 앱 비밀번호). 비어 있으면 메일 대신 서버 로그에 남긴다.
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}

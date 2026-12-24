@@ -18,15 +18,18 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * SSAFY GMS(OpenAI 호환 Chat Completions 게이트웨이)를 REST 로 직접 부른다(새 의존성 없이 Spring RestClient).
+ * OpenAI 호환 Chat Completions API 를 REST 로 직접 부른다(새 의존성 없이 Spring RestClient).
+ * 주소·키·모델은 서버 설정(AI_API_URL, AI_API_KEY, AI_MODEL)으로 정하므로, 같은 형식을 받는 서비스면 코드를 고치지 않고 바꿔 쓴다.
  * API 키는 서버 설정에만 둔다. 키가 비어 있으면 호출하지 않고 실패로 본다.
  */
 @Component
-public class GmsReviewSummaryClient implements ReviewSummaryClient {
+public class ChatCompletionsReviewSummaryClient implements ReviewSummaryClient {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** GMS_MODEL 이 없거나 빈 값이면 쓰는 모델. */
+    /** AI_MODEL 이 없거나 빈 값이면 쓰는 모델. */
     static final String DEFAULT_MODEL = "gpt-5.4-nano";
+    /** AI_API_URL 이 없거나 빈 값이면 쓰는 주소(OpenAI). */
+    static final String DEFAULT_URL = "https://api.openai.com/v1/chat/completions";
     /**
      * 문장 중간에 "~요"로 끝난 문장이 또 있는지(두 문장을 붙였는지). "필요", "중요"처럼 낱말 안의 "요"는 빼고,
      * 세미콜론·줄바꿈도 함께 잡는다. 시드 후기 요약 200여 개로 확인한 규칙이다.
@@ -38,15 +41,15 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
     private final String url;
     private final RestClient restClient;
 
-    public GmsReviewSummaryClient(
-            @Value("${bigcart.gms.api-key:}") String apiKey,
-            @Value("${bigcart.gms.model:" + DEFAULT_MODEL + "}") String model,
-            @Value("${bigcart.gms.url:https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions}") String url,
-            @Value("${bigcart.gms.timeout:PT10S}") Duration timeout) {
+    public ChatCompletionsReviewSummaryClient(
+            @Value("${bigcart.ai.api-key:}") String apiKey,
+            @Value("${bigcart.ai.model:}") String model,
+            @Value("${bigcart.ai.url:}") String url,
+            @Value("${bigcart.ai.timeout:PT10S}") Duration timeout) {
         this.apiKey = apiKey;
-        // GMS_MODEL= 처럼 빈 값으로 들어와도 기본 모델을 쓴다(빈 모델 이름은 GMS 가 거절한다).
+        // AI_MODEL= 이나 AI_API_URL= 처럼 빈 값으로 들어와도 기본값을 쓴다(compose 는 안 넣은 값을 빈 문자열로 넘긴다).
         this.model = model == null || model.isBlank() ? DEFAULT_MODEL : model;
-        this.url = url;
+        this.url = url == null || url.isBlank() ? DEFAULT_URL : url;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(timeout).build());
         factory.setReadTimeout(timeout);
@@ -56,7 +59,7 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
     @Override
     public GeneratedSummaryDto summarize(String productName, List<ReviewInputDto> reviews) {
         if (apiKey == null || apiKey.isBlank()) {
-            throw new ReviewSummaryException("GMS API 키(bigcart.gms.api-key)가 없습니다");
+            throw new ReviewSummaryException("AI API 키(bigcart.ai.api-key)가 없습니다");
         }
         try {
             String response = restClient.post()
@@ -69,13 +72,17 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
             return parse(response);
         } catch (RestClientException e) {
             // 키가 로그에 남지 않도록 메시지에 요청 내용을 넣지 않는다.
-            throw new ReviewSummaryException("GMS 호출 실패: " + e.getClass().getSimpleName(), e);
+            throw new ReviewSummaryException("AI API 호출 실패: " + e.getClass().getSimpleName(), e);
         }
     }
 
     @Override
     public String modelName() {
         return model;
+    }
+
+    String url() {
+        return url;
     }
 
     /**
@@ -107,13 +114,13 @@ public class GmsReviewSummaryClient implements ReviewSummaryClient {
             JsonNode content = JSON.readTree(responseBody == null ? "" : responseBody)
                     .path("choices").path(0).path("message").path("content");
             if (!content.isString()) {
-                throw new ReviewSummaryException("GMS 응답에 요약 텍스트가 없습니다");
+                throw new ReviewSummaryException("AI 응답에 요약 텍스트가 없습니다");
             }
             JsonNode summary = JSON.readTree(content.asString());
             return new GeneratedSummaryDto(
                     line(summary, "feature") + "\n" + line(summary, "goodToKnow"), line(summary, "recommendedFor"));
         } catch (JacksonException e) {
-            throw new ReviewSummaryException("GMS 응답 JSON 파싱 실패", e);
+            throw new ReviewSummaryException("AI 응답 JSON 파싱 실패", e);
         }
     }
 
