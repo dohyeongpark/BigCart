@@ -1,0 +1,81 @@
+# 서버 테스트와 자동 배포: master 에 server/ 변경이 올라오면 테스트를 돌리고, 통과해야만 GCP VM 에 배포한다.
+# PR 에서 server/ 가 바뀌면 테스트만 돈다(배포는 안 함). Actions 화면의 Run workflow 로 직접 실행할 수도 있다.
+#
+# 테스트는 GitHub 의 러너에서 돌고, 배포는 그 러너가 VM 에 SSH 로 들어가 server/deploy.sh 를 실행한다.
+# 공개 저장소라서 VM 에 러너를 설치하지 않는다(밖에서 보낸 PR 이 운영 서버에서 코드를 실행할 수 있다).
+# 준비(SSH 키, Secrets, DEPLOY_ENABLED)는 docs/BigCart 서버 배포.md 6장에 있다. 운영 비밀 값은 VM 의 /srv/bigcart/.env 에 둔다.
+name: server
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - server/**
+      - .github/workflows/server.yml
+  pull_request:
+    paths:
+      - server/**
+      - .github/workflows/server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test-server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      # Testcontainers 가 러너의 Docker 로 테스트용 MySQL 을 띄운다.
+      - name: 테스트
+        run: ./mvnw -B test
+      - name: 테스트 결과 보관
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: server/target/surefire-reports
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    name: deploy-server
+    needs: test
+    # master 에서만, 저장소 변수 DEPLOY_ENABLED 가 true 일 때만 배포한다. PR 에서는 배포하지 않는다.
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 같은 VM 에 배포가 동시에 두 번 돌지 않게 한다.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: SSH 준비
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # 테스트를 통과한 바로 그 커밋을 VM 의 ~/BigCart 에 받아서 다시 띄운다.
+      - name: VM 에 배포
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd BigCart && git fetch --quiet origin && git checkout --quiet --detach $GITHUB_SHA && bash server/deploy.sh"

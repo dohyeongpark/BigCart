@@ -61,10 +61,11 @@ server/
 | `pom.xml` | Spring Boot 4.2.0 부모, Java 21, 라이브러리 버전 |
 | `src/main/resources/application.properties` | 공통 설정. 비밀 값은 모두 환경 변수로 받는다 |
 | `src/main/resources/application-local.properties` | `local` 프로필: `server/.env` 를 읽어 로컬 MySQL 에 접속, 개발용 헤더 인증을 켠다 |
-| `src/test/resources/config/application.properties` | 테스트에서 GMS·FCM·메일 키를 비워 외부 호출을 막는다 |
+| `src/test/resources/config/application.properties` | 테스트에서 AI API·FCM·메일 키를 비워 외부 호출을 막는다 |
 | `compose.yaml` / `compose.prod.yaml` | 로컬 MySQL / 운영 전체 구성 |
 | `Dockerfile` | 2단계 빌드(Maven → temurin 21 JRE). 이미지 빌드에서는 테스트를 건너뛴다 |
-| `../.gitlab-ci.yml` | master 에 `server/` 변경이 올라오면 VM 에 자동 배포 |
+| `deploy.sh` | VM 에서 운영 구성을 다시 띄우고 응답을 확인한다. 자동 배포가 SSH 로 실행한다 |
+| `../.github/workflows/server.yml` | master 에 `server/` 변경이 올라오면 테스트 후 VM 에 자동 배포(GitHub Actions) |
 
 로컬 실행: `cd server && docker compose up -d` 로 MySQL 을 띄우고 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` (IntelliJ 는 활성 프로필 `local`). 시연 계정은 `docs/BigCart DB 설계.md` 1장.
 
@@ -446,14 +447,15 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
                                                 ├─ 볼륨 uploads → /app/uploads
                                                 └─ /srv/bigcart/secrets → /app/secrets (읽기 전용, FCM 키)
 
-master push (server/ 변경) ─▶ VM 의 GitLab shell runner (태그 bigcart-vm)
+master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너에서 ./mvnw test)
+   ─▶ 통과하면 deploy-server 가 VM 에 SSH ─▶ server/deploy.sh
    ─▶ docker compose -f compose.prod.yaml up -d --build ─▶ /api/catalog 응답 확인 (최대 90초)
 ```
 
 - GCP VM 한 대, 도메인은 `{외부 IP}.sslip.io`. 비밀 값은 VM 의 `/srv/bigcart/.env` 에만 둔다.
 - 서버 컨테이너 메모리 한도 1GB, 힙은 그 75%.
 - Caddy 뒤에 있으므로 `SERVER_FORWARD_HEADERS_STRATEGY=framework` 로 `X-Forwarded-*` 를 믿는다(Swagger 서버 주소가 https 로 나온다).
-- 이미지 빌드와 CI 에서는 테스트를 돌리지 않는다. master 에 올리기 전에 로컬에서 `./mvnw test` 를 돌린다.
+- 이미지 빌드에서는 테스트를 돌리지 않는다. 테스트는 GitHub Actions 의 `test-server` 작업이 돌리고, 통과해야 배포한다.
 - 자세한 절차는 `docs/BigCart 서버 배포.md`.
 
 ---
