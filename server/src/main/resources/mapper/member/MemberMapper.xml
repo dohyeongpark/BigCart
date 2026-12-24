@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.member.mapper.MemberMapper">
+<mapper namespace="com.bigcart.server.member.mapper.MemberMapper">
 
     <sql id="columns">
         id, email, password_hash, name, nickname, profile_image_url, phone, role, stamp_count, fcm_token, created_at
     </sql>
 
-    <select id="findByEmail" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
+    <select id="findByEmail" resultType="com.bigcart.server.member.dto.MemberDto">
         SELECT <include refid="columns"/>
         FROM users
         WHERE email = #{email}
     </select>
 
-    <select id="findById" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
+    <select id="findById" resultType="com.bigcart.server.member.dto.MemberDto">
         SELECT <include refid="columns"/>
         FROM users
         WHERE id = #{id}
     </select>
 
-    <select id="findByIdForUpdate" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
+    <select id="findByIdForUpdate" resultType="com.bigcart.server.member.dto.MemberDto">
         SELECT <include refid="columns"/>
         FROM users
         WHERE id = #{id}
@@ -34,7 +34,7 @@
     </select>
 
     <!-- 가입 때 입력한 그대로(하이픈 포함 가능) 저장하므로 숫자만 남겨 비교한다. -->
-    <select id="findLatestByNameAndPhone" resultType="com.ssafy.bigcart.server.member.dto.MemberDto">
+    <select id="findLatestByNameAndPhone" resultType="com.bigcart.server.member.dto.MemberDto">
         SELECT <include refid="columns"/>
         FROM users
         WHERE name = #{name}

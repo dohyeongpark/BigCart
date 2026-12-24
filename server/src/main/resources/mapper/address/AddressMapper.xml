@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.address.mapper.AddressMapper">
+<mapper namespace="com.bigcart.server.address.mapper.AddressMapper">
 
     <!-- record 는 생성자 인자 순서대로 채운다 -->
-    <resultMap id="addressMap" type="com.ssafy.bigcart.server.address.dto.AddressDto">
+    <resultMap id="addressMap" type="com.bigcart.server.address.dto.AddressDto">
         <constructor>
             <arg column="id" javaType="_long"/>
             <arg column="label" javaType="String"/>

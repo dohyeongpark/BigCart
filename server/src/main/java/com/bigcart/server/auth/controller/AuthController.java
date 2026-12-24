@@ -1,0 +1,104 @@
+package com.bigcart.server.auth.controller;
+
+import com.bigcart.server.auth.dto.DuplicateCheckResponseDto;
+import com.bigcart.server.auth.dto.FindEmailRequestDto;
+import com.bigcart.server.auth.dto.FindEmailResponseDto;
+import com.bigcart.server.auth.dto.LoginRequestDto;
+import com.bigcart.server.auth.dto.LoginResponseDto;
+import com.bigcart.server.auth.dto.PasswordResetCodeRequestDto;
+import com.bigcart.server.auth.dto.PasswordResetCodeResponseDto;
+import com.bigcart.server.auth.dto.PasswordResetRequestDto;
+import com.bigcart.server.auth.dto.PasswordResetVerifyRequestDto;
+import com.bigcart.server.auth.dto.PasswordResetVerifyResponseDto;
+import com.bigcart.server.auth.dto.SignupRequestDto;
+import com.bigcart.server.auth.service.AuthService;
+import com.bigcart.server.global.auth.AuthUser;
+import com.bigcart.server.global.auth.LoginUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "Auth", description = "회원가입·로그인·아이디 찾기·비밀번호 재설정 (F02~F05)")
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @Operation(summary = "회원가입 (F02)",
+            description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED, 다른 회원이 쓰는 닉네임이면 409 NICKNAME_DUPLICATED, "
+                    + "닉네임에 비속어가 있으면 400 NICKNAME_NOT_ALLOWED.")
+    @PostMapping("/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void signup(@Valid @RequestBody SignupRequestDto request) {
+        authService.signup(request);
+    }
+
+    @Operation(summary = "이메일 중복 확인 (F03)")
+    @GetMapping("/email-check")
+    public DuplicateCheckResponseDto checkEmail(@RequestParam String email) {
+        return new DuplicateCheckResponseDto(authService.isEmailAvailable(email));
+    }
+
+    @Operation(summary = "닉네임 확인(글자 수·비속어·중복)",
+            description = "가입이나 변경 전에 부른다. 앞뒤 공백을 뺀 2~20자가 아니면 400 INVALID_INPUT, "
+                    + "비속어가 있으면 400 NICKNAME_NOT_ALLOWED, 이미 쓰는 닉네임이면 available 이 false.")
+    @GetMapping("/nickname-check")
+    public DuplicateCheckResponseDto checkNickname(@RequestParam String nickname) {
+        return new DuplicateCheckResponseDto(authService.isNicknameAvailable(nickname));
+    }
+
+    @Operation(summary = "로그인 (F04)", description = "JWT 와 role 을 준다. 틀리면 401 INVALID_CREDENTIALS.")
+    @PostMapping("/login")
+    public LoginResponseDto login(@Valid @RequestBody LoginRequestDto request) {
+        return authService.login(request);
+    }
+
+    @Operation(summary = "로그아웃 (F05)", description = "서버에 저장된 FCM 토큰을 지운다. 앱은 저장한 JWT 를 지운다.")
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@LoginUser AuthUser user) {
+        authService.logout(user.id());
+    }
+
+    @Operation(summary = "아이디 찾기", description = "이름과 휴대폰 번호로 가린 이메일과 가입일을 준다. 없으면 404 MEMBER_NOT_FOUND.")
+    @PostMapping("/find-email")
+    public FindEmailResponseDto findEmail(@Valid @RequestBody FindEmailRequestDto request) {
+        return authService.findEmail(request);
+    }
+
+    @Operation(summary = "비밀번호 재설정 인증번호 받기",
+            description = "이메일과 이름이 맞으면 6자리 인증번호(3분)를 메일로 보낸다. 맞지 않으면 404 MEMBER_NOT_FOUND.")
+    @PostMapping("/password-reset/code")
+    public PasswordResetCodeResponseDto sendPasswordResetCode(@Valid @RequestBody PasswordResetCodeRequestDto request) {
+        return authService.sendPasswordResetCode(request);
+    }
+
+    @Operation(summary = "비밀번호 재설정 인증번호 확인",
+            description = "맞으면 재설정 토큰(10분, 1회)을 준다. 틀리면 400 INVALID_VERIFICATION_CODE, "
+                    + "시간이 지났거나 5번 틀렸으면 400 VERIFICATION_CODE_EXPIRED.")
+    @PostMapping("/password-reset/verify")
+    public PasswordResetVerifyResponseDto verifyPasswordResetCode(
+            @Valid @RequestBody PasswordResetVerifyRequestDto request) {
+        return authService.verifyPasswordResetCode(request);
+    }
+
+    @Operation(summary = "새 비밀번호로 변경", description = "재설정 토큰이 없거나 만료됐으면 400 VERIFICATION_CODE_EXPIRED.")
+    @PostMapping("/password-reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody PasswordResetRequestDto request) {
+        authService.resetPassword(request);
+    }
+}

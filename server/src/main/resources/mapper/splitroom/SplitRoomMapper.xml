@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.splitroom.mapper.SplitRoomMapper">
+<mapper namespace="com.bigcart.server.splitroom.mapper.SplitRoomMapper">
 
     <!-- record 는 생성자 인자 순서대로 채운다 -->
-    <resultMap id="productMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitProductRowDto">
+    <resultMap id="productMap" type="com.bigcart.server.splitroom.dto.SplitProductRowDto">
         <constructor>
             <arg column="id" javaType="_long"/>
             <arg column="name" javaType="String"/>
@@ -14,7 +14,7 @@
         </constructor>
     </resultMap>
 
-    <resultMap id="roomProductMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitRoomProductRowDto">
+    <resultMap id="roomProductMap" type="com.bigcart.server.splitroom.dto.SplitRoomProductRowDto">
         <constructor>
             <arg column="split_room_id" javaType="_long"/>
             <arg column="product_id" javaType="_long"/>
@@ -29,14 +29,14 @@
         </constructor>
     </resultMap>
 
-    <resultMap id="orderMap" type="com.ssafy.bigcart.server.splitroom.dto.SplitOrderRowDto">
+    <resultMap id="orderMap" type="com.bigcart.server.splitroom.dto.SplitOrderRowDto">
         <constructor>
             <arg column="id" javaType="_long"/>
             <arg column="customer_id" javaType="_long"/>
         </constructor>
     </resultMap>
 
-    <resultMap id="priceMap" type="com.ssafy.bigcart.server.order.domain.PriceQuote">
+    <resultMap id="priceMap" type="com.bigcart.server.order.domain.PriceQuote">
         <constructor>
             <arg column="item_amount" javaType="_int"/>
             <arg column="fee" javaType="_int"/>
@@ -48,7 +48,7 @@
         </constructor>
     </resultMap>
 
-    <select id="lockRoom" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomRowDto">
+    <select id="lockRoom" resultType="com.bigcart.server.splitroom.dto.SplitRoomRowDto">
         SELECT id, store_id, host_id, title, status, delivery_date, closes_at
           FROM split_room
          WHERE id = #{roomId}
@@ -95,7 +95,7 @@
           LEFT JOIN orders o ON o.split_room_id = r.id AND o.status != 'CANCELED'
     </sql>
 
-    <select id="selectRooms" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
+    <select id="selectRooms" resultType="com.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
         <include refid="roomSelect"/>
          WHERE (r.status = 'OPEN' AND r.closes_at > #{now})
             OR (r.status = 'FULL' AND r.delivery_date >= DATE(#{now}))
@@ -103,7 +103,7 @@
          ORDER BY r.status = 'FULL', r.id DESC
     </select>
 
-    <select id="selectRoom" resultType="com.ssafy.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
+    <select id="selectRoom" resultType="com.bigcart.server.splitroom.dto.SplitRoomViewRowDto">
         <include refid="roomSelect"/>
          WHERE r.id = #{roomId}
          GROUP BY r.id

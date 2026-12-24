@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.review.mapper.ReviewMapper">
+<mapper namespace="com.bigcart.server.review.mapper.ReviewMapper">
 
     <!-- record 는 생성자 인자 순서대로 채운다. 기본형은 MyBatis 별칭 _long, _int 로 적는다 -->
-    <resultMap id="rowMap" type="com.ssafy.bigcart.server.review.dto.ReviewRowDto">
+    <resultMap id="rowMap" type="com.bigcart.server.review.dto.ReviewRowDto">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="user_id" javaType="_long"/>
@@ -16,11 +16,11 @@
         </constructor>
     </resultMap>
 
-    <resultMap id="targetMap" type="com.ssafy.bigcart.server.review.dto.ReviewTargetRowDto">
+    <resultMap id="targetMap" type="com.bigcart.server.review.dto.ReviewTargetRowDto">
         <constructor>
             <arg column="product_id" javaType="_long"/>
-            <arg column="order_status" javaType="com.ssafy.bigcart.server.order.domain.OrderStatus"/>
-            <arg column="item_status" javaType="com.ssafy.bigcart.server.order.domain.OrderItemStatus"/>
+            <arg column="order_status" javaType="com.bigcart.server.order.domain.OrderStatus"/>
+            <arg column="item_status" javaType="com.bigcart.server.order.domain.OrderItemStatus"/>
         </constructor>
     </resultMap>
 
@@ -31,7 +31,7 @@
 
     <!-- 상품 상세의 최신 후기와 같은 모양이라 ProductMapper 의 reviewMap 을 쓴다.
          ORDER BY 는 ReviewSort 가 가진 절만 들어간다 (사용자 입력이 아니다) -->
-    <select id="selectPage" resultMap="com.ssafy.bigcart.server.product.mapper.ProductMapper.reviewMap">
+    <select id="selectPage" resultMap="com.bigcart.server.product.mapper.ProductMapper.reviewMap">
         SELECT r.id, u.nickname AS author_nickname, u.name AS author_name,
                u.profile_image_url AS author_profile_image_url, r.rating, r.content, r.created_at
           FROM review r

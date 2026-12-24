@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.notification.mapper.NotificationMapper">
+<mapper namespace="com.bigcart.server.notification.mapper.NotificationMapper">
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO notification (user_id, type, title, body, order_id)
         VALUES (#{userId}, #{type}, #{title}, #{body}, #{orderId})
     </insert>
 
-    <select id="findByUserId" resultType="com.ssafy.bigcart.server.notification.dto.NotificationDto">
+    <select id="findByUserId" resultType="com.bigcart.server.notification.dto.NotificationDto">
         SELECT id, user_id, type, title, body, order_id, created_at, read_at
         FROM notification
         WHERE user_id = #{userId}
@@ -31,7 +31,7 @@
         SELECT fcm_token FROM users WHERE id = #{userId}
     </select>
 
-    <select id="findCustomerDevices" resultType="com.ssafy.bigcart.server.notification.dto.PushDeviceDto">
+    <select id="findCustomerDevices" resultType="com.bigcart.server.notification.dto.PushDeviceDto">
         SELECT id AS user_id, fcm_token FROM users WHERE role = 'CUSTOMER' AND fcm_token IS NOT NULL ORDER BY id
     </select>
 

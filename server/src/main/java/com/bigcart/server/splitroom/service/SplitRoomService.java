@@ -1,0 +1,51 @@
+package com.bigcart.server.splitroom.service;
+
+import com.bigcart.server.global.auth.AuthUser;
+import com.bigcart.server.order.dto.CreateOrderResponseDto;
+import com.bigcart.server.splitroom.dto.CreateSplitRoomRequestDto;
+import com.bigcart.server.splitroom.dto.JoinSplitRoomRequestDto;
+import com.bigcart.server.splitroom.dto.SplitItemRequestDto;
+import com.bigcart.server.splitroom.dto.SplitProductDto;
+import com.bigcart.server.splitroom.dto.SplitQuoteRequestDto;
+import com.bigcart.server.splitroom.dto.SplitQuoteResponseDto;
+import com.bigcart.server.splitroom.dto.SplitRoomDto;
+import java.util.List;
+
+/**
+ * 소분 구매 방. autoCancel 을 뺀 모든 메서드는 고객(CUSTOMER)만 부를 수 있다.
+ * 없는 방이면 NOT_FOUND, 모집이 끝난 방을 바꾸거나 금액을 물으면 SPLIT_ROOM_CLOSED.
+ */
+public interface SplitRoomService {
+
+    List<SplitProductDto> getProducts(AuthUser user);
+
+    /** 모집 중인 방, 다 찬 방 순서로 각각 최신순. */
+    List<SplitRoomDto> getRooms(AuthUser user);
+
+    /** 닫힌 방도 준다. */
+    SplitRoomDto getRoom(AuthUser user, long roomId);
+
+    /** 나눌 수 없는 상품이면 INVALID_INPUT, 없는 매장이면 NOT_FOUND. */
+    SplitRoomDto createRoom(AuthUser user, CreateSplitRoomRequestDto request);
+
+    /** 방장만 지운다. 다른 참여자가 있으면 SPLIT_ROOM_HAS_MEMBERS. 방장의 주문은 전액 환불한다. */
+    void deleteRoom(AuthUser user, long roomId);
+
+    /** 수량별 금액. 남은 수량보다 많으면 SPLIT_QUANTITY_EXCEEDED. */
+    SplitQuoteResponseDto quote(AuthUser user, long roomId, SplitQuoteRequestDto request);
+
+    /** 주문하고 참여한다. 방에 없는 상품이면 INVALID_INPUT. 모든 상품이 딱 맞게 모이면 방이 FULL 이 되고 쇼퍼에게 알린다. */
+    CreateOrderResponseDto join(AuthUser user, long roomId, JoinSplitRoomRequestDto request);
+
+    /** 내 주문의 상품과 수량을 items 로 바꾼다. 참여하지 않았으면 NOT_FOUND. 딱 맞게 모이면 참여와 똑같이 FULL 이 된다. */
+    SplitRoomDto changeItems(AuthUser user, long roomId, List<SplitItemRequestDto> items);
+
+    /** 내 주문을 취소하고 전액 환불한다. 참여하지 않았으면 NOT_FOUND, 방장이면 FORBIDDEN(방장은 방 삭제로만 빠진다). */
+    void leave(AuthUser user, long roomId);
+
+    /**
+     * 취소할 때가 된 방이면 방을 닫고 남은 주문을 모두 전액 환불한다. 아니면 아무것도 바꾸지 않는다.
+     * SplitRoomAutoCancelScheduler 가 부른다. 여러 번 불러도 결과가 같다.
+     */
+    void autoCancel(long roomId);
+}

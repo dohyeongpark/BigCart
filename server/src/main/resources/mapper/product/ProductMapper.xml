@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.product.mapper.ProductMapper">
+<mapper namespace="com.bigcart.server.product.mapper.ProductMapper">
 
     <!-- snake_case 컬럼은 camelCase 필드로 자동 매핑된다 (mybatis.configuration.map-underscore-to-camel-case) -->
     <sql id="productColumns">
@@ -33,7 +33,7 @@
         </where>
     </sql>
 
-    <resultMap id="reviewMap" type="com.ssafy.bigcart.server.product.dto.ProductReviewRowDto">
+    <resultMap id="reviewMap" type="com.bigcart.server.product.dto.ProductReviewRowDto">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="author_nickname" javaType="String"/>
@@ -45,14 +45,14 @@
         </constructor>
     </resultMap>
 
-    <resultMap id="noticeMap" type="com.ssafy.bigcart.server.product.dto.ProductNoticeDto">
+    <resultMap id="noticeMap" type="com.bigcart.server.product.dto.ProductNoticeDto">
         <constructor>
             <arg column="name" javaType="String"/>
             <arg column="value" javaType="String"/>
         </constructor>
     </resultMap>
 
-    <select id="selectAllExcludingCategories" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
+    <select id="selectAllExcludingCategories" resultType="com.bigcart.server.product.dto.ProductDto">
         SELECT <include refid="productColumns"/>
           FROM product
         <where>
@@ -66,7 +66,7 @@
          ORDER BY id
     </select>
 
-    <select id="selectPage" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
+    <select id="selectPage" resultType="com.bigcart.server.product.dto.ProductDto">
         SELECT <include refid="productColumns"/>
           FROM product
         <include refid="pageCondition"/>
@@ -80,7 +80,7 @@
         <include refid="pageCondition"/>
     </select>
 
-    <select id="selectById" resultType="com.ssafy.bigcart.server.product.dto.ProductDto">
+    <select id="selectById" resultType="com.bigcart.server.product.dto.ProductDto">
         SELECT <include refid="productColumns"/>
           FROM product
          WHERE id = #{productId}

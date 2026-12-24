@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ssafy.bigcart.server.membership.mapper.MembershipMapper">
+<mapper namespace="com.bigcart.server.membership.mapper.MembershipMapper">
 
     <!--
         승인 1년 만료 규칙은 여기 한 곳에만 둔다. EXPIRED 는 저장하지 않고 읽을 때 계산한다.
@@ -21,14 +21,14 @@
         SELECT id FROM users WHERE id = #{userId} FOR UPDATE
     </select>
 
-    <select id="selectLatestByUser" resultType="com.ssafy.bigcart.server.membership.dto.MembershipRowDto">
+    <select id="selectLatestByUser" resultType="com.bigcart.server.membership.dto.MembershipRowDto">
         <include refid="membershipSelect"/>
          WHERE m.user_id = #{userId}
          ORDER BY m.id DESC
          LIMIT 1
     </select>
 
-    <select id="selectApprovedShopperDevices" resultType="com.ssafy.bigcart.server.notification.dto.PushDeviceDto">
+    <select id="selectApprovedShopperDevices" resultType="com.bigcart.server.notification.dto.PushDeviceDto">
         SELECT u.id AS user_id, u.fcm_token
           FROM (<include refid="membershipSelect"/>) latest
           JOIN users u ON u.id = latest.user_id
@@ -44,13 +44,13 @@
         VALUES (#{userId}, #{cardImageUrl}, 'PENDING')
     </insert>
 
-    <select id="selectPending" resultType="com.ssafy.bigcart.server.membership.dto.MembershipRowDto">
+    <select id="selectPending" resultType="com.bigcart.server.membership.dto.MembershipRowDto">
         <include refid="membershipSelect"/>
          WHERE m.status = 'PENDING'
          ORDER BY m.submitted_at, m.id
     </select>
 
-    <select id="selectById" resultType="com.ssafy.bigcart.server.membership.dto.MembershipRowDto">
+    <select id="selectById" resultType="com.bigcart.server.membership.dto.MembershipRowDto">
         <include refid="membershipSelect"/>
          WHERE m.id = #{id}
     </select>

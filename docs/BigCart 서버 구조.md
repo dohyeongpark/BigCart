@@ -36,7 +36,7 @@
 
 ```
 server/
-├─ src/main/java/com/ssafy/bigcart/server/
+├─ src/main/java/com/bigcart/server/
 │  ├─ global/                                  auth(JWT·@LoginUser), config, error(ErrorCode·전역 예외 처리)
 │  ├─ auth/ member/ membership/ admin/         가입·로그인, 내 정보, 쇼퍼 회원권, 관리자 웹
 │  ├─ store/ product/ catalog/ review/         매장, 상품, A01 카탈로그, 후기와 A02 요약
