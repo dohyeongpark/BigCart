@@ -24,9 +24,9 @@ sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
 sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
-# 저장소 받기 (lab.ssafy.com 계정 또는 개인 액세스 토큰으로 로그인)
-git clone https://lab.ssafy.com/kukgahee/final_project_8.git
-cd final_project_8/server
+# 저장소 받기
+git clone https://github.com/dohyeongpark/BigCart.git
+cd BigCart/server
 ```
 
 ## 3. 비밀 값 설정
@@ -59,7 +59,7 @@ docker compose -f compose.prod.yaml logs -f app   # "Started ServerApplication" 
 ## 5. 새 코드 배포
 
 ```bash
-cd ~/final_project_8 && git pull
+cd ~/BigCart && git pull
 cd server && docker compose -f compose.prod.yaml up -d --build app
 ```
 
@@ -90,7 +90,7 @@ lab.ssafy.com 에는 공용 러너가 없어서 VM 에 GitLab Runner(shell execu
 3. **운영 .env 옮기기 (VM)**: CI 는 저장소의 `.env` 가 아니라 이 파일을 쓴다.
    ```bash
    sudo mkdir -p /srv/bigcart
-   sudo cp ~/final_project_8/server/.env /srv/bigcart/.env
+   sudo cp ~/BigCart/server/.env /srv/bigcart/.env
    sudo chown -R gitlab-runner: /srv/bigcart && sudo chmod 600 /srv/bigcart/.env
    ```
    이후 비밀 값이나 DOMAIN 을 바꿀 때는 `/srv/bigcart/.env` 를 고치고 파이프라인을 다시 돌린다.

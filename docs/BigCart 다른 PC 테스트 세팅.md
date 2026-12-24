@@ -24,10 +24,10 @@
 
 1. [Git](https://git-scm.com/download/win)과 [Android Studio](https://developer.android.com/studio) 2026.1.x를 설치한다. JDK는 Android Studio에 든 것을 쓰므로 따로 설치하지 않는다.
 2. Android Studio의 SDK Manager에서 **Android SDK Platform 36**과 **Android SDK Platform-Tools**를 설치한다. 에뮬레이터를 쓰면 **Android Emulator**도 설치한다.
-3. 저장소를 받는다. SSAFY GitLab 로그인이 필요하다. 경로에는 한글을 넣지 않는다.
+3. 저장소를 받는다. 경로에는 한글을 넣지 않는다.
 
 ```powershell
-git clone https://lab.ssafy.com/kukgahee/final_project_8.git C:\SSAFY\final_project
+git clone https://github.com/dohyeongpark/BigCart.git C:\SSAFY\final_project
 ```
 
 4. Android Studio에서 저장소 루트가 아니라 **`C:\SSAFY\final_project\android`** 폴더를 연다. 이때 `android/local.properties` 가 생기고 `sdk.dir` 이 자동으로 들어간다.
