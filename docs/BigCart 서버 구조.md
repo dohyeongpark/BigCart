@@ -1,7 +1,7 @@
 # BigCart 서버 구조
 
-> 기준: `master` `b4bf05c`(2026-12-19) 코드, 2026-12-19 정리. 처음에는 `feeac98` 을 읽고 정리했고, 같은 날 머지한 SCRUM-67·68 을 반영했다. 이어서 SCRUM-75·76 과 SCRUM-70·73·77·78·79(`925d49b`)에서 바뀐 동작을 반영했다. 2026-12-21 에 찜 목록(11장)을, 2026-12-22 에 장바구니(12장)와 배송지 목록(19장), 소분 구매(6.2)를 더했다.
-> 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, API 요청·응답 필드와 오류 코드 원문은 `docs/BigCart 개발 명세서.md` 9장, 앱 구조는 `docs/code-overview.md` 를 본다.
+> 기준: 2026-12-24 `master` 최종 코드.
+> 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, 요구사항과 오류 코드는 `docs/BigCart 개발 명세서.md`, 앱 구조는 `docs/code-overview.md` 를 본다. API 요청·응답 필드는 Swagger 에서 본다.
 
 ## 목차
 
@@ -30,8 +30,8 @@
 ## 1. 한눈에 보기
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
-- 명세서 2장 표에 적힌 "Java 17, Spring Boot 3, Spring Security + JWT, Firebase Admin SDK" 와 실제가 다르다. Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 대신 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 62개(로그인 필요 49개) + 관리자 웹 8개, 테이블 18개, 매퍼 XML 15개, Java 약 8,500줄, 테스트 33개 클래스 243개.
+- Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
+- **규모**: 앱 API 66개(로그인 필요 53개) + 관리자 웹 8개, 테이블 19개, 매퍼 XML 15개, Java 약 9,600줄, 테스트 클래스 37개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -40,16 +40,18 @@ server/
 │  ├─ global/                                  auth(JWT·@LoginUser), config, error(ErrorCode·전역 예외 처리)
 │  ├─ auth/ member/ membership/ admin/         가입·로그인, 내 정보, 쇼퍼 회원권, 관리자 웹
 │  ├─ store/ product/ catalog/ review/         매장, 상품, A01 카탈로그, 후기와 A02 요약
-│  └─ order/ shopper/ stamp/ notification/ wishlist/ cart/ setting/   고객 주문, 쇼퍼 진행, Stamp, 알림, 찜 목록, 장바구니, 설정값
+│  ├─ order/ splitroom/ shopper/ stamp/        고객 주문, 소분 구매, 쇼퍼 진행, Stamp
+│  └─ notification/ wishlist/ cart/ address/ setting/   알림, 찜 목록, 장바구니, 배송지, 설정값
 ├─ src/main/resources/
 │  ├─ mapper/            MyBatis XML (기능별 폴더)
 │  ├─ db/                01_schema ~ 06_seed_product_detail (빈 DB 를 처음 만들 때만 실행)
 │  ├─ templates/admin/   login.html, memberships.html
 │  └─ nickname/          닉네임 금지어·허용어 목록
 ├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
+├─ db-demo/              시연용 데이터 SQL (소분 방, 대량 후기, 누적 주문 수)
 ├─ compose.yaml          로컬 MySQL
 ├─ compose.prod.yaml     운영 (MySQL + 서버 + Caddy)
-└─ Dockerfile, Caddyfile
+└─ Dockerfile, Caddyfile, deploy.sh
 ```
 
 ---
@@ -93,7 +95,7 @@ server/
 5. **알림은 커밋 뒤에만 보낸다.** 알림함 행은 같은 트랜잭션에 쓰고, FCM 은 커밋이 끝난 뒤 별도 스레드에서 보낸다. 롤백되면 FCM 도 나가지 않는다.
 6. **오류 응답은 한 가지 모양이다.** 서비스는 `BusinessException(ErrorCode)` 만 던지고 응답은 항상 `{"code": …, "message": …}` 다. 코드 이름은 앱 `ApiErrorCode`(`android/core` 의 `network/ApiResult.kt`)와 1:1 로 맞춘다.
 7. **SQL 은 매퍼 XML 에만 둔다.** 스키마는 `db/01_schema.sql` 이 기준이고, 운영 DB 변경은 `db-migration/` 스크립트로 한다. ORM 자동 생성은 쓰지 않는다.
-8. **외부 키가 없어도 돈다.** FCM(`FcmSender`)과 인증번호 메일(`VerificationCodeSender`)은 실제 구현과 로그만 남기는 구현이 있고, 설정값이 비면 로그 쪽이 뜬다. GMS 키가 비면 요약 카드만 빠진다. 로컬과 테스트는 외부 키 없이 돈다.
+8. **외부 키가 없어도 돈다.** FCM(`FcmSender`)과 인증번호 메일(`VerificationCodeSender`)은 실제 구현과 로그만 남기는 구현이 있고, 설정값이 비면 로그 쪽이 뜬다. AI API 키가 비면 요약 카드만 빠진다. 로컬과 테스트는 외부 키 없이 돈다.
 
 ---
 
@@ -145,7 +147,7 @@ flowchart LR
 
 ### 5.1 인증
 
-- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(31개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다.
+- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(53개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다.
 - `LoginUserArgumentResolver` 순서
   1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id)와 `role` 을 꺼낸다.
   2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다.
@@ -171,7 +173,8 @@ flowchart LR
 |---|---|
 | 공통 | `INVALID_INPUT`(400), `UNAUTHORIZED`(401), `FORBIDDEN`(403), `NOT_FOUND`(404), `INTERNAL_ERROR`(500) |
 | 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400), `TOO_MANY_REQUESTS`(429), `ADDRESS_LIMIT_EXCEEDED`(409) |
-| 주문 | `ORDER_NOT_CANCELABLE`(409), `OUT_OF_DELIVERY_RANGE`(400), `INVALID_STATUS`(409) |
+| 주문 | `ORDER_NOT_CANCELABLE`(409), `OUT_OF_DELIVERY_RANGE`(400), `INVALID_STATUS`(409), `DELIVERY_SLOT_CLOSED`(409) |
+| 소분 구매 | `SPLIT_ROOM_CLOSED`(409), `SPLIT_QUANTITY_EXCEEDED`(409), `SPLIT_ALREADY_JOINED`(409), `SPLIT_ROOM_HAS_MEMBERS`(409) |
 | 쇼퍼 | `ORDER_ALREADY_ASSIGNED`(409), `NOT_AT_STORE`(400), `ITEMS_PENDING`(409), `RECEIPT_MISMATCH`(400, 지금은 쓰는 곳 없음) |
 | 후기 | `REVIEW_ALREADY_WRITTEN`(409) |
 
@@ -213,7 +216,7 @@ stateDiagram-v2
 | 전 품목 품절 | 자동 취소, 승인 금액 전액 환불 |
 | 최종 금액 | 승인 금액 − 환불액. 결제(`PAID`) 때 확정 |
 
-등급(`StampGrade`, 수령 완료 주문 1건에 Stamp 1개): WELCOME 0~2개 0% · SILVER 3~9개 10% · GOLD 10~19개 20% · VIP 20개 이상 30%. 할인은 대행 수수료에만 붙는다. 구간과 할인율은 `TODO(명세 11장)` 로 확정 전이다.
+등급(`StampGrade`, 수령 완료 주문 1건에 Stamp 1개): WELCOME 0~2개 0% · SILVER 3~9개 10% · GOLD 10~19개 20% · VIP 20개 이상 30%. 할인은 대행 수수료에만 붙는다. 구간과 할인율은 기획 때의 제안값을 그대로 썼다.
 
 ### 6.2 소분 구매
 
@@ -305,8 +308,8 @@ flowchart LR
     Q -- 예 --> C[저장된 요약을 바로 응답]
     C --> T{"요약이 없거나<br/>그 뒤 후기가 5개 이상 늘었나?"}
     T -- 예 --> G["@Async 생성 요청<br/>reviewSummaryExecutor"]
-    G --> GMS["GMS Chat Completions<br/>json_schema strict, 10초"]
-    GMS --> V{3줄 검사 통과?}
+    G --> AI["AI API (Chat Completions)<br/>json_schema strict, 10초"]
+    AI --> V{3줄 검사 통과?}
     V -- 예 --> SAVE[(review_summary 저장)]
     V -- 아니오 --> RETRY[한 번 더 시도. 그래도 실패면 10분 뒤 조회 때 다시]
 ```
@@ -433,7 +436,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 | `user_address` | 고객별 배송지. 최대 10개, 기본 배송지는 하나(`uk_user_address_default`) |
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 21개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 22개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -462,7 +465,7 @@ master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너�
 
 ## 16. API 목록
 
-Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 명세서 9장과 Swagger 를 본다.
+Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 Swagger 를 본다.
 로그인 열: `-` 필요 없음, `로그인` 역할 상관없음, `고객`·`쇼퍼` 그 역할만.
 
 | 구분 | 메서드·경로 | 로그인 |
@@ -506,7 +509,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
-- 외부 호출 대체: FCM·메일은 `@MockitoBean`, GMS 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다.
+- 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다.
 - 통합 테스트의 로그인 사용자는 개발용 헤더(`X-User-Id`, `X-User-Role`)로 넣는다.
 - 날짜에 따라 결과가 바뀌는 테스트는 `TestClockConfig` 로 시계를 2026-12-22(화) 10시에 멈춘다.
 
@@ -514,25 +517,23 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 18. 남은 TODO와 알려진 문제
 
-코드에서 `TODO` 로 검색한다 (2026-12-19 기준).
+코드에서 `TODO` 로 검색한다 (2026-12-24 기준).
 
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
-- 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`, 2026-12-22 추가).
-- 앱 `ApiErrorCode` 에 `DELIVERY_SLOT_CLOSED` 와 소분 구매 코드 4개 추가를 요청하기 (`ErrorCode`, 2026-12-22 추가).
-- 새 주문을 쇼퍼에게 알리기 (`OrderServiceImpl`).
+- 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`).
+- 소분 방의 상품 상한 5개는 임시값이다 (`CreateSplitRoomRequestDto`).
 - 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
-- FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-86). 실제 FCM 으로 검증할 수 없어 SCRUM-71 에서 뺐다.
-- Stamp 등급 구간 확정 (`StampGrade`, 명세 11장).
+- FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-86). 실제 FCM 으로 검증할 수 없어 미뤘다.
 - `PageResponseDto` 를 `global` 로 옮기기.
-- `ErrorCode` 의 "앱 ApiErrorCode 에 추가를 요청한다" TODO 4개는 앱에 이미 반영돼 지워도 된다(SCRUM-80). `TOO_MANY_REQUESTS` 는 아직 앱에 없다(SCRUM-78).
+- `ErrorCode` 에 "앱 ApiErrorCode 에 추가를 요청한다" TODO 주석이 남아 있다. 앱에 반영됐는지 확인하고 지운다.
 
-2026-12-19 점검에서 나온 문제. Jira 에 `서버점검` 라벨로 올렸다(SCRUM-67~81). 고친 코드가 master 에 들어가면 이 표에서 지운다. SCRUM-67(회원권 사진 주소 우회)과 SCRUM-68(반려 사유 234자 이상이면 500)은 `b4bf05c` 에서 고쳐 지웠다. SCRUM-74·75 와 SCRUM-70·73·77·78·79(`925d49b`)도 고쳐서 지웠다. SCRUM-71(같은 FCM 토큰이 여러 계정에 남음)도 고쳐서 지웠다(`9c8c76f`). SCRUM-69(알림 읽음 처리 없음)도 고쳐서 지웠다. 전후 비교는 `portfolio/server/` 에 있다.
+알려진 문제. 고친 문제의 전후 비교는 `portfolio/server/` 에 있다.
 
 | 문제 | 위치 | 영향 | Jira |
 |---|---|---|---|
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
-| 명세서 서버 부분(기술 스택, 내 정보 API)이 지금 코드와 다르다 | `docs/BigCart 개발 명세서.md`, `CLAUDE.md` | 문서를 믿고 작업하면 어긋남 | SCRUM-81 |
+| 쇼퍼 위치와 비밀번호 재설정 인증번호를 서버 메모리에 둔다 | `ShopperLocationServiceImpl`, `PasswordResetStore` | 서버를 여러 대로 늘리면 서로 못 본다 | — |
 
 ---
 
