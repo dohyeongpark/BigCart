@@ -39,12 +39,252 @@ docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 
 테이블 19개다. `PK` 기본키, `FK` 외래키, `UK` 유니크. `created_at`·`updated_at` 은 대부분 뺐다.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="erd-dark.png">
-  <img alt="BigCart ERD" src="erd-light.png">
-</picture>
+```mermaid
+%%{init: {'layout': 'elk'}}%%
+erDiagram
+    %% ---------- 관계 ----------
+    %% 회원
+    users ||--o{ shopper_membership : "회원권 제출"
+    users |o--o{ shopper_membership : "심사"
+    users ||--o{ user_address : "배송지"
 
-그림은 [erd.mmd](erd.mmd) 의 머메이드 코드를 [mermaid.live](https://mermaid.live) 에 붙여 넣어 만들었다. 스키마를 바꾸면 코드를 고치고 그림을 다시 뽑는다.
+    %% 상품
+    product ||--o| product_description : "설명"
+    product ||--o{ product_notice : "고시 항목"
+    product ||--o| review_summary : "AI 요약"
+
+    %% 주문
+    users ||--o{ orders : "주문"
+    users |o--o{ orders : "배정 쇼퍼"
+    store ||--o{ orders : "매장"
+    orders ||--|{ order_item : "품목"
+    product ||--o{ order_item : "상품"
+    orders ||--|{ order_status_history : "상태 이력"
+    users |o--o{ order_status_history : "변경한 사람"
+
+    %% 소분 구매
+    store ||--o{ split_room : "매장"
+    users ||--o{ split_room : "방장"
+    split_room ||--|{ split_room_product : "나눌 상품"
+    product ||--o{ split_room_product : "상품"
+    split_room |o--o{ orders : "참여 주문"
+
+    %% 후기
+    users ||--o{ review : "작성"
+    product ||--o{ review : "대상 상품"
+    order_item |o--o| review : "구매 인증"
+
+    %% Stamp, 알림
+    users ||--o{ stamp_history : "적립"
+    orders ||--o| stamp_history : "주문당 1개"
+    users ||--o{ notification : "수신"
+    orders |o--o{ notification : "관련 주문"
+
+    %% 찜, 장바구니
+    users ||--o{ wishlist : "찜"
+    product ||--o{ wishlist : "상품"
+    users ||--o{ cart_item : "담기"
+    product ||--o{ cart_item : "상품"
+
+    %% ---------- 테이블 ----------
+    users {
+        bigint id PK
+        varchar email UK
+        varchar password_hash "BCrypt"
+        varchar name
+        varchar nickname UK "NULL 허용"
+        varchar profile_image_url "NULL 허용"
+        varchar phone
+        varchar role "CUSTOMER, SHOPPER, ADMIN"
+        int stamp_count
+        varchar fcm_token "NULL 허용"
+    }
+
+    shopper_membership {
+        bigint id PK
+        bigint user_id FK "제출한 쇼퍼"
+        varchar card_image_url
+        varchar status "PENDING, APPROVED, REJECTED"
+        varchar reject_reason "NULL 허용"
+        datetime submitted_at
+        datetime reviewed_at "NULL 허용"
+        bigint reviewed_by FK "심사한 관리자"
+    }
+
+    user_address {
+        bigint id PK
+        bigint user_id FK
+        varchar label
+        char zonecode
+        varchar road_address
+        varchar detail
+        varchar recipient_name "NULL 허용"
+        varchar recipient_phone "NULL 허용"
+        boolean is_default "회원당 하나만 TRUE"
+    }
+
+    store {
+        bigint id PK
+        varchar name
+        varchar address
+        decimal lat
+        decimal lng
+        varchar tel "NULL 허용"
+        int arrive_radius_m "기본 200"
+        int delivery_radius_km "기본 20"
+    }
+
+    product {
+        bigint id PK
+        varchar name
+        varchar category
+        varchar zone "매장 구역"
+        int price
+        varchar unit_desc "용량"
+        int unit_price "단위당 가격"
+        varchar unit_basis "단위"
+        int share_unit_count "소분 낱개 수, NULL 이면 소분 불가"
+        varchar image
+        varchar tags
+        int total_order_count
+        decimal rating_avg
+        int review_count
+    }
+
+    product_description {
+        bigint product_id PK, FK
+        text content
+    }
+
+    product_notice {
+        bigint product_id PK, FK
+        smallint seq PK "표시 순서"
+        varchar name
+        text value
+    }
+
+    orders {
+        bigint id PK
+        bigint customer_id FK
+        bigint shopper_id FK "배정 전에는 NULL"
+        bigint store_id FK
+        bigint split_room_id FK "일반 주문은 NULL"
+        varchar status "PLACED ~ COMPLETED, CANCELED"
+        varchar address
+        decimal address_lat
+        decimal address_lng
+        varchar request_note "NULL 허용"
+        date delivery_date
+        time delivery_time "소분 주문은 NULL"
+        decimal fee_rate "주문 때의 수수료율"
+        decimal discount_rate "주문 때의 등급 할인율"
+        boolean surcharge_applied "할증 여부"
+        int item_amount "상품 금액"
+        int fee "대행 수수료"
+        int delivery_fee "배송비"
+        int approved_amount "승인 금액"
+        int refund_amount "환불액"
+        int final_amount "최종 금액, 결제 때 확정"
+        int receipt_total "영수증 합계, 참고용"
+        int receipt_match_count "영수증 일치 품목 수, 참고용"
+        varchar delivery_photo_url "문 앞 사진"
+        varchar cancel_reason "NULL 허용"
+        datetime paid_at
+        datetime completed_at
+        datetime canceled_at
+    }
+
+    order_item {
+        bigint id PK
+        bigint order_id FK
+        bigint product_id FK
+        varchar product_name "주문 때의 상품명"
+        int quantity
+        int unit_price "주문 때의 단가"
+        varchar status "PENDING, PICKED, SOLD_OUT"
+        int receipt_price "영수증 줄 금액, 참고용"
+    }
+
+    order_status_history {
+        bigint id PK
+        bigint order_id FK
+        varchar status
+        bigint changed_by FK "자동 변경이면 NULL"
+        datetime changed_at
+    }
+
+    split_room {
+        bigint id PK
+        bigint store_id FK
+        bigint host_id FK "방장"
+        varchar title
+        varchar status "OPEN, FULL, CANCELED"
+        date delivery_date "배송하는 토요일"
+        datetime closes_at "모집 마감"
+    }
+
+    split_room_product {
+        bigint id PK
+        bigint split_room_id FK
+        bigint product_id FK
+        int bundle_price "방을 만든 때의 묶음 가격"
+        int bundle_count "낱개 수"
+        int unit_price "개당 가격"
+    }
+
+    review {
+        bigint id PK
+        bigint user_id FK
+        bigint product_id FK
+        bigint order_item_id FK, UK "시드 후기만 NULL"
+        tinyint rating "1 ~ 5"
+        varchar content
+        boolean is_seed
+    }
+
+    review_summary {
+        bigint product_id PK, FK
+        varchar features "제품 특징 두 줄"
+        varchar recommended_for "추천 대상"
+        int based_on_count "요약할 때의 후기 수"
+        varchar model
+    }
+
+    stamp_history {
+        bigint id PK
+        bigint user_id FK
+        bigint order_id FK, UK
+        datetime created_at
+    }
+
+    notification {
+        bigint id PK
+        bigint user_id FK
+        varchar type
+        varchar title
+        varchar body
+        bigint order_id FK "NULL 허용"
+        datetime read_at "NULL 이면 안 읽음"
+    }
+
+    wishlist {
+        bigint user_id PK, FK
+        bigint product_id PK, FK
+        datetime created_at
+    }
+
+    cart_item {
+        bigint user_id PK, FK
+        bigint product_id PK, FK
+        int quantity "1 ~ 999"
+        datetime created_at
+    }
+
+    app_setting {
+        varchar setting_key PK
+        varchar setting_value
+    }
+```
 
 ## 3. 테이블 한눈에 보기
 
