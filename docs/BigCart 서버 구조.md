@@ -169,14 +169,7 @@ flowchart LR
 | 지원하지 않는 메서드 | 405 | `NOT_FOUND` |
 | 그 밖의 예외 | 500 | `INTERNAL_ERROR` (내용은 로그에만 남긴다) |
 
-| 구분 | 오류 코드 (HTTP) |
-|---|---|
-| 공통 | `INVALID_INPUT`(400), `UNAUTHORIZED`(401), `FORBIDDEN`(403), `NOT_FOUND`(404), `INTERNAL_ERROR`(500) |
-| 회원 | `EMAIL_DUPLICATED`(409), `NICKNAME_DUPLICATED`(409), `NICKNAME_NOT_ALLOWED`(400), `INVALID_CREDENTIALS`(401), `MEMBER_NOT_FOUND`(404), `MEMBERSHIP_NOT_APPROVED`(403), `INVALID_VERIFICATION_CODE`(400), `VERIFICATION_CODE_EXPIRED`(400), `TOO_MANY_REQUESTS`(429), `ADDRESS_LIMIT_EXCEEDED`(409) |
-| 주문 | `ORDER_NOT_CANCELABLE`(409), `OUT_OF_DELIVERY_RANGE`(400), `INVALID_STATUS`(409), `DELIVERY_SLOT_CLOSED`(409) |
-| 소분 구매 | `SPLIT_ROOM_CLOSED`(409), `SPLIT_QUANTITY_EXCEEDED`(409), `SPLIT_ALREADY_JOINED`(409), `SPLIT_ROOM_HAS_MEMBERS`(409) |
-| 쇼퍼 | `ORDER_ALREADY_ASSIGNED`(409), `NOT_AT_STORE`(400), `ITEMS_PENDING`(409), `RECEIPT_MISMATCH`(400, 지금은 쓰는 곳 없음) |
-| 후기 | `REVIEW_ALREADY_WRITTEN`(409) |
+오류 코드 전체(28개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
 
 ---
 
@@ -413,27 +406,7 @@ sequenceDiagram
 
 MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, 설명과 ERD 는 `docs/BigCart DB 설계.md`.
 
-| 테이블 | 내용 |
-|---|---|
-| `app_setting` | 키-값 설정: `fee_rate` 0.10, `delivery_fee` 3500, `surcharge_fee` 4500, `surcharge_on`, `catalog_version` |
-| `users` | 고객·쇼퍼·관리자(`role`), BCrypt 비밀번호, 닉네임(UNIQUE), 프로필 사진 경로, `stamp_count`, `fcm_token` |
-| `shopper_membership` | 회원권 제출 이력. 최신 줄이 현재 상태 |
-| `store` | 매장 2곳: 좌표, 도착 반경 200m, 배달 반경 20km |
-| `product` | 상품(두 매장 공통): 카테고리, 매장 구역(`zone`), 가격, 태그, 이미지, 누적 주문 수, 평점·후기 수 |
-| `product_description` | 상품 설명(코스트코 몰 설명에서 배송 안내를 뺀 글자). 설명이 있는 상품만 1줄 |
-| `product_notice` | 상품정보제공 고시 항목. 상품마다 코스트코 몰 표시 순서(`seq`)로 여러 줄 |
-| `orders` | 주문: 상태, 소분 방 번호(일반 주문은 NULL), 배송지와 좌표, 배송 날짜와 시간(소분 주문은 시간이 NULL), 금액(상품·수수료·배송비·승인·환불·최종), 주문 때의 수수료율·할인율·할증 여부, 영수증 숫자(일치 품목 수·합계), 문 앞 사진 |
-| `split_room` | 소분 방: 매장, 방장, 제목, 상태, 배송일, 모집 마감 |
-| `split_room_product` | 소분 방에서 나누는 상품과 방을 만든 때의 묶음 가격·낱개 수·개당 가격 |
-| `order_item` | 주문 품목: 주문 때의 상품 이름·단가, 품목 상태, 영수증 줄 금액(`receipt_price`) |
-| `order_status_history` | 상태 변경 기록(누가, 언제) |
-| `review` | 후기. 주문 품목당 1개(`uk_review_order_item`), 시드 후기는 `is_seed` |
-| `review_summary` | A02 요약 캐시. 상품당 1줄, 만들 때의 후기 수(`based_on_count`) |
-| `stamp_history` | Stamp 적립 기록. 주문당 1개(`uk_stamp_order`) |
-| `notification` | 알림함 |
-| `wishlist` | 고객이 찜한 상품. `(user_id, product_id)` 가 기본키 |
-| `cart_item` | 고객별 장바구니와 수량(1~999). `(user_id, product_id)` 가 기본키 |
-| `user_address` | 고객별 배송지. 최대 10개, 기본 배송지는 하나(`uk_user_address_default`) |
+테이블은 19개다. 테이블마다 하는 일은 `docs/BigCart DB 설계.md` 3장에 있다.
 
 - **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
 - **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 22개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
@@ -466,29 +439,8 @@ master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너�
 ## 16. API 목록
 
 Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 Swagger 를 본다.
-로그인 열: `-` 필요 없음, `로그인` 역할 상관없음, `고객`·`쇼퍼` 그 역할만.
 
-| 구분 | 메서드·경로 | 로그인 |
-|---|---|---|
-| 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`, `GET /api/auth/nickname-check`, `POST /api/auth/login` | - |
-| 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - |
-| 인증 | `POST /api/auth/logout` | 로그인 |
-| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 |
-| 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - |
-| 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - |
-| 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 |
-| A01 | `GET /api/catalog?version=` (최신이면 304) | - |
-| 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 |
-| 소분 구매 | `GET /api/split-rooms/products`, `GET·POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 |
-| 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (읽음·지우기는 본인 알림만) | 로그인 |
-| 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` (찜하기·풀기는 여러 번 불러도 결과가 같다) | 고객 |
-| 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 |
-| 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | 고객 |
-| 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 |
-| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements` | 쇼퍼 (수락 대기 목록은 승인 필요) |
-| 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 |
-| 쇼퍼 위치 | `POST /api/shopper/location` (배송 중에만 기억, 응답 `{delivering}`) | 쇼퍼 |
-| 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 |
+앱 API 66개와 관리자 웹 8개의 경로, 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장의 표에 있다.
 
 ---
 

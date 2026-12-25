@@ -66,3 +66,5 @@ AI 모델 파일(`.litertlm`)은 저장소에 없다. 없으면 AI 장보기는 
 - [서버 배포](<docs/BigCart 서버 배포.md>)
 - [다른 PC 테스트 세팅](<docs/BigCart 다른 PC 테스트 세팅.md>)
 - [최종 발표 레포트](<docs/BigCart 최종 발표 레포트.md>)
+- [소분 구매 규칙과 API](<docs/BigCart 소분 구매 서버 작업.md>)
+- 개발 중에 쓴 역할 분담·요청 문서는 [docs/archive](docs/archive) 에 있다.

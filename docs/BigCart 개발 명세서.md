@@ -6,7 +6,7 @@
 
 | 내용 | 문서 |
 | --- | --- |
-| 서버 구조, 설정, API 목록 | [BigCart 서버 구조](<BigCart 서버 구조.md>) |
+| 서버 구조, 설정, 설계 이유 | [BigCart 서버 구조](<BigCart 서버 구조.md>) |
 | 테이블, ERD, 시드 데이터 | [BigCart DB 설계](<BigCart DB 설계.md>) |
 | 소분 구매 규칙 | [BigCart 소분 구매 서버 작업](<BigCart 소분 구매 서버 작업.md>) |
 | AI 장보기 검색·선택 설계 | [A01 RAG 설계](ai/A01_RAG_design.md) |
@@ -184,50 +184,44 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 ## 8. 데이터 모델 (MySQL)
 
-테이블은 19개다. 컬럼과 제약은 [BigCart DB 설계](<BigCart DB 설계.md>)와 `server/src/main/resources/db/01_schema.sql` 을 본다.
+테이블은 19개다. 테이블 목록과 ERD, 코드 값은 [BigCart DB 설계](<BigCart DB 설계.md>)에, 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 에 있다.
 
-| 테이블 | 내용 |
-| --- | --- |
-| users | 회원(고객·쇼퍼·관리자), 닉네임, 프로필 사진, Stamp 수, FCM 토큰 |
-| shopper_membership | 쇼퍼 회원권 심사(PENDING/APPROVED/REJECTED). 만료는 심사일 + 1년으로 계산 |
-| store | 매장 2곳, 좌표, 도착 반경, 배송 반경 |
-| product | 상품(두 매장 공통), 구역, 낱개 수, 누적 주문 수, 평점 |
-| product_description, product_notice | 상품 설명, 상품정보제공 고시 |
-| orders | 주문, 상태, 배송지, 배송 날짜·시간, 금액, 영수증 숫자(참고용) |
-| order_item | 주문 품목, 주문 때의 단가, 품목 상태 |
-| order_status_history | 상태 변경 이력 |
-| split_room, split_room_product | 소분 방과 방에서 나누는 상품 |
-| review, review_summary | 후기, A02 요약 캐시 |
-| stamp_history | Stamp 적립 이력 |
-| notification | 알림함 |
-| wishlist, cart_item, user_address | 찜, 장바구니, 배송지 |
-| app_setting | 수수료율, 배송비, 할증 |
+- 회원: `users`, `shopper_membership`, `user_address`
+- 매장·상품: `store`, `product`, `product_description`, `product_notice`
+- 주문: `orders`, `order_item`, `order_status_history`
+- 소분 구매: `split_room`, `split_room_product`
+- 후기: `review`, `review_summary`
+- 그 밖: `stamp_history`, `notification`, `wishlist`, `cart_item`, `app_setting`
 
 기기(Room)에는 `catalog_cache`(상품 스냅샷)와 `cart_item`(장바구니 사본)을 둔다.
 
 ## 9. REST API 명세
 
-모든 API 는 `/api` 아래 JSON 이고, 인증은 `Authorization: Bearer {JWT}` 다. 요청·응답 필드는 Swagger 를 본다.
+모든 API 는 `/api` 아래 JSON 이고, 인증은 `Authorization: Bearer {JWT}` 다. 요청·응답 필드는 Swagger(`/swagger-ui.html`, OpenAPI JSON `/v3/api-docs`)를 본다.
 
-| 구분 | 메서드·경로 | 요구사항 |
-| --- | --- | --- |
-| 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`, `GET /api/auth/nickname-check`, `POST /api/auth/login`, `POST /api/auth/logout` | F02~F05 |
-| 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `/verify`, `POST /api/auth/password-reset` | — |
-| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT·DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | F07, F14, F17 |
-| 매장·상품 | `GET /api/stores`, `GET /api/products`, `GET /api/products/{productId}` | F01, F09, F16, A02 |
-| 카탈로그 | `GET /api/catalog?version=` | A01 |
-| 후기 | `GET·POST /api/products/{productId}/reviews`, `PUT·DELETE /api/reviews/{reviewId}` | F10~F13 |
-| 주문 | `POST /api/orders/quote`, `GET /api/delivery-slots`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` | F06, F08, O01, O04 |
-| 장바구니 | `GET /api/cart`, `PUT·DELETE /api/cart/{productId}` | F06 |
-| 배송지 | `GET·POST /api/addresses`, `PUT·DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | F06 |
-| 찜 | `GET /api/wishlist`, `PUT·DELETE /api/wishlist/{productId}` | — |
-| 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{id}` | F17 |
-| 소분 구매 | `GET /api/split-rooms/products`, `GET·POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | — |
-| 회원권 | `GET·POST /api/shoppers/membership` | F02, M01 |
-| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements?period=` | S01~S03 |
-| 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`, `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`, `pay`, `depart`, `door-delivered` | S01~S04, O01~O03, A03 |
-| 쇼퍼 위치 | `POST /api/shopper/location` | O01 |
-| 관리자 웹 | `/admin/login`, `/admin/logout`, `/admin/memberships`, `/admin/memberships/{id}/approve`, `/reject` | M01 |
+로그인 열: `-` 필요 없음, `로그인` 역할 상관없음, `고객`·`쇼퍼` 그 역할만.
+
+| 구분 | 메서드·경로 | 로그인 | 요구사항 |
+| --- | --- | --- | --- |
+| 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`, `GET /api/auth/nickname-check`, `POST /api/auth/login` | - | F02~F04 |
+| 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - | — |
+| 인증 | `POST /api/auth/logout` | 로그인 | F05 |
+| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 | F07, F14, F17 |
+| 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
+| 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
+| 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
+| 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 | F10, F12, F13 |
+| 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
+| 소분 구매 | `GET /api/split-rooms/products`, `GET·POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
+| 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (본인 알림만) | 로그인 | F17 |
+| 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` | 고객 | — |
+| 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 | F06 |
+| 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | 고객 | F06 |
+| 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 | F02, M01 |
+| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements` | 쇼퍼 (수락 대기 목록은 승인 필요) | S01~S03 |
+| 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 | S01~S04, O01~O03, A03 |
+| 쇼퍼 위치 | `POST /api/shopper/location` (배송 중에만 기억, 응답 `{delivering}`) | 쇼퍼 | O01 |
+| 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 | M01 |
 
 ### 오류 코드
 
@@ -261,7 +255,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | ORDER_ALREADY_ASSIGNED | 409 | 다른 쇼퍼가 먼저 수락 |
 | NOT_AT_STORE | 400 | 매장 반경 밖에서 장보기 시작 |
 | ITEMS_PENDING | 409 | 처리하지 않은 품목이 남은 채 결제 |
-| RECEIPT_MISMATCH | 400 | 영수증과 주문 불일치 |
+| RECEIPT_MISMATCH | 400 | 영수증과 주문 불일치 (지금은 쓰는 곳 없음) |
 | REVIEW_ALREADY_WRITTEN | 409 | 이미 후기를 쓴 품목 |
 
 ## 10. 비기능 요구사항
