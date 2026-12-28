@@ -630,8 +630,8 @@ private fun DestinationCard(o: ShopperOrderDetailDto, onCall: () -> Unit, onDire
             }
             o.address?.let { Text(it, style = BcType.body14Regular, color = BcColor.Text) }
             o.requestNote?.let { Text("요청사항 · $it", style = BcType.caption12, color = BcColor.Primary) }
-            // 수락 전에는 고객 연락처를 보여 주지 않는다.
-            val canCall = o.customerPhone != null && o.status != OrderStatus.PLACED && o.status != OrderStatus.COMPLETED && o.status != OrderStatus.CANCELED
+            // 서버는 쇼퍼가 맡아 일하는 동안(배정~배송 중)에만 고객 전화번호를 준다. 번호가 없으면 전화 버튼을 숨긴다.
+            val canCall = o.customerPhone != null
             // 배송지 길 찾기는 결제를 마치고 배송할 때만(F18).
             val canNavigate = o.address != null && (o.status == OrderStatus.PAID || o.status == OrderStatus.DELIVERING)
             if (canCall || canNavigate) {
@@ -729,3 +729,7 @@ private fun AssignedNoPermissionPreview() = BigCartTheme {
 @Preview(showBackground = true, heightDp = 860, name = "배송 중")
 @Composable
 private fun DeliveringPreview() = BigCartTheme { ShopperOrderContent(previewOrder(1018), onBack = {}) }
+
+@Preview(showBackground = true, heightDp = 860, name = "배달 완료 · 전화번호와 상세 주소 없음")
+@Composable
+private fun CompletedPreview() = BigCartTheme { ShopperOrderContent(previewOrder(1012), onBack = {}) }

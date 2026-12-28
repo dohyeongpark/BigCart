@@ -43,7 +43,7 @@ internal val ShopperSplitRoomDto.buyText: String
 /**
  * 소분 구매 주문 화면에 적는 배송지: 동(읍·면·리·가)까지, 도로명 주소는 길 이름까지.
  * 예: "대구 북구 침산동 12-3 2층" → "대구 북구 침산동", "대구 수성구 달구벌대로 12, 101동" → "대구 수성구 달구벌대로".
- * 수락 전에는 서버가 이미 이렇게 잘라서 준다(ShopperOrderServiceImpl.neighborhood 와 같은 규칙). 길 찾기는 전체 주소를 쓴다.
+ * 수락 전과 배달을 마친 배송지는 서버가 이미 이렇게 잘라서 준다(ShopperOrderServiceImpl.neighborhood 와 같은 규칙). 길 찾기는 전체 주소를 쓴다.
  */
 internal fun neighborhood(address: String): String {
     val words = address.trim().split(Regex("\\s+"))

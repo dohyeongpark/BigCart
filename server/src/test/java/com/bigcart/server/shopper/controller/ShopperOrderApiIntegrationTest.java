@@ -110,7 +110,7 @@ class ShopperOrderApiIntegrationTest {
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.status").isEqualTo("COMPLETED");
                     json.assertThat().extractingPath("$.receiveType").isEqualTo("DELIVERY");
-                    json.assertThat().extractingPath("$.requestNote").isEqualTo("문 앞에 두고 벨 눌러 주세요");
+                    json.assertThat().extractingPath("$.requestNote").isNull();
                 });
 
         assertThat(jdbc.queryForObject("SELECT delivery_photo_url FROM orders WHERE id = ?", String.class, orderId))

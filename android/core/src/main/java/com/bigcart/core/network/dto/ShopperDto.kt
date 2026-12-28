@@ -51,7 +51,10 @@ data class ShopperSplitRoomProductDto(val productId: Long, val productName: Stri
 @Serializable
 data class ShopperSplitRoomItemDto(val productId: Long, val productName: String, val quantity: Int)
 
-/** 소분 방의 주문 한 건이자 배송지 한 곳. 수락 전에는 [address] 가 동네까지만 오고 [distanceFromStoreM] 는 null. */
+/**
+ * 소분 방의 주문 한 건이자 배송지 한 곳.
+ * 수락 전과 이 주문의 배달 완료·취소 뒤에는 [address] 가 동네까지만 오고 [distanceFromStoreM] 는 null 이다(순서는 그대로 가까운 순).
+ */
 @Serializable
 data class ShopperSplitRoomOrderDto(
     val orderId: Long,
@@ -70,8 +73,11 @@ data class ShopperOrderDetailDto(
     val storeName: String,
     val status: OrderStatus,
     val customerName: String,
+    /** 고객 전화번호. 쇼퍼가 맡아 일하는 동안(배정~배송 중)에만 오고 수락 전·배달 완료·취소면 null. */
     val customerPhone: String? = null,
+    /** 배송지 주소. 전화번호가 오지 않을 때는 동네(동이나 길 이름)까지만 온다. */
     val address: String? = null,
+    /** 고객 요청 사항. 전화번호가 오지 않을 때는 null. */
     val requestNote: String? = null,
     /** 매장 도착(GPS 확인) 시각. null 이면 아직 도착 전. */
     val arrivedAt: String? = null,

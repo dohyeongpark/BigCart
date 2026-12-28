@@ -11,9 +11,12 @@ import java.util.List;
  * 앱 core/network/dto/ShopperDto.kt 의 ShopperOrderDetailDto 와 같은 모양이다.
  *
  * @param customerName 고객 표시 이름. 닉네임, 없으면 가린 실명("김○○"). 쇼퍼에게 실명은 보내지 않는다.
+ * @param customerPhone 고객 전화번호. 담당 쇼퍼가 맡아 일하는 동안(ASSIGNED~DELIVERING)에만 준다.
+ *                      수락 전과 배달 완료·취소 뒤에는 null
+ * @param address     배송지 주소. 전화번호를 주지 않을 때는 동(도로명 주소는 길 이름)까지만 준다
  * @param receiveType 항상 "DELIVERY". 픽업 수령은 없어졌다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거
  * @param lockerName  항상 null(보관함 없음). TODO: 앱에서 필드를 지우면 함께 제거
- * @param requestNote 고객 요청 사항(orders.request_note)
+ * @param requestNote 고객 요청 사항(orders.request_note). 전화번호를 주지 않을 때는 null
  * @param arrivedAt   장보기 시작(SHOPPING) 시각. 상태 이력에서 읽는다.
  * @param items       장 볼 상품. 소분 주문이면 방 전체에서 살 묶음(수량 1, 가격은 묶음 가격)이라 이 사람이 고르지 않은 상품도 있다
  * @param itemsAmount 주문 당시 상품 금액(orders.item_amount). 소분 주문이면 방의 묶음 가격 합

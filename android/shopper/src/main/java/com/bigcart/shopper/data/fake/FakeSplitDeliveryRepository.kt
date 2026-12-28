@@ -9,6 +9,7 @@ import com.bigcart.shopper.data.repository.SplitDeliveryRepository
 import com.bigcart.shopper.data.repository.SplitDeliveryStop
 import com.bigcart.shopper.device.StoreLocations
 import com.bigcart.shopper.device.distanceMeters
+import com.bigcart.shopper.ui.common.neighborhood
 import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,8 +20,12 @@ object FakeSplitDeliveryData {
     /** 서버가 계산해 줄 거리를 흉내 낸다. 좌표는 가상 주소의 동네 근처 값. */
     private fun stop(orderId: Long, store: String, name: String, address: String, lat: Double, lng: Double, vararg items: SplitDeliveryItem, delivered: Boolean = false): SplitDeliveryStop {
         val s = checkNotNull(StoreLocations.find(store))
-        return SplitDeliveryStop(orderId, name, address, items.toList(), distanceMeters(s.latitude, s.longitude, lat, lng).roundToInt(), delivered)
+        val stop = SplitDeliveryStop(orderId, name, address, items.toList(), distanceMeters(s.latitude, s.longitude, lat, lng).roundToInt())
+        return if (delivered) delivered(stop) else stop
     }
+
+    /** 서버 흉내: 배달을 마친 배송지는 주소를 동네까지만 남기고 매장 거리도 주지 않는다. */
+    fun delivered(stop: SplitDeliveryStop) = stop.copy(address = neighborhood(stop.address), distanceFromStoreM = null, delivered = true)
 
     /** 서버 흉내: 출발하면 매장에서 가까운 배송지부터 차례를 정한다. */
     fun departed(d: SplitDelivery) = d.copy(status = OrderStatus.DELIVERING, stops = d.stops.sortedBy { it.distanceFromStoreM ?: Int.MAX_VALUE })
@@ -78,7 +83,7 @@ class FakeSplitDeliveryRepository @Inject constructor() : SplitDeliveryRepositor
     override suspend fun depart(roomId: Long, orderId: Long) = update(roomId, OrderStatus.PAID, FakeSplitDeliveryData::departed)
 
     override suspend fun doorDelivered(roomId: Long, orderId: Long, photo: ByteArray) = update(roomId, OrderStatus.DELIVERING) { d ->
-        val stops = d.stops.map { if (it.orderId == orderId) it.copy(delivered = true) else it }
+        val stops = d.stops.map { if (it.orderId == orderId) FakeSplitDeliveryData.delivered(it) else it }
         d.copy(stops = stops, status = if (stops.all { it.delivered }) OrderStatus.COMPLETED else d.status)
     }
 

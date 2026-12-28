@@ -15,9 +15,21 @@ import com.bigcart.core.network.dto.ShopperSettlementDto
  * 동작 메서드는 서버가 바꾼 주문을 돌려주고, 화면은 그 값을 그대로 표시한다(앱은 다음 상태를 정하지 않음).
  * 영수증 대조(A03)는 기기(receipt 패키지)가 하고, 여기서는 그 요약 숫자만 올린다(사진은 보내지 않는다).
  */
+/** 쇼퍼 주문 목록을 한 번에 받는 건수. 서버의 기본값과 같다. */
+const val SHOPPER_ORDER_PAGE_SIZE = 50
+
 interface ShopperRepository {
+    /** 수락 대기 주문의 첫 묶음. 오래된 주문부터 [SHOPPER_ORDER_PAGE_SIZE] 건. */
     suspend fun getAvailableOrders(): Result<List<ShopperOrderSummaryDto>>
+
+    /** [afterId] 주문보다 나중에 들어온 수락 대기 주문 묶음. 목록 끝에서 이어 붙일 때 쓴다. */
+    suspend fun getAvailableOrdersAfter(afterId: Long): Result<List<ShopperOrderSummaryDto>> = Result.success(emptyList())
+
+    /** 내가 맡은 주문의 첫 묶음. 진행 중인 주문 전부 + 끝난 주문(완료·취소) 최근 [SHOPPER_ORDER_PAGE_SIZE] 건. */
     suspend fun getMyOrders(): Result<List<ShopperOrderSummaryDto>>
+
+    /** [beforeId] 주문보다 오래된 끝난 주문 묶음. 진행 중인 주문은 다시 오지 않는다. */
+    suspend fun getMyOrdersBefore(beforeId: Long): Result<List<ShopperOrderSummaryDto>> = Result.success(emptyList())
     suspend fun getOrder(orderId: Long): Result<ShopperOrderDetailDto>
 
     /** 배달비 정산 내역(GET /api/shopper/settlements). */

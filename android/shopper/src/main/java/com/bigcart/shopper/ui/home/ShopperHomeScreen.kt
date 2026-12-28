@@ -58,10 +58,18 @@ import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
+import com.bigcart.shopper.ui.common.MoreOrders
 import com.bigcart.shopper.ui.common.ShopperTopBar
+import com.bigcart.shopper.ui.common.appendPage
 import com.bigcart.shopper.ui.common.completedDeliveries
+import com.bigcart.shopper.ui.common.countLabel
 import com.bigcart.shopper.ui.common.formatDayTime
+import com.bigcart.shopper.ui.common.isFinished
+import com.bigcart.shopper.ui.common.lastFinishedId
+import com.bigcart.shopper.ui.common.moreAfterFirstPage
+import com.bigcart.shopper.ui.common.moreOrdersItem
 import com.bigcart.shopper.ui.common.onePerSplitRoom
+import com.bigcart.shopper.ui.common.withLoadedOlder
 import com.bigcart.shopper.ui.common.shopperLabel
 import com.bigcart.shopper.ui.common.productsText
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -71,6 +79,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import kotlinx.coroutines.launch
@@ -84,6 +93,10 @@ data class ShopperHomeData(
      * 못 받은 주문은 빠져 있고, 화면은 목록 값만으로 그린다.
      */
     val details: Map<Long, ShopperOrderDetailDto> = emptyMap(),
+    /** [myOrders] 의 끝난 주문을 더 받을 수 있는지. 진행 중인 주문은 첫 응답에 모두 온다. */
+    val myMore: MoreOrders = MoreOrders.End,
+    /** [available] 을 더 받을 수 있는지. */
+    val availableMore: MoreOrders = MoreOrders.End,
 ) {
     /** 마이 탭 "완료한 배달"에 미리 보여 주는 한 건: 완료한 주문 중 가장 나중에 들어온 주문. */
     val recentDelivery: ShopperOrderSummaryDto?
@@ -173,13 +186,71 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
             return@launch
         }
         // 목록을 먼저 보여 주고(상세는 직전 값 유지), 상세가 오면 채운다.
-        val before = (_state.value as? UiState.Success)?.data?.details.orEmpty()
-        val data = ShopperHomeData(m.getOrThrow(), a.getOrThrow(), before)
+        val data = firstPages(m.getOrThrow(), a.getOrThrow(), (_state.value as? UiState.Success)?.data)
         _state.value = UiState.Success(data)
         val targets = data.myOrders.onePerSplitRoom().filter { it.status in detailStatuses } + listOfNotNull(data.recentDelivery)
         val details = targets.map { o -> async { repo.getOrder(o.id).getOrNull() } }.awaitAll().filterNotNull().associateBy { it.id }
-        _state.value = UiState.Success(data.copy(details = details))
+        // 상세를 받는 동안 이어 붙인 주문이 있을 수 있어, 지금 목록에 상세만 넣는다.
+        update { it.copy(details = details) }
     }
+
+    /**
+     * 다시 읽은 첫 묶음으로 목록을 바꾼다(화면 복귀·알림·새로고침).
+     * 내 주문은 앞서 더 받아 둔 끝난 주문을 뒤에 남겨 둔다([withLoadedOlder]). 수락 대기 주문은 그사이 다른 쇼퍼가
+     * 수락했을 수 있어 남겨 두지 않고 첫 묶음부터 다시 보여 준다.
+     * 이어 받는 중(Loading)이면 그 상태를 그대로 둔다. 끝나면 [loadMoreMine]·[loadMoreAvailable] 이 정한다.
+     */
+    private fun firstPages(mine: List<ShopperOrderSummaryDto>, available: List<ShopperOrderSummaryDto>, old: ShopperHomeData?): ShopperHomeData {
+        val myOrders = mine.withLoadedOlder(old?.myOrders.orEmpty())
+        val myMore = when {
+            old?.myMore == MoreOrders.Loading -> MoreOrders.Loading
+            old != null && myOrders.size > mine.size -> old.myMore
+            else -> moreAfterFirstPage(mine.count { it.isFinished })
+        }
+        val availableMore = if (old?.availableMore == MoreOrders.Loading) MoreOrders.Loading else moreAfterFirstPage(available.size)
+        return ShopperHomeData(myOrders, available, old?.details.orEmpty(), myMore, availableMore)
+    }
+
+    /** 지금 받은 것 중 맨 뒤의 끝난 주문보다 오래된 끝난 주문 묶음을 이어 붙인다. */
+    fun loadMoreMine() {
+        val data = (_state.value as? UiState.Success)?.data ?: return
+        val last = data.myOrders.lastFinishedId() ?: return
+        if (data.myMore != MoreOrders.HasMore && data.myMore != MoreOrders.Failed) return
+        update { it.copy(myMore = MoreOrders.Loading) }
+        viewModelScope.launch {
+            val page = repo.getMyOrdersBefore(last)
+            update { now ->
+                when {
+                    page.isFailure -> now.copy(myMore = MoreOrders.Failed)
+                    // 받는 동안 목록이 첫 묶음으로 바뀌었으면 이 묶음은 이어지지 않는다. 버리고 새 목록 끝에서 다시 받는다.
+                    now.myOrders.lastFinishedId() != last -> now.copy(myMore = MoreOrders.HasMore)
+                    else -> now.myOrders.appendPage(page.getOrThrow()).let { (orders, more) -> now.copy(myOrders = orders, myMore = more) }
+                }
+            }
+        }
+    }
+
+    /** 지금 받은 것 중 마지막 주문보다 나중에 들어온 수락 대기 주문 묶음을 이어 붙인다. */
+    fun loadMoreAvailable() {
+        val data = (_state.value as? UiState.Success)?.data ?: return
+        val last = data.available.lastOrNull()?.id ?: return
+        if (data.availableMore != MoreOrders.HasMore && data.availableMore != MoreOrders.Failed) return
+        update { it.copy(availableMore = MoreOrders.Loading) }
+        viewModelScope.launch {
+            val page = repo.getAvailableOrdersAfter(last)
+            update { now ->
+                when {
+                    page.isFailure -> now.copy(availableMore = MoreOrders.Failed)
+                    now.available.lastOrNull()?.id != last -> now.copy(availableMore = MoreOrders.HasMore)
+                    else -> now.available.appendPage(page.getOrThrow()).let { (orders, more) -> now.copy(available = orders, availableMore = more) }
+                }
+            }
+        }
+    }
+
+    /** 목록을 보여 주고 있을 때만 바꾼다. 오류 화면이면 그대로 둔다. */
+    private fun update(change: (ShopperHomeData) -> ShopperHomeData) =
+        _state.update { s -> if (s is UiState.Success) UiState.Success(change(s.data)) else s }
 }
 
 /**
@@ -195,6 +266,8 @@ fun ShopperHomeContent(
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
     bell: ShopperBell = ShopperBell(),
+    /** 목록 끝에 닿았을 때 끝난 주문을 더 받는다. */
+    onLoadMore: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
         RefreshableTopBar("오늘 주문", bell, onRefresh)
@@ -207,12 +280,13 @@ fun ShopperHomeContent(
                 val inProgress = mine.filter { it.status != OrderStatus.COMPLETED && it.status != OrderStatus.CANCELED }
                 val finished = mine - inProgress.toSet()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                    item { GreetingCard(inProgress.size, available.size) }
+                    val availableCount = countLabel(available.size, state.data.availableMore)
+                    item { GreetingCard(inProgress.size, availableCount) }
                     item { SectionHeader("진행 중인 주문", Modifier.padding(top = 8.dp), trailing = "${inProgress.size}건") }
                     if (inProgress.isEmpty()) item { EmptyLine("진행 중인 주문이 없어요") }
                     items(inProgress, key = { "my-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
 
-                    item { SectionHeader("새 주문 요청", Modifier.padding(top = 8.dp), trailing = "${available.size}건") }
+                    item { SectionHeader("새 주문 요청", Modifier.padding(top = 8.dp), trailing = availableCount) }
                     if (available.isEmpty()) item { EmptyLine("지금은 새 주문이 없어요") }
                     items(available, key = { "new-${it.id}" }) {
                         OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기")
@@ -222,6 +296,7 @@ fun ShopperHomeContent(
                         item { SectionHeader("완료한 주문", Modifier.padding(top = 8.dp)) }
                         items(finished, key = { "done-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
                     }
+                    moreOrdersItem(state.data.myMore, onLoadMore)
                 }
             }
         }
@@ -248,6 +323,8 @@ internal fun NewDeliveryTab(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     bell: ShopperBell,
+    /** 목록 끝에 닿았을 때 수락 대기 주문을 더 받는다. */
+    onLoadMore: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(BcColor.Surface)) {
         RefreshableTopBar("새 배송", bell, onRefresh)
@@ -256,13 +333,15 @@ internal fun NewDeliveryTab(
             is UiState.Error -> ContentState(BcIcons.warning, "주문을 불러오지 못했어요", state.message, "다시 시도", onRetry)
             is UiState.Success -> PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
                 // 새로 들어온 주문이 맨 위. 소분 방은 가장 늦게 들어온 주문의 시각을 따른다.
+                // 서버는 오래된 주문부터 나눠 주므로, 이어 받은 주문은 더 최근 것이라 위쪽에 들어간다.
                 val orders = state.data.available.sortedByDescending { it.createdAt }.onePerSplitRoom()
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-                    item { SectionHeader("받을 수 있는 배송", trailing = "${orders.size}건") }
+                    item { SectionHeader("받을 수 있는 배송", trailing = countLabel(orders.size, state.data.availableMore)) }
                     if (orders.isEmpty()) {
                         item { ContentStateCard(BcIcons.box, "지금은 새 배송이 없어요", "새 주문이 들어오면 여기에 보여요.") }
                     }
                     items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기") }
+                    moreOrdersItem(state.data.availableMore, onLoadMore)
                 }
             }
         }
@@ -270,13 +349,13 @@ internal fun NewDeliveryTab(
 }
 
 @Composable
-private fun GreetingCard(inProgress: Int, available: Int) {
+private fun GreetingCard(inProgress: Int, available: String) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BcColor.Navy).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text("오늘도 안전한 장보기 부탁드려요", style = BcType.title18, color = BcColor.OnPrimary)
-        Text("진행 중 ${inProgress}건 · 새 요청 ${available}건", style = BcType.caption12, color = BcColor.OnPrimary.copy(alpha = 0.8f))
+        Text("진행 중 ${inProgress}건 · 새 요청 $available", style = BcType.caption12, color = BcColor.OnPrimary.copy(alpha = 0.8f))
     }
 }
 

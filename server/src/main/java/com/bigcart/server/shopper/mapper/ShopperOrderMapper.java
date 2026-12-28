@@ -17,11 +17,22 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface ShopperOrderMapper {
 
-    /** 수락 대기(PLACED) 주문. 오래된 주문부터. 소분 주문은 다 찬 방만, 방마다 id 가 가장 작은 주문 하나만 준다. */
-    List<ShopperOrderRowDto> selectAvailableOrders();
+    /**
+     * 수락 대기(PLACED) 주문. 오래된 주문부터(created_at, id 오름차순) size 건.
+     * 소분 주문은 다 찬 방만, 방마다 id 가 가장 작은 주문 하나만 준다.
+     * afterId 가 있으면 그 주문보다 뒤에 오는 것만 준다. afterId 가 없는 주문 번호면 빈 목록.
+     */
+    List<ShopperOrderRowDto> selectAvailableOrders(@Param("afterId") Long afterId, @Param("size") int size);
 
-    /** 쇼퍼가 맡은 주문. 최근 주문부터. */
-    List<ShopperOrderRowDto> selectOrdersByShopper(@Param("shopperId") long shopperId);
+    /** 쇼퍼가 맡아 진행 중인 주문(ASSIGNED~DELIVERING) 전부. 최근 주문부터. */
+    List<ShopperOrderRowDto> selectActiveOrdersByShopper(@Param("shopperId") long shopperId);
+
+    /**
+     * 쇼퍼가 맡았다가 끝난 주문(COMPLETED·CANCELED). 최근 주문부터(created_at, id 내림차순) size 건.
+     * beforeId 가 있으면 그 주문보다 뒤에 오는 것만 준다. beforeId 가 이 쇼퍼가 맡았다가 끝난 주문이 아니면 빈 목록.
+     */
+    List<ShopperOrderRowDto> selectFinishedOrdersByShopper(@Param("shopperId") long shopperId,
+                                                           @Param("beforeId") Long beforeId, @Param("size") int size);
 
     /** 쇼퍼가 from 이상 to 미만에 배달을 완료한 주문. 최근에 완료한 주문부터(배달비 정산). */
     List<ShopperOrderRowDto> selectCompletedOrders(@Param("shopperId") long shopperId,

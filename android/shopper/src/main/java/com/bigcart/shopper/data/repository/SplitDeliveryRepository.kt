@@ -28,14 +28,14 @@ data class SplitDelivery(
 /** 한 사람에게 나눠 줄 상품과 낱개 수. */
 data class SplitDeliveryItem(val productName: String, val quantity: Int)
 
-/** 참여자 한 명의 배송지. [customerName] 은 서버가 이미 가린 표시 이름. */
+/** 참여자 한 명의 배송지. [customerName] 은 서버가 이미 가린 표시 이름. 배달을 마친 곳은 [address] 가 동네까지만 온다. */
 data class SplitDeliveryStop(
     val orderId: Long,
     val customerName: String,
     val address: String,
     /** 이 참여자에게 나눠 줄 것. */
     val items: List<SplitDeliveryItem>,
-    /** 매장에서 배송지까지 직선 거리(m, 서버 계산). 모르면 null. */
+    /** 매장에서 배송지까지 직선 거리(m, 서버 계산). 배달을 마친 곳은 서버가 주지 않아 null. */
     val distanceFromStoreM: Int?,
     /** 문 앞 사진 인증을 마쳤다. */
     val delivered: Boolean = false,

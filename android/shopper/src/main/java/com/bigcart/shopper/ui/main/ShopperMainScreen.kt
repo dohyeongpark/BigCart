@@ -121,6 +121,7 @@ fun ShopperMainScreen(
         tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
         membership = membership, myActions = my, bell = ShopperBell(hasUnread, onNotifications), onSettlement = onSettlement, onCompleted = onCompleted,
         refreshing = refreshing, onRefresh = { vm.refresh() },
+        onLoadMoreMine = { vm.loadMoreMine() }, onLoadMoreAvailable = { vm.loadMoreAvailable() },
         split = SplitDeliveryUi(
             splitState, splitRefreshing, onRetry = { splitVm.load() }, onRefresh = { splitVm.refresh(); vm.load() },
             busyRoomId = splitBusy,
@@ -148,6 +149,9 @@ fun ShopperMainContent(
     onCompleted: () -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: () -> Unit = onRetry,
+    /** 오늘 주문 탭 끝에서 끝난 주문을, 새 배송 탭 끝에서 수락 대기 주문을 더 받는다. */
+    onLoadMoreMine: () -> Unit = {},
+    onLoadMoreAvailable: () -> Unit = {},
     split: SplitDeliveryUi = SplitDeliveryUi(),
     /** 배달 탭에서 처음 열 세부 탭(미리보기·스냅샷용). */
     initialDeliveryTab: DeliveryPurchaseTab = DeliveryPurchaseTab.Regular,
@@ -155,8 +159,8 @@ fun ShopperMainContent(
     BottomNavScaffold(bottomBar = { ShopperBottomNavigation(selected = tab, onSelect = onTab) }, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             when (tab) {
-                ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh, bell)
-                ShopperTab.NewDelivery -> NewDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell)
+                ShopperTab.Today -> ShopperHomeContent(state, onOrder, onRetry, refreshing, onRefresh, bell, onLoadMoreMine)
+                ShopperTab.NewDelivery -> NewDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell, onLoadMoreAvailable)
                 ShopperTab.Delivery -> ShopperDeliveryTab(state, onOrder, onRetry, refreshing, onRefresh, bell, split, initialDeliveryTab)
                 ShopperTab.My -> ShopperMyTab((state as? UiState.Success)?.data, profile, membership, myActions, onCompleted, onSettlement, bell)
             }

@@ -226,10 +226,12 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 | F06 |
 | 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | 고객 | F06 |
 | 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 | F02, M01 |
-| 쇼퍼 조회 | `GET /api/shopper/orders/available`, `GET /api/shopper/orders`, `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements` | 쇼퍼 (수락 대기 목록은 승인 필요) | S01~S03 |
+| 쇼퍼 조회 | `GET /api/shopper/orders/available`(`size` 기본 50·최대 100, `afterId`), `GET /api/shopper/orders`(`size` 기본 50·최대 100, `beforeId`. 진행 중인 주문은 첫 응답에 모두, 끝난 주문만 나눠 준다), `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements` | 쇼퍼 (수락 대기 목록은 승인 필요) | S01~S03 |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 | S01~S04, O01~O03, A03 |
 | 쇼퍼 위치 | `POST /api/shopper/location` (배송 중에만 기억, 응답 `{delivering}`) | 쇼퍼 | O01 |
 | 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 | M01 |
+
+쇼퍼 조회·동작 응답의 고객 전화번호(`customerPhone`)·요청 사항(`requestNote`)·전체 주소는 담당 쇼퍼가 맡아 일하는 동안(`ASSIGNED`~`DELIVERING`)에만 준다. 수락 전과 수령 완료·취소 뒤에는 전화번호와 요청 사항은 null, 주소는 동네까지만 준다. 소분 방의 배송지(`splitRoom.orders`)는 주문마다 따로 판단하고, 주소를 동네까지만 줄 때는 매장 거리(`distanceFromStoreM`)도 null 이다.
 
 ### 오류 코드
 

@@ -47,7 +47,10 @@ public enum OrderStatus {
         return this == PLACED;
     }
 
-    /** 쇼퍼가 주문을 맡아 일하는 중인지(배정부터 배송 중까지). 고객에게는 이 동안에만 쇼퍼 전화번호를 준다. */
+    /**
+     * 쇼퍼가 주문을 맡아 일하는 중인지(배정부터 배송 중까지). 고객에게는 이 동안에만 쇼퍼 전화번호를 주고,
+     * 쇼퍼에게도 이 동안에만 고객 전화번호·요청 사항·전체 주소를 준다.
+     */
     public boolean isShopperWorking() {
         return this == ASSIGNED || this == SHOPPING || this == PAID || this == DELIVERING;
     }

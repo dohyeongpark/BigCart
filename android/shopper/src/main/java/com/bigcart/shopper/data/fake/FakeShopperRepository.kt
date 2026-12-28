@@ -22,6 +22,7 @@ import com.bigcart.core.network.dto.ShopperSplitRoomProductDto
 import com.bigcart.core.network.dto.ShopperSplitRoomDto
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.data.repository.SplitDelivery
+import com.bigcart.shopper.ui.common.neighborhood
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -102,10 +103,10 @@ object FakeShopperData {
             itemsAmount = 21_990, paidAmount = 21_990, paidAt = "2026-12-12T13:45:00",
             createdAt = "2026-12-12T13:00:00",
         ),
-        // 완료
+        // 완료: 서버는 끝난 주문의 고객 전화번호·요청 사항을 주지 않고 주소는 동네까지만 준다.
         ShopperOrderDetailDto(
             id = 1012, storeName = STORE, status = OrderStatus.COMPLETED,
-            customerName = "윤○○", address = "대구 북구 ○○로 5, 3층",
+            customerName = "윤○○", address = "대구 북구 ○○로",
             arrivedAt = "2026-12-12T11:02:00",
             items = listOf(ShopperOrderItemDto(71, 2, "무항생제 특란 30구", 1, 9_490, DAIRY, ItemStatus.PICKED)),
             itemsAmount = 9_490, paidAmount = 9_490, paidAt = "2026-12-12T11:30:00", completedAt = "2026-12-12T12:02:00",
@@ -182,18 +183,22 @@ object FakeShopperData {
     fun settlementDelivery(d: ShopperOrderDetailDto) =
         d.completedAt?.let { ShopperSettlementDeliveryDto(d.id, d.storeName, it, SETTLEMENT_PER_DELIVERY) }
 
+    /** 서버 흉내: 끝난(배달 완료·취소) 주문은 고객 전화번호·요청 사항을 지우고 주소는 동네까지만 남긴다. */
+    fun withoutCustomerInfo(o: ShopperOrderDetailDto) = o.copy(customerPhone = null, requestNote = null, address = o.address?.let(::neighborhood))
+
     /**
      * 소분 구매 주문(미리보기·테스트용). 방은 [FakeSplitDeliveryData] 의 것과 같고, 배달 중이면 첫 집은 마쳤다.
-     * 서버처럼 품목은 한 사람의 몫이 아니라 매장에서 살 묶음이다.
+     * 서버처럼 품목은 한 사람의 몫이 아니라 매장에서 살 묶음이고, 끝난 주문의 배송지는 동네까지만 있고 매장 거리가 없다.
      */
     fun splitOrder(status: OrderStatus, orderId: Long = 5001, d: SplitDelivery = FakeSplitDeliveryData.deliveries.first()): ShopperOrderDetailDto {
         val bundles = listOf(ShopperSplitRoomProductDto(9001, "매운라면 250 × 12", 25_000, 12), ShopperSplitRoomProductDto(9002, "무가당 그릭요거트 400g x 6", 21_990, 6))
         val room = ShopperSplitRoomDto(
             d.roomId, d.title, status, products = bundles.filter { it.productName in d.products },
             orders = d.stops.mapIndexed { i, s ->
-                val done = status == OrderStatus.DELIVERING && i == 0
+                val stopStatus = if (status == OrderStatus.DELIVERING && i == 0) OrderStatus.COMPLETED else status
+                val finished = stopStatus == OrderStatus.COMPLETED || stopStatus == OrderStatus.CANCELED
                 val items = s.items.map { item -> ShopperSplitRoomItemDto(bundles.first { it.productName == item.productName }.productId, item.productName, item.quantity) }
-                ShopperSplitRoomOrderDto(s.orderId, s.customerName, items, s.address, s.distanceFromStoreM, if (done) OrderStatus.COMPLETED else status)
+                ShopperSplitRoomOrderDto(s.orderId, s.customerName, items, if (finished) neighborhood(s.address) else s.address, s.distanceFromStoreM.takeUnless { finished }, stopStatus)
             },
         )
         val stop = room.orders.first { it.orderId == orderId }
@@ -289,7 +294,8 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         val refund = items.filter { it.status == ItemStatus.SOLD_OUT }.sumOf { it.price * it.quantity }
         // 전 품목 품절이면 서버가 자동 취소한다.
         val canceled = items.all { it.status == ItemStatus.SOLD_OUT }
-        o.copy(items = items, refundAmount = refund, status = if (canceled) OrderStatus.CANCELED else o.status)
+        val changed = o.copy(items = items, refundAmount = refund, status = if (canceled) OrderStatus.CANCELED else o.status)
+        if (canceled) FakeShopperData.withoutCustomerInfo(changed) else changed
     }
 
     /** 서버처럼 결제 전(SHOPPING)에만 요약을 기록한다(대조·검증 없음). 요청에 없는 품목의 금액은 null 로 덮어쓴다. */
@@ -331,7 +337,7 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
         update(orderId, setOf(OrderStatus.PAID)) { it.copy(status = OrderStatus.DELIVERING) }
 
     override suspend fun doorDelivered(orderId: Long, photo: ByteArray) =
-        update(orderId, setOf(OrderStatus.DELIVERING)) { it.copy(status = OrderStatus.COMPLETED, completedAt = now()) }
+        update(orderId, setOf(OrderStatus.DELIVERING)) { FakeShopperData.withoutCustomerInfo(it.copy(status = OrderStatus.COMPLETED, completedAt = now())) }
 
     /** 서버 흉내: 위치는 쓰지 않고, 맡은 주문 가운데 배송 중인 것이 있는지만 답한다. */
     override suspend fun reportLocation(latitude: Double?, longitude: Double?): Result<Boolean> =

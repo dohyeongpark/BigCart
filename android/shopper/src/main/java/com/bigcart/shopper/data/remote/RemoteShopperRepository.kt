@@ -9,6 +9,7 @@ import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.core.network.dto.ShopperLocationRequest
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
+import com.bigcart.shopper.data.repository.SHOPPER_ORDER_PAGE_SIZE
 import com.bigcart.shopper.data.repository.ShopperRepository
 import com.bigcart.shopper.device.DeliveryLocationStarter
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,9 +30,13 @@ class RemoteShopperRepository @Inject constructor(
     private val memberApi: MemberApi,
     private val locationStarter: DeliveryLocationStarter,
 ) : ShopperRepository {
-    override suspend fun getAvailableOrders() = apiCall { api.getAvailableOrders() }
-    override suspend fun getMyOrders() = apiCall { api.getMyOrders() }
+    override suspend fun getAvailableOrders() = apiCall { api.getAvailableOrders(size = SHOPPER_ORDER_PAGE_SIZE) }
+    override suspend fun getAvailableOrdersAfter(afterId: Long) =
+        apiCall { api.getAvailableOrders(size = SHOPPER_ORDER_PAGE_SIZE, afterId = afterId) }
+    override suspend fun getMyOrders() = apiCall { api.getMyOrders(size = SHOPPER_ORDER_PAGE_SIZE) }
         .onSuccess { orders -> if (orders.any { it.status == OrderStatus.DELIVERING }) locationStarter.start() }
+    override suspend fun getMyOrdersBefore(beforeId: Long) =
+        apiCall { api.getMyOrders(size = SHOPPER_ORDER_PAGE_SIZE, beforeId = beforeId) }
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }.alsoSendLocationWhileDelivering()
     override suspend fun getSettlement(period: SettlementPeriod) = apiCall { api.getSettlement(period) }
     override suspend fun getProfile() = apiCall { memberApi.getMe() }

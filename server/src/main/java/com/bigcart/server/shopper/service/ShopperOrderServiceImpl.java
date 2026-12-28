@@ -100,20 +100,43 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /** 주문과 방의 배송지를 같은 시점으로 읽는다. 시점이 다르면 그사이 다른 쇼퍼가 수락한 방의 전체 주소가 보인다. */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<ShopperOrderSummaryDto> getAvailableOrders(AuthUser user) {
+    public List<ShopperOrderSummaryDto> getAvailableOrders(AuthUser user, Integer size, Long afterId) {
         requireApprovedShopper(user);
-        return toSummaries(mapper.selectAvailableOrders());
+        return toSummaries(mapper.selectAvailableOrders(afterId, pageLimit(size)));
     }
 
+    /** 진행 중인 주문과 끝난 주문을 같은 시점으로 읽는다. 시점이 다르면 그사이 끝난 주문이 두 번 나오거나 빠진다. */
     @Override
-    @Transactional(readOnly = true)
-    public List<ShopperOrderSummaryDto> getMyOrders(AuthUser user) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<ShopperOrderSummaryDto> getMyOrders(AuthUser user, Integer size, Long beforeId) {
         user.requireRole(Role.SHOPPER);
-        return toSummaries(mapper.selectOrdersByShopper(user.id()));
+        int limit = pageLimit(size);
+        List<ShopperOrderRowDto> orders = new ArrayList<>();
+        // 진행 중인 주문은 나누지 않는다. 오래전에 수락해 멈춰 있는 주문이 첫 묶음 밖으로 밀리면 앱에서 사라진다.
+        if (beforeId == null) {
+            orders.addAll(mapper.selectActiveOrdersByShopper(user.id()));
+        }
+        orders.addAll(mapper.selectFinishedOrdersByShopper(user.id(), beforeId, limit));
+        return toSummaries(orders);
     }
 
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 100;
+
+    /** 목록을 한 번에 주는 건수. 고객 주문 목록(OrderServiceImpl)과 같은 규칙이다. */
+    private static int pageLimit(Integer size) {
+        if (size != null && size < 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "size 는 1 이상이어야 해요.");
+        }
+        return size == null ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+    }
+
+    /**
+     * 권한 확인과 응답을 같은 시점으로 읽는다. 시점이 다르면 수락 전 주문을 여는 사이에 다른 쇼퍼가 수락했을 때
+     * 그 주문의 전화번호·전체 주소가 담당이 아닌 쇼퍼에게 나간다. DB 기본 격리 수준에 기대지 않게 적어 둔다.
+     */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ShopperOrderDetailDto getOrder(AuthUser user, long orderId) {
         user.requireRole(Role.SHOPPER);
         ShopperOrderRowDto order = loadOrder(orderId);
@@ -363,20 +386,32 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
      * 연 주문만 품절로 취소됐고 방의 다른 주문이 남아 있으면, 남은 주문을 계속 처리하게 취소된 주문은 뺀다.
      */
     private List<ShopperOrderRowDto> lockOrders(long orderId) {
-        Long splitRoomId = loadOrder(orderId).getSplitRoomId();
+        return lockOrders(loadOrder(orderId));
+    }
+
+    /** opened 는 잠그지 않고 읽은 주문이다. 방 번호만 쓰고, 상태와 담당 쇼퍼는 잠근 뒤에 읽은 값으로 본다. */
+    private List<ShopperOrderRowDto> lockOrders(ShopperOrderRowDto opened) {
+        Long splitRoomId = opened.getSplitRoomId();
         if (splitRoomId != null) {
             splitRoomMapper.lockRoom(splitRoomId);
         }
-        List<ShopperOrderRowDto> orders = mapper.lockOrders(orderId, splitRoomId);
+        List<ShopperOrderRowDto> orders = mapper.lockOrders(opened.getId(), splitRoomId);
         List<ShopperOrderRowDto> remaining = orders.stream()
                 .filter(order -> !(status(order) == OrderStatus.CANCELED && order.getShopperId() != null))
                 .toList();
         return remaining.isEmpty() ? orders : remaining;
     }
 
+    /**
+     * 담당 쇼퍼인지 잠그지 않고 먼저 본 뒤에 잠근다. 담당이 아닌 쇼퍼가 요청을 되풀이해
+     * 남의 주문과 소분 방을 잠가 두지 못한다. 방의 주문은 한 쇼퍼가 함께 맡으므로 연 주문만 보면 된다.
+     * 잠근 뒤에도 다시 확인한다.
+     */
     private List<ShopperOrderRowDto> lockOwnedOrders(AuthUser user, long orderId) {
         user.requireRole(Role.SHOPPER);
-        List<ShopperOrderRowDto> orders = lockOrders(orderId);
+        ShopperOrderRowDto opened = loadOrder(orderId);
+        requireOwner(user, opened);
+        List<ShopperOrderRowDto> orders = lockOrders(opened);
         orders.forEach(order -> requireOwner(user, order));
         return orders;
     }
@@ -536,7 +571,10 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 .toList();
     }
 
-    /** 담당 쇼퍼가 정해지기 전에는 전화번호·요청 사항(공동현관 비밀번호 등)을 빼고 주소는 동이나 길 이름까지만 준다. */
+    /**
+     * 전화번호·요청 사항(공동현관 비밀번호 등)·전체 주소는 쇼퍼가 맡아 일하는 동안에만 준다({@link #isCustomerInfoVisible}).
+     * 수락 전과 배달 완료·취소 뒤에는 전화번호·요청 사항을 빼고 주소는 동이나 길 이름까지만 준다.
+     */
     private ShopperOrderDetailDto detail(long orderId) {
         ShopperOrderRowDto o = mapper.selectOrder(orderId);
         List<ShopperOrderItemRowDto> itemRows = itemsToShop(orderId, o.getSplitRoomId());
@@ -545,7 +583,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                         i.getQuantity(), i.getUnitPrice(), i.getZone(), i.getStatus(), i.getImage(),
                         i.getReceiptPrice()))
                 .toList();
-        boolean assigned = isAssigned(o);
+        boolean visible = isCustomerInfoVisible(o);
         // 장보기 중에도 final_amount 가 환불 반영으로 바뀌므로, 결제 금액은 결제 시각이 있을 때만 보여 준다.
         Integer paidAmount = o.getPaidAt() == null ? null : o.getFinalAmount();
         int itemsAmount = o.getItemAmount();
@@ -564,9 +602,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
         // 보관함이 없어져 lockerName·lockerAddress 는 null 로 준다. TODO: 앱에서 필드를 지우면 함께 제거
         return new ShopperOrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                customerDisplayName(o), assigned ? o.getCustomerPhone() : null,
+                customerDisplayName(o), visible ? o.getCustomerPhone() : null,
                 visibleAddress(o), null, null,
-                assigned ? o.getRequestNote() : null, o.getArrivedAt(), items, itemsAmount, refundAmount, paidAmount,
+                visible ? o.getRequestNote() : null, o.getArrivedAt(), items, itemsAmount, refundAmount, paidAmount,
                 paidAt, o.getCompletedAt(), o.getCreatedAt(),
                 o.getReceiptMatchCount(), o.getReceiptTotal(),
                 o.getStoreLat().doubleValue(), o.getStoreLng().doubleValue(),
@@ -623,7 +661,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                         .sorted(Comparator.comparingInt(ShopperOrderServiceImpl::distanceFromStoreM))
                         .map(o -> new ShopperSplitRoomOrderDto(o.getId(), customerDisplayName(o),
                                 items.getOrDefault(o.getId(), List.of()), visibleAddress(o),
-                                isAssigned(o) ? distanceFromStoreM(o) : null, o.getStatus()))
+                                isCustomerInfoVisible(o) ? distanceFromStoreM(o) : null, o.getStatus()))
                         .toList());
     }
 
@@ -637,8 +675,18 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return o.getShopperId() != null;
     }
 
+    /**
+     * 고객 전화번호·요청 사항·전체 주소·매장에서의 거리를 쇼퍼에게 줄지. 담당 쇼퍼가 있고 그 쇼퍼가 일하는 중
+     * ({@link OrderStatus#isShopperWorking}, 배정부터 배송 중까지)일 때만 준다. 배달을 마쳤거나 취소된 주문은 다시 가린다.
+     * 고객에게 쇼퍼 전화번호를 주는 기준과 같다. 소분 방은 주문마다 따로 본다.
+     * 거리도 가리는 것은 길 이름과 매장에서의 거리를 함께 알면 배송지가 한두 곳으로 좁혀지기 때문이다.
+     */
+    private static boolean isCustomerInfoVisible(ShopperOrderRowDto o) {
+        return isAssigned(o) && status(o).isShopperWorking();
+    }
+
     private static String visibleAddress(ShopperOrderRowDto o) {
-        return isAssigned(o) ? o.getAddress() : neighborhood(o.getAddress());
+        return isCustomerInfoVisible(o) ? o.getAddress() : neighborhood(o.getAddress());
     }
 
     /**
@@ -650,7 +698,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     }
 
     /**
-     * 정확한 주소 대신 수락 전에 보여 줄 동네: 동(읍·면·리·가)까지, 도로명 주소는 길 이름까지.
+     * 정확한 주소 대신 수락 전과 배달 완료·취소 뒤에 보여 줄 동네: 동(읍·면·리·가)까지, 도로명 주소는 길 이름까지.
      * 예: "대구 북구 침산동 12-3 2층" → "대구 북구 침산동", "대구광역시 북구 침산로 1 101동" → "대구광역시 북구 침산로".
      * 건물 번호·아파트 동·호수는 주지 않는다. 쇼퍼 앱의 SplitRooms.kt 도 같은 규칙으로 화면에 적는다.
      */

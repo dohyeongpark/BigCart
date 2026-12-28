@@ -163,7 +163,7 @@ class DeliveryLocationReporterTest {
     /** 서버 대신 [order]·[orders] 를 답한다. [order] 가 없으면 네트워크 오류. 그 밖의 요청은 이 테스트에서 부르지 않는다. */
     private class Api(var order: ShopperOrderDetailDto? = null, var orders: List<ShopperOrderSummaryDto> = emptyList()) : ShopperApi by unused() {
         val locations = mutableListOf<ShopperLocationRequest>()
-        override suspend fun getMyOrders() = orders
+        override suspend fun getMyOrders(size: Int?, beforeId: Long?) = orders
         override suspend fun getOrder(orderId: Long) = order ?: throw IOException("서버에 닿지 못함")
         override suspend fun depart(orderId: Long) = order ?: throw IOException("서버에 닿지 못함")
         override suspend fun reportLocation(body: ShopperLocationRequest): ShopperLocationResponse {

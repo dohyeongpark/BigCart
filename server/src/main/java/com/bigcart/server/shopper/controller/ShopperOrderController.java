@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -37,20 +38,29 @@ public class ShopperOrderController {
     }
 
     @Operation(summary = "수락 대기 주문 (S01)",
-            description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED. 소분 주문은 다 찬 방만, 방마다 한 건만 준다")
+            description = "회원권 승인이 없거나 만료됐으면 MEMBERSHIP_NOT_APPROVED. 소분 주문은 다 찬 방만, 방마다 한 건만 준다. "
+                    + "오래된 주문부터 size 건(기본 50, 최대 100). afterId 를 보내면 그 주문보다 나중에 들어온 것부터 준다")
     @GetMapping("/available")
-    public List<ShopperOrderSummaryDto> getAvailableOrders(@LoginUser AuthUser user) {
-        return service.getAvailableOrders(user);
+    public List<ShopperOrderSummaryDto> getAvailableOrders(@LoginUser AuthUser user,
+                                                           @RequestParam(required = false) Integer size,
+                                                           @RequestParam(required = false) Long afterId) {
+        return service.getAvailableOrders(user, size, afterId);
     }
 
-    @Operation(summary = "내가 맡은 주문", description = "회원권 승인이 만료돼도 맡은 주문은 조회하고 끝까지 처리할 수 있다")
+    @Operation(summary = "내가 맡은 주문",
+            description = "회원권 승인이 만료돼도 맡은 주문은 조회하고 끝까지 처리할 수 있다. 진행 중인 주문(ASSIGNED~DELIVERING)을 "
+                    + "먼저 모두 주고, 그 뒤에 끝난 주문을 최근 주문부터 size 건(기본 50, 최대 100) 준다. "
+                    + "beforeId 를 보내면 그 주문보다 오래된 끝난 주문만 준다")
     @GetMapping
-    public List<ShopperOrderSummaryDto> getMyOrders(@LoginUser AuthUser user) {
-        return service.getMyOrders(user);
+    public List<ShopperOrderSummaryDto> getMyOrders(@LoginUser AuthUser user,
+                                                    @RequestParam(required = false) Integer size,
+                                                    @RequestParam(required = false) Long beforeId) {
+        return service.getMyOrders(user, size, beforeId);
     }
 
     @Operation(summary = "주문 상세 (담당 쇼퍼, 수락 전이면 승인된 쇼퍼)",
-            description = "수락 전 주문은 고객 전화번호·요청 사항을 null 로, 주소는 동네만 준다")
+            description = "고객 전화번호·요청 사항·전체 주소는 담당 쇼퍼가 맡아 일하는 동안(ASSIGNED~DELIVERING)에만 준다. "
+                    + "수락 전과 배달 완료·취소 뒤에는 전화번호·요청 사항을 null 로, 주소는 동네만 준다")
     @GetMapping("/{orderId}")
     public ShopperOrderDetailDto getOrder(@LoginUser AuthUser user, @PathVariable long orderId) {
         return service.getOrder(user, orderId);

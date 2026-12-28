@@ -23,13 +23,25 @@ import retrofit2.http.Query
  * 경로·요청 필드는 서버 ShopperOrderController(SCRUM-50·SCRUM-36)와 명세 9장 표에 맞췄다(2026-12-15).
  */
 interface ShopperApi {
-    /** 수락 대기 중인 주문(내 매장 기준). */
+    /**
+     * 수락 대기 중인 주문. 오래된 주문부터 [size] 건(안 보내면 50, 최대 100).
+     * [afterId] 를 보내면 그 주문보다 나중에 들어온 주문부터 준다(앞에서 받은 마지막 주문 번호).
+     */
     @GET("api/shopper/orders/available")
-    suspend fun getAvailableOrders(): List<ShopperOrderSummaryDto>
+    suspend fun getAvailableOrders(
+        @Query("size") size: Int? = null,
+        @Query("afterId") afterId: Long? = null,
+    ): List<ShopperOrderSummaryDto>
 
-    /** 내가 맡은 주문. */
+    /**
+     * 내가 맡은 주문. 진행 중인 주문을 먼저 모두 주고, 그 뒤에 끝난 주문(완료·취소)을 최근 주문부터 [size] 건(안 보내면 50, 최대 100) 준다.
+     * [beforeId] 를 보내면 그 주문보다 오래된 끝난 주문만 준다(앞에서 받은 마지막 끝난 주문 번호).
+     */
     @GET("api/shopper/orders")
-    suspend fun getMyOrders(): List<ShopperOrderSummaryDto>
+    suspend fun getMyOrders(
+        @Query("size") size: Int? = null,
+        @Query("beforeId") beforeId: Long? = null,
+    ): List<ShopperOrderSummaryDto>
 
     /** 배달비 정산 내역(서버 ShopperSettlementController, SCRUM-122). */
     @GET("api/shopper/settlements")

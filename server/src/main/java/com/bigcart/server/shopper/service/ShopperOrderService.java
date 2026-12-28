@@ -18,9 +18,24 @@ import org.springframework.web.multipart.MultipartFile;
  */
 public interface ShopperOrderService {
 
-    List<ShopperOrderSummaryDto> getAvailableOrders(AuthUser user);
+    /**
+     * 수락 대기 주문. 오래된 주문부터 size 건.
+     *
+     * @param size    한 번에 줄 건수. null 이면 50, 100 보다 크면 100. 1 보다 작으면 INVALID_INPUT
+     * @param afterId 이 주문보다 나중에 들어온 주문부터 준다(앞에서 받은 마지막 주문 번호). null 이면 처음부터.
+     *                없는 주문 번호면 빈 목록
+     */
+    List<ShopperOrderSummaryDto> getAvailableOrders(AuthUser user, Integer size, Long afterId);
 
-    List<ShopperOrderSummaryDto> getMyOrders(AuthUser user);
+    /**
+     * 내가 맡은 주문. 진행 중인 주문(ASSIGNED~DELIVERING)을 먼저 모두 주고, 그 뒤에 끝난 주문(COMPLETED·CANCELED)을
+     * 최근 주문부터 size 건 준다. 쇼퍼 앱이 이 목록으로 지금 할 일을 찾으므로 진행 중인 주문은 개수와 상관없이 빠지지 않는다.
+     *
+     * @param size     끝난 주문을 한 번에 줄 건수. null 이면 50, 100 보다 크면 100. 1 보다 작으면 INVALID_INPUT
+     * @param beforeId 이 주문보다 오래된 끝난 주문만 준다(앞에서 받은 마지막 주문 번호). 진행 중인 주문은 다시 주지 않는다.
+     *                 null 이면 처음부터. 내가 맡았다가 끝난 주문 번호가 아니면 빈 목록
+     */
+    List<ShopperOrderSummaryDto> getMyOrders(AuthUser user, Integer size, Long beforeId);
 
     ShopperOrderDetailDto getOrder(AuthUser user, long orderId);
 

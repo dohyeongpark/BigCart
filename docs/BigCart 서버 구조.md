@@ -31,7 +31,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - Spring Security 필터 체인 없이 `AuthUser` 인자 해석기(`@LoginUser`)로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 66개(로그인 필요 53개) + 관리자 웹 8개, 테이블 19개, 매퍼 XML 15개, Java 약 10,100줄, 테스트 클래스 41개.
+- **규모**: 앱 API 66개(로그인 필요 53개) + 관리자 웹 8개, 테이블 19개, 매퍼 XML 15개, Java 약 10,100줄, 테스트 클래스 44개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -93,7 +93,7 @@ server/
 
 1. **금액과 상태는 서버만 정한다.** 견적(`POST /api/orders/quote`)과 주문(`POST /api/orders`)은 같은 계산(`OrderPlacer.price`)을 거치고, 소분 주문도 이 계산을 쓴다. 앱이 보낸 금액은 계산에 쓰지 않는다(주문 요청의 `expectedAmount` 는 서버 계산과 같은지 비교만 한다). 주문할 때 상품 이름·단가·수수료율·할인율·할증 여부를 주문 행에 복사해 두므로 나중에 가격이나 설정이 바뀌어도 주문 금액은 그대로다.
 2. **규칙은 순수 Java 클래스에 둔다.** 상태 전이(`OrderStateMachine`), 금액(`PriceCalculator`), 환불(`RefundCalculator`), 배달 거리(`DeliveryRangeChecker`), 등급(`StampGrade`), 닉네임 검사(`Nickname`)는 Spring·DB 없이 단위 테스트한다. 서비스는 그 결과를 DB 와 알림에 반영한다.
-3. **상태 변경은 두 겹으로 막는다.** 쇼퍼 동작은 주문 행을 `SELECT … FOR UPDATE OF o` 로 잠그고, 상태를 바꾸는 UPDATE 에는 `WHERE status = 이전 상태` 조건을 붙인다. 바뀐 행이 0이면 `INVALID_STATUS`(수락 경쟁이면 `ORDER_ALREADY_ASSIGNED`)로 거부한다. 소분 주문이면 주문보다 방 행을 먼저 잠근다(6.2).
+3. **상태 변경은 두 겹으로 막는다.** 쇼퍼 동작은 주문 행을 `SELECT … FOR UPDATE OF o` 로 잠그고, 상태를 바꾸는 UPDATE 에는 `WHERE status = 이전 상태` 조건을 붙인다. 바뀐 행이 0이면 `INVALID_STATUS`(수락 경쟁이면 `ORDER_ALREADY_ASSIGNED`)로 거부한다. 소분 주문이면 주문보다 방 행을 먼저 잠근다(6.2). 수락을 뺀 쇼퍼 동작은 잠그기 전에 잠그지 않는 조회로 담당 쇼퍼인지 확인한다. 남의 주문 번호로 불러도 그 주문과 방은 잠기지 않고 `FORBIDDEN` 이다.
 4. **상태가 바뀔 때마다 `order_status_history` 에 한 줄을 남긴다.**
 5. **알림은 커밋 뒤에만 보낸다.** 알림함 행은 같은 트랜잭션에 쓰고, FCM 은 커밋이 끝난 뒤 별도 스레드에서 보낸다. 롤백되면 FCM 도 나가지 않는다.
 6. **오류 응답은 한 가지 모양이다.** 서비스는 `BusinessException(ErrorCode)` 만 던지고 응답은 항상 `{"code": …, "message": …}` 다. 코드 이름은 앱 `ApiErrorCode`(`android/core` 의 `network/ApiResult.kt`)와 1:1 로 맞춘다.
@@ -341,12 +341,15 @@ stateDiagram-v2
 
 - 영수증은 결제 조건이 아니다(결제 정책 B, 2026-12-14). 영수증 없이도 결제된다.
 - 영수증 숫자는 기록만 하고 대조·금액 검증은 하지 않는다. 사진은 받지 않는다(2026-12-21). 기록한 금액은 참고용이라 결제·환불 계산에 쓰지 않는다. 쇼퍼 상세 응답에는 `receiptMatchCount`·`receiptTotal`, 품목별 `receiptPrice` 로 다시 내려준다.
-- 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 수락 전(`PLACED`) 상세는 승인된 쇼퍼도 볼 수 있고, 이때 고객 전화번호·요청 사항은 빼고 주소는 동네만 준다. 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
-- `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다.
+- 수락한 뒤의 동작과 상세 조회는 담당 쇼퍼만 할 수 있다(아니면 403). 수락 전(`PLACED`) 상세는 승인된 쇼퍼도 볼 수 있다(고객 정보를 가리는 기준은 아래 "쇼퍼에게 주는 고객 정보"). 상세 조회는 권한 확인과 응답을 같은 시점으로 읽어서(`REPEATABLE_READ`), 여는 사이에 다른 쇼퍼가 수락해도 그 주문의 전화번호·전체 주소가 나가지 않는다. 승인이 만료된 쇼퍼는 새 주문은 못 맡지만 이미 맡은 주문은 끝까지 처리한다.
+- `GET /api/shopper/orders/available` 은 `PLACED` 상태인 주문(먼저 들어온 순), `GET /api/shopper/orders` 는 내가 맡은 주문이다. 두 목록 모두 한 번에 `size` 건(기본 50, 최대 100, 1 보다 작으면 400 `INVALID_INPUT`)만 주고 응답은 배열이다.
+  - 수락 대기 목록은 `created_at, id` 오름차순이다. `afterId` 에 앞에서 받은 마지막 주문 번호를 보내면 그 주문의 `(created_at, id)` 보다 뒤에 오는 것을 준다. 그 주문이 그사이 수락·취소돼 목록에서 빠졌어도 자리 표시로 쓰고, 없는 주문 번호면 빈 목록이다.
+  - 내 주문은 진행 중인 주문(`ASSIGNED`~`DELIVERING`)을 먼저 **개수와 상관없이 모두** 주고, 그 뒤에 끝난 주문(`COMPLETED`·`CANCELED`)을 `created_at DESC, id DESC` 로 `size` 건 준다. 쇼퍼 앱이 이 목록으로 지금 할 일(진행 중인 주문, 소분 배달, 위치 보내기)을 찾기 때문에, 오래전에 수락해 멈춰 있는 주문이 첫 묶음 밖으로 밀리면 안 된다. `beforeId` 에 앞에서 받은 마지막 끝난 주문 번호를 보내면 그보다 오래된 끝난 주문만 준다(진행 중인 주문은 다시 주지 않는다). `beforeId` 가 내가 맡았다가 끝난 주문이 아니면 빈 목록이다.
 - **배달비 정산**: `GET /api/shopper/settlements?period=DAY|WEEK|MONTH` 는 내가 그 기간(한국 날짜, 완료 시각 기준)에 완료한(`COMPLETED`) 주문 한 건마다 3,500원으로 계산한다. 하루는 주문별, 1주일(월~일)은 날짜별, 한 달은 주별로 준다. 달의 첫 주와 마지막 주는 그 달의 날짜로 자르고, 배달이 없는 날과 주는 뺀다. 상품값과 대행 수수료는 넣지 않고, 고객이 할증 배송비를 냈어도 같은 금액이다. 소분 주문은 배송지마다 주문이 따로라 배송지 한 곳이 한 건이다. 조회할 때 계산하고 저장하지 않으며, 송금 기능은 없다(SCRUM-122).
-- **소분 주문**: 모집 중인 방의 주문은 목록에 없고 id 로 열거나 수락할 수도 없다. 다 찬 방은 목록에 1건(주문 id 가 가장 작은 것)만 보이고, 응답의 `splitRoom.orders` 에 방의 주문이 매장에서 가까운 순으로 모두 들어 있다. 수락 전에는 주소는 동네까지만, 거리는 null 로 준다. 수락·매장 도착·담음·품절·결제·배송 출발은 방의 주문 전체에 한 번에 적용되고, 영수증·문 앞 완료는 연 주문에만 적용된다. `splitRoom.status` 는 가장 덜 진행된 주문의 상태라서 모든 배송지를 마쳐야 `COMPLETED` 다. 상세의 품목은 방의 상품마다 1묶음이다. 한 상품이 품절이면 방의 주문에서 그 품목만 환불하고, 품목이 모두 품절된 주문만 취소한다. 모든 주문이 취소되면 방도 `CANCELED` 가 된다. 소분 주문은 상품 누적 주문 수를 올리지 않는다.
+- **소분 주문**: 모집 중인 방의 주문은 목록에 없고 id 로 열거나 수락할 수도 없다. 다 찬 방은 목록에 1건(주문 id 가 가장 작은 것)만 보이고, 응답의 `splitRoom.orders` 에 방의 주문이 매장에서 가까운 순으로 모두 들어 있다. 배송지의 주소와 거리를 주는 기준은 위 "쇼퍼에게 주는 고객 정보"와 같다(수락 전과 배달을 마친 배송지는 동네까지만, 거리는 null). 수락·매장 도착·담음·품절·결제·배송 출발은 방의 주문 전체에 한 번에 적용되고, 영수증·문 앞 완료는 연 주문에만 적용된다. `splitRoom.status` 는 가장 덜 진행된 주문의 상태라서 모든 배송지를 마쳐야 `COMPLETED` 다. 상세의 품목은 방의 상품마다 1묶음이다. 한 상품이 품절이면 방의 주문에서 그 품목만 환불하고, 품목이 모두 품절된 주문만 취소한다. 모든 주문이 취소되면 방도 `CANCELED` 가 된다. 소분 주문은 상품 누적 주문 수를 올리지 않는다.
 - **배송 중 위치와 배달 현황**(2026-12-23): 쇼퍼 앱은 배송 중에 10초마다 `POST /api/shopper/location` 으로 위도·경도를 보낸다. 서버는 그 쇼퍼에게 `DELIVERING` 주문이 있을 때만 마지막 위치와 받은 시각을 메모리에 두고 `{"delivering": true}` 를, 없으면 기억한 위치를 지우고 `false` 를 답한다(앱이 보내기를 멈춘다). 서버가 한 대라 DB 테이블은 없고, 서버를 다시 켜면 다음 위치가 올 때까지 추정으로 돌아간다.
 - 고객의 `GET /api/orders/{orderId}` 는 `DELIVERING` 일 때 `delivery` 를 함께 준다. 길은 매장 → 나보다 먼저 받는 배송지 → 내 배송지를 직선으로 이은 것이고 내 배송지가 100% 다. 소분 주문의 배송 순서는 쇼퍼 화면과 같이 매장에서 가까운 순(같으면 주문 id 순)이다. 60초 안에 받은 위치가 있으면 다음 배송지까지 남은 직선거리로 쇼퍼를 놓고(`estimated` false), 없으면 마지막으로 아는 지점(출발 시각, 앞 배송지의 완료 시각, 그보다 나중에 받은 위치)에서 시속 20km 로 왔다고 추정한다(`estimated` true, 구간의 90% 까지). 한 구간은 0.3km 보다 짧게 보지 않는다. 지난 시간은 MySQL 에서 `TIMESTAMPDIFF` 로 구한다. 응답에는 쇼퍼 위치(%), 쇼퍼와 내 프로필 사진, 나보다 먼저 들를 남은 배송지 수(`remainingStopsBeforeMe`)만 있다. 쇼퍼의 좌표와 다른 고객의 이름·사진·주소는 없다(앱도 막대에 쇼퍼와 나만 그린다).
+- **쇼퍼에게 주는 고객 정보**(2026-12-28): 고객 전화번호·요청 사항·전체 주소는 담당 쇼퍼가 있고 주문이 `OrderStatus.isShopperWorking()`(`ASSIGNED`~`DELIVERING`)일 때만 준다. 수락 전과 수령 완료·취소 뒤에는 전화번호와 요청 사항은 null, 주소는 동네까지만 준다(상세 조회와 동작 응답 모두). 문 앞 완료와 전 품목 품절의 응답부터 그렇다. 소분 방의 `splitRoom.orders` 는 주문마다 그 주문의 상태로 판단해서, 먼저 배달을 마친 배송지만 동네까지로 돌아간다. 주소를 동네까지만 줄 때는 `distanceFromStoreM` 도 null 이다(길 이름과 매장 거리를 함께 알면 배송지가 한두 곳으로 좁혀진다). 배달 순서는 응답에 싣는 값과 상관없이 좌표로 계산한 거리 순이다.
 
 ---
 
@@ -538,7 +541,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -550,6 +553,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 단위 | `ChatCompletionsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
+| 통합 | `ShopperCustomerInfoApiIntegrationTest`, `ShopperOrderLockIntegrationTest`, `ShopperOrderListPagingIntegrationTest` | 쇼퍼에게 주는 고객 정보(수락 전·진행 중·완료·취소, 소분 방의 배송지별), 담당이 아닌 쇼퍼의 동작이 잠긴 주문·방을 기다리지 않고 403 으로 끝나는 것, 쇼퍼 주문 목록 나눠 읽기(`size`·`afterId`·`beforeId`, 진행 중인 주문이 첫 응답에 모두 있는 것) |
 | 통합 | `OrderDeliveryProgressApiIntegrationTest` | 쇼퍼 위치 받기(배송 중에만 기억, 잘못된 좌표·고객 거절)와 주문 상세의 배달 현황(일반 주문, 소분 주문에서 먼저 들를 남은 배송지 수와 다른 고객 정보가 없는 것, 취소된 주문 제외, 다른 상태에서는 null) |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소, `X-Forwarded-For` 의 접속 주소마다 세는 로그인 시도 제한, 서버가 뜰 때 설정으로 만든 관리자 계정 확인 |
 

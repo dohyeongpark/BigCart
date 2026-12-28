@@ -404,7 +404,7 @@ flowchart LR
 | `ui/pending/ShopperPendingScreen.kt` | 승인 대기·반려·만료 화면. 서버 `GET api/shoppers/membership` 의 status 로만 나눈다 |
 | `ui/settlement/SettlementScreen.kt` | 정산 내역(하루·1주일·한 달). 서버가 계산한 배달비를 보여 준다 |
 | `ui/completed/CompletedDeliveriesScreen.kt` | 완료한 배달. 소분 방은 한 줄 |
-| `ui/common/ShopperUi.kt`, `SplitRooms.kt` | 시각·구역 표시 변환, 같은 방의 주문을 한 줄로 합치기 |
+| `ui/common/ShopperUi.kt`, `SplitRooms.kt`, `OrderPaging.kt` | 시각·구역 표시 변환, 같은 방의 주문을 한 줄로 합치기, 주문 목록 끝에서 다음 묶음 이어 붙이기 |
 
 ---
 
