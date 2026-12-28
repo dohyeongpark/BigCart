@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
@@ -84,6 +85,7 @@ import com.bigcart.core.util.NameMasker
 import com.bigcart.core.util.openDialer
 import com.bigcart.core.util.openMapSearch
 import com.bigcart.customer.data.Reorder
+import com.bigcart.customer.data.repository.ORDER_PAGE_SIZE
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.ui.common.badge
 import com.bigcart.customer.ui.groupbuy.SplitOrderContent
@@ -99,20 +101,63 @@ import javax.inject.Inject
 
 // ---------------- 주문내역 (탭) ----------------
 
+/** 주문내역 끝에서 더 오래된 주문을 불러오는 상태. */
+enum class OrderListMore {
+    /** 더 받을 주문이 없다. */
+    End,
+    /** 목록 끝까지 내려가면 다음 묶음을 불러온다. */
+    HasMore,
+    Loading,
+    /** 다음 묶음을 못 받았다. [주문 더 보기]로 다시 시도한다. */
+    Failed,
+}
+
 @HiltViewModel
 class OrderListViewModel @Inject constructor(private val repo: OrderRepository, private val reorder: Reorder) : ViewModel() {
     val reorderState = ReorderState()
     private val _state = MutableStateFlow<UiState<List<OrderSummaryDto>>>(UiState.Loading)
     val state = _state.asStateFlow()
+    private val _more = MutableStateFlow(OrderListMore.End)
+    val more = _more.asStateFlow()
 
     init {
         viewModelScope.launch { FcmEventBus.events.collect { load() } }
     }
 
+    /**
+     * 최근 주문 묶음을 다시 읽는다(화면 복귀·알림). 이미 더 불러온 오래된 주문은 그 뒤에 남겨 둔다.
+     * 목록이 첫 묶음으로 줄어들면 내려가 있던 화면이 튄다. 남겨 둔 주문은 지난 주문이라 상태가 바뀌지 않는다.
+     */
     fun load() = viewModelScope.launch {
         repo.getMyOrders()
-            .onSuccess { _state.value = UiState.Success(it) }
+            .onSuccess { recent ->
+                val ids = recent.mapTo(HashSet()) { it.id }
+                val older = (_state.value as? UiState.Success)?.data.orEmpty().filter { it.id !in ids }
+                _state.value = UiState.Success(recent + older)
+                if (older.isEmpty() && _more.value != OrderListMore.Loading) {
+                    _more.value = if (recent.size < ORDER_PAGE_SIZE) OrderListMore.End else OrderListMore.HasMore
+                }
+            }
             .onFailure { _state.value = UiState.Error(it.message ?: "주문내역을 불러오지 못했어요.") }
+    }
+
+    /** 지금 목록의 마지막 주문보다 오래된 주문 묶음을 이어 붙인다. */
+    fun loadMore() {
+        val last = (_state.value as? UiState.Success)?.data?.lastOrNull() ?: return
+        if (_more.value != OrderListMore.HasMore && _more.value != OrderListMore.Failed) return
+        _more.value = OrderListMore.Loading
+        viewModelScope.launch {
+            repo.getMyOrdersBefore(last.id)
+                .onSuccess { page ->
+                    val loaded = (_state.value as? UiState.Success)?.data.orEmpty()
+                    val ids = loaded.mapTo(HashSet()) { it.id }
+                    // 나눠 주지 않는 이전 서버는 전체를 다시 준다. 이미 있는 주문은 빼고, 새로 온 것이 없으면 끝으로 본다.
+                    val added = page.filter { it.id !in ids }
+                    if (_state.value is UiState.Success) _state.value = UiState.Success(loaded + added)
+                    _more.value = if (added.isEmpty() || page.size < ORDER_PAGE_SIZE) OrderListMore.End else OrderListMore.HasMore
+                }
+                .onFailure { _more.value = OrderListMore.Failed }
+        }
     }
 
     fun reorder(orderId: Long) = viewModelScope.launch { reorderState.run(orderId, reorder) }
@@ -127,6 +172,7 @@ fun OrderListScreen(
     onReorder: ((Long) -> Unit)? = null,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val more by vm.more.collectAsStateWithLifecycle()
     val reordering by vm.reorderState.running.collectAsStateWithLifecycle()
     ReorderEffect(vm.reorderState, onCart)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
@@ -149,7 +195,8 @@ fun OrderListScreen(
                         items(active, key = { it.id }) { o -> OrderHistoryCard(o, { onOrder(o.id) }) }
                     }
                     if (past.isNotEmpty()) {
-                        item { SectionHeader("지난 주문", trailing = "${past.size}건") }
+                        // 아직 다 불러오지 않았으면 지금까지 받은 건수다.
+                        item { SectionHeader("지난 주문", trailing = if (more == OrderListMore.End) "${past.size}건" else "${past.size}건 이상") }
                         items(past, key = { it.id }) { o ->
                             // 소분 주문은 묶음의 일부라 장바구니에 다시 담을 수 없다.
                             if (o.splitRoom != null) OrderHistoryCard(o, { onOrder(o.id) })
@@ -159,6 +206,17 @@ fun OrderListScreen(
                                     Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = reordering == null,
                                 )
                             }
+                        }
+                    }
+                    when (more) {
+                        OrderListMore.End -> Unit
+                        OrderListMore.Failed -> item(key = "more") {
+                            BcButton("주문 더 보기", { vm.loadMore() }, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+                        }
+                        OrderListMore.HasMore, OrderListMore.Loading -> item(key = "more") {
+                            // 이 줄이 화면에 들어오면(목록 끝) 다음 묶음을 불러온다. 묶음이 붙은 뒤에도 보이면 또 불러온다.
+                            LaunchedEffect(d.data.size) { vm.loadMore() }
+                            Box(Modifier.fillMaxWidth().padding(BcSpace.md.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         }
                     }
                 }
@@ -303,7 +361,9 @@ fun OrderDetailScreen(
             is UiState.Success -> {
                 val o = d.data
                 OrderDetailBody(o, error, Modifier.weight(1f), onReview, onDeliveryCompleted = { onDeliveryCompleted(o.id) })
-                BottomActionBar {
+                // 서버는 쇼퍼가 맡아 일하는 동안에만 전화번호를 준다(2026-12-28). 번호가 없으면 전화 버튼을 숨긴다.
+                val barHasButton = o.status == OrderStatus.PLACED || o.status.isPast || o.shopperPhone != null
+                if (barHasButton) BottomActionBar {
                     when {
                         // 고객 취소는 PLACED 에서만 노출. 실제 허용 여부는 서버가 판단한다.
                         o.status == OrderStatus.PLACED ->
@@ -313,13 +373,13 @@ fun OrderDetailScreen(
                                 BcButton("주문내역 보기", onOrderList, Modifier.weight(1f), type = BcButtonType.Secondary)
                                 ReorderButton(reordering != null, { vm.reorder() }, Modifier.weight(1f))
                             }
-                        // F18: 받은 뒤에도 매장 위치와 쇼퍼 연락처를 쓸 수 있게 둔다.
+                        // F18: 받은 뒤에도 매장 위치를 쓸 수 있게 둔다. 쇼퍼 전화는 번호를 주던 이전 서버에서만 보인다.
                         o.status == OrderStatus.COMPLETED -> Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                                 BcButton("매장 길 찾기", { openMapSearch(context, o.storeName) }, Modifier.weight(1f), type = BcButtonType.Secondary)
-                                BcButton(
+                                if (o.shopperPhone != null) BcButton(
                                     "쇼퍼에게 전화", { openDialer(context, o.shopperPhone) },
-                                    Modifier.weight(1f), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
+                                    Modifier.weight(1f), type = BcButtonType.Secondary,
                                 )
                             }
                             ReorderButton(reordering != null, { vm.reorder() }, Modifier.fillMaxWidth())
@@ -327,7 +387,7 @@ fun OrderDetailScreen(
                         else -> BcButton(
                             "쇼퍼에게 문의",
                             { openDialer(context, o.shopperPhone) },
-                            Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
+                            Modifier.fillMaxWidth(), type = BcButtonType.Secondary,
                         )
                     }
                 }

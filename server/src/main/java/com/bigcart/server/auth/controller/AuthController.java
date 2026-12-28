@@ -5,6 +5,7 @@ import com.bigcart.server.auth.dto.FindEmailRequestDto;
 import com.bigcart.server.auth.dto.FindEmailResponseDto;
 import com.bigcart.server.auth.dto.LoginRequestDto;
 import com.bigcart.server.auth.dto.LoginResponseDto;
+import com.bigcart.server.auth.dto.LogoutRequestDto;
 import com.bigcart.server.auth.dto.PasswordResetCodeRequestDto;
 import com.bigcart.server.auth.dto.PasswordResetCodeResponseDto;
 import com.bigcart.server.auth.dto.PasswordResetRequestDto;
@@ -16,7 +17,11 @@ import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Auth", description = "회원가입·로그인·아이디 찾기·비밀번호 재설정 (F02~F05)")
+@Tag(name = "Auth", description = "회원가입·로그인·아이디 찾기·비밀번호 재설정")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -37,7 +42,7 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "회원가입 (F02)",
+    @Operation(summary = "회원가입",
             description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED, 다른 회원이 쓰는 닉네임이면 409 NICKNAME_DUPLICATED, "
                     + "닉네임에 비속어가 있으면 400 NICKNAME_NOT_ALLOWED.")
     @PostMapping("/signup")
@@ -46,9 +51,9 @@ public class AuthController {
         authService.signup(request);
     }
 
-    @Operation(summary = "이메일 중복 확인 (F03)")
+    @Operation(summary = "이메일 중복 확인", description = "가입과 같은 형식 규칙을 본다. 이메일 형식이 아니거나 100자를 넘으면 400 INVALID_INPUT.")
     @GetMapping("/email-check")
-    public DuplicateCheckResponseDto checkEmail(@RequestParam String email) {
+    public DuplicateCheckResponseDto checkEmail(@RequestParam @NotBlank @Email @Size(max = 100) String email) {
         return new DuplicateCheckResponseDto(authService.isEmailAvailable(email));
     }
 
@@ -60,17 +65,22 @@ public class AuthController {
         return new DuplicateCheckResponseDto(authService.isNicknameAvailable(nickname));
     }
 
-    @Operation(summary = "로그인 (F04)", description = "JWT 와 role 을 준다. 틀리면 401 INVALID_CREDENTIALS.")
+    @Operation(summary = "로그인",
+            description = "JWT 와 role 을 준다. 틀리면 401 INVALID_CREDENTIALS. "
+                    + "같은 회원에게 같은 접속 주소에서 10분에 5번 넘게 시도하면 429 TOO_MANY_REQUESTS(성공하면 횟수를 지운다).")
     @PostMapping("/login")
-    public LoginResponseDto login(@Valid @RequestBody LoginRequestDto request) {
-        return authService.login(request);
+    public LoginResponseDto login(@Valid @RequestBody LoginRequestDto request, HttpServletRequest httpRequest) {
+        return authService.login(request, httpRequest.getRemoteAddr());
     }
 
-    @Operation(summary = "로그아웃 (F05)", description = "서버에 저장된 FCM 토큰을 지운다. 앱은 저장한 JWT 를 지운다.")
+    @Operation(summary = "로그아웃",
+            description = "서버에 저장된 FCM 토큰이 본문의 fcmToken 과 같을 때만 지운다(다른 기기의 푸시는 그대로). "
+                    + "본문은 있는데 fcmToken 이 없으면(푸시 토큰이 없는 기기) 아무것도 지우지 않는다. "
+                    + "본문을 아예 보내지 않으면(옛 앱) 저장된 토큰을 그냥 지운다. 앱은 저장한 JWT 를 지운다.")
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@LoginUser AuthUser user) {
-        authService.logout(user.id());
+    public void logout(@LoginUser AuthUser user, @Valid @RequestBody(required = false) LogoutRequestDto request) {
+        authService.logout(user.id(), request);
     }
 
     @Operation(summary = "아이디 찾기", description = "이름과 휴대폰 번호로 가린 이메일과 가입일을 준다. 없으면 404 MEMBER_NOT_FOUND.")

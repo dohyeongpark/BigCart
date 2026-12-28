@@ -89,11 +89,24 @@ interface AddressRepository {
     suspend fun setDefault(addressId: Long): Result<Unit>
 }
 
+/** 주문 내역을 한 번에 받는 건수. 이보다 적게 오면 더 받을 주문이 없다. */
+const val ORDER_PAGE_SIZE = 50
+
 interface OrderRepository {
     /** 금액은 서버 계산값. 앱은 표시만 한다. */
     suspend fun quote(request: QuoteRequest): Result<QuoteResponse>
+    /**
+     * 요청의 clientOrderKey 가 같으면 서버는 주문을 새로 만들지 않고 처음 만든 주문 번호를 돌려준다.
+     * expectedAmount 가 서버 계산과 다르면 ORDER_AMOUNT_CHANGED.
+     */
     suspend fun createOrder(request: CreateOrderRequest): Result<Long>
+    /** 최근 주문부터 [ORDER_PAGE_SIZE] 건(GET /api/orders). */
     suspend fun getMyOrders(): Result<List<OrderSummaryDto>>
+    /**
+     * [beforeId] 주문보다 오래된 주문 [ORDER_PAGE_SIZE] 건(GET /api/orders?beforeId=). 더 없으면 빈 목록.
+     * 기본 구현은 주문이 한 묶음뿐인 가짜를 위한 것이다.
+     */
+    suspend fun getMyOrdersBefore(beforeId: Long): Result<List<OrderSummaryDto>> = Result.success(emptyList())
     suspend fun getOrder(orderId: Long): Result<OrderDetailDto>
     suspend fun cancelOrder(orderId: Long): Result<Unit>
 }

@@ -34,6 +34,19 @@ object NicknameRule {
     fun isValidLength(nickname: String): Boolean = nickname.trim().length in MIN_LENGTH..MAX_LENGTH
 }
 
+/**
+ * 가입할 때의 휴대폰 번호 형식. 서버 SignupRequestDto 의 phone 규칙과 같다:
+ * 01 로 시작하는 숫자 10~11자리이고, 010-1234-5678 처럼 하이픈이나 빈칸으로 끊어 써도 된다.
+ * 어기면 서버가 400 INVALID_INPUT 으로 거절하므로 가입 화면이 보내기 전에 먼저 본다.
+ */
+object PhoneRule {
+    private val PATTERN = Regex("^01[0-9][- ]?[0-9]{3,4}[- ]?[0-9]{4}$")
+    const val MESSAGE = "휴대폰 번호를 숫자 10~11자리로 입력해 주세요."
+
+    /** 앞뒤 공백은 보내기 전에 빼므로 빼고 본다. */
+    fun isValid(phone: String): Boolean = PATTERN.matches(phone.trim())
+}
+
 /** PUT /api/members/me/nickname 요청(서버 NicknameRequestDto). */
 @Serializable
 data class NicknameRequest(
@@ -57,6 +70,16 @@ data class LoginResponse(
 
 @Serializable
 enum class Role { CUSTOMER, SHOPPER }
+
+/**
+ * POST /api/auth/logout 요청(서버 LogoutRequestDto). 이 기기의 FCM 토큰을 보내면 서버는 저장된 토큰이 이것과 같을 때만 지운다.
+ * 같은 계정으로 나중에 로그인한 다른 기기의 푸시를 끊지 않기 위해서다.
+ * 이 기기가 토큰을 받은 적이 없으면 null(본문은 빈 객체)이고, 서버는 아무 토큰도 지우지 않는다.
+ */
+@Serializable
+data class LogoutRequest(
+    val fcmToken: String? = null,
+)
 
 /** PUT /api/members/me/fcm-token. 서버 FcmTokenRequestDto 의 필드 이름이 token 이다. */
 @Serializable

@@ -82,7 +82,7 @@ object FakeData {
     ) + seedProducts()
 
     /**
-     * 서버 DB 시드(server 아래 db/03_seed_product.sql)에서 카테고리마다 앞의 3개를 옮겨 온 상품.
+     * 서버 DB 시드(server 아래 db-seed/03_seed_product.sql)에서 카테고리마다 앞의 3개를 옮겨 온 상품.
      * id 는 위 기획서 상품(1~12)과 겹치지 않게 1000 + 시드 id. 이름·가격·용량은 시드 그대로, 주문 수는 가짜 값.
      * 푸드코트는 서버 카탈로그(A01)처럼 주문 흐름이 생길 때까지 뺐다.
      */

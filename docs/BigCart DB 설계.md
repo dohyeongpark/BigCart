@@ -11,7 +11,7 @@ MySQL은 Docker 컨테이너 하나로 띄우고, 서버(Spring Boot)는 호스�
 ```bash
 cd server
 cp .env.example .env          # 비밀번호를 바꾼다 (.env 는 커밋하지 않음)
-docker compose up -d          # 처음 뜰 때 db/01~06 SQL 이 순서대로 실행됨
+docker compose up -d          # 처음 뜰 때 스키마(db/01)와 시드(db-seed/02~06) SQL 이 순서대로 실행됨
 docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 ```
 
@@ -22,6 +22,7 @@ docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 | 중지 (데이터 유지) | `docker compose stop` |
 
 - init 스크립트는 **볼륨이 비어 있을 때 한 번만** 실행된다. SQL을 고쳤다면 `down -v` 로 볼륨까지 지워야 반영된다.
+- 2026-12-28 에 `users.token_version` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-28_user_token_version.sql` 을 실행한다. 컬럼이 없으면 로그인이 되지 않는다.
 - 서버 접속 정보는 `application-local.properties` 에 있다. `local` 프로필로 실행하고, `.env` 의 값을 환경 변수로 넘긴다.
 - IntelliJ Database 탭에서 `localhost:3306` / DB `bigcart` / `.env` 의 계정으로 접속하면 테이블을 볼 수 있다.
 
@@ -29,11 +30,12 @@ docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 
 | id | 이메일 | 역할 | 용도 |
 | --- | --- | --- | --- |
-| 1 | admin@bigcart.test | ADMIN | 관리자 웹 (회원권 승인·반려) |
 | 2 | minji@bigcart.test | CUSTOMER | 시연 고객 민지 (과거 주문 3건, Stamp 2개) |
 | 3 | shopper1@bigcart.test | SHOPPER | 승인된 쇼퍼 |
 | 4 | shopper2@bigcart.test | SHOPPER | 승인 대기 쇼퍼 ("인증 대기 중" 화면) |
 | 101~108 | reviewer01~08@bigcart.test | CUSTOMER | 가상 후기 작성자 (로그인용 아님) |
+
+관리자 계정은 시드에 없다(비밀번호 해시를 저장소에 두지 않는다). `server/.env` 에 `BIGCART_ADMIN_EMAIL` 과 `BIGCART_ADMIN_PASSWORD`(8자 이상)를 넣고 서버를 띄우면 그 이메일로 관리자 계정이 만들어지고, `/admin` 에 그 계정으로 로그인한다. 이미 있는 계정은 그대로 두므로 나중에 `.env` 의 비밀번호를 바꿔도 계정의 비밀번호는 바뀌지 않는다.
 
 ## 2. ERD
 
@@ -91,6 +93,7 @@ erDiagram
         bigint id PK
         varchar email UK
         varchar password_hash "BCrypt"
+        int token_version "비밀번호를 바꾸면 1 증가. JWT 의 ver 와 비교"
         varchar name
         varchar nickname UK "NULL 허용"
         varchar profile_image_url "NULL 허용"
@@ -169,6 +172,7 @@ erDiagram
         bigint shopper_id FK "배정 전에는 NULL"
         bigint store_id FK
         bigint split_room_id FK "일반 주문은 NULL"
+        varchar client_order_key "앱이 주문서마다 만드는 값. NULL 허용"
         varchar status "PLACED ~ COMPLETED, CANCELED"
         varchar address
         decimal address_lat
@@ -291,7 +295,7 @@ erDiagram
 | 테이블 | 역할 | 요구사항 | 시드 행 수 |
 | --- | --- | --- | --- |
 | `app_setting` | 수수료율·배송비·할증·카탈로그 버전 (코드에 고정하지 않는 값) | F06, A01 | 5 |
-| `users` | 고객·쇼퍼·관리자 | F02~F05, F07 | 12 |
+| `users` | 고객·쇼퍼·관리자. 관리자는 시드가 아니라 서버가 뜰 때 설정으로 만든다 | F02~F05, F07 | 11 |
 | `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정. 승인은 `reviewed_at` 날짜 + 1년까지 유효. 심사가 끝나면 사진 파일은 지우고 `card_image_url` 값만 남긴다 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
 | `product` | 상품 (두 매장 공통) | F01, F09, A01 | 415 |
@@ -338,6 +342,7 @@ erDiagram
 | 닉네임 중복 | `users.nickname` UNIQUE (닉네임을 정하지 않은 NULL은 여러 개 허용) |
 | 정해진 값이 아닌 상태·역할·type | `CHECK` |
 | 주소 없는 주문 | `orders.address`·`address_lat`·`address_lng` NOT NULL |
+| 같은 주문서로 주문 두 번 | `orders (customer_id, client_order_key)` UNIQUE (키를 보내지 않은 NULL은 여러 개 허용) |
 | 승인 금액보다 큰 환불, 음수 금액 | `ck_orders_amounts` |
 | 같은 주문에 Stamp 두 번 | `stamp_history.order_id` UNIQUE |
 | 같은 주문 품목에 후기 두 번 | `review.order_item_id` UNIQUE (시드 후기의 NULL은 여러 개 허용) |
@@ -407,7 +412,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | id | user_id | status | card_image_url | reviewed_by |
 | --- | --- | --- | --- | --- |
-| 1 | 3 | APPROVED | /uploads/membership/demo-shopper1.jpg | 1 |
+| 1 | 3 | APPROVED | /uploads/membership/demo-shopper1.jpg | NULL |
 | 2 | 4 | PENDING | /uploads/membership/demo-shopper2.jpg | NULL |
 
 ### product
@@ -535,14 +540,16 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 ## 7. SQL 파일과 시드 데이터 고치는 법
 
-| 파일 (`server/src/main/resources/db/`) | 내용 | 고치는 방법 |
+스키마는 `server/src/main/resources/db/`, 시드는 `server/db-seed/` 에 있다. 스키마만 서버 jar 와 운영 DB 초기화(`compose.prod.yaml`)에 들어간다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 로컬 DB(`compose.yaml`)와 테스트 DB(Testcontainers)에만 자동으로 들어간다. 운영 DB 에는 필요한 시드 파일을 손으로 실행한다(`docs/BigCart 서버 배포.md`).
+
+| 파일 | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `01_schema.sql` | 테이블 18개 (제출용 DDL) | 직접 수정 |
-| `02_seed_base.sql` | 설정값, 매장, 시연 계정 | 직접 수정 |
-| `03_seed_product.sql` | 상품 415개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
-| `04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
-| `05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
-| `06_seed_product_detail.sql` | 상품 설명 349개, 고시 4,111항목 | **직접 고치지 않는다.** `scripts/seed/export_details.py` 로 `product_details.json` 을 만들고 생성. 두 테이블을 비우고 다시 넣으므로 운영 DB 에도 그대로 실행한다 |
+| `src/main/resources/db/01_schema.sql` | 테이블 19개 (제출용 DDL) | 직접 수정. 운영 DB 에 적용할 `db-migration/날짜_내용.sql` 도 함께 만든다 |
+| `db-seed/02_seed_base.sql` | 설정값, 매장, 시연 계정(관리자 계정은 없다) | 직접 수정 |
+| `db-seed/03_seed_product.sql` | 상품 415개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
+| `db-seed/04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
+| `db-seed/05_seed_order.sql` | 민지의 과거 주문 3건, Stamp, 알림 | 직접 수정. 상품 가격·이름을 바꾸면 같이 고친다 |
+| `db-seed/06_seed_product_detail.sql` | 상품 설명 349개, 고시 4,111항목 | **직접 고치지 않는다.** `scripts/seed/export_details.py` 로 `product_details.json` 을 만들고 생성. 두 테이블을 비우고 다시 넣으므로 운영 DB 에도 그대로 실행한다 |
 
 ```bash
 python3 scripts/seed/build_seed.py --check   # 검증만
@@ -551,6 +558,7 @@ python3 scripts/seed/build_seed.py           # 03, 04, 06 생성
 cd server && docker compose down -v && docker compose up -d
 ```
 
+- 시드 파일을 새로 더하면 `server/compose.yaml` 의 볼륨 목록에도 한 줄 더한다(파일을 하나씩 건다).
 - 시연용 소분 방은 `server/db-demo/split_rooms.sql` 로 넣는다. 시드가 아니라서 자동으로 실행되지 않고, 실행할 때마다 그날 기준 배송일로 방 3개가 새로 생긴다.
 - 시연용 대량 후기는 `server/db-demo/reviews.sql` 로 넣는다. 로그인할 수 없는 가상 작성자 989명(`bulk-reviewer-NNNN@bigcart.test`)이 상품 400개에 후기 19,651개를 단다. 시드가 아니라서 자동으로 실행되지 않고, 여러 번 실행해도 결과가 같다. 위 시드 후기 65개와 고객이 쓴 후기는 건드리지 않는다. 문장은 `scripts/seed/review_bank` 에 있고 `python3 scripts/seed/build_demo_reviews.py` 로 다시 만든다. 신라면(124)은 후기 4개 시연(주문 #1)을 위해 넣지 않는다(`--all` 을 주면 넣는다). AI 요약은 넣지 않는다.
 - `products.csv` 의 `id` 는 후기와 주문이 참조하므로 한 번 정한 번호는 바꾸지 않는다.

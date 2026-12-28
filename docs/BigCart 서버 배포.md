@@ -41,7 +41,8 @@ vi .env
 - `BIGCART_JWT_SECRET`: 로그인 토큰 서명 키. 32바이트 이상 임의 문자열(`openssl rand -base64 48`). 없으면 배포가 멈춘다. 바꾸면 기존 로그인이 모두 풀린다.
 - `BIGCART_FCM_CREDENTIALS`(선택): FCM 발송용 Firebase 서비스 계정 키. Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성으로 받은 JSON 을 VM 의 `/srv/bigcart/secrets/firebase.json` 에 두고(`sudo chown -R $USER: /srv/bigcart/secrets && sudo chmod 600 /srv/bigcart/secrets/firebase.json`), 값은 `/app/secrets/firebase.json` 으로 넣는다. 비워 두면 알림함에만 저장하고 FCM 은 보내지 않는다.
 - `AI_API_KEY`(선택): A02 후기 요약용 AI API 키(OpenAI 호환 Chat Completions). 비워 두면 요약 카드를 숨긴다. OpenAI 가 아닌 서비스의 키를 쓸 때는 `AI_API_URL` 에 그 서비스의 Chat Completions 주소를, `AI_MODEL` 에 그 서비스의 모델 이름을 함께 넣는다(기본값은 OpenAI 주소와 `gpt-5.4-nano`, 빈 값이어도 기본값을 쓴다). 2026-12-24 에 `GMS_API_KEY`·`GMS_MODEL` 에서 이름을 바꿨다. 예전 이름은 더 읽지 않는다.
-- `MAIL_USERNAME`, `MAIL_PASSWORD`(선택): 비밀번호 재설정 인증번호를 보낼 Gmail 주소와 Gmail 앱 비밀번호(2단계 인증을 켠 뒤 Google 계정 → 보안 → 앱 비밀번호에서 발급). 비워 두면 메일 대신 서버 로그에 인증번호를 남긴다.
+- `MAIL_USERNAME`, `MAIL_PASSWORD`: 비밀번호 재설정 인증번호를 보낼 Gmail 주소와 Gmail 앱 비밀번호(2단계 인증을 켠 뒤 Google 계정 → 보안 → 앱 비밀번호에서 발급). 비워 두면 인증번호를 보내지 못해 비밀번호 재설정 요청이 500 오류가 된다. 운영 로그에는 인증번호를 남기지 않는다.
+- `BIGCART_ADMIN_EMAIL`, `BIGCART_ADMIN_PASSWORD`: 관리자 웹(`/admin`) 계정. 둘 다 넣으면 서버가 뜰 때 그 이메일의 관리자 계정을 만든다. 관리자 계정은 앱으로 가입할 수 없고 시드에도 없어서, 이 값을 넣지 않으면 관리자 웹에 들어갈 계정이 없다. 비밀번호는 8자 이상(72바이트 이하)이고 어기면 만들지 않고 오류 로그만 남긴다. 이미 있는 계정은 그대로 두므로 나중에 값을 바꿔도 그 계정의 비밀번호는 바뀌지 않는다.
 - `.env` 는 VM 에만 둔다. 커밋하지 않는다.
 
 ## 4. 실행
@@ -51,8 +52,28 @@ docker compose -f compose.prod.yaml up -d --build
 docker compose -f compose.prod.yaml logs -f app   # "Started ServerApplication" 이 보이면 성공
 ```
 
+DB 를 처음 만들 때는 빈 테이블(스키마)만 생긴다. 시드 SQL 은 운영에 자동으로 들어가지 않으므로 필요한 파일을 이름 순서대로 손으로 실행한다(처음 한 번).
+
+```bash
+# 02 설정값·매장·시연 계정, 03 상품, 04 후기, 05 민지의 과거 주문, 06 상품 설명.
+# 시연 데이터가 필요 없으면 목록에서 04_seed_review 와 05_seed_order 를 뺀다(02·03·06 은 필요하다).
+for f in 02_seed_base 03_seed_product 04_seed_review 05_seed_order 06_seed_product_detail; do
+  docker compose -f compose.prod.yaml exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" bigcart' < db-seed/$f.sql
+done
+```
+
+`02` 와 `04` 에는 시연 계정(민지, 쇼퍼 2명, 후기 작성자 8명)이 들어 있고 그 비밀번호 해시는 저장소에 공개돼 있다. 시연 계정으로 로그인할 일이 없는 서버라면 넣은 뒤 아래 SQL 로 로그인을 막는다. 해시 자리에 BCrypt 가 아닌 값을 넣으면 어떤 비밀번호로도 로그인되지 않는다(`db-demo/reviews.sql` 의 가상 작성자와 같은 방식). 주문·후기 기록은 그대로 남는다.
+
+```sql
+UPDATE users SET password_hash = '!no-login', token_version = token_version + 1
+ WHERE email IN ('minji@bigcart.test', 'shopper1@bigcart.test', 'shopper2@bigcart.test')
+    OR email LIKE 'reviewer0_@bigcart.test';
+```
+
+관리자 계정은 시드에 없고 3장의 `BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD` 로 만든다.
+
 확인:
-- `https://<DOMAIN>/api/catalog` 에서 JSON 이 나온다.
+- `https://<DOMAIN>/api/catalog` 에서 JSON 이 나온다(시드를 넣은 뒤).
 - `https://<DOMAIN>/swagger-ui.html`
 - 앱의 서버 주소(BASE_URL)를 `https://<DOMAIN>/` 로 바꾸는 건 A 에게 알려 준다.
 
@@ -103,6 +124,20 @@ master 에 `server/` 변경이 push 되면 `.github/workflows/server.yml` 의 `t
 
 compose 프로젝트 이름이 `bigcart-prod` 로 고정돼 있어서, 손으로 띄운 것과 자동 배포가 띄운 것이 같은 볼륨(DB, 인증서)을 쓴다.
 
+인증 보강을 배포할 때(2026-12-28, 한 번). 순서를 지킨다:
+
+1. `/srv/bigcart/.env` 에 `BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD` 를 넣는다(3장). `MAIL_USERNAME`·`MAIL_PASSWORD` 가 비어 있으면 이제 비밀번호 재설정이 500 오류가 되니 같이 확인한다.
+2. **배포하기 전에** `db-migration/2026-12-28_user_token_version.sql` 을 실행한다(아래 "주의"의 명령). 이 컬럼이 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다. 한 번만 실행한다.
+   - 이 SQL 파일은 배포 전에는 VM 에 없다. 이 파일 하나만 먼저 커밋해 master 에 올리거나(자동 배포가 돌지만 서버 코드는 그대로다) `scp` 로 VM 에 복사해서 실행한다. 지금 도는 서버는 컬럼이 하나 늘어도 그대로 동작한다.
+   - 주문 보강(2026-12-28)도 함께 배포하면 `db-migration/2026-12-28_order_client_key.sql` 도 **배포하기 전에** 같은 방법으로 실행한다. `orders.client_order_key` 컬럼이 없으면 새 서버에서 주문 저장이 실패한다. 지금 도는 서버는 이 컬럼이 늘어도 그대로 동작한다.
+3. `server/` 변경을 master 에 올려 배포한다. 전에 발급한 로그인 토큰은 그대로 쓸 수 있다(토큰 버전 0).
+4. 서버 로그에서 `관리자 계정을 만들었어요` 를 확인하고 새 관리자 계정으로 `/admin` 에 로그인해 본다.
+5. 처음 DB 를 만들 때 시드로 들어간 관리자 계정(`admin@bigcart.test`)은 비밀번호 해시가 저장소 기록에 남아 있다. 새 계정으로 로그인되는 것을 확인한 뒤 그 계정의 관리자 권한을 빼고 비밀번호도 못 쓰게 바꾼다. 심사 기록(`shopper_membership.reviewed_by`)이 이 행을 가리키므로 지우지는 않는다.
+   ```sql
+   UPDATE users SET role = 'CUSTOMER', password_hash = '!no-login', token_version = token_version + 1 WHERE email = 'admin@bigcart.test';
+   ```
+   시연 계정(민지, 쇼퍼, 후기 작성자)의 해시도 같은 값으로 공개돼 있다. 시연을 더 하지 않는다면 4장의 SQL 로 같이 막는다.
+
 GitLab 에서 옮겨 올 때(2026-12-24, 한 번):
 
 - `/srv/bigcart/.env` 의 `GMS_API_KEY` 를 `AI_API_KEY` 로 바꾼다(3장). `/srv/bigcart` 의 소유자도 2번처럼 내 계정으로 바꾼다.
@@ -113,11 +148,11 @@ GitLab 에서 옮겨 올 때(2026-12-24, 한 번):
 ## 주의
 
 - **`down -v` 금지**: MySQL 데이터, 업로드 파일, 인증서 볼륨이 모두 지워진다. 컨테이너만 내릴 때는 `down` 만 쓴다.
-- **시드 SQL 을 고쳐도 운영 DB 에는 반영되지 않는다**: 초기화 스크립트는 볼륨이 비어 있을 때 한 번만 돈다. 운영 DB 를 바꿀 때는 변경 SQL 을 따로 실행한다.
+- **스키마·시드 SQL 을 고쳐도 운영 DB 에는 반영되지 않는다**: 초기화 스크립트는 볼륨이 비어 있을 때 한 번만 돌고, 운영에서는 스키마(`src/main/resources/db/01_schema.sql`)만 넣는다. 시드(`db-seed/`)는 4장처럼 손으로 넣는다. 운영 DB 를 바꿀 때는 변경 SQL(`db-migration/`)을 따로 실행한다.
   ```bash
   docker compose -f compose.prod.yaml exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" bigcart' < 변경.sql
   ```
-- 처음부터 다시 만들어도 되는 시점(데이터가 시드뿐일 때)에만 `down -v` 후 `up -d --build` 로 초기화한다.
+- 처음부터 다시 만들어도 되는 시점(데이터가 시드뿐일 때)에만 `down -v` 후 `up -d --build` 로 초기화한다. 그다음 4장처럼 시드를 다시 넣는다.
 - 프로젝트가 끝나면 VM, 디스크, **고정 IP** 를 모두 삭제한다. 고정 IP 는 남겨 두기만 해도 요금이 나간다.
 - TODO: Swagger 를 시연 후에도 공개로 둘지 정한다(`springdoc.swagger-ui.enabled=false`).
 - **디스크**: 루트 디스크가 10GB 라 쉽게 찬다. 2026-12-19 에 꽉 찼을 때 원인은 권한 없는 Google Cloud Ops Agent 가 실패 로그를 syslog(868MB)와 자기 로그(702MB)에 쌓은 것이었다. 에이전트를 끄고 로그를 비워 2.8GB 를 확보했다. 공간을 볼 때는 `df -h /`, `sudo du -xh --max-depth=1 / | sort -rh`, `docker system df` 를 쓴다. `docker volume prune`·`system prune --volumes` 는 운영 DB 와 업로드 파일을 지우므로 쓰지 않는다.

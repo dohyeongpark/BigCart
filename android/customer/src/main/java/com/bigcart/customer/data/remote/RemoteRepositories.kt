@@ -20,6 +20,7 @@ import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.FindEmailRequest
 import com.bigcart.core.network.dto.LoginRequest
+import com.bigcart.core.network.dto.LogoutRequest
 import com.bigcart.core.network.dto.NicknameRequest
 import com.bigcart.core.network.dto.PasswordResetCodeRequest
 import com.bigcart.core.network.dto.PasswordResetRequest
@@ -34,6 +35,7 @@ import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.customer.data.repository.AddressRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
+import com.bigcart.customer.data.repository.ORDER_PAGE_SIZE
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
@@ -76,7 +78,8 @@ class RemoteAuthRepository @Inject constructor(
     }
 
     override suspend fun logout(): Result<Unit> {
-        val result = apiCall { api.logout() }
+        // 이 기기의 FCM 토큰을 보내 서버가 이 기기로 가던 푸시만 끊게 한다(같은 계정의 다른 기기는 그대로).
+        val result = apiCall { api.logout(LogoutRequest(tokenStore.fcmToken())) }
         tokenStore.clear() // 서버 실패와 상관없이 로컬 세션은 지운다
         return result
     }
@@ -118,7 +121,8 @@ class RemoteAddressRepository @Inject constructor(private val api: AddressApi) :
 class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : OrderRepository {
     override suspend fun quote(request: QuoteRequest) = apiCall { api.quote(request) }
     override suspend fun createOrder(request: CreateOrderRequest) = apiCall { api.createOrder(request).orderId }
-    override suspend fun getMyOrders() = apiCall { api.getMyOrders() }
+    override suspend fun getMyOrders() = apiCall { api.getMyOrders(size = ORDER_PAGE_SIZE) }
+    override suspend fun getMyOrdersBefore(beforeId: Long) = apiCall { api.getMyOrders(size = ORDER_PAGE_SIZE, beforeId = beforeId) }
     override suspend fun getOrder(orderId: Long) = apiCall { api.getOrder(orderId) }
     // 취소 뒤 화면은 getOrder 로 다시 읽는다(서버가 준 주문을 표시). 응답 본문은 여기서 쓰지 않는다.
     override suspend fun cancelOrder(orderId: Long): Result<Unit> = apiCall { api.cancelOrder(orderId) }.map { }

@@ -25,6 +25,7 @@ import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.StatusNotice
 import com.bigcart.core.designsystem.StatusNoticeKind
 import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.dto.PhoneRule
 import com.bigcart.core.util.NameMasker
 import com.bigcart.shopper.membership.CardPhoto
 import com.bigcart.shopper.membership.ReadCard
@@ -50,7 +51,10 @@ fun SignupFormContent(state: SignupState, a: ShopperSignupActions) {
             error = PASSWORD_MESSAGE.takeIf { f.password.isNotEmpty() && f.password.length !in PASSWORD_LENGTH },
         )
         BcFilledField(f.name, a.onName, "이름")
-        BcFilledField(f.phone, a.onPhone, "휴대폰 번호", keyboardType = KeyboardType.Phone)
+        BcFilledField(
+            f.phone, a.onPhone, "휴대폰 번호", keyboardType = KeyboardType.Phone,
+            error = PhoneRule.MESSAGE.takeIf { f.phone.isNotBlank() && !PhoneRule.isValid(f.phone) },
+        )
         CheckedField(f.nickname, a.onNickname, "닉네임", f.nicknameCheck, a.onCheckNickname, ApiErrorCode.NICKNAME_DUPLICATED.message, imeAction = ImeAction.Done)
         Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
         MembershipSection(state.verified, state.canCapture, a.onCapture)

@@ -5,6 +5,7 @@ import com.bigcart.core.network.dto.FindEmailRequest
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginRequest
 import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.LogoutRequest
 import com.bigcart.core.network.dto.PasswordResetCodeRequest
 import com.bigcart.core.network.dto.PasswordResetCodeResponse
 import com.bigcart.core.network.dto.PasswordResetRequest
@@ -31,11 +32,13 @@ interface AuthApi {
     @GET("api/auth/nickname-check")
     suspend fun checkNickname(@Query("nickname") nickname: String): EmailCheckResponse
 
+    /** 같은 계정에 같은 접속 주소에서 10분에 5번 넘게 시도하면 429 TOO_MANY_REQUESTS. */
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): LoginResponse
 
+    /** 본문을 항상 보낸다. 본문 없이 부르면 서버는 옛 앱으로 보고 저장된 FCM 토큰을 어느 기기 것이든 지운다. */
     @POST("api/auth/logout")
-    suspend fun logout()
+    suspend fun logout(@Body body: LogoutRequest)
 
     // ---- 아이디·비밀번호 찾기. 서버 Swagger 와 경로·필드 같음(2026-12-17). ----
 

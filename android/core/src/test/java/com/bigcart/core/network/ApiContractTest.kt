@@ -6,10 +6,12 @@ import com.bigcart.core.network.dto.CartItemDto
 import com.bigcart.core.network.dto.CartQuantityRequest
 import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.LogoutRequest
 import com.bigcart.core.network.dto.MemberDto
 import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.core.network.dto.OrderDeliveryDto
 import com.bigcart.core.network.dto.OrderDetailDto
+import com.bigcart.core.network.dto.PhoneRule
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.ShopperLocationRequest
@@ -62,15 +64,24 @@ class ApiContractTest {
         assertEquals(ApiErrorCode.UNKNOWN, parseApiError(418, "").code)
     }
 
+    // 로그인을 5번 틀렸을 때와 인증번호를 여러 번 받았을 때 서버가 같은 코드(429)를 준다. 서버 문구는 둘이 다르다.
+    @Test fun `too many requests maps to its own code`() {
+        val login = parseApiError(429, """{"code":"TOO_MANY_REQUESTS","message":"로그인을 여러 번 틀렸어요. 10분 뒤에 다시 시도해 주세요."}""")
+        assertEquals(ApiErrorCode.TOO_MANY_REQUESTS, login.code)
+        assertEquals("시도 횟수를 넘었어요. 10분 뒤에 다시 시도해 주세요.", login.message)
+        assertEquals(ApiErrorCode.TOO_MANY_REQUESTS, parseApiError(429, null).code)
+    }
+
     @Test fun `every server ErrorCode name exists in app enum`() {
         // 서버 global.error.ErrorCode 의 이름 목록. 서버에 코드가 늘면 여기와 ApiErrorCode 에 같이 추가한다.
         val server = listOf(
             "INVALID_INPUT", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "INTERNAL_ERROR",
             "EMAIL_DUPLICATED", "NICKNAME_DUPLICATED", "NICKNAME_NOT_ALLOWED",
             "INVALID_CREDENTIALS", "MEMBER_NOT_FOUND", "MEMBERSHIP_NOT_APPROVED",
-            "INVALID_VERIFICATION_CODE", "VERIFICATION_CODE_EXPIRED",
+            "INVALID_VERIFICATION_CODE", "VERIFICATION_CODE_EXPIRED", "TOO_MANY_REQUESTS",
             "ADDRESS_LIMIT_EXCEEDED",
             "ORDER_NOT_CANCELABLE", "OUT_OF_DELIVERY_RANGE", "INVALID_STATUS", "DELIVERY_SLOT_CLOSED",
+            "ORDER_AMOUNT_CHANGED",
             "ORDER_ALREADY_ASSIGNED", "NOT_AT_STORE", "ITEMS_PENDING", "RECEIPT_MISMATCH",
             "REVIEW_ALREADY_WRITTEN",
         )
@@ -91,6 +102,20 @@ class ApiContractTest {
 
     @Test fun `fcm token request uses server field name`() {
         assertEquals("""{"token":"abc"}""", json.encodeToString(FcmTokenRequest.serializer(), FcmTokenRequest("abc")))
+    }
+
+    // 서버 LogoutRequestDto: 기기 토큰이 있으면 fcmToken 으로, 없으면 빈 객체(본문은 항상 보낸다).
+    @Test fun `logout request sends this device fcm token or an empty object`() {
+        assertEquals("""{"fcmToken":"abc"}""", json.encodeToString(LogoutRequest.serializer(), LogoutRequest("abc")))
+        assertEquals("{}", json.encodeToString(LogoutRequest.serializer(), LogoutRequest(null)))
+    }
+
+    // 서버 SignupRequestDto 의 phone @Pattern 과 같은 결과여야 한다(서버 AuthApiIntegrationTest 와 같은 예).
+    @Test fun `phone rule matches server signup rule`() {
+        listOf("01012345678", "010-1234-5678", "010 1234 5678", "011-123-4567", "0161234567", " 010-1234-5678 ")
+            .forEach { assertTrue(it, PhoneRule.isValid(it)) }
+        listOf("", "없음", "1234", "02-123-4567", "010-1234-567", "010-12345-6789", "+82 10-1234-5678", "010--1234-5678")
+            .forEach { assertFalse(it, PhoneRule.isValid(it)) }
     }
 
     @Test fun `signup omits role when null`() {

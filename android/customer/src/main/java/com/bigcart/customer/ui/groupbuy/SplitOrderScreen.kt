@@ -111,10 +111,11 @@ fun SplitOrderContent(s: UiState<OrderDetailDto>, onBack: () -> Unit, onRetry: (
                     o, error = null, modifier = Modifier.weight(1f), onReview = onReview, onDeliveryCompleted = null,
                     placedMessage = o.splitRoom.placedMessage(),
                 )
-                if (o.status != OrderStatus.PLACED && !o.status.isFinal) BottomActionBar {
+                // 서버는 쇼퍼가 맡아 일하는 동안에만 전화번호를 준다. 번호가 없으면 버튼을 숨긴다.
+                if (o.shopperPhone != null) BottomActionBar {
                     BcButton(
                         "쇼퍼에게 문의", { openDialer(context, o.shopperPhone) },
-                        Modifier.fillMaxWidth(), type = BcButtonType.Secondary, enabled = o.shopperPhone != null,
+                        Modifier.fillMaxWidth(), type = BcButtonType.Secondary,
                     )
                 }
             }

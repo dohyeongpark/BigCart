@@ -20,7 +20,14 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
       # 볼륨이 비어 있을 때만 실행된다. SQL 을 고친 뒤에는: docker compose down -v && docker compose up -d
-      - ./src/main/resources/db:/docker-entrypoint-initdb.d:ro
+      # 스키마(src/main/resources/db)와 시드(db-seed)를 파일 이름 순서로 실행한다.
+      # 초기화 폴더는 하위 폴더를 읽지 않아서 두 폴더의 파일을 하나씩 건다. 시드 파일을 더하면 여기에도 한 줄 더한다.
+      - ./src/main/resources/db/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db-seed/02_seed_base.sql:/docker-entrypoint-initdb.d/02_seed_base.sql:ro
+      - ./db-seed/03_seed_product.sql:/docker-entrypoint-initdb.d/03_seed_product.sql:ro
+      - ./db-seed/04_seed_review.sql:/docker-entrypoint-initdb.d/04_seed_review.sql:ro
+      - ./db-seed/05_seed_order.sql:/docker-entrypoint-initdb.d/05_seed_order.sql:ro
+      - ./db-seed/06_seed_product_detail.sql:/docker-entrypoint-initdb.d/06_seed_product_detail.sql:ro
     healthcheck:
       # 소켓이 아니라 TCP 로 확인한다: 초기화 스크립트가 도는 동안 뜨는 임시 서버는 네트워크가 꺼져 있어서,
       # 스키마와 시드 스크립트가 다 끝난 뒤에야 컨테이너가 healthy 가 된다.

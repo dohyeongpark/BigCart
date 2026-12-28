@@ -76,6 +76,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.UUID
 import javax.inject.Inject
 
 /** 주문서 안에서 바뀌는 단계(시안 2026-12-21 03_일반_주문서). 같은 화면의 상태라 NavHost 경로를 따로 두지 않는다. */
@@ -141,6 +142,12 @@ class CheckoutViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(CheckoutUiState())
     val state = _state.asStateFlow()
+
+    /**
+     * 같은 주문이 두 번 만들어지지 않게 서버에 보내는 값(서버 clientOrderKey). 주문서를 열 때 만든다.
+     * 응답을 못 받아 버튼을 다시 눌러도 같은 값을 보내고, 주문이 되면 버린다.
+     */
+    private var orderKey = UUID.randomUUID().toString()
 
     init {
         refreshQuote()
@@ -351,12 +358,18 @@ class CheckoutViewModel @Inject constructor(
                     requestNote = s.requestNote.trim().ifEmpty { null },
                     // 서버는 둘 다 있거나 둘 다 없어야 받는다. LocalTime.toString() 은 "14:00" 이다.
                     deliveryDate = s.deliveryDate?.toString(), deliveryTime = s.deliveryTime?.toString(),
+                    // 버튼을 누를 때 화면에 보이던 금액. 방금 받은 견적과 다르면 서버가 ORDER_AMOUNT_CHANGED 로 거절한다.
+                    expectedAmount = s.quote?.totalAmount ?: quote.totalAmount,
+                    clientOrderKey = orderKey,
                 ),
             ).onSuccess { id ->
+                orderKey = UUID.randomUUID().toString()
                 cart.removeOrdered(s.items)
                 _state.update { it.copy(loading = false, createdOrderId = id, placedTotal = quote.totalAmount, placedDate = it.deliveryDate) }
             }.onFailure { e ->
                 val code = (e as? ApiException)?.code
+                // 금액이 바뀌었으면 견적을 다시 받아 바뀐 금액을 보여 준다. 고객이 확인하고 다시 눌러야 주문된다.
+                if (code == ApiErrorCode.ORDER_AMOUNT_CHANGED) quoteFor(address, point)
                 _state.update {
                     it.copy(
                         loading = false, error = code?.message ?: "주문에 실패했어요.",

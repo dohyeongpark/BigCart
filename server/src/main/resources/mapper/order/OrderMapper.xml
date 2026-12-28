@@ -66,11 +66,13 @@
     </select>
 
     <insert id="insertOrder" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO orders (customer_id, store_id, split_room_id, status, address, address_lat, address_lng,
+        INSERT INTO orders (customer_id, store_id, split_room_id, client_order_key,
+                            status, address, address_lat, address_lng,
                             request_note, delivery_date, delivery_time,
                             fee_rate, discount_rate, surcharge_applied,
                             item_amount, fee, delivery_fee, approved_amount)
-        VALUES (#{customerId}, #{storeId}, #{splitRoomId}, 'PLACED', #{address}, #{addressLat}, #{addressLng},
+        VALUES (#{customerId}, #{storeId}, #{splitRoomId}, #{clientOrderKey},
+                'PLACED', #{address}, #{addressLat}, #{addressLng},
                 #{requestNote}, #{deliveryDate}, #{deliveryTime},
                 #{feeRate}, #{discountRate}, #{surchargeApplied},
                 #{itemAmount}, #{fee}, #{deliveryFee}, #{approvedAmount})
@@ -91,7 +93,7 @@
         SELECT o.id, o.customer_id, o.shopper_id, o.status, o.address, o.request_note,
                o.item_amount, o.fee, o.delivery_fee, o.approved_amount, o.refund_amount, o.created_at,
                s.name AS store_name,
-               sh.name AS shopper_name, sh.phone AS shopper_phone,
+               sh.name AS shopper_name, sh.nickname AS shopper_nickname, sh.phone AS shopper_phone,
                (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,
                o.delivery_date, o.delivery_time, o.split_room_id,
                r.title AS room_title, r.status AS room_status,
@@ -108,10 +110,27 @@
           LEFT JOIN split_room r ON r.id = o.split_room_id
     </sql>
 
+    <select id="selectOrderIdByClientKey" resultType="java.lang.Long">
+        SELECT id
+          FROM orders
+         WHERE customer_id = #{customerId} AND client_order_key = #{clientOrderKey}
+        <if test="committed">FOR SHARE</if>
+    </select>
+
+    <!-- 정렬이 (created_at, id) 라서 beforeId 주문의 그 두 값보다 뒤에 오는 것만 고른다. id 만 비교하면
+         주문 번호 순서와 주문 시각 순서가 다른 주문(시드·시연 데이터)에서 묶음 사이에 빠지거나 겹친다 -->
     <select id="selectOrdersByCustomer" resultMap="orderMap">
         <include refid="orderSelect"/>
          WHERE o.customer_id = #{customerId}
+        <if test="beforeId != null">
+           AND EXISTS (SELECT 1
+                         FROM orders c
+                        WHERE c.id = #{beforeId} AND c.customer_id = #{customerId}
+                          AND (o.created_at &lt; c.created_at
+                               OR (o.created_at = c.created_at AND o.id &lt; c.id)))
+        </if>
          ORDER BY o.created_at DESC, o.id DESC
+         LIMIT #{size}
     </select>
 
     <!-- FOR UPDATE 는 orders 행만 잠근다 -->

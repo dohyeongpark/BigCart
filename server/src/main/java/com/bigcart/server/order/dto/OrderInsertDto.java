@@ -11,6 +11,7 @@ public class OrderInsertDto {
     private long customerId;
     private long storeId;
     private Long splitRoomId;
+    private String clientOrderKey;
     private String address;
     private double addressLat;
     private double addressLng;
@@ -33,6 +34,8 @@ public class OrderInsertDto {
     public void setStoreId(long storeId) { this.storeId = storeId; }
     public Long getSplitRoomId() { return splitRoomId; }
     public void setSplitRoomId(Long splitRoomId) { this.splitRoomId = splitRoomId; }
+    public String getClientOrderKey() { return clientOrderKey; }
+    public void setClientOrderKey(String clientOrderKey) { this.clientOrderKey = clientOrderKey; }
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
     public double getAddressLat() { return addressLat; }

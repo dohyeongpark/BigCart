@@ -11,7 +11,8 @@ import java.util.List;
  * (앱은 모르는 필드를 무시한다).
  *
  * @param receiveType    항상 "DELIVERY". 픽업 수령은 없어졌다. TODO: 앱에서 필드를 지우면 제거
- * @param shopperName    담당 쇼퍼 원본 이름 (앱이 NameMasker 로 가린다). 배정 전이면 null
+ * @param shopperName    담당 쇼퍼의 표시 이름(닉네임, 없으면 가린 실명 "이○○"). 실명은 주지 않는다. 배정 전이면 null
+ * @param shopperPhone   담당 쇼퍼 전화번호. 쇼퍼가 맡아 일하는 동안(ASSIGNED~DELIVERING)에만 주고 그 밖의 상태는 null
  * @param serviceFee     대행 수수료 (orders.fee)
  * @param totalAmount    지금 기준 결제 금액 = 승인 금액 − 환불액. 결제 완료 뒤에는 최종 결제 금액과 같다
  * @param lockerName     항상 null (보관함 없음). TODO: 앱에서 필드를 지우면 제거

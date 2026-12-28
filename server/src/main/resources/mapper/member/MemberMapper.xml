@@ -3,7 +3,8 @@
 <mapper namespace="com.bigcart.server.member.mapper.MemberMapper">
 
     <sql id="columns">
-        id, email, password_hash, name, nickname, profile_image_url, phone, role, stamp_count, fcm_token, created_at
+        id, email, password_hash, token_version, name, nickname, profile_image_url, phone, role, stamp_count, fcm_token,
+        created_at
     </sql>
 
     <select id="findByEmail" resultType="com.bigcart.server.member.dto.MemberDto">
@@ -23,6 +24,10 @@
         FROM users
         WHERE id = #{id}
         FOR UPDATE
+    </select>
+
+    <select id="findTokenVersion" resultType="java.lang.Integer">
+        SELECT token_version FROM users WHERE id = #{userId}
     </select>
 
     <select id="existsByEmail" resultType="boolean">
@@ -48,8 +53,9 @@
         VALUES (#{email}, #{passwordHash}, #{name}, #{nickname}, #{phone}, #{role})
     </insert>
 
+    <!-- 토큰 버전을 같이 올려 그 전에 발급한 로그인 토큰을 모두 무효로 만든다. -->
     <update id="updatePasswordHash">
-        UPDATE users SET password_hash = #{passwordHash} WHERE id = #{userId}
+        UPDATE users SET password_hash = #{passwordHash}, token_version = token_version + 1 WHERE id = #{userId}
     </update>
 
     <update id="updateNickname">
@@ -62,6 +68,10 @@
 
     <update id="updateFcmToken">
         UPDATE users SET fcm_token = #{fcmToken} WHERE id = #{userId}
+    </update>
+
+    <update id="clearFcmTokenIfSame">
+        UPDATE users SET fcm_token = NULL WHERE id = #{userId} AND fcm_token = #{fcmToken}
     </update>
 
     <!-- 회원 수가 적어 fcm_token 인덱스 없이 users 전체를 훑는다. -->

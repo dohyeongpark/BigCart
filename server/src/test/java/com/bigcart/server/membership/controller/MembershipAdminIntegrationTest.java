@@ -233,7 +233,9 @@ class MembershipAdminIntegrationTest {
         long tag = System.nanoTime() % 10_000_000_000L;
         String name = "가입쇼퍼" + tag;
         String email = "signup-" + tag + "@bigcart.test";
-        String phone = "010-" + tag;
+        // 가입 API 가 받는 휴대폰 번호 형식(010-0000-0000)으로 만든다
+        long lastDigits = Math.floorMod(tag, 100_000_000L);
+        String phone = String.format("010-%04d-%04d", lastDigits / 10_000, lastDigits % 10_000);
         assertThat(mvc.post().uri("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"name\":\"" + name
                         + "\",\"phone\":\"" + phone + "\",\"role\":\"SHOPPER\"}"))

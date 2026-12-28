@@ -26,7 +26,6 @@ public enum ErrorCode {
     MEMBERSHIP_NOT_APPROVED(HttpStatus.FORBIDDEN, "회원권 인증이 끝난 뒤에 이용할 수 있어요."),
     INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
-    // TODO: 앱 ApiErrorCode 에 TOO_MANY_REQUESTS 추가를 요청한다. 그전까지 앱은 429 를 UNKNOWN("잠시 후 다시 시도해 주세요.")으로 보여 준다.
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많아요. 10분 뒤에 다시 시도해 주세요."),
     // TODO: 앱 ApiErrorCode 에 ADDRESS_LIMIT_EXCEEDED 추가를 요청한다.
     ADDRESS_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "배송지는 10개까지 저장할 수 있어요."),
@@ -38,6 +37,7 @@ public enum ErrorCode {
     // TODO: 앱 ApiErrorCode 에 DELIVERY_SLOT_CLOSED 와 아래 소분 구매 코드 4개 추가를 요청한다.
     //  그전까지 앱은 409 를 UNKNOWN("잠시 후 다시 시도해 주세요.")으로 보여 준다.
     DELIVERY_SLOT_CLOSED(HttpStatus.CONFLICT, "고른 배송 시간을 더는 쓸 수 없어요. 다른 시간을 골라 주세요."),
+    ORDER_AMOUNT_CHANGED(HttpStatus.CONFLICT, "상품 가격이나 배송비가 바뀌었어요. 금액을 다시 확인해 주세요."),
 
     // 소분 구매
     SPLIT_ROOM_CLOSED(HttpStatus.CONFLICT, "모집이 끝난 방이에요."),

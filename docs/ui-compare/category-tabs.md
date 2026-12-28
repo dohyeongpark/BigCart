@@ -19,7 +19,7 @@
 
 | 자료 | 내용 |
 |---|---|
-| `server/src/main/resources/db/03_seed_product.sql` | 상품 405개, `product.category` 하위 카테고리 24개 |
+| `server/db-seed/03_seed_product.sql` | 상품 405개, `product.category` 하위 카테고리 24개 |
 | `docs/BigCart DB 설계.md` "상위 탭" 표 | 하위 24개를 앱 상위 탭 9개로 묶는 표. 문서에 "최종 확정, 앱 반영 전"으로 적혀 있음 |
 | 커밋 `4fc1e8a` (박도형) | "카테고리 재정리와 앱 상위 탭 매핑 확정 (catalog_version 6)": 채소·과일 → 채소/과일, 소스·오일 → 오일/소스·조미료로 나누고 위 표를 추가 |
 | `server/.../catalog/service/CatalogServiceImpl.java` | A01 카탈로그에서 푸드코트 제외(`EXCLUDED_CATEGORIES`) |

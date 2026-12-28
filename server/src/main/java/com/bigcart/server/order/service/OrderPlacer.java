@@ -84,6 +84,8 @@ public class OrderPlacer {
     /**
      * 주문, 품목, 접수(PLACED) 이력을 저장하고 주문 번호를 돌려준다. 배송지가 매장 반경 밖이면 OUT_OF_DELIVERY_RANGE.
      * 모의 결제라 결제 예정 금액을 그대로 승인한 것으로 본다. 알림은 부르는 쪽이 보낸다.
+     * 고객이 본 금액(expectedAmount)이 있는데 계산한 금액과 다르면 저장하지 않고 ORDER_AMOUNT_CHANGED.
+     * 같은 고객이 같은 clientOrderKey 로 이미 주문했으면 insertOrder 가 DuplicateKeyException 을 던진다(저장된 것은 없다).
      */
     public long place(NewOrderDto order) {
         DeliveryAvailability availability = checkDelivery(order.store(), order.latitude(), order.longitude());
@@ -91,11 +93,15 @@ public class OrderPlacer {
             throw new BusinessException(ErrorCode.OUT_OF_DELIVERY_RANGE, availability.reason());
         }
         PriceQuote price = price(order.lines(), stampService.gradeOf(order.customerId()));
+        if (order.expectedAmount() != null && order.expectedAmount() != price.approvedAmount()) {
+            throw new BusinessException(ErrorCode.ORDER_AMOUNT_CHANGED);
+        }
 
         OrderInsertDto row = new OrderInsertDto();
         row.setCustomerId(order.customerId());
         row.setStoreId(order.store().getId());
         row.setSplitRoomId(order.splitRoomId());
+        row.setClientOrderKey(order.clientOrderKey());
         row.setAddress(order.address().trim());
         row.setAddressLat(order.latitude());
         row.setAddressLng(order.longitude());

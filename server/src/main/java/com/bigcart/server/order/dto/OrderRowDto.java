@@ -13,6 +13,7 @@ public class OrderRowDto {
     private String status;
     private String storeName;
     private String shopperName;
+    private String shopperNickname;
     private String shopperPhone;
     private String address;
     private String requestNote;
@@ -44,6 +45,8 @@ public class OrderRowDto {
     public void setStoreName(String storeName) { this.storeName = storeName; }
     public String getShopperName() { return shopperName; }
     public void setShopperName(String shopperName) { this.shopperName = shopperName; }
+    public String getShopperNickname() { return shopperNickname; }
+    public void setShopperNickname(String shopperNickname) { this.shopperNickname = shopperNickname; }
     public String getShopperPhone() { return shopperPhone; }
     public void setShopperPhone(String shopperPhone) { this.shopperPhone = shopperPhone; }
     public String getAddress() { return address; }

@@ -5,7 +5,7 @@
 gps·network·fused 위치를 넣고, 폰 안에서 2초마다 같은 좌표를 다시 넣어 실제 GPS 처럼 최신 위치로 보이게 한다.
 폰의 모든 앱이 이 좌표를 본다(지도 앱 포함).
 
-매장 좌표는 서버 DB(server/src/main/resources/db/02_seed_base.sql, GET /api/stores)와 같다.
+매장 좌표는 서버 DB(server/db-seed/02_seed_base.sql, GET /api/stores)와 같다.
 쇼퍼의 [매장 도착 · 장보기 시작]은 앱이 보낸 좌표가 이 좌표에서 200m 안인지 서버가 판정한다(NOT_AT_STORE).
 
 사용 (Windows 는 python, 맥·리눅스는 python3)

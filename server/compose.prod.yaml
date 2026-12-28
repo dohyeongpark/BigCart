@@ -21,6 +21,8 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
       # 볼륨이 비어 있을 때(처음 한 번)만 실행된다. 운영에서는 down -v 를 쓰지 않는다.
+      # 이 폴더에는 스키마(01_schema.sql)만 있어서 빈 테이블만 생긴다. 시연 계정이 든 시드 SQL 은 운영에 넣지 않는다.
+      # 설정값·매장·상품은 db-seed/ 의 파일을 손으로 실행해 넣는다(docs/BigCart 서버 배포.md).
       - ./src/main/resources/db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
@@ -49,9 +51,17 @@ services:
       # (선택) 호출 주소와 요약 모델. 비워 두면 OpenAI 주소와 gpt-5.4-nano
       AI_API_URL: ${AI_API_URL:-}
       AI_MODEL: ${AI_MODEL:-}
-      # 비밀번호 재설정 인증번호 메일(Gmail 계정, Gmail 앱 비밀번호). 비어 있으면 메일 대신 서버 로그에 남긴다.
+      # 비밀번호 재설정 인증번호 메일(Gmail 계정, Gmail 앱 비밀번호).
+      # 비어 있으면 인증번호를 보내지 못해 비밀번호 재설정 요청이 500 오류가 된다(인증번호를 로그에 남기지 않는다).
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      # 관리자 웹 계정. 둘 다 넣으면 서버가 뜰 때 만든다(이미 있는 계정은 비밀번호도 그대로 둔다). 비밀번호는 8자 이상.
+      BIGCART_ADMIN_EMAIL: ${BIGCART_ADMIN_EMAIL:-}
+      BIGCART_ADMIN_PASSWORD: ${BIGCART_ADMIN_PASSWORD:-}
+      # 로컬 전용 설정 두 가지를 운영에서는 항상 끈다: 개발용 헤더(토큰 없이 X-User-Id 만으로 로그인), 인증번호를 로그에 남기기.
+      # 환경 변수가 application-local.properties 보다 우선이라, 실수로 local 프로필을 켜도 꺼진 채로 뜬다.
+      BIGCART_AUTH_DEV_HEADER_ENABLED: "false"
+      BIGCART_AUTH_LOG_VERIFICATION_CODE: "false"
       # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(Swagger 서버 주소 등).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       TZ: Asia/Seoul

@@ -1,6 +1,6 @@
 package com.bigcart.server.global.config;
 
-import com.bigcart.server.global.auth.LoginUser;
+import com.bigcart.server.global.auth.AuthUser;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.media.StringSchema;
@@ -26,14 +26,14 @@ public class OpenApiConfig {
     }
 
     /**
-     * @LoginUser 를 받는 API 에 Bearer 인증을 표시한다.
+     * AuthUser 를 받는 API(LoginUserArgumentResolver 가 로그인을 요구하는 API)에 Bearer 인증을 표시한다.
      * 개발용 헤더가 켜진 환경(local)에서는 X-User-Id·X-User-Role 입력칸도 붙여 로그인 없이 부를 수 있게 한다.
      */
     @Bean
     public OperationCustomizer loginUserAuth(@Value("${bigcart.auth.dev-header-enabled:false}") boolean devHeaderEnabled) {
         return (operation, handlerMethod) -> {
             boolean needsLogin = Arrays.stream(handlerMethod.getMethodParameters())
-                    .anyMatch(p -> p.hasParameterAnnotation(LoginUser.class));
+                    .anyMatch(p -> AuthUser.class.equals(p.getParameterType()));
             if (!needsLogin) {
                 return operation;
             }

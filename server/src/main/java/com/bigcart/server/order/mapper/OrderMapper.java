@@ -29,7 +29,10 @@ public interface OrderMapper {
     /** 상품 행을 id 순서로 공유 잠금한다. 외래 키가 거는 것과 같은 잠금을 주문 저장보다 먼저 건다. */
     List<Long> lockProducts(@Param("productIds") Collection<Long> productIds);
 
-    /** 저장 뒤 order.id 가 채워진다. 상태는 기본값 PLACED. */
+    /**
+     * 저장 뒤 order.id 가 채워진다. 상태는 기본값 PLACED.
+     * 같은 고객이 같은 clientOrderKey 로 이미 주문했으면 uk_orders_client_key 때문에 DuplicateKeyException 이 난다.
+     */
     void insertOrder(OrderInsertDto order);
 
     void insertItem(@Param("orderId") long orderId, @Param("productId") long productId,
@@ -39,8 +42,21 @@ public interface OrderMapper {
     void insertStatusHistory(@Param("orderId") long orderId, @Param("status") String status,
                              @Param("changedBy") Long changedBy);
 
-    /** 고객의 주문. 최근 주문부터. */
-    List<OrderRowDto> selectOrdersByCustomer(@Param("customerId") long customerId);
+    /**
+     * 고객이 clientOrderKey 로 만든 주문 번호. 없으면 null.
+     * committed 가 true 면 잠금 읽기(FOR SHARE)라 이 트랜잭션이 시작한 뒤에 커밋된 주문도 보인다.
+     * 주문이 없을 때 잠금 읽기를 쓰면 빈 자리를 잠가 같은 키의 동시 저장끼리 교착하므로, 저장이 중복으로 실패한 뒤에만 쓴다.
+     */
+    Long selectOrderIdByClientKey(@Param("customerId") long customerId,
+                                  @Param("clientOrderKey") String clientOrderKey,
+                                  @Param("committed") boolean committed);
+
+    /**
+     * 고객의 주문. 최근 주문부터(created_at, id 내림차순) size 건.
+     * beforeId 가 있으면 그 주문보다 뒤에 오는 것만 준다. beforeId 가 이 고객의 주문이 아니면 빈 목록.
+     */
+    List<OrderRowDto> selectOrdersByCustomer(@Param("customerId") long customerId,
+                                             @Param("beforeId") Long beforeId, @Param("size") int size);
 
     /** 주문 한 건. forUpdate 가 true 면 같은 트랜잭션이 끝날 때까지 이 주문 행을 잠근다. */
     OrderRowDto selectOrder(@Param("orderId") long orderId, @Param("forUpdate") boolean forUpdate);

@@ -26,6 +26,8 @@ enum class ApiErrorCode(val message: String) {
     // 아이디·비밀번호 찾기
     INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
+    // 로그인을 5번 틀렸거나 인증번호를 여러 번 받았을 때(429). 둘 다 10분 뒤에 풀린다.
+    TOO_MANY_REQUESTS("시도 횟수를 넘었어요. 10분 뒤에 다시 시도해 주세요."),
     // 배송지
     ADDRESS_LIMIT_EXCEEDED("배송지는 10개까지 저장할 수 있어요. 쓰지 않는 배송지를 지워 주세요."),
     // 주문
@@ -33,6 +35,7 @@ enum class ApiErrorCode(val message: String) {
     OUT_OF_DELIVERY_RANGE("배달 가능 거리(20km)를 벗어났어요."),
     INVALID_STATUS("지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
     DELIVERY_SLOT_CLOSED("고른 배송 시간을 더는 쓸 수 없어요. 다른 시간을 골라 주세요."),
+    ORDER_AMOUNT_CHANGED("상품 가격이나 배송비가 바뀌었어요. 금액을 다시 확인해 주세요."),
     // 소분 구매
     SPLIT_ROOM_CLOSED("모집이 끝난 방이에요."),
     SPLIT_QUANTITY_EXCEEDED("남은 수량보다 많이 골랐어요. 수량을 다시 골라 주세요."),
@@ -61,6 +64,7 @@ enum class ApiErrorCode(val message: String) {
             401 -> UNAUTHORIZED
             403 -> FORBIDDEN
             404 -> NOT_FOUND
+            429 -> TOO_MANY_REQUESTS
             in 500..599 -> INTERNAL_ERROR
             else -> UNKNOWN
         }

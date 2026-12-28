@@ -66,6 +66,70 @@ class CheckoutViewModelTest {
         assertEquals(77L, vm.state.value.createdOrderId)
     }
 
+    @Test fun `주문에 화면에 보인 결제 금액과 주문 키를 함께 보낸다`() = runTest(dispatcher) {
+        val orders = RecordingOrders()
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
+        advanceUntilIdle()
+        assertEquals(25_489, vm.state.value.quote!!.totalAmount)
+        vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
+        assertEquals(25_489, orders.created!!.expectedAmount)
+        assertEquals(36, orders.created!!.clientOrderKey!!.length)
+    }
+
+    @Test fun `응답을 못 받아 다시 눌러도 같은 주문 키를 보낸다`() = runTest(dispatcher) {
+        val orders = RecordingOrders(failure = ApiException(ApiErrorCode.NETWORK))
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
+        advanceUntilIdle()
+        vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
+        val firstKey = orders.created!!.clientOrderKey
+        assertNull(vm.state.value.createdOrderId)
+
+        orders.failure = null
+        vm.placeOrder(); advanceUntilIdle()
+        assertEquals(77L, vm.state.value.createdOrderId)
+        assertEquals(firstKey, orders.created!!.clientOrderKey)
+    }
+
+    @Test fun `주문서를 새로 열면 주문 키가 달라진다`() = runTest(dispatcher) {
+        val keys = List(2) {
+            val orders = RecordingOrders()
+            val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
+            advanceUntilIdle()
+            vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
+            orders.created!!.clientOrderKey
+        }
+        assertTrue(keys[0] != keys[1])
+    }
+
+    @Test fun `금액이 바뀌었다고 하면 견적을 다시 받아 바뀐 금액과 문구를 보여 준다`() = runTest(dispatcher) {
+        val orders = RecordingOrders(failure = ApiException(ApiErrorCode.ORDER_AMOUNT_CHANGED))
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
+        advanceUntilIdle()
+        // 주문을 거절한 뒤의 견적부터 금액이 오른다(주문 직전 견적과 주문 사이에 가격이 바뀐 경우).
+        orders.onFailedCreate = { orders.total = 26_489 }
+        vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
+        assertEquals(25_489, orders.created!!.expectedAmount)
+        assertNull(vm.state.value.createdOrderId)
+        assertEquals(ApiErrorCode.ORDER_AMOUNT_CHANGED.message, vm.state.value.error)
+        assertEquals(26_489, vm.state.value.quote!!.totalAmount)
+        assertEquals(false, vm.state.value.loading)
+
+        // 바뀐 금액을 보고 다시 누르면 그 금액으로 주문한다.
+        orders.failure = null
+        vm.placeOrder(); advanceUntilIdle()
+        assertEquals(26_489, orders.created!!.expectedAmount)
+        assertEquals(77L, vm.state.value.createdOrderId)
+    }
+
+    @Test fun `주문 직전 견적이 화면 금액과 달라도 화면에 보이던 금액을 보낸다`() = runTest(dispatcher) {
+        val orders = RecordingOrders()
+        val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { daegu }, Stores(), Addresses())
+        advanceUntilIdle()
+        orders.total = 26_489
+        vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
+        assertEquals(25_489, orders.created!!.expectedAmount)
+    }
+
     @Test fun `주소를 좌표로 못 바꾸면 주문하지 않는다`() = runTest(dispatcher) {
         val orders = RecordingOrders()
         val vm = CheckoutViewModel(cart(), orders, StoreSelection(), { null }, Stores(), Addresses())
@@ -211,19 +275,22 @@ class CheckoutViewModelTest {
     /** 좌표가 있는 견적에만 [availableWithCoords] 를 적용한다(서버 20km 판정 흉내). */
     private class RecordingOrders(
         private val availableWithCoords: Boolean = true,
-        private val failure: ApiException? = null,
+        var failure: ApiException? = null,
         private val onCreate: suspend () -> Unit = {},
     ) : OrderRepository {
         var lastQuote: QuoteRequest? = null
         var created: CreateOrderRequest? = null
+        /** 견적이 돌려줄 결제 예정 금액. */
+        var total = 25_489
+        var onFailedCreate: () -> Unit = {}
         override suspend fun quote(request: QuoteRequest): Result<QuoteResponse> {
             lastQuote = request
             val available = request.latitude == null || availableWithCoords
-            return Result.success(QuoteResponse(19_990, 1_999, 3_500, 25_489, available, if (available) null else "20km 밖이에요"))
+            return Result.success(QuoteResponse(19_990, 1_999, 3_500, total, available, if (available) null else "20km 밖이에요"))
         }
         override suspend fun createOrder(request: CreateOrderRequest): Result<Long> {
             created = request
-            failure?.let { return Result.failure(it) }
+            failure?.let { onFailedCreate(); return Result.failure(it) }
             onCreate()
             return Result.success(77L)
         }

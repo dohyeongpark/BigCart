@@ -109,8 +109,12 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 
 ### 회원·쇼퍼 인증
 
-- 가입은 이메일·비밀번호·이름·휴대폰·역할과 닉네임(선택, 2~20자, 비속어 불가, 중복 불가)을 받는다.
+- 가입은 이메일·비밀번호·이름·휴대폰·역할과 닉네임(선택, 2~20자, 비속어 불가, 중복 불가)을 받는다. 휴대폰 번호는 01 로 시작하는 숫자 10~11자리여야 한다(하이픈이나 빈칸으로 끊어 써도 된다). 역할은 고객과 쇼퍼만 고를 수 있다.
 - 로그인하면 서버가 JWT 와 `role` 을 주고, 앱은 다시 켤 때 역할별 홈으로 바로 간다.
+- 같은 계정에 같은 접속 주소(IP)에서 로그인을 10분에 5번 넘게 시도하면 그 주소에서는 10분 동안 그 계정으로 로그인할 수 없다(429). 관리자 웹 로그인도 같다.
+- 비밀번호를 재설정하면 그전에 받은 JWT 는 만료 전이어도 쓸 수 없다(401). 모든 기기에서 다시 로그인해야 한다.
+- 로그아웃하면 서버는 그 기기의 푸시 토큰만 지운다. 같은 계정으로 로그인한 다른 기기의 알림은 그대로 간다.
+- 관리자 계정은 앱으로 가입할 수 없다. 서버 환경 변수(`BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD`)를 넣어 두면 서버가 뜰 때 만든다.
 - 쇼퍼는 회원권 사진을 제출하고 관리자가 승인해야 주문을 받을 수 있다. 승인 전에는 "인증 대기 중" 화면만 보인다.
 - 승인은 1년 동안 유효하다. 만료되면 다시 제출해야 하고, 이미 맡은 주문은 끝까지 처리할 수 있다. 심사가 끝나면 사진 파일을 지운다.
 
@@ -143,6 +147,10 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 - 수령은 문 앞 배송 하나다. 배송지가 매장에서 직선 20km 이내일 때만 주문할 수 있다(`OUT_OF_DELIVERY_RANGE`).
 - 품절은 대체 상품 없이 주문에서 빼고 환불한다. 품목은 대기에서 담음·품절로 한 번만 처리한다.
 - 고객은 접수(`PLACED`) 상태에서만 취소할 수 있다.
+- 주문 요청에 고객이 본 결제 예정 금액(`expectedAmount`)을 함께 보낸다. 서버가 계산한 금액과 다르면 주문을 만들지 않고 `ORDER_AMOUNT_CHANGED` 로 답하고, 앱은 견적을 다시 받아 바뀐 금액을 보여준다. 안 보내면 비교하지 않는다.
+- 앱은 주문서마다 값(`clientOrderKey`, UUID)을 하나 만들어 주문 요청에 넣는다. 같은 고객이 같은 값으로 다시 보내면 서버는 주문을 새로 만들지 않고 처음 만든 주문 번호를 돌려준다(응답을 못 받아 다시 보낸 경우).
+- 주문 목록은 최근 주문부터 `size` 건(기본 50, 최대 100)씩 준다. `beforeId` 에 앞에서 받은 마지막 주문 번호를 보내면 그보다 오래된 주문을 준다. 응답은 배열이다.
+- 주문 상세의 담당 쇼퍼 이름(`shopperName`)은 표시 이름(닉네임, 없으면 가린 실명)이다. 전화번호(`shopperPhone`)는 쇼퍼가 맡아 일하는 동안(`ASSIGNED`~`DELIVERING`)에만 주고, 배정 전·수령 완료·취소 상태에서는 주지 않는다.
 - 배송 중인 주문 상세에는 배달 현황 막대를 보여준다. 위치(%)는 서버가 정하고, 쇼퍼의 좌표와 다른 고객의 정보는 고객에게 주지 않는다.
 - 화면 갱신은 FCM 이 기본이다. 고객 주문 상세와 소분 구매 탭은 화면이 보이는 동안 10초마다도 다시 조회한다.
 
@@ -197,21 +205,21 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 ## 9. REST API 명세
 
-모든 API 는 `/api` 아래 JSON 이고, 인증은 `Authorization: Bearer {JWT}` 다. 요청·응답 필드는 Swagger(`/swagger-ui.html`, OpenAPI JSON `/v3/api-docs`)를 본다.
+모든 API 는 `/api` 아래 JSON 이고, 인증은 `Authorization: Bearer {JWT}` 다. 요청·응답 필드는 Swagger(`/swagger-ui.html`, OpenAPI JSON `/v3/api-docs`)를 본다. 응답은 JSON 으로만 준다. `Accept` 헤더가 JSON 을 받지 않는 요청은 406 이고, 이때도 오류 본문은 JSON 이다.
 
 로그인 열: `-` 필요 없음, `로그인` 역할 상관없음, `고객`·`쇼퍼` 그 역할만.
 
 | 구분 | 메서드·경로 | 로그인 | 요구사항 |
 | --- | --- | --- | --- |
-| 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`, `GET /api/auth/nickname-check`, `POST /api/auth/login` | - | F02~F04 |
+| 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`(이메일 형식이 아니면 400), `GET /api/auth/nickname-check`, `POST /api/auth/login`(같은 계정·같은 접속 주소에서 10분에 5번을 넘기면 429) | - | F02~F04 |
 | 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - | — |
-| 인증 | `POST /api/auth/logout` | 로그인 | F05 |
+| 인증 | `POST /api/auth/logout`(본문 `fcmToken`: 서버에 저장된 푸시 토큰이 이 값과 같을 때만 지운다) | 로그인 | F05 |
 | 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 | F07, F14, F17 |
 | 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
 | 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 | F10, F12, F13 |
-| 주문 | `POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
+| 주문 | `POST /api/orders/quote`, `POST /api/orders`(선택 `expectedAmount`, `clientOrderKey`), `GET /api/orders`(`size` 기본 50·최대 100, `beforeId`), `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
 | 소분 구매 | `GET /api/split-rooms/products`, `GET·POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (본인 알림만) | 로그인 | F17 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` | 고객 | — |
@@ -229,7 +237,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 | 코드 | HTTP | 의미 |
 | --- | --- | --- |
-| INVALID_INPUT | 400 | 요청 값 검증 실패 |
+| INVALID_INPUT | 400 | 요청 값 검증 실패. JSON 을 받지 않는 `Accept` 로 부르면 같은 코드에 406 |
 | UNAUTHORIZED | 401 | 로그인 필요·토큰 만료 |
 | FORBIDDEN | 403 | 권한 없음 |
 | NOT_FOUND | 404 | 대상 없음 |
@@ -241,13 +249,14 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | MEMBER_NOT_FOUND | 404 | 일치하는 회원 없음 |
 | INVALID_VERIFICATION_CODE | 400 | 인증번호 불일치 |
 | VERIFICATION_CODE_EXPIRED | 400 | 인증 시간 초과 |
-| TOO_MANY_REQUESTS | 429 | 요청이 너무 많음 |
+| TOO_MANY_REQUESTS | 429 | 10분 안에 로그인을 5번 넘게 시도함. 또는 비밀번호 재설정 인증번호를 이미 3번 받았거나 5번 틀린 뒤에 다시 요청함 |
 | MEMBERSHIP_NOT_APPROVED | 403 | 승인이 없거나 만료된 쇼퍼 |
 | ADDRESS_LIMIT_EXCEEDED | 409 | 배송지가 이미 10개 |
 | ORDER_NOT_CANCELABLE | 409 | 취소할 수 없는 주문 |
 | OUT_OF_DELIVERY_RANGE | 400 | 배송 거리(20km) 밖 |
 | INVALID_STATUS | 409 | 허용되지 않는 상태 전이 |
 | DELIVERY_SLOT_CLOSED | 409 | 3시간이 안 남은 배송 시간 |
+| ORDER_AMOUNT_CHANGED | 409 | 고객이 본 금액(`expectedAmount`)과 서버가 계산한 금액이 다름 |
 | SPLIT_ROOM_CLOSED | 409 | 모집이 끝난 소분 방 |
 | SPLIT_QUANTITY_EXCEEDED | 409 | 소분 방에 남은 수량보다 많이 고름 |
 | SPLIT_ALREADY_JOINED | 409 | 이미 참여한 소분 방 |
@@ -263,5 +272,5 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 - **오프라인**: 네트워크가 끊겨도 AI 장보기와 장바구니는 동작한다.
 - **응답성**: 후기 요약은 캐시를 먼저 주고 비동기로 만든다. 온디바이스 추론은 메인 스레드를 막지 않는다.
 - **개인정보**: AI 장보기 대화와 영수증 사진은 기기 밖으로 보내지 않는다. 다른 사람에게 보이는 이름은 가린다.
-- **보안**: JWT 유효 기간 7일, 비밀번호 BCrypt. API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 두고 Git 에 올리지 않는다.
+- **보안**: JWT 유효 기간 7일(비밀번호를 재설정하면 그전 토큰은 무효), 로그인 시도 제한, 비밀번호 BCrypt. API 키와 Firebase 서비스 계정 키는 서버 환경 변수로만 두고 Git 에 올리지 않는다.
 - **정합성**: 상태 전이와 금액 계산은 서버에서만 한다. FCM 은 DB 저장이 끝난 뒤 보낸다.

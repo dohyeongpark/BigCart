@@ -60,6 +60,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.NicknameRule
+import com.bigcart.core.network.dto.PhoneRule
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.customer.data.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -276,6 +277,8 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
         if (s.password.length < 8 || s.name.isBlank() || s.phone.isBlank()) {
             _state.update { it.copy(error = "모든 항목을 입력해 주세요. 비밀번호는 8자 이상.") }; return
         }
+        // 서버 가입 API 와 같은 형식 규칙. 서버 오류(INVALID_INPUT)는 어느 칸인지 알려 주지 못해 앱이 먼저 본다.
+        if (!PhoneRule.isValid(s.phone)) { _state.update { it.copy(error = PhoneRule.MESSAGE) }; return }
         // 닉네임은 선택(서버도 생략하면 닉네임 없이 가입). 입력했으면 확인을 통과해야 보낸다.
         val nickname = s.nickname.trim().ifEmpty { null }
         if (nickname != null && s.nicknameAvailable != true) {

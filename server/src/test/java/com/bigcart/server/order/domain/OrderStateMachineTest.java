@@ -68,4 +68,10 @@ class OrderStateMachineTest {
         assertThatThrownBy(() -> OrderStateMachine.complete(COMPLETED)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> OrderStateMachine.accept(CANCELED)).isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void 쇼퍼가_맡아_일하는_상태는_배정부터_배송_중까지다() {
+        assertThat(java.util.Arrays.stream(OrderStatus.values()).filter(OrderStatus::isShopperWorking))
+                .containsExactly(ASSIGNED, SHOPPING, PAID, DELIVERING);
+    }
 }

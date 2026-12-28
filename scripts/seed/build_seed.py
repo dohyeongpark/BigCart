@@ -3,9 +3,9 @@
 입력  scripts/seed/products.csv          (include=TRUE 인 행만)
       scripts/seed/reviews.json          (가상 후기 작성자와 후기)
       scripts/seed/product_details.json  (상품 설명·고시. export_details.py 가 만든다)
-출력  server/src/main/resources/db/03_seed_product.sql
-      server/src/main/resources/db/04_seed_review.sql
-      server/src/main/resources/db/06_seed_product_detail.sql
+출력  server/db-seed/03_seed_product.sql
+      server/db-seed/04_seed_review.sql
+      server/db-seed/06_seed_product_detail.sql
 
 - id 가 빈 행에는 기존 최대 id 다음 번호를 붙여 products.csv 에 다시 쓴다.
   후기·시연 주문이 이 id 로 상품을 찾으므로, 한 번 붙은 id 는 바꾸지 않는다.
@@ -33,14 +33,15 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 PRODUCTS = os.path.join(HERE, "products.csv")
 REVIEWS = os.path.join(HERE, "reviews.json")
 DETAILS = os.path.join(HERE, "product_details.json")
-OUT_DIR = os.path.join(ROOT, "server", "src", "main", "resources", "db")
+# 시드 SQL 은 서버 jar 와 운영 DB 초기화에 들어가지 않게 src/main/resources 밖에 둔다. 로컬 DB 와 테스트 DB 만 읽는다.
+OUT_DIR = os.path.join(ROOT, "server", "db-seed")
 PRODUCT_SQL = os.path.join(OUT_DIR, "03_seed_product.sql")
 REVIEW_SQL = os.path.join(OUT_DIR, "04_seed_review.sql")
 DETAIL_SQL = os.path.join(OUT_DIR, "06_seed_product_detail.sql")
 
 # 02_seed_base.sql 의 시연 계정과 같은 비밀번호 해시 (비밀번호는 저장소 밖에서 따로 공유). 후기 작성자는 로그인할 일이 없다.
 DEMO_PASSWORD_HASH = "$2a$10$cTRGm573MEUCwHWsOdUWK.AI4oc8.hKar1yknHGsprG/ittCGLtEy"
-REVIEWER_MIN_ID = 100  # 02_seed_base.sql 의 계정(1~4)과 겹치지 않게
+REVIEWER_MIN_ID = 100  # 02_seed_base.sql 의 계정(2~4)과 겹치지 않게
 SUMMARY_MIN_REVIEWS = 5
 REVIEW_CONTENT_MAX = 1000
 

@@ -5,6 +5,7 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
+import com.bigcart.core.network.dto.PhoneRule
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.customer.data.repository.AuthRepository
@@ -223,6 +224,18 @@ class AuthFlowViewModelTest {
         vm.onNickname(" 장보기왕 "); vm.checkNickname(); advanceUntilIdle()
         vm.signup(); advanceUntilIdle()
         assertEquals("장보기왕", repo.lastSignup?.nickname)
+        assertTrue(vm.state.value.done)
+    }
+
+    @Test fun `휴대폰 번호 형식이 아니면 서버에 보내지 않고 이유를 알려 준다`() = runTest(dispatcher) {
+        val vm = filledSignup()
+        listOf("없음", "1234", "02-123-4567").forEach { phone ->
+            vm.onPhone(phone); vm.signup(); advanceUntilIdle()
+            assertNull(phone, repo.lastSignup)
+            assertEquals(phone, PhoneRule.MESSAGE, vm.state.value.error)
+        }
+        vm.onPhone(" 010-1234-5678 "); vm.signup(); advanceUntilIdle()
+        assertEquals("010-1234-5678", repo.lastSignup?.phone)
         assertTrue(vm.state.value.done)
     }
 

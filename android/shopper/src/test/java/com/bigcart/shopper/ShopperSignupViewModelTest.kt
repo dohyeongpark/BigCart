@@ -190,6 +190,7 @@ class ShopperSignupViewModelTest {
             "비밀번호 65자" to ready.copy(form = ready.form.copy(password = "a".repeat(65))),
             "이름 없음" to ready.copy(form = ready.form.copy(name = " ")),
             "휴대폰 없음" to ready.copy(form = ready.form.copy(phone = "")),
+            "휴대폰 번호 형식 아님" to ready.copy(form = ready.form.copy(phone = "010-1")),
             "닉네임 1자" to ready.copy(form = ready.form.copy(nickname = "서")),
             "닉네임 확인 전" to ready.copy(form = ready.form.copy(nicknameCheck = FieldCheck.Unchecked)),
             "닉네임 금지어" to ready.copy(form = ready.form.copy(nicknameCheck = FieldCheck.Invalid("x"))),

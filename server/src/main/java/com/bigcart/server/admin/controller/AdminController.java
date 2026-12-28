@@ -57,9 +57,17 @@ public class AdminController {
     @PostMapping("/login")
     public String login(@RequestParam(required = false) String email, @RequestParam(required = false) String password,
                         HttpServletRequest request, Model model) {
-        Long adminId = adminAuthService.login(email, password);
+        Long adminId;
+        String error = "이메일 또는 비밀번호가 맞지 않거나 관리자 계정이 아니에요.";
+        try {
+            adminId = adminAuthService.login(email, password, request.getRemoteAddr());
+        } catch (BusinessException e) {
+            // 10분에 5번 넘게 시도한 경우(TOO_MANY_REQUESTS)
+            adminId = null;
+            error = e.getMessage();
+        }
         if (adminId == null) {
-            model.addAttribute("error", "이메일 또는 비밀번호가 맞지 않거나 관리자 계정이 아니에요.");
+            model.addAttribute("error", error);
             model.addAttribute("email", email);
             return "admin/login";
         }

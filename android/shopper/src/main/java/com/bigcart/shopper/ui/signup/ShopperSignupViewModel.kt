@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.NicknameRule
+import com.bigcart.core.network.dto.PhoneRule
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.shopper.data.repository.ShopperRepository
@@ -69,7 +70,7 @@ data class SignupState(
     val canRegister: Boolean get() = page != SignupPage.Registering &&
         form.email.isNotBlank() && form.emailCheck == FieldCheck.Available &&
         form.password.length in PASSWORD_LENGTH &&
-        form.name.isNotBlank() && form.phone.isNotBlank() &&
+        form.name.isNotBlank() && PhoneRule.isValid(form.phone) &&
         NicknameRule.isValidLength(form.nickname) && form.nicknameCheck == FieldCheck.Available &&
         verified != null
 }

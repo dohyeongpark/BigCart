@@ -45,6 +45,10 @@ data class CreateOrderRequest(
     val deliveryDate: String? = null,
     /** 고객이 고른 희망 배송 시간(HH:mm). 오전 11시~오후 8시 정각. 3시간도 안 남았으면 DELIVERY_SLOT_CLOSED. */
     val deliveryTime: String? = null,
+    /** 고객이 주문서에서 본 결제 예정 금액(견적의 totalAmount). 서버가 계산한 금액과 다르면 ORDER_AMOUNT_CHANGED 로 거절한다. */
+    val expectedAmount: Int? = null,
+    /** 주문서마다 만드는 값(UUID, 64자 이하). 같은 값으로 다시 보내면 서버가 새로 만들지 않고 처음 만든 주문 번호를 돌려준다. */
+    val clientOrderKey: String? = null,
 )
 
 @Serializable
@@ -73,7 +77,9 @@ data class OrderDetailDto(
     val id: Long,
     val storeName: String,
     val status: OrderStatus,
+    /** 담당 쇼퍼의 표시 이름. 서버가 닉네임, 없으면 가린 실명("이○○")으로 준다(2026-12-28). 다시 가리지 않는다. 배정 전이면 null. */
     val shopperName: String? = null,
+    /** 담당 쇼퍼 전화번호. 쇼퍼가 맡아 일하는 동안(배정~배송 중)에만 오고 배정 전·수령 완료·취소면 null. */
     val shopperPhone: String? = null,
     val items: List<OrderItemDto>,
     val itemsAmount: Int,

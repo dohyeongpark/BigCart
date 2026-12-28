@@ -8,7 +8,7 @@
 --   2. 서버를 배포한다.
 --   3. 내용을 넣는다 (두 테이블을 비우고 다시 넣는다):
 --      docker compose -f compose.prod.yaml --env-file /srv/bigcart/.env exec -T mysql \
---        sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" bigcart' < src/main/resources/db/06_seed_product_detail.sql
+--        sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" bigcart' < db-seed/06_seed_product_detail.sql
 -- 두 파일 모두 여러 번 실행해도 결과가 같다. 표 정의는 01_schema.sql 의 13, 14 절과 같다.
 -- =====================================================================
 

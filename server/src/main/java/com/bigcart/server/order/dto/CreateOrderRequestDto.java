@@ -16,6 +16,10 @@ import java.util.List;
  * @param requestNote  고객 요청 사항 (orders.request_note)
  * @param deliveryDate 배송 날짜(yyyy-MM-dd). deliveryTime 과 둘 다 보내거나 둘 다 뺀다. TODO: 앱이 보내기 시작하면 둘 다 필수로 바꾼다
  * @param deliveryTime 고객이 고른 희망 배송 시간(HH:mm). 오전 11시부터 오후 8시까지 정각
+ * @param expectedAmount 고객이 주문서에서 본 결제 예정 금액(견적의 totalAmount). 서버가 계산한 금액과 다르면
+ *                       ORDER_AMOUNT_CHANGED. 안 보내면 비교하지 않는다(옛 앱)
+ * @param clientOrderKey 앱이 주문서마다 만드는 값(UUID). 같은 고객이 같은 값으로 다시 보내면 주문을 새로 만들지 않고
+ *                       처음 만든 주문 번호를 돌려준다. 안 보내면 매번 새 주문이다(옛 앱)
  */
 public record CreateOrderRequestDto(
         @NotNull Long storeId,
@@ -27,5 +31,7 @@ public record CreateOrderRequestDto(
         Long lockerId,
         @Size(max = 255) String requestNote,
         LocalDate deliveryDate,
-        LocalTime deliveryTime) {
+        LocalTime deliveryTime,
+        Integer expectedAmount,
+        @Size(max = 64) String clientOrderKey) {
 }

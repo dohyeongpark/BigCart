@@ -4,6 +4,7 @@ import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.member.domain.NameMasker;
 import com.bigcart.server.notification.service.NotificationService;
 import com.bigcart.server.order.domain.DeliveryAvailability;
 import com.bigcart.server.order.domain.DeliveryProgress;
@@ -42,6 +43,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,10 @@ public class OrderServiceImpl implements OrderService {
 
     /** 수령 방식은 문 앞 배송 하나뿐이다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거 */
     private static final String RECEIVE_TYPE_DELIVERY = "DELIVERY";
+
+    /** 주문 목록을 한 번에 주는 건수. */
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final OrderMapper mapper;
     private final OrderPlacer placer;
@@ -101,11 +107,33 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public CreateOrderResponseDto createOrder(AuthUser user, CreateOrderRequestDto request) {
         user.requireRole(Role.CUSTOMER);
+        String clientOrderKey = request.clientOrderKey() == null || request.clientOrderKey().isBlank()
+                ? null : request.clientOrderKey();
+        // 응답을 못 받은 앱이 같은 주문을 다시 보낸 경우다. 그 사이 가격이나 배송 시간이 바뀌었어도 처음 만든 주문을 알려 준다.
+        if (clientOrderKey != null) {
+            Long existing = mapper.selectOrderIdByClientKey(user.id(), clientOrderKey, false);
+            if (existing != null) {
+                return new CreateOrderResponseDto(existing);
+            }
+        }
         OrderStoreRowDto store = placer.loadStore(request.storeId());
         List<OrderLine> lines = loadLines(request.items());
-        long orderId = placer.place(new NewOrderDto(user.id(), store, lines, request.address(),
-                request.latitude(), request.longitude(), request.requestNote(),
-                request.deliveryDate(), chosenTime(request.deliveryDate(), request.deliveryTime()), null));
+        long orderId;
+        try {
+            orderId = placer.place(new NewOrderDto(user.id(), store, lines, request.address(),
+                    request.latitude(), request.longitude(), request.requestNote(),
+                    request.deliveryDate(), chosenTime(request.deliveryDate(), request.deliveryTime()), null,
+                    request.expectedAmount(), clientOrderKey));
+        } catch (DuplicateKeyException e) {
+            // 같은 키의 요청 둘이 동시에 와서 위 조회를 둘 다 지나친 경우. 먼저 저장된 주문을 돌려준다.
+            // orders 의 UNIQUE 는 uk_orders_client_key 하나이고, 중복으로 실패한 INSERT 는 아무것도 남기지 않는다.
+            Long existing = clientOrderKey == null
+                    ? null : mapper.selectOrderIdByClientKey(user.id(), clientOrderKey, true);
+            if (existing == null) {
+                throw e;
+            }
+            return new CreateOrderResponseDto(existing);
+        }
         notificationService.notifyOrderStatus(orderId, OrderStatus.PLACED);
         notificationService.notifyNewOrder(orderId, store.getName(), lines.size());
         return new CreateOrderResponseDto(orderId);
@@ -131,9 +159,13 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<OrderSummaryDto> getMyOrders(AuthUser user) {
+    public List<OrderSummaryDto> getMyOrders(AuthUser user, Integer size, Long beforeId) {
         user.requireRole(Role.CUSTOMER);
-        return mapper.selectOrdersByCustomer(user.id()).stream()
+        if (size != null && size < 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "size 는 1 이상이어야 해요.");
+        }
+        int limit = size == null ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        return mapper.selectOrdersByCustomer(user.id(), beforeId, limit).stream()
                 .map(o -> new OrderSummaryDto(o.getId(), o.getStoreName(), o.getStatus(), o.currentAmount(),
                         o.getCreatedAt(), o.getItemCount(), o.getRefundAmount(),
                         o.getDeliveryDate(), o.getDeliveryTime(), o.getSplitRoom()))
@@ -196,19 +228,25 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 본인 주문만 돌려준다. 남의 주문은 있는지 없는지도 알 수 없게 NOT_FOUND 로 답한다.
-     * lock 이면 트랜잭션이 끝날 때까지 주문 행을 잠근다.
+     * lock 이면 트랜잭션이 끝날 때까지 주문 행을 잠근다. 남의 주문 번호로는 잠기지 않게 잠그지 않고 먼저 주인을 확인한다
+     * (잠그는 조회에 고객 조건을 더해도 InnoDB 는 id 로 찾은 행을 잠근 뒤에 조건을 본다).
      */
     private OrderRowDto loadOwnedOrder(AuthUser user, long orderId, boolean lock) {
-        OrderRowDto order = mapper.selectOrder(orderId, lock);
+        OrderRowDto order = mapper.selectOrder(orderId, false);
         if (order == null || order.getCustomerId() != user.id()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "주문을 찾을 수 없어요.");
         }
-        return order;
+        // 주문의 고객은 바뀌지 않으므로 잠근 뒤에 다시 비교하지 않는다. 잠금 읽기는 방금 커밋된 상태를 돌려준다.
+        return lock ? mapper.selectOrder(orderId, true) : order;
     }
 
     private OrderDetailDto detail(OrderRowDto o) {
+        // 쇼퍼 실명은 내보내지 않는다. 전화번호는 쇼퍼가 맡아 일하는 동안에만 준다(수령 완료·취소 뒤에는 주지 않는다).
+        String shopperName = o.getShopperId() == null
+                ? null : NameMasker.displayName(o.getShopperNickname(), o.getShopperName());
+        String shopperPhone = OrderStatus.valueOf(o.getStatus()).isShopperWorking() ? o.getShopperPhone() : null;
         return new OrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                o.getShopperName(), o.getShopperPhone(), mapper.selectItems(o.getId()),
+                shopperName, shopperPhone, mapper.selectItems(o.getId()),
                 o.getItemAmount(), o.getFee(), o.getDeliveryFee(), o.getRefundAmount(), o.currentAmount(),
                 o.getAddress(), null, o.getCreatedAt(), o.getRequestNote(), o.getApprovedAmount(),
                 mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliveryTime(), o.getSplitRoom(),

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "Order", description = "고객 주문 (고객 전용)")
@@ -40,20 +41,28 @@ public class OrderController {
 
     @Operation(summary = "주문 생성 (모의 승인)",
             description = "배송지가 매장 반경 밖이면 OUT_OF_DELIVERY_RANGE. deliveryDate(yyyy-MM-dd)와 deliveryTime(HH:mm)은 "
-                    + "둘 다 보내거나 둘 다 뺀다. 고를 수 없는 값이면 INVALID_INPUT, 3시간이 안 남은 시간이면 DELIVERY_SLOT_CLOSED")
+                    + "둘 다 보내거나 둘 다 뺀다. 고를 수 없는 값이면 INVALID_INPUT, 3시간이 안 남은 시간이면 DELIVERY_SLOT_CLOSED. "
+                    + "expectedAmount(견적의 totalAmount)를 보냈는데 서버 계산과 다르면 ORDER_AMOUNT_CHANGED. "
+                    + "같은 clientOrderKey 로 다시 보내면 처음 만든 주문 번호를 돌려준다")
     @PostMapping
     public CreateOrderResponseDto createOrder(@LoginUser AuthUser user,
                                               @Valid @RequestBody CreateOrderRequestDto request) {
         return orderService.createOrder(user, request);
     }
 
-    @Operation(summary = "내 주문 목록", description = "최근 주문부터. 소분 주문이면 splitRoom 에 방 정보를 준다")
+    @Operation(summary = "내 주문 목록",
+            description = "최근 주문부터 size 건(기본 50, 최대 100). beforeId 를 보내면 그 주문보다 오래된 것부터 준다. "
+                    + "소분 주문이면 splitRoom 에 방 정보를 준다")
     @GetMapping
-    public List<OrderSummaryDto> getMyOrders(@LoginUser AuthUser user) {
-        return orderService.getMyOrders(user);
+    public List<OrderSummaryDto> getMyOrders(@LoginUser AuthUser user,
+                                             @RequestParam(required = false) Integer size,
+                                             @RequestParam(required = false) Long beforeId) {
+        return orderService.getMyOrders(user, size, beforeId);
     }
 
-    @Operation(summary = "주문 상세", description = "품목 상태·금액·상태 이력·담당 쇼퍼. 본인 주문이 아니면 404")
+    @Operation(summary = "주문 상세",
+            description = "품목 상태·금액·상태 이력·담당 쇼퍼. shopperName 은 표시 이름(닉네임, 없으면 가린 실명)이고 "
+                    + "shopperPhone 은 ASSIGNED~DELIVERING 에서만 준다. 본인 주문이 아니면 404")
     @GetMapping("/{orderId}")
     public OrderDetailDto getOrder(@LoginUser AuthUser user, @PathVariable long orderId) {
         return orderService.getOrder(user, orderId);

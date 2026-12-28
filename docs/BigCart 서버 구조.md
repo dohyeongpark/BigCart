@@ -30,8 +30,8 @@
 ## 1. 한눈에 보기
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
-- Spring Security 필터 체인 없이 `@LoginUser` 인자 해석기로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 66개(로그인 필요 53개) + 관리자 웹 8개, 테이블 19개, 매퍼 XML 15개, Java 약 9,600줄, 테스트 클래스 37개.
+- Spring Security 필터 체인 없이 `AuthUser` 인자 해석기(`@LoginUser`)로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
+- **규모**: 앱 API 66개(로그인 필요 53개) + 관리자 웹 8개, 테이블 19개, 매퍼 XML 15개, Java 약 10,100줄, 테스트 클래스 41개.
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -44,9 +44,10 @@ server/
 │  └─ notification/ wishlist/ cart/ address/ setting/   알림, 찜 목록, 장바구니, 배송지, 설정값
 ├─ src/main/resources/
 │  ├─ mapper/            MyBatis XML (기능별 폴더)
-│  ├─ db/                01_schema ~ 06_seed_product_detail (빈 DB 를 처음 만들 때만 실행)
+│  ├─ db/                01_schema.sql (스키마. 빈 DB 를 처음 만들 때만 실행)
 │  ├─ templates/admin/   login.html, memberships.html
 │  └─ nickname/          닉네임 금지어·허용어 목록
+├─ db-seed/              02_seed_base ~ 06_seed_product_detail (시드. 로컬·테스트 DB 에만 자동으로 들어가고 jar 에는 없다)
 ├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
 ├─ db-demo/              시연용 데이터 SQL (소분 방, 대량 후기, 누적 주문 수)
 ├─ compose.yaml          로컬 MySQL
@@ -63,24 +64,26 @@ server/
 | `pom.xml` | Spring Boot 4.2.0 부모, Java 21, 라이브러리 버전 |
 | `src/main/resources/application.properties` | 공통 설정. 비밀 값은 모두 환경 변수로 받는다 |
 | `src/main/resources/application-local.properties` | `local` 프로필: `server/.env` 를 읽어 로컬 MySQL 에 접속, 개발용 헤더 인증을 켠다 |
-| `src/test/resources/config/application.properties` | 테스트에서 AI API·FCM·메일 키를 비워 외부 호출을 막는다 |
+| `src/test/resources/config/application.properties` | 테스트에서 AI API·FCM·메일 키를 비워 외부 호출을 막는다. 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트 JVM 에서 뺀다 |
 | `compose.yaml` / `compose.prod.yaml` | 로컬 MySQL / 운영 전체 구성 |
 | `Dockerfile` | 2단계 빌드(Maven → temurin 21 JRE). 이미지 빌드에서는 테스트를 건너뛴다 |
 | `deploy.sh` | VM 에서 운영 구성을 다시 띄우고 응답을 확인한다. 자동 배포가 SSH 로 실행한다 |
 | `../.github/workflows/server.yml` | master 에 `server/` 변경이 올라오면 테스트 후 VM 에 자동 배포(GitHub Actions) |
 
-로컬 실행: `cd server && docker compose up -d` 로 MySQL 을 띄우고 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` (IntelliJ 는 활성 프로필 `local`). 시연 계정은 `docs/BigCart DB 설계.md` 1장.
+로컬 실행: `cd server && docker compose up -d` 로 MySQL 을 띄우고 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` (IntelliJ 는 활성 프로필 `local`). 시연 계정은 `docs/BigCart DB 설계.md` 1장. 관리자 웹 계정은 시드에 없으니 `server/.env` 에 `BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD` 를 넣고 서버를 띄운다(10장).
 
 | 설정 키 | 기본값 | 내용 |
 |---|---|---|
 | `bigcart.jwt.secret` | 환경 변수 `BIGCART_JWT_SECRET` | 32바이트 이상. 비면 실행할 때마다 임의 키를 만든다(로컬·테스트) |
-| `bigcart.jwt.expiration` | `P7D` | 토큰 유효 기간 7일. 재발급 API 는 없다 |
-| `bigcart.auth.dev-header-enabled` | `false` (`local` 프로필과 통합 테스트는 `true`) | 토큰 없이 `X-User-Id`·`X-User-Role` 헤더로 로그인 사용자를 정한다. 운영에서는 끈다 |
+| `bigcart.jwt.expiration` | `P7D` | 토큰 유효 기간 7일. 재발급 API 는 없다. 비밀번호를 재설정하면 그전 토큰은 만료 전에도 무효다(5.1) |
+| `bigcart.auth.dev-header-enabled` | `false` (`local` 프로필과 통합 테스트는 `true`) | 토큰 없이 `X-User-Id`·`X-User-Role` 헤더로 로그인 사용자를 정한다. 켜져 있으면 서버가 뜰 때 경고 로그를 남긴다. 운영 구성(`compose.prod.yaml`)은 `false` 로 고정한다 |
+| `bigcart.auth.log-verification-code` | `false` (`local` 프로필은 `true`) | 메일 계정이 없을 때 인증번호를 서버 로그에 남길지. 운영 구성은 `false` 로 고정한다 |
+| `bigcart.admin.email` / `password` | 환경 변수 `BIGCART_ADMIN_EMAIL` / `BIGCART_ADMIN_PASSWORD` | 둘 다 있으면 서버가 뜰 때 그 이메일의 관리자 계정을 만든다. 이미 있는 계정은 그대로 둔다(10장) |
 | `bigcart.upload-dir` | `uploads` (운영 `/app/uploads` 볼륨) | 업로드 파일 폴더 |
 | `spring.servlet.multipart.max-file-size` / `max-request-size` | 10MB / 20MB | 넘으면 400 `INVALID_INPUT` |
 | `bigcart.fcm.credentials-path` | 환경 변수 `BIGCART_FCM_CREDENTIALS` | Firebase 서비스 계정 키 경로. 비면 FCM 대신 로그만 남긴다 |
 | `bigcart.ai.api-key` / `model` / `url` / `timeout` | `AI_API_KEY` / `AI_MODEL`(비우면 `gpt-5.4-nano`) / `AI_API_URL`(비우면 OpenAI 주소) / 10초 | 키가 비면 A02 요약을 만들지 않는다. OpenAI 호환 Chat Completions 주소면 바꿔 쓸 수 있다 |
-| `spring.mail.username` / `password` | `MAIL_USERNAME` / `MAIL_PASSWORD` | Gmail SMTP. 비면 인증번호를 메일 대신 서버 로그에 남긴다 |
+| `spring.mail.username` / `password` | `MAIL_USERNAME` / `MAIL_PASSWORD` | Gmail SMTP. 비면 인증번호를 보내지 못해 비밀번호 재설정 요청이 500 `INTERNAL_ERROR` 다. `bigcart.auth.log-verification-code=true`(로컬)일 때만 메일 대신 서버 로그에 남긴다 |
 
 ---
 
@@ -88,31 +91,31 @@ server/
 
 코드 전체에 반복되는 규칙이다.
 
-1. **금액과 상태는 서버만 정한다.** 견적(`POST /api/orders/quote`)과 주문(`POST /api/orders`)은 같은 계산(`OrderPlacer.price`)을 거치고, 소분 주문도 이 계산을 쓴다. 앱이 보낸 금액은 받지 않는다. 주문할 때 상품 이름·단가·수수료율·할인율·할증 여부를 주문 행에 복사해 두므로 나중에 가격이나 설정이 바뀌어도 주문 금액은 그대로다.
+1. **금액과 상태는 서버만 정한다.** 견적(`POST /api/orders/quote`)과 주문(`POST /api/orders`)은 같은 계산(`OrderPlacer.price`)을 거치고, 소분 주문도 이 계산을 쓴다. 앱이 보낸 금액은 계산에 쓰지 않는다(주문 요청의 `expectedAmount` 는 서버 계산과 같은지 비교만 한다). 주문할 때 상품 이름·단가·수수료율·할인율·할증 여부를 주문 행에 복사해 두므로 나중에 가격이나 설정이 바뀌어도 주문 금액은 그대로다.
 2. **규칙은 순수 Java 클래스에 둔다.** 상태 전이(`OrderStateMachine`), 금액(`PriceCalculator`), 환불(`RefundCalculator`), 배달 거리(`DeliveryRangeChecker`), 등급(`StampGrade`), 닉네임 검사(`Nickname`)는 Spring·DB 없이 단위 테스트한다. 서비스는 그 결과를 DB 와 알림에 반영한다.
 3. **상태 변경은 두 겹으로 막는다.** 쇼퍼 동작은 주문 행을 `SELECT … FOR UPDATE OF o` 로 잠그고, 상태를 바꾸는 UPDATE 에는 `WHERE status = 이전 상태` 조건을 붙인다. 바뀐 행이 0이면 `INVALID_STATUS`(수락 경쟁이면 `ORDER_ALREADY_ASSIGNED`)로 거부한다. 소분 주문이면 주문보다 방 행을 먼저 잠근다(6.2).
 4. **상태가 바뀔 때마다 `order_status_history` 에 한 줄을 남긴다.**
 5. **알림은 커밋 뒤에만 보낸다.** 알림함 행은 같은 트랜잭션에 쓰고, FCM 은 커밋이 끝난 뒤 별도 스레드에서 보낸다. 롤백되면 FCM 도 나가지 않는다.
 6. **오류 응답은 한 가지 모양이다.** 서비스는 `BusinessException(ErrorCode)` 만 던지고 응답은 항상 `{"code": …, "message": …}` 다. 코드 이름은 앱 `ApiErrorCode`(`android/core` 의 `network/ApiResult.kt`)와 1:1 로 맞춘다.
 7. **SQL 은 매퍼 XML 에만 둔다.** 스키마는 `db/01_schema.sql` 이 기준이고, 운영 DB 변경은 `db-migration/` 스크립트로 한다. ORM 자동 생성은 쓰지 않는다.
-8. **외부 키가 없어도 돈다.** FCM(`FcmSender`)과 인증번호 메일(`VerificationCodeSender`)은 실제 구현과 로그만 남기는 구현이 있고, 설정값이 비면 로그 쪽이 뜬다. AI API 키가 비면 요약 카드만 빠진다. 로컬과 테스트는 외부 키 없이 돈다.
+8. **외부 키가 없어도 돈다.** FCM(`FcmSender`)은 키가 비면 로그만 남기는 구현이 뜬다. 인증번호 메일(`VerificationCodeSender`)은 메일 계정이 비면 오류로 답하는 구현이 뜨고, 로컬처럼 `bigcart.auth.log-verification-code=true` 일 때만 로그에 남기는 구현이 뜬다(운영 로그에 인증번호가 남지 않게). AI API 키가 비면 요약 카드만 빠진다. 로컬과 테스트는 외부 키 없이 돈다.
 
 ---
 
 ## 4. 패키지와 계층
 
-- 계층: `controller → service(인터페이스 + Impl) → mapper(인터페이스 + XML)`. 다른 기능이 필요하면 그 기능의 서비스 인터페이스를 부른다(예: `NotificationService`, `StampService`, `MembershipService`).
+- 계층: `controller → service(인터페이스 + Impl) → mapper(인터페이스 + XML)`. 다른 기능이 필요하면 그 기능의 서비스 인터페이스를 부른다(예: `NotificationService`, `StampService`, `MembershipService`). 서비스 대신 상대 매퍼를 직접 쓰는 곳은 4.1 관계도의 주황 선이다.
 - 이름: 요청·응답·DB 행 모두 `…Dto`(DB 행은 `…RowDto`), 서비스 구현은 `…ServiceImpl`. 순수 규칙은 각 기능의 `domain/`.
 
 | 패키지 | 주요 클래스 | 하는 일 |
 |---|---|---|
-| `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role` | JWT 발급·검증, `@LoginUser` 로 로그인 사용자 주입, 역할 검사 |
+| `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role`, `LoginAttemptLimiter`, `TokenVersionReader` | JWT 발급·검증(토큰 버전 포함), `AuthUser` 파라미터에 로그인 사용자 주입, 역할 검사, 로그인 시도 제한 |
 | `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`, `/uploads/profile`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
 | `global/error` | `ErrorCode`(28개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
-| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·이메일당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관). 비밀번호는 UTF-8 72바이트 이하 |
+| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·회원당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관. 메일을 보내지 못한 요청은 횟수에 세지 않는다). 비밀번호는 UTF-8 72바이트 이하 |
 | `member` | `MemberServiceImpl`, `ProfileImageStorage`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, 프로필 사진 올리기·바꾸기·지우기, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
 | `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
-| `admin` | `AdminController`, `AdminSessionInterceptor` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려) |
+| `admin` | `AdminController`, `AdminSessionInterceptor`, `AdminAccountInitializer` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려), 서버가 뜰 때 설정으로 관리자 계정 만들기 |
 | `store` | `StoreServiceImpl` | 매장 목록 |
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
@@ -127,6 +130,84 @@ server/
 | `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱 주문서의 "배송지 변경"이 쓴다(수정 API 는 아직 안 씀) |
 | `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
 
+### 4.1 패키지 관계도
+
+기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 30개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다.
+
+![BigCart 서버 패키지 관계도: 기능 패키지 17개와 그 사이에서 주고받는 일 30가지](server-package-deps.svg)
+
+번호나 패키지를 누르면 설명이 나오는 페이지도 있다: [`server-package-deps.html`](server-package-deps.html). 저장소를 받은 뒤 브라우저로 연다(GitHub 화면에서는 소스로 보인다).
+
+**읽는 법**
+
+- 화살표 `A → B` 는 "A 가 일하다가 B 의 도움을 받는다"는 뜻이다. 화살표 끝이 도움을 주는 쪽이다. B 를 고치면 A 도 영향을 받는다.
+- 파란 실선은 "기능을 부탁한다"는 뜻이다. A 가 B 에게 일을 맡기고 결과만 받는다. 예: 주문이 접수되면 `order` 가 `notification` 에게 고객에게 알려 달라고 맡긴다.
+- 주황 굵은 선은 "상대 데이터를 직접 다룬다"는 뜻이다. A 가 B 를 거치지 않고, B 가 관리하는 DB 테이블을 직접 읽거나 쓴다. 예: 로그인할 때 `auth` 가 회원 테이블에서 회원을 직접 찾는다.
+- 회색 점선은 "규칙·용어만 빌린다"는 뜻이다. B 가 정해 둔 계산 규칙, 상태 이름, 응답 모양을 A 가 가져다 쓴다. B 에게 일을 시키지는 않는다. 예: `shopper` 는 다음 단계로 넘어가도 되는지를 `order` 가 정해 둔 상태 규칙으로 판정한다.
+- 동그라미 번호는 아래 표의 번호다.
+- `global`(로그인 확인, 오류 응답, 공통 설정)은 기능 패키지 14곳이 쓰므로 화살표를 그리지 않고 아래 띠로 표시했다.
+- `store`(매장 목록)와 `address`(배송지)는 다른 기능 패키지와 주고받는 것이 없다.
+
+**그림에서 볼 것**
+
+- 알림(`notification`)은 주문, 쇼퍼, 소분 구매, 회원권 심사 네 곳이 일을 맡기는 공용 창구다. 누구에게 무엇을 알릴지는 맡기는 쪽이 정하고, 알림함에 저장하고 푸시를 보내는 일은 `notification` 이 한다.
+- 등급(`stamp`)도 여러 곳이 같이 쓴다. 금액을 계산하는 `order` 와 `splitroom` 은 고객의 등급을 물어보고, 배달을 끝내는 `shopper` 는 Stamp 를 쌓아 달라고 맡긴다.
+- `shopper` 는 가장 많은 곳(6곳)의 도움을 받는다. 쇼퍼의 동작 하나가 주문 상태, 환불, 알림, Stamp, 소분 방을 함께 바꾸기 때문이다.
+- `product` 는 가장 많은 곳(5곳)이 기대는 패키지다. 장바구니, 찜, 후기, 주문, 카탈로그가 모두 "이 상품이 있는가, 이름과 가격이 얼마인가"를 상품 정보에서 확인한다.
+- 서로 도움을 주고받는 쌍이 4개 있다. `membership` 은 심사 결과를 알려 달라고 `notification` 에 맡기고, `notification` 은 새 주문을 알릴 쇼퍼 명단을 `membership` 에서 읽는다(4·23). `order` ↔ `notification`(5·25), `order` ↔ `shopper`(11·24), `product` ↔ `review`(12·18)도 그렇다.
+- 주황 선 11개는 "다른 기능이 필요하면 그 기능에 부탁한다"는 4장 규칙과 달리 상대 데이터를 직접 다루는 곳이다. `setting` 은 부탁할 창구가 없어서 `order` 와 `catalog` 가 설정 테이블을 직접 읽는다. `member` 와 `product` 는 창구가 있지만 `auth`·`admin` 은 회원 테이블을, `cart`·`catalog`·`wishlist`·`review` 는 상품 테이블을 직접 읽는다.
+
+**코드를 고칠 때 알아 둘 점**
+
+- `cart`·`wishlist`·`review`·`order` 는 "푸드코트 메뉴는 뺀다"는 기준(`EXCLUDED_CATEGORIES`)을 `ProductService` 인터페이스가 아니라 구현 클래스 `ProductServiceImpl` 에서 가져온다.
+- `ReviewMapper.xml` 은 후기 목록을 읽을 때 `ProductMapper` 에 정의된 `reviewMap` 을 쓴다. Java 코드의 import 에는 나타나지 않는다.
+- 각 화살표의 import 문은 위 페이지에서 번호를 누른 뒤 "코드에서 확인하기"를 펴면 볼 수 있다.
+
+**기능을 부탁한다 (12개)** — 상대에게 일을 맡기고 결과만 받는다. 상대가 그 일을 어떻게 하는지는 몰라도 된다.
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 1 | `admin` → `membership` | 관리자 웹이 회원권 심사를 맡긴다 | 관리자가 웹에서 심사 대기 목록을 열 때, 쇼퍼가 낸 회원권 사진을 볼 때, 승인이나 반려를 누를 때. | 어느 신청인지, 누가 처리하는지(관리자), 반려라면 그 사유. | 심사를 기다리는 신청 목록, 회원권 사진, 처리가 됐는지 여부. 다른 관리자가 먼저 처리했으면 "이미 처리됨"으로 답한다. |
+| 2 | `auth` → `membership` | 로그인하는 쇼퍼가 승인된 쇼퍼인지 물어본다 | 쇼퍼가 로그인할 때. 고객이 로그인할 때는 묻지 않는다. | 로그인한 회원이 누구인지. | 지금 유효한 회원권 승인이 있는지(예 또는 아니오). |
+| 3 | `shopper` → `membership` | 새 주문을 보여 주거나 맡기기 전에 승인된 쇼퍼인지 확인한다 | 쇼퍼가 새 주문 목록을 볼 때, 아직 아무도 맡지 않은 주문을 열어 볼 때, 주문을 수락할 때. | 쇼퍼가 누구인지. | 예 또는 아니오. 아니오면 "회원권 승인이 필요하다"는 오류로 거절한다. |
+| 4 | `membership` → `notification` | 회원권 심사 결과를 쇼퍼에게 알려 달라고 맡긴다 | 관리자가 회원권을 승인하거나 반려했을 때. | 알릴 쇼퍼, 제목("회원권 인증이 승인됐어요" 또는 "반려됐어요"), 본문(반려면 사유와 "사진을 다시 제출해 주세요"). | 돌려받는 것은 없다. `notification` 이 알림함에 저장하고, 심사 처리가 확정된 뒤에 푸시를 보낸다. |
+| 5 | `order` → `notification` | 주문이 접수되거나 취소되면 고객과 쇼퍼들에게 알려 달라고 맡긴다 | 고객이 주문했을 때, 고객이 주문을 취소했을 때. | 주문 번호와 새 상태. 새 주문이면 매장 이름과 상품 수도 건넨다. | 돌려받는 것은 없다. `notification` 이 고객에게 "주문이 접수됐어요"나 "주문이 취소됐어요"를 보내고, 승인된 쇼퍼 모두에게 "새 주문이 들어왔어요"를 보낸다. 취소된 주문은 쇼퍼 화면의 새 주문 목록에서 빠지게 신호를 보낸다. |
+| 6 | `shopper` → `notification` | 쇼퍼가 한 단계 진행할 때마다 고객에게 알려 달라고 맡긴다 | 주문 수락, 매장 도착, 상품 담기, 품절 처리, 결제, 배송 출발, 문 앞 배달 완료. | 주문 번호와 바뀐 상태. 품절이면 어떤 상품이 품절됐고 얼마를 환불하는지도 건넨다. | 돌려받는 것은 없다. 고객은 단계마다 알림을 받는다("쇼퍼가 배정됐어요"부터 "배달이 완료됐어요"까지). 상품을 하나 담을 때는 알림함이 쌓이지 않게 화면만 새로 고친다. 모든 상품이 품절이면 "주문이 취소됐어요 · 전액 환불"을 보낸다. |
+| 7 | `splitroom` → `notification` | 소분 방이 바뀌면 화면을 새로 고치게 하고, 방이 차거나 취소되면 알려 달라고 맡긴다 | 방을 만들거나 지울 때, 누가 참여하거나 수량을 바꾸거나 나갈 때, 수량이 다 모였을 때, 자동 취소될 때. | 어느 방인지, 누구에게 무슨 말을 알릴지. | 돌려받는 것은 없다. 방이 바뀌면 모든 고객 화면의 방 목록이 새로 고쳐진다(알림은 뜨지 않는다). 수량이 다 모이면 참여자에게 "소분 방이 다 찼어요"를, 쇼퍼들에게 새 주문 알림을 보낸다. |
+| 8 | `order` → `stamp` | 금액을 계산하기 전에 고객의 등급을 물어본다 | 고객이 주문서에서 예상 금액을 볼 때, 주문할 때. | 고객이 누구인지. | 고객의 지금 등급. 등급마다 대행 수수료 할인율이 정해져 있다(WELCOME 0%, SILVER 10%, GOLD 20%, VIP 30%). |
+| 9 | `shopper` → `stamp` | 배달이 끝나면 고객에게 Stamp 를 하나 쌓아 달라고 맡긴다 | 쇼퍼가 문 앞 사진을 올려 배달을 완료했을 때. | 어느 고객의 어느 주문인지. | 돌려받는 것은 없다. 고객의 Stamp 가 하나 늘고, 개수에 따라 등급이 올라간다. |
+| 10 | `splitroom` → `stamp` | 소분 주문의 예상 금액을 낼 때 고객의 등급을 물어본다 | 고객이 아직 참여하지 않은 방의 예상 금액을 볼 때. | 고객이 누구인지. | 고객의 지금 등급(수수료 할인율). |
+| 11 | `order` → `shopper` | 고객에게 "쇼퍼가 어디쯤 왔는지" 보여 주려고 쇼퍼의 마지막 위치를 물어본다 | 고객이 배송 중인 주문의 상세 화면을 볼 때. | 그 주문을 맡은 쇼퍼가 누구인지. | 쇼퍼 앱이 마지막으로 보낸 위치와 그 뒤로 지난 시간. 받은 위치가 없으면 "없음"으로 답한다. |
+| 12 | `product` → `review` | 상품 상세 화면에 넣을 AI 후기 요약을 달라고 한다 | 고객이 상품 상세 화면을 열 때. | 어느 상품인지. | 미리 만들어 둔 후기 요약(제품 특징, 추천 대상). 후기가 5개 미만이거나 요약이 아직 없으면 "없음"이고, 앱은 요약 카드를 숨긴다. |
+
+**상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 13 | `admin` → `member` | 관리자 로그인에서 회원 정보를 직접 찾아본다 | 관리자가 관리자 웹에 로그인할 때. | 입력한 이메일. | 그 이메일의 회원 정보. `admin` 이 비밀번호가 맞는지와 관리자 역할인지를 직접 확인한다. |
+| 14 | `auth` → `member` | 가입, 로그인, 계정 찾기에서 회원 정보를 직접 읽고 쓴다 | 회원 가입, 이메일·닉네임 중복 확인, 로그인, 로그아웃, 이메일 찾기, 비밀번호 재설정. | 이메일, 닉네임, 이름과 전화번호, 새 비밀번호 같은 입력값. | 가입 때는 같은 이메일·닉네임이 이미 있는지 확인한 뒤 새 회원을 저장한다. 로그인 때는 이메일로 회원을 찾아 비밀번호를 확인한다. 로그아웃 때는 그 회원의 푸시 주소를 지워 알림이 더 가지 않게 한다. 이메일 찾기는 이름과 전화번호로 회원을 찾고, 비밀번호 재설정은 새 비밀번호를 저장한다. |
+| 15 | `cart` → `product` | 장바구니에 담기 전에 그 상품이 실제로 있는지 확인한다 | 고객이 상품을 장바구니에 담거나 수량을 바꿀 때. | 상품 번호. | 상품이 있는지. 없는 상품이거나 푸드코트 메뉴면 "상품을 찾을 수 없어요"로 거절한다. |
+| 16 | `catalog` → `product` | AI 장보기가 쓸 전체 상품 목록을 가져온다 | 앱이 AI 장보기용 상품 목록(카탈로그)을 받아 갈 때. | 건네는 것은 없다. 전체 상품을 달라고 한다. | 푸드코트를 뺀 모든 상품의 정보. `catalog` 가 이것을 AI 장보기가 쓰기 좋은 모양으로 바꿔 앱에 내려 준다. |
+| 17 | `wishlist` → `product` | 찜하기 전에 상품이 있는지 확인하고, 찜 목록을 상품 목록과 같은 모양으로 돌려준다 | 고객이 상품을 찜할 때, 내 찜 목록을 볼 때. | 상품 번호. | 찜할 때는 상품이 있는지 확인한다(없거나 푸드코트 메뉴면 거절). 찜 목록은 상품 목록 화면과 똑같은 항목(이름, 가격, 사진 등)으로 돌려준다. |
+| 18 | `review` → `product` | 후기 목록을 보여 줄 때 상품이 있는지 확인하고, 상품 쪽이 정한 모양으로 돌려준다 | 고객이 상품의 후기 목록을 볼 때. | 상품 번호와 몇 번째 페이지인지. | 상품이 있는지 확인한다(없거나 푸드코트 메뉴면 "상품을 찾을 수 없어요"). 후기 한 건, 페이지 묶음, AI 요약의 응답 모양은 `product` 가 정해 둔 것을 쓴다. |
+| 19 | `catalog` → `setting` | 상품 목록(카탈로그)의 버전 번호를 읽고 올린다 | 앱이 카탈로그를 요청할 때, 그리고 매일 새벽 4시. | 건네는 것은 없다. | 지금 버전 번호. 새벽 4시에는 그동안 수령 완료된 주문이 있었으면 버전을 하나 올린다. |
+| 20 | `order` → `setting` | 금액 계산에 쓰는 요금 설정을 읽는다 | 예상 금액을 낼 때, 주문할 때. | 건네는 것은 없다. | 대행 수수료율, 배송비, 할증 배송비, 할증을 적용하는지. |
+| 21 | `splitroom` → `order` | 소분 주문도 일반 주문과 똑같은 방법으로 금액을 계산하고 저장한다 | 방을 만들 때, 방에 참여할 때, 예상 금액을 볼 때, 수량을 바꿀 때, 나가거나 방이 취소될 때. | 어느 매장인지, 고른 상품과 수량, 배송지, 고객 등급. | 매장 정보, 배송지가 배달 가능한 거리인지, 금액(상품 금액·수수료·배송비·결제 예정 금액), 저장한 주문의 번호. |
+| 22 | `shopper` → `splitroom` | 소분 주문을 처리할 때 방을 먼저 잠그고, 주문이 모두 취소되면 방도 닫는다 | 쇼퍼가 소분 주문을 수락하거나 진행할 때, 품절로 주문이 취소될 때. | 어느 방인지. | 쇼퍼의 동작이 끝날 때까지 그 방을 다른 변경으로부터 잠근다. 방의 주문이 품절로 모두 취소되면 방 상태를 "취소"로 바꾼다. |
+| 23 | `notification` → `membership` | 새 주문을 알릴 쇼퍼 명단을 직접 읽어 온다 | 새 주문이 들어왔을 때, 주문이 수락되거나 취소돼 새 주문 목록이 바뀔 때. | 건네는 것은 없다. | 회원권 승인이 유효한 쇼퍼들의 푸시 주소 목록. 이 쇼퍼들에게만 알림을 보낸다. |
+
+**규칙·용어만 빌린다 (7개)** — 상대가 정해 둔 계산 규칙, 상태 이름, 응답 모양을 가져다 쓴다. 상대에게 일을 시키지는 않는다.
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 24 | `shopper` → `order` | 쇼퍼의 모든 동작을 주문 쪽이 정해 둔 규칙으로 판정한다 | 수락, 매장 도착, 상품 담기와 품절 처리, 결제, 배송 출발, 배달 완료. | 지금 주문 상태와 품목 상태, 결제 예정 금액, 쇼퍼와 매장의 위치. | 다음 단계로 넘어가도 되는지(접수 → 배정 → 장보기 → 결제 → 배송 → 완료 순서만 허용), 품절 때문에 얼마를 환불하고 최종 결제 금액이 얼마인지, 모든 상품이 품절이라 주문을 취소해야 하는지, 쇼퍼가 매장 반경 안에 있는지 판단할 거리. |
+| 25 | `notification` → `order` | 주문 상태 이름을 보고 고객에게 보낼 문구를 고른다 | 주문 상태가 바뀌어 고객에게 알릴 때. | 바뀐 주문 상태. | 상태마다 정해 둔 문구. 예: 접수는 "주문이 접수됐어요", 배송은 "배송을 시작했어요", 완료는 "배달이 완료됐어요". |
+| 26 | `review` → `order` | 후기를 쓸 수 있는 품목인지 주문 상태로 판단한다 | 고객이 후기를 쓸 때. | 후기를 쓰려는 주문 품목. | 쓸 수 있는지 여부. 주문이 "수령 완료"이고 그 품목을 실제로 받았을 때만 쓸 수 있다. |
+| 27 | `order` → `product` | 주문할 상품의 이름과 가격을 상품 정보에서 가져온다 | 예상 금액을 낼 때, 주문할 때. | 고객이 고른 상품 번호들. | 각 상품의 이름과 가격. 앱이 보낸 이름과 가격은 쓰지 않는다. 없는 상품이나 푸드코트 메뉴가 하나라도 있으면 "주문할 수 없는 상품이 있어요"로 거절한다. |
+| 28 | `shopper` → `member` | 쇼퍼에게 고객 이름을 보여 줄 때 실명을 가린다 | 쇼퍼가 주문 목록이나 주문 상세를 볼 때. | 고객의 닉네임과 실명. | 보여 줘도 되는 이름. 닉네임이 있으면 닉네임, 없으면 실명을 첫 글자만 남기고 가린다("정하늘"은 "정○○"). |
+| 29 | `product` → `member` | 상품 후기의 작성자 이름을 가린다 | 상품 상세나 후기 목록에 후기를 보여 줄 때. | 작성자의 닉네임과 실명. | 보여 줘도 되는 이름. 쇼퍼에게 고객 이름을 보여 줄 때(28번)와 같은 규칙이다. |
+| 30 | `member` → `stamp` | "내 정보"에 등급을 넣으려고 Stamp 개수를 등급으로 바꾼다 | 고객이 마이 화면에서 내 정보를 볼 때. | 지금까지 모은 Stamp 개수. | 등급 이름, 수수료 할인율, 다음 등급까지 남은 Stamp 개수. |
+
 ---
 
 ## 5. 요청 처리: 인증과 오류
@@ -135,7 +216,7 @@ server/
 flowchart LR
     App[앱] -->|HTTPS| Caddy
     Caddy -->|HTTP 8080| MVC[Spring MVC]
-    MVC --> R["LoginUserArgumentResolver<br/>(@LoginUser 가 있는 API)"]
+    MVC --> R["LoginUserArgumentResolver<br/>(AuthUser 를 받는 API)"]
     R --> C["Controller<br/>@Valid 요청 검사"]
     C --> S["Service @Transactional<br/>역할 검사 · 규칙 · 상태 전이"]
     S --> M[Mapper XML]
@@ -147,13 +228,15 @@ flowchart LR
 
 ### 5.1 인증
 
-- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(53개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다.
+- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(53개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다. 해석기는 애너테이션이 아니라 `AuthUser` 타입을 보고 채운다. `@LoginUser` 를 빠뜨려도 Spring 이 요청 파라미터(`?id=1&role=ADMIN`)로 `AuthUser` 를 만들어 주는 일이 없다.
 - `LoginUserArgumentResolver` 순서
-  1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id)와 `role` 을 꺼낸다.
-  2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다.
+  1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id), `role`, `ver`(토큰 버전)를 꺼낸다. `ver` 가 그 회원의 `users.token_version` 과 다르거나 회원이 없으면 401 이다(요청마다 회원 한 줄을 읽는다).
+  2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다. 이 설정이 켜져 있으면 서버가 뜰 때 경고 로그를 남긴다.
   3. 둘 다 아니면 401 `UNAUTHORIZED`.
 - 역할은 서비스가 `user.requireRole(Role.CUSTOMER)` 처럼 직접 검사한다(다르면 403 `FORBIDDEN`). 쇼퍼의 주문 목록·수락은 회원권 승인(`MembershipService.isApproved`)도 본다.
-- JWT 는 서버에 저장하지 않는다(무상태, 7일). 로그아웃은 `users.fcm_token` 만 지운다.
+- JWT 는 서버에 저장하지 않는다(7일). 대신 발급할 때 `users.token_version` 을 토큰의 `ver` 에 넣고, 비밀번호를 재설정할 때 이 값을 1 올린다. 그러면 그전에 발급한 토큰은 모든 기기에서 401 이 된다. `ver` 가 없는 옛 토큰은 버전 0 으로 읽는다.
+- 로그인 시도 제한(`LoginAttemptLimiter`): 회원 id 와 접속 주소(IP) 한 쌍마다 10분에 5번까지만 비밀번호를 확인한다. 넘으면 429 `TOO_MANY_REQUESTS` 이고, 로그인에 성공하면 횟수를 지운다. 앱 로그인과 관리자 웹 로그인이 같이 쓰고 횟수는 서버 메모리에 둔다. 접속 주소는 `request.getRemoteAddr()` 이다. 운영에서는 Caddy 가 넣은 `X-Forwarded-For` 의 주소가 된다(15장).
+- 로그아웃은 본문의 `fcmToken` 이 `users.fcm_token` 과 같을 때만 그 토큰을 지운다. 같은 계정으로 나중에 로그인한 다른 기기의 푸시는 끊기지 않는다. 본문은 있는데 `fcmToken` 이 없으면(푸시 토큰이 없는 기기) 아무것도 지우지 않고, 본문을 보내지 않는 옛 앱은 전처럼 그냥 지운다.
 - 로그인 응답은 `accessToken`, `role`, `approved`. 승인 전 쇼퍼도 로그인은 되고, 앱이 `approved=false` 를 보고 "인증 대기 중" 화면을 띄운다.
 - 관리자 웹은 JWT 가 아니라 서버 세션을 쓴다(10장).
 
@@ -162,12 +245,15 @@ flowchart LR
 | 경우 | HTTP | code |
 |---|---|---|
 | 서비스가 던진 `BusinessException` | `ErrorCode` 에 정한 상태 | 그 코드 |
-| `@Valid` 검사 실패 | 400 | `INVALID_INPUT` (메시지에 필드 이름) |
-| 본문 JSON 이 깨짐, Content-Type 이 다름, 필수 파라미터·헤더·파트 없음, 타입 불일치 | 400 | `INVALID_INPUT` |
+| `@Valid` 검사 실패, 요청 파라미터의 제약(`@Email` 등) 위반 | 400 | `INVALID_INPUT` (메시지에 필드·파라미터 이름) |
+| 본문 JSON 이 깨짐, Content-Type 이 다름, 필수 파라미터·헤더·파트 없음, 타입 불일치, multipart 본문을 읽지 못함 | 400 | `INVALID_INPUT` |
+| `Accept` 헤더가 JSON 을 받지 않음 | 406 | `INVALID_INPUT` |
 | 업로드 크기 초과 | 400 | `INVALID_INPUT` |
 | 없는 경로 | 404 | `NOT_FOUND` |
 | 지원하지 않는 메서드 | 405 | `NOT_FOUND` |
 | 그 밖의 예외 | 500 | `INTERNAL_ERROR` (내용은 로그에만 남긴다) |
+
+오류 본문은 요청의 `Accept` 헤더와 상관없이 항상 JSON 이다(`Accept: text/html` 로 불러도 401·404·500 이 같은 모양으로 나간다).
 
 오류 코드 전체(28개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
 
@@ -194,6 +280,11 @@ stateDiagram-v2
 - 고객 취소는 `PLACED` 에서만 된다.
 - 배달 가능 거리: 매장에서 배송지까지 직선(하버사인) 거리가 `store.delivery_radius_km`(20km) 이하. 넘으면 견적은 `deliveryAvailable=false` 와 사유를 주고, 주문은 `OUT_OF_DELIVERY_RANGE` 로 거부한다.
 - 한 번에 품목 100줄, 상품 금액 1,000만 원까지 받는다. 넘으면 견적·주문 모두 `INVALID_INPUT`(400)이다.
+- 고객이 본 금액 확인: 주문 요청에 `expectedAmount`(견적의 `totalAmount`)가 있으면 `OrderPlacer.place` 가 계산한 승인 금액과 비교하고, 다르면 저장하지 않고 `ORDER_AMOUNT_CHANGED`(409)다. 견적과 주문 사이에 상품 가격, `app_setting`, 등급이 바뀐 경우다. 없으면 비교하지 않는다(옛 앱, 소분 주문).
+- 같은 주문 다시 보내기: 주문 요청의 `clientOrderKey`(64자 이하)를 `orders.client_order_key` 에 남기고 `(customer_id, client_order_key)` 를 UNIQUE 로 둔다. 같은 고객이 같은 키로 다시 보내면 다른 검사 없이 처음 만든 주문 번호를 돌려주고 알림도 다시 보내지 않는다. 같은 키의 요청 둘이 동시에 와서 나중 것이 UNIQUE 에 걸리면(`DuplicateKeyException`) 잠금 읽기(`FOR SHARE`)로 먼저 저장된 주문을 찾아 돌려준다. 키가 없으면 매번 새 주문이다.
+- 주문 목록(`GET /api/orders`)은 `created_at DESC, id DESC` 로 `size` 건(기본 50, 최대 100)을 준다. `beforeId` 가 있으면 그 주문의 `(created_at, id)` 보다 뒤에 오는 것만 준다. 주문 번호만 비교하지 않는 것은 시드·시연 주문처럼 번호 순서와 주문 시각 순서가 다른 주문이 있어서다. `beforeId` 가 내 주문이 아니면 빈 목록이다.
+- 주문 상세의 담당 쇼퍼: `shopperName` 은 `NameMasker.displayName`(닉네임, 없으면 가린 실명)이고, `shopperPhone` 은 `OrderStatus.isShopperWorking()`(`ASSIGNED`~`DELIVERING`)일 때만 준다.
+- 고객 취소는 주문 행을 잠그기 전에 잠그지 않는 조회로 주인을 확인한다. 남의 주문 번호로 취소를 불러도 그 주문 행은 잠기지 않고 `NOT_FOUND` 다.
 
 ### 6.1 금액
 
@@ -288,7 +379,7 @@ sequenceDiagram
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. `read` 는 `notification.read_at` 이 있으면 `true` 다.
 - 모두 읽음(`POST /api/notifications/read-all`)은 앱이 알림함을 열 때 부른다. `UPDATE notification SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL` 한 문장이라 본인 알림만 바뀌고, 이미 읽은 알림의 시각은 그대로다. 여러 번 불러도 결과가 같다(204).
 - 알림 삭제(`DELETE /api/notifications/{notificationId}`)는 본인 알림만 지운다. `WHERE id = ? AND user_id = ?` 조건으로 한 번에 지워 주인까지 확인하고, 지운 행이 없으면 없는 알림과 남의 알림을 나누지 않고 404 `NOT_FOUND` 로 답한다.
-- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고 로그아웃 때 지운다. 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
+- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고, 그 기기에서 로그아웃할 때 지운다(5.1). 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
 
 ---
 
@@ -337,7 +428,8 @@ sequenceDiagram
 
 관리자 웹 (`admin/`, Thymeleaf)
 
-- `/admin/login`: `role=ADMIN` 계정만 들어간다(BCrypt 비밀번호). 성공하면 세션 id 를 새로 바꾸고(세션 고정 방지) 세션에 관리자 id 와 CSRF 토큰을 넣는다.
+- 관리자 계정: 앱으로 가입할 수 없고 시드 SQL 에도 없다(비밀번호 해시를 저장소에 두지 않는다). `BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD` 가 둘 다 있으면 서버가 뜰 때 `AdminAccountInitializer` 가 만든다. 그 이메일의 회원이 이미 있으면 아무것도 바꾸지 않는다(비밀번호도 그대로). 비밀번호는 8자 이상 72바이트 이하이고, 어기거나 둘 중 하나만 있으면 만들지 않고 로그만 남긴다.
+- `/admin/login`: `role=ADMIN` 계정만 들어간다(BCrypt 비밀번호). 성공하면 세션 id 를 새로 바꾸고(세션 고정 방지) 세션에 관리자 id 와 CSRF 토큰을 넣는다. 같은 계정에 같은 접속 주소에서 10분에 5번 넘게 시도하면 막는다(5.1).
 - `AdminSessionInterceptor`: `/admin/**`(로그인 화면 제외)에 걸린다. 세션이 없으면 로그인으로 보낸다. POST 는 폼의 `_csrf` 값이 세션 값과 같아야 한다(아니면 403).
 - 회원권 사진: `GET /admin/memberships/{id}/photo` 로만 내려준다. `card_image_url` 의 저장 경로를 회원권 폴더 바로 아래 파일로 바꿔 읽고, 심사가 끝나 지워졌으면 404. 컨트롤러 매핑과 인터셉터는 같은 방식으로 주소를 해석해서, 주소를 `//`·`/./` 로 바꿔 써도 세션 검사를 건너뛰지 못한다(SCRUM-67).
 - 화면: 회원권 목록 → 사진 확인 → 승인 또는 반려(사유 1~200자). 반려 알림 본문은 사유에 22자를 붙이므로 `notification.body`(255자) 안에 들어가게 200자로 막는다(SCRUM-68).
@@ -408,8 +500,8 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 
 테이블은 19개다. 테이블마다 하는 일은 `docs/BigCart DB 설계.md` 3장에 있다.
 
-- **처음 만들 때**: `db/01_schema.sql` → `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. MySQL 컨테이너는 볼륨이 비어 있을 때 한 번만 실행한다. 테스트는 Testcontainers 가 같은 파일을 넣는다.
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 22개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **처음 만들 때**: 스키마 `src/main/resources/db/01_schema.sql`, 그다음 시드 `db-seed/` 의 `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. 로컬 MySQL(`compose.yaml`, 볼륨이 비어 있을 때 한 번)과 테스트(Testcontainers)는 스키마와 시드를 모두 넣는다. 운영(`compose.prod.yaml`)은 스키마만 넣는다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 jar 와 운영 DB 초기화에서 뺐다. 운영에 필요한 설정값·매장·상품은 `db-seed/` 파일을 손으로 실행해 넣는다(`docs/BigCart 서버 배포.md`). 관리자 계정은 시드에 없다(10장).
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 24개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db-seed/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`, `2026-12-28_user_token_version`(배포하기 전에 실행. 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다), `2026-12-28_order_client_key`(배포하기 전에 실행. 없으면 새 서버에서 주문 저장이 실패한다)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -430,7 +522,7 @@ master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너�
 
 - GCP VM 한 대, 도메인은 `{외부 IP}.sslip.io`. 비밀 값은 VM 의 `/srv/bigcart/.env` 에만 둔다.
 - 서버 컨테이너 메모리 한도 1GB, 힙은 그 75%.
-- Caddy 뒤에 있으므로 `SERVER_FORWARD_HEADERS_STRATEGY=framework` 로 `X-Forwarded-*` 를 믿는다(Swagger 서버 주소가 https 로 나온다).
+- Caddy 뒤에 있으므로 `SERVER_FORWARD_HEADERS_STRATEGY=framework` 로 `X-Forwarded-*` 를 믿는다(Swagger 서버 주소가 https 로 나온다). 로그인 시도 제한이 보는 접속 주소도 이 값이다. Caddy 는 클라이언트가 보낸 `X-Forwarded-For` 를 버리고 실제 접속 주소를 넣으므로 밖에서 속일 수 없다. 서버의 8080 포트는 밖으로 열지 않는다.
 - 이미지 빌드에서는 테스트를 돌리지 않는다. 테스트는 GitHub Actions 의 `test-server` 작업이 돌리고, 통과해야 배포한다.
 - 자세한 절차는 `docs/BigCart 서버 배포.md`.
 
@@ -446,22 +538,23 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 `db/01~06` 을 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
 | 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
 | 단위 | `DeliveryProgressTest` | 배달 현황: 방금 받은 위치로 놓기, 위치가 없을 때 시간으로 추정, 앞 배송지를 마친 뒤 다시 추정, 가까운 이웃의 최소 구간 |
 | 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
-| 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰, 인증 해석, 오류 응답 |
+| 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰과 토큰 버전, 인증 해석(`@LoginUser` 를 빠뜨린 경우, 개발용 헤더 경고 로그 포함), 오류 응답(`Accept` 헤더, multipart, 파라미터 제약) |
+| 단위 | `LoginAttemptLimiterTest`, `VerificationCodeSenderConfigTest`, `AdminAccountInitializerTest` | 로그인 시도 제한(10분에 5번, 주소·회원별), 메일 계정과 로그 설정에 따라 뜨는 인증번호 발송 구현, 서버가 뜰 때 관리자 계정을 만드는 조건 |
 | 단위 | `ChatCompletionsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `OrderDeliveryProgressApiIntegrationTest` | 쇼퍼 위치 받기(배송 중에만 기억, 잘못된 좌표·고객 거절)와 주문 상세의 배달 현황(일반 주문, 소분 주문에서 먼저 들를 남은 배송지 수와 다른 고객 정보가 없는 것, 취소된 주문 제외, 다른 상태에서는 null) |
-| 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소 확인 |
+| 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소, `X-Forwarded-For` 의 접속 주소마다 세는 로그인 시도 제한, 서버가 뜰 때 설정으로 만든 관리자 계정 확인 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
-- 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다.
+- 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다. PC 의 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트에서 뺀다.
 - 통합 테스트의 로그인 사용자는 개발용 헤더(`X-User-Id`, `X-User-Role`)로 넣는다.
 - 날짜에 따라 결과가 바뀌는 테스트는 `TestClockConfig` 로 시계를 2026-12-22(화) 10시에 멈춘다.
 
@@ -474,7 +567,6 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
 - 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`).
 - 소분 방의 상품 상한 5개는 임시값이다 (`CreateSplitRoomRequestDto`).
-- 비밀번호를 바꿔도 전에 발급한 JWT 는 만료(7일)까지 쓸 수 있다 (`AuthServiceImpl`, SCRUM-78).
 - FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-86). 실제 FCM 으로 검증할 수 없어 미뤘다.
 - `PageResponseDto` 를 `global` 로 옮기기.
 - `ErrorCode` 에 "앱 ApiErrorCode 에 추가를 요청한다" TODO 주석이 남아 있다. 앱에 반영됐는지 확인하고 지운다.
@@ -485,7 +577,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 |---|---|---|---|
 | FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
-| 쇼퍼 위치와 비밀번호 재설정 인증번호를 서버 메모리에 둔다 | `ShopperLocationServiceImpl`, `PasswordResetStore` | 서버를 여러 대로 늘리면 서로 못 본다 | — |
+| 쇼퍼 위치, 비밀번호 재설정 인증번호, 로그인 시도 횟수를 서버 메모리에 둔다 | `ShopperLocationServiceImpl`, `PasswordResetStore`, `LoginAttemptLimiter` | 서버를 여러 대로 늘리면 서로 못 본다. 서버를 다시 켜면 횟수가 지워진다 | — |
+| 로그인 시도 제한이 회원과 접속 주소 한 쌍 단위다 | `LoginAttemptLimiter` | 주소를 바꿔 가며 시도하면 주소마다 5번씩 더 해 볼 수 있다 | — |
 
 ---
 

@@ -185,6 +185,9 @@ python scripts/mock_gps.py off
 서버 코드를 고쳐 보거나 배포 서버에 데이터를 남기고 싶지 않을 때만 한다. Docker Desktop과 JDK 21이 필요하다.
 
 1. `server/.env.example` 을 `server/.env` 로 복사하고 DB 비밀번호 두 개를 정해 넣는다. 나머지는 비워도 실행된다.
+   - 관리자 웹(`/admin`)을 쓰려면 `BIGCART_ADMIN_EMAIL` 과 `BIGCART_ADMIN_PASSWORD`(8자 이상)도 넣는다. 서버가 뜰 때 그 계정을 만든다. 시드에는 관리자 계정이 없다.
+   - 메일 계정을 비워 두면 비밀번호 재설정 인증번호는 메일 대신 서버 로그에 찍힌다(`local` 프로필에서만).
+   - 2026-12-28 전에 만든 DB 가 남아 있으면 `docker compose down -v` 로 지우고 다시 띄운다(`users.token_version` 컬럼이 없으면 로그인이 안 된다).
 2. `server` 폴더에서 DB와 서버를 차례로 띄운다.
 
 ```powershell

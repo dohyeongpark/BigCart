@@ -21,10 +21,19 @@ public interface OrderService {
     /**
      * 견적과 같은 계산으로 모의 승인하고 PLACED 주문을 만든다. 반경 밖이면 OUT_OF_DELIVERY_RANGE.
      * 배송 날짜와 시간은 둘 다 없어도 된다. 하나만 있거나 고를 수 없는 값이면 INVALID_INPUT, 3시간이 안 남았으면 DELIVERY_SLOT_CLOSED.
+     * expectedAmount 를 보냈는데 계산한 금액과 다르면 ORDER_AMOUNT_CHANGED.
+     * 같은 clientOrderKey 로 이미 만든 주문이 있으면 다른 검사 없이 그 주문 번호를 돌려주고 알림도 다시 보내지 않는다.
      */
     CreateOrderResponseDto createOrder(AuthUser user, CreateOrderRequestDto request);
 
-    List<OrderSummaryDto> getMyOrders(AuthUser user);
+    /**
+     * 최근 주문부터 size 건.
+     *
+     * @param size     한 번에 줄 건수. null 이면 50, 100 보다 크면 100. 1 보다 작으면 INVALID_INPUT
+     * @param beforeId 이 주문보다 오래된 주문부터 준다(앞에서 받은 마지막 주문 번호). null 이면 처음부터.
+     *                 내 주문 번호가 아니면 빈 목록
+     */
+    List<OrderSummaryDto> getMyOrders(AuthUser user, Integer size, Long beforeId);
 
     /** 본인 주문이 아니면 NOT_FOUND. */
     OrderDetailDto getOrder(AuthUser user, long orderId);
