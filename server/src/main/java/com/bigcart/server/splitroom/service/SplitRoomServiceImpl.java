@@ -212,7 +212,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
 
         long orderId = placer.place(new NewOrderDto(user.id(), placer.loadStore(room.getStoreId()),
                 lines, request.address(), request.latitude(), request.longitude(),
-                request.requestNote(), room.getDeliveryDate(), null, roomId, null, null));
+                request.requestNote(), room.getDeliveryDate(), null, roomId, request.expectedAmount(), null));
         fillIfComplete(loadRoom(user, roomId));
         notificationService.refreshSplitRooms(roomId);
         return new CreateOrderResponseDto(orderId);

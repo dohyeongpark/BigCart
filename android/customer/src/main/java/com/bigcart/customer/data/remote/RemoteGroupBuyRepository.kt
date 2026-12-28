@@ -192,9 +192,10 @@ class RemoteGroupBuyRepository internal constructor(
         return quote(roomId, quantities).map { q -> SmallCartItem(room, q).also { _smallCart.value = it } }
     }
 
-    override suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long> {
+    override suspend fun placeSmallOrder(address: String, point: LatLng, expectedAmount: Int?): Result<Long> {
         val item = _smallCart.value ?: return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
-        return apiCall { api.join(item.room.id, JoinSplitRoomRequest(item.quote.quantities.toRequest(), address, point.latitude, point.longitude)).orderId }
+        val request = JoinSplitRoomRequest(item.quote.quantities.toRequest(), address, point.latitude, point.longitude, expectedAmount)
+        return apiCall { api.join(item.room.id, request).orderId }
             .onSuccess {
                 _smallCart.value = null
                 // 참여 완료 화면이 내 수량을 보여 준다. 실패해도 주문은 됐으므로 넘어간다(목록은 화면이 다시 받는다).

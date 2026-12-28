@@ -282,7 +282,7 @@ stateDiagram-v2
 - 고객 취소는 `PLACED` 에서만 된다.
 - 배달 가능 거리: 매장에서 배송지까지 직선(하버사인) 거리가 `store.delivery_radius_km`(20km) 이하. 넘으면 견적은 `deliveryAvailable=false` 와 사유를 주고, 주문은 `OUT_OF_DELIVERY_RANGE` 로 거부한다.
 - 한 번에 품목 100줄, 상품 금액 1,000만 원까지 받는다. 넘으면 견적·주문 모두 `INVALID_INPUT`(400)이다.
-- 고객이 본 금액 확인: 주문 요청에 `expectedAmount`(견적의 `totalAmount`)가 있으면 `OrderPlacer.place` 가 계산한 승인 금액과 비교하고, 다르면 저장하지 않고 `ORDER_AMOUNT_CHANGED`(409)다. 견적과 주문 사이에 상품 가격, `app_setting`, 등급이 바뀐 경우다. 없으면 비교하지 않는다(옛 앱, 소분 주문).
+- 고객이 본 금액 확인: 주문 요청에 `expectedAmount`(견적의 `totalAmount`)가 있으면 `OrderPlacer.place` 가 계산한 승인 금액과 비교하고, 다르면 저장하지 않고 `ORDER_AMOUNT_CHANGED`(409)다. 견적과 주문 사이에 상품 가격, `app_setting`, 등급이 바뀐 경우다. 없으면 비교하지 않는다(옛 앱). 소분 참여(`POST /api/split-rooms/{roomId}/orders`)도 `expectedAmount` 를 받아 `NewOrderDto` 로 넘기므로 같은 비교를 한다. 소분 수량 수정은 주문에 저장된 비율과 배달비로 다시 계산해서 수량이 같으면 금액 확인과 금액이 같으므로 비교하지 않는다.
 - 같은 주문 다시 보내기: 주문 요청의 `clientOrderKey`(64자 이하)를 `orders.client_order_key` 에 남기고 `(customer_id, client_order_key)` 를 UNIQUE 로 둔다. 같은 고객이 같은 키로 다시 보내면 다른 검사 없이 처음 만든 주문 번호를 돌려주고 알림도 다시 보내지 않는다. 같은 키의 요청 둘이 동시에 와서 나중 것이 UNIQUE 에 걸리면(`DuplicateKeyException`) 잠금 읽기(`FOR SHARE`)로 먼저 저장된 주문을 찾아 돌려준다. 키가 없으면 매번 새 주문이다.
 - 주문 목록(`GET /api/orders`)은 `created_at DESC, id DESC` 로 `size` 건(기본 50, 최대 100)을 준다. `beforeId` 가 있으면 그 주문의 `(created_at, id)` 보다 뒤에 오는 것만 준다. 주문 번호만 비교하지 않는 것은 시드·시연 주문처럼 번호 순서와 주문 시각 순서가 다른 주문이 있어서다. `beforeId` 가 내 주문이 아니면 빈 목록이다.
 - 주문 상세의 담당 쇼퍼: `shopperName` 은 `NameMasker.displayName`(닉네임, 없으면 가린 실명)이고, `shopperPhone` 은 `OrderStatus.isShopperWorking()`(`ASSIGNED`~`DELIVERING`)일 때만 준다.
@@ -306,7 +306,7 @@ stateDiagram-v2
 
 ### 6.2 소분 구매
 
-묶음 상품을 여러 고객이 낱개로 나눠 산다. 방 하나에 상품을 1~5개 담는다. 규칙 전체는 `docs/BigCart 소분 구매 서버 작업.md` 1장에 있다. 주문 상태는 새로 만들지 않았고, 방 상태(`split_room.status`)만 따로 있다.
+묶음 상품을 여러 고객이 낱개로 나눠 산다. 방 하나에 상품을 1~5개 담고, 금액 확인·참여·수량 수정 요청의 품목(`items`)도 그 수(`CreateSplitRoomRequestDto.MAX_PRODUCTS`)까지만 받는다. 규칙 전체는 `docs/BigCart 소분 구매 서버 작업.md` 1장에 있다. 주문 상태는 새로 만들지 않았고, 방 상태(`split_room.status`)만 따로 있다.
 
 ```mermaid
 stateDiagram-v2

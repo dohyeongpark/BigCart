@@ -275,9 +275,9 @@ class GroupBuyCreateTest {
         override suspend fun quote(roomId: Long, quantities: Map<Long, Int>, point: LatLng?) = checked(roomId, quantities) { inner.quote(roomId, quantities, point) }
         override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>) = checked(roomId, quantities) { inner.putSmallCart(roomId, quantities) }
         override suspend fun changeMyQuantity(roomId: Long, quantities: Map<Long, Int>) = checked(roomId, quantities) { inner.changeMyQuantity(roomId, quantities) }
-        override suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long> {
+        override suspend fun placeSmallOrder(address: String, point: LatLng, expectedAmount: Int?): Result<Long> {
             val item = inner.smallCart.value!!
-            return checked(item.room.id, item.quote.quantities) { inner.placeSmallOrder(address, point) }
+            return checked(item.room.id, item.quote.quantities) { inner.placeSmallOrder(address, point, expectedAmount) }
         }
     }
 

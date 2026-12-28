@@ -199,8 +199,12 @@ interface GroupBuyRepository {
     val smallCart: StateFlow<SmallCartItem?>
     suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>): Result<SmallCartItem>
 
-    /** 소액 장바구니에 담은 것을 결제해 방에 참여한다. 성공하면 장바구니를 비우고 주문 번호를 돌려준다. */
-    suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long>
+    /**
+     * 소액 장바구니에 담은 것을 결제해 방에 참여한다. 성공하면 장바구니를 비우고 주문 번호를 돌려준다.
+     * [expectedAmount] 는 결제 버튼을 누를 때 화면에 보이던 결제 금액이다. 서버가 계산한 금액과 다르면
+     * ORDER_AMOUNT_CHANGED 로 실패하고 참여되지 않는다. null 이면 서버가 비교하지 않는다.
+     */
+    suspend fun placeSmallOrder(address: String, point: LatLng, expectedAmount: Int? = null): Result<Long>
 
     /** 이 방의 내 주문. 일반 주문 상세와 같은 모양이다. */
     suspend fun splitOrder(roomId: Long): Result<OrderDetailDto>

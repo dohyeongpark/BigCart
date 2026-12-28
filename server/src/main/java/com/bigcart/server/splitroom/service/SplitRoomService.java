@@ -43,7 +43,10 @@ public interface SplitRoomService {
     /** 수량별 금액. 남은 수량보다 많으면 SPLIT_QUANTITY_EXCEEDED. */
     SplitQuoteResponseDto quote(AuthUser user, long roomId, SplitQuoteRequestDto request);
 
-    /** 주문하고 참여한다. 방에 없는 상품이면 INVALID_INPUT. 모든 상품이 딱 맞게 모이면 방이 FULL 이 되고 쇼퍼에게 알린다. */
+    /**
+     * 주문하고 참여한다. 방에 없는 상품이면 INVALID_INPUT. 모든 상품이 딱 맞게 모이면 방이 FULL 이 되고 쇼퍼에게 알린다.
+     * 요청에 고객이 본 금액(expectedAmount)이 있는데 계산한 금액과 다르면 주문하지 않고 ORDER_AMOUNT_CHANGED.
+     */
     CreateOrderResponseDto join(AuthUser user, long roomId, JoinSplitRoomRequestDto request);
 
     /** 내 주문의 상품과 수량을 items 로 바꾼다. 참여하지 않았으면 NOT_FOUND. 딱 맞게 모이면 참여와 똑같이 FULL 이 된다. */

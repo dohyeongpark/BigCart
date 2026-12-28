@@ -48,7 +48,7 @@ interface SplitRoomApi {
     @POST("api/split-rooms/{roomId}/quote")
     suspend fun quote(@Path("roomId") roomId: Long, @Body body: SplitQuoteRequest): SplitQuoteResponse
 
-    /** 참여(모의 결제). */
+    /** 참여(모의 결제). 요청의 expectedAmount 가 서버 계산과 다르면 ORDER_AMOUNT_CHANGED 로 실패하고 참여되지 않는다. */
     @POST("api/split-rooms/{roomId}/orders")
     suspend fun join(@Path("roomId") roomId: Long, @Body body: JoinSplitRoomRequest): CreateOrderResponse
 

@@ -28,6 +28,9 @@
 - 방의 상품 가운데 필요한 것만 골라 산다. 한 개 이상은 골라야 한다. 배달비는 상품 수와 상관없이 한 번만 낸다.
 - 주문(모의 결제)하면 참여한다. 한 사람은 한 방에 주문을 하나만 가질 수 있다. 나갔으면 다시 참여할 수 있다.
 - 장바구니에 담아 둔 수량은 맡아 두지 않는다. 주문하는 순간 남은 수량을 확인한다.
+- 참여 요청에는 고객이 금액 확인에서 본 결제 금액(`expectedAmount`)을 함께 보낸다(2026-12-28 추가). 그사이 수수료율·배달비 설정이나 등급이 바뀌어 서버가 계산한 금액과 다르면 주문하지 않고 `ORDER_AMOUNT_CHANGED` 로 답한다. 앱은 금액을 다시 받아 보여 주고, 고객이 다시 눌러야 참여한다. 안 보내면 비교하지 않는다(옛 앱). 일반 주문과 같은 규칙이다.
+- 수량 수정에는 본 금액을 받지 않는다. 주문에 저장해 둔 수수료율·할인율·배달비와 방의 고정 단가로 다시 계산하므로, 수량이 같으면 금액 확인에서 본 금액과 늘 같다.
+- 금액 확인·참여·수량 수정 요청의 품목(`items`)은 방의 상품 수 상한과 같은 5개까지 받는다(2026-12-28 추가). 넘으면 방을 찾거나 잠그기 전에 `INVALID_INPUT` 으로 거절한다.
 - 모집 중에는 수량을 고치거나 나갈 수 있다. 나가면 전액 환불한다. 방장은 나갈 수 없고, 다른 참여자가 없을 때 방을 삭제해서만 빠진다(2026-12-23 변경).
 - 방이 다 차면 수량 수정도 나가기도 할 수 없다. 주문 취소 API 는 소분 주문이면 언제나 거절한다.
 
@@ -142,9 +145,9 @@ ALTER TABLE orders
 | `GET /api/split-rooms/{roomId}` | 방 상세. 닫힌 방도 `status` 와 함께 준다 | `방` |
 | `POST /api/split-rooms` | 방 만들기 | `{title, storeId, productIds: [1~5개]}` → `방` |
 | `DELETE /api/split-rooms/{roomId}` | 방 삭제. 방장의 주문이 있으면 함께 환불한다 | 204 |
-| `POST /api/split-rooms/{roomId}/quote` | 수량별 금액. 이미 참여했으면 내 수량까지 더해 고를 수 있는 수량을 보고, 금액도 수량 수정과 같은 방식으로 계산한다 | `{items: [{productId, quantity}], latitude?, longitude?}` → `{items: [{productId, quantity, unitPrice, amount}], itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason}` |
-| `POST /api/split-rooms/{roomId}/orders` | 참여(주문) | `{items: [{productId, quantity}], address, latitude, longitude, requestNote?}` → `{orderId}` |
-| `PATCH /api/split-rooms/{roomId}/orders/me` | 수량 수정. 주문에 저장된 수수료율·할인율로 다시 계산하고 배달비는 그대로 둔다. `items` 는 최종 수량이고, 뺀 상품은 사지 않는다 | `{items: [{productId, quantity}]}` → `방` |
+| `POST /api/split-rooms/{roomId}/quote` | 수량별 금액. 이미 참여했으면 내 수량까지 더해 고를 수 있는 수량을 보고, 금액도 수량 수정과 같은 방식으로 계산한다. `items` 는 5개까지 | `{items: [{productId, quantity}], latitude?, longitude?}` → `{items: [{productId, quantity, unitPrice, amount}], itemsAmount, serviceFee, deliveryFee, totalAmount, deliveryAvailable, deliveryUnavailableReason}` |
+| `POST /api/split-rooms/{roomId}/orders` | 참여(주문). `items` 는 5개까지. `expectedAmount`(금액 확인의 `totalAmount`)를 보냈는데 서버가 계산한 금액과 다르면 주문하지 않고 `ORDER_AMOUNT_CHANGED` | `{items: [{productId, quantity}], address, latitude, longitude, requestNote?, expectedAmount?}` → `{orderId}` |
+| `PATCH /api/split-rooms/{roomId}/orders/me` | 수량 수정. 주문에 저장된 수수료율·할인율로 다시 계산하고 배달비는 그대로 둔다. `items` 는 최종 수량이고(5개까지), 뺀 상품은 사지 않는다 | `{items: [{productId, quantity}]}` → `방` |
 | `DELETE /api/split-rooms/{roomId}/orders/me` | 나가기. 주문을 `CANCELED` 로 바꾸고 전액 환불한다. 방장은 `FORBIDDEN` | 204 |
 | `GET /api/delivery-slots` | 일반 주문에서 고를 날짜와 시간대. 오늘부터 2주 후까지 요일 제한이 없다. 소분 주문에는 쓰지 않는다 | `[{date, slots: [{id, startTime, endTime, closed}]}]` |
 
@@ -189,7 +192,7 @@ ALTER TABLE orders
 | `SPLIT_ROOM_HAS_MEMBERS` | 409 | 다른 참여자가 있는 방을 삭제 |
 | `DELIVERY_SLOT_CLOSED` | 409 | 마감된 시간대로 주문 |
 
-나머지는 지금 있는 코드를 쓴다. 나눌 수 없는 상품이나 6개 이상으로 방 만들기, 같은 상품을 두 번 넣거나 방에 없는 상품을 고르는 것, 아무것도 고르지 않는 것은 `INVALID_INPUT`, 방장이 아닌 사람의 삭제와 방장의 나가기는 `FORBIDDEN`, 참여하지 않은 방의 수량 수정·나가기는 `NOT_FOUND`, 20km 밖은 `OUT_OF_DELIVERY_RANGE` 다.
+나머지는 지금 있는 코드를 쓴다. 나눌 수 없는 상품이나 6개 이상으로 방 만들기, 같은 상품을 두 번 넣거나 방에 없는 상품을 고르는 것, 아무것도 고르지 않는 것, 금액 확인·참여·수량 수정에 품목(`items`)을 6개 이상 보내는 것은 `INVALID_INPUT`, 방장이 아닌 사람의 삭제와 방장의 나가기는 `FORBIDDEN`, 참여하지 않은 방의 수량 수정·나가기는 `NOT_FOUND`, 20km 밖은 `OUT_OF_DELIVERY_RANGE`, 참여할 때 보낸 `expectedAmount` 가 서버가 계산한 금액과 다른 것은 `ORDER_AMOUNT_CHANGED` 다.
 
 ## 4. 고친 코드
 

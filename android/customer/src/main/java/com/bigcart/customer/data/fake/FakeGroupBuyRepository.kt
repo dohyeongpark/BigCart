@@ -227,11 +227,13 @@ class FakeGroupBuyRepository @Inject constructor(private val push: PushReceiver)
     override suspend fun putSmallCart(roomId: Long, quantities: Map<Long, Int>): Result<SmallCartItem> =
         quote(roomId, quantities).map { q -> SmallCartItem(find(roomId), q).also { _smallCart.value = it } }
 
-    override suspend fun placeSmallOrder(address: String, point: LatLng): Result<Long> = runCatching {
+    override suspend fun placeSmallOrder(address: String, point: LatLng, expectedAmount: Int?): Result<Long> = runCatching {
         val item = _smallCart.value ?: fail(ApiErrorCode.NOT_FOUND)
         val room = recruiting(item.room.id)
         if (room.isJoined) fail(ApiErrorCode.SPLIT_ALREADY_JOINED)
         checkQuantities(room, item.quote.quantities)
+        // 서버 흉내: 고객이 본 금액이 지금 계산한 금액과 다르면 주문하지 않는다.
+        if (expectedAmount != null && expectedAmount != FakeGroupBuyData.quote(room, item.quote.quantities).total) fail(ApiErrorCode.ORDER_AMOUNT_CHANGED)
         delay(300)
         val id = nextOrderId++
         setMyQuantities(room.id, item.quote.quantities, id)

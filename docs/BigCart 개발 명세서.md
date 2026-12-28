@@ -159,6 +159,8 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 - 고객이 매장과 나눌 상품 1~5개를 골라 방을 만든다. 낱개 수(`share_unit_count`)가 있는 상품만 나눌 수 있다.
 - 개당 가격은 묶음 가격 ÷ 낱개 수를 100원 단위로 올린 값이고, 방을 만든 때의 값으로 고정한다.
 - 주문하면 참여한다. 한 사람은 한 방에 주문 하나만 가진다. 모든 상품의 주문 수량이 낱개 수와 같아지면 방이 다 찬다.
+- 참여 요청에도 고객이 본 결제 금액(`expectedAmount`)을 함께 보낸다. 서버가 계산한 금액과 다르면 참여시키지 않고 `ORDER_AMOUNT_CHANGED` 로 답하고, 앱은 금액을 다시 받아 바뀐 금액을 보여준다. 안 보내면 비교하지 않는다.
+- 금액 확인·참여·수량 수정 요청의 품목(`items`)은 방의 상품 수와 같은 5개까지 받는다(넘으면 `INVALID_INPUT`).
 - 모집 중에는 수량을 고치거나 나갈 수 있다(전액 환불). 다 차면 둘 다 할 수 없다.
 - 배송일은 방을 만든 날의 2일 뒤부터 처음 오는 토요일이다. 모집은 전날 밤 12시에 끝나고, 그때까지 안 찼거나 배송일 낮 12시까지 수락한 쇼퍼가 없으면 자동 취소·전액 환불한다.
 - 쇼퍼에게는 다 찬 방만 1건으로 보이고, 수락하면 방의 주문을 모두 맡는다.
@@ -220,7 +222,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 | F10, F12, F13 |
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`(선택 `expectedAmount`, `clientOrderKey`), `GET /api/orders`(`size` 기본 50·최대 100, `beforeId`), `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
-| 소분 구매 | `GET /api/split-rooms/products`, `GET /api/split-rooms`(`size` 기본 50·최대 100, `afterStatus`·`afterId`. 내 방은 첫 응답에 모두, 그 밖의 방만 나눠 준다), `POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
+| 소분 구매 | `GET /api/split-rooms/products`, `GET /api/split-rooms`(`size` 기본 50·최대 100, `afterStatus`·`afterId`. 내 방은 첫 응답에 모두, 그 밖의 방만 나눠 준다), `POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`(선택 `expectedAmount`), `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (본인 알림만) | 로그인 | F17 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` | 고객 | — |
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 | F06 |

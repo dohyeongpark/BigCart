@@ -81,7 +81,7 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "수량별 금액",
-            description = "이미 참여했으면 items 는 바꿀 최종 수량이고, 금액도 수량 수정과 같다. "
+            description = "이미 참여했으면 items 는 바꿀 최종 수량이고, 금액도 수량 수정과 같다. items 는 5개까지. "
                     + "모집이 끝났으면 409 SPLIT_ROOM_CLOSED, 남은 수량보다 많으면 409 SPLIT_QUANTITY_EXCEEDED. "
                     + "배송지가 매장 반경 밖이면 오류 대신 deliveryAvailable=false 와 사유를 준다")
     @PostMapping("/{roomId}/quote")
@@ -91,9 +91,10 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "참여 (모의 승인)",
-            description = "배송 시간대는 받지 않는다. 방의 상품 중 사고 싶은 것만 items 에 넣는다. 모집이 끝났으면 409 SPLIT_ROOM_CLOSED, 이미 참여했으면 "
-                    + "409 SPLIT_ALREADY_JOINED, 남은 수량보다 많으면 409 SPLIT_QUANTITY_EXCEEDED, "
-                    + "배송지가 매장 반경 밖이면 400 OUT_OF_DELIVERY_RANGE")
+            description = "배송 시간대는 받지 않는다. 방의 상품 중 사고 싶은 것만 items 에 넣는다(5개까지). 모집이 끝났으면 409 SPLIT_ROOM_CLOSED, "
+                    + "이미 참여했으면 409 SPLIT_ALREADY_JOINED, 남은 수량보다 많으면 409 SPLIT_QUANTITY_EXCEEDED, "
+                    + "배송지가 매장 반경 밖이면 400 OUT_OF_DELIVERY_RANGE. "
+                    + "expectedAmount(금액 확인의 totalAmount)를 보냈는데 서버 계산과 다르면 409 ORDER_AMOUNT_CHANGED")
     @PostMapping("/{roomId}/orders")
     public CreateOrderResponseDto join(@LoginUser AuthUser user, @PathVariable long roomId,
                                        @Valid @RequestBody JoinSplitRoomRequestDto request) {
@@ -101,7 +102,7 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "내 수량 수정",
-            description = "items 는 최종 수량이고 뺀 상품은 사지 않는다. 주문할 때의 수수료율·할인율·배달비로 다시 계산한다. "
+            description = "items 는 최종 수량이고(5개까지) 뺀 상품은 사지 않는다. 주문할 때의 수수료율·할인율·배달비로 다시 계산한다. "
                     + "참여하지 않은 방이면 404 NOT_FOUND")
     @PatchMapping("/{roomId}/orders/me")
     public SplitRoomDto changeItems(@LoginUser AuthUser user, @PathVariable long roomId,

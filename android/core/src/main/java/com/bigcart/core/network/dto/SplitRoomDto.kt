@@ -83,6 +83,8 @@ data class JoinSplitRoomRequest(
     val address: String,
     val latitude: Double,
     val longitude: Double,
+    /** 결제 버튼을 누를 때 화면에 보이던 결제 금액(금액 확인의 totalAmount). 서버가 계산한 금액과 다르면 ORDER_AMOUNT_CHANGED 로 거절한다. */
+    val expectedAmount: Int? = null,
 )
 
 /** 더할 수량이 아니라 최종 낱개 수. 뺀 상품은 사지 않는 것이 된다. */

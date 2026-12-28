@@ -188,15 +188,17 @@ class SmallCheckoutViewModel @Inject constructor(
         val item = s.item ?: return
         val address = s.address.selected?.full ?: return
         val point = s.point ?: return
+        val quote = s.quote ?: return
         if (!s.canPay) return
         _state.update { it.copy(placing = true) }
         viewModelScope.launch {
-            repo.placeSmallOrder(address, point)
+            // 버튼을 누를 때 화면에 보이던 금액을 함께 보낸다. 서버가 계산한 금액과 다르면 ORDER_AMOUNT_CHANGED 로 거절된다.
+            repo.placeSmallOrder(address, point, quote.total)
                 .onSuccess { id -> _state.update { it.copy(placedOrderId = id) } }
                 .onFailure { e ->
                     if (leftClosedRoom(item, e)) return@onFailure
                     messages.tryEmit(e.userMessage())
-                    // 그사이 남은 수량이 줄었거나 모집이 끝났을 수 있어 다시 확인한다.
+                    // 그사이 남은 수량이 줄었거나 금액이 바뀌었을 수 있어 다시 확인한다. 바뀐 금액을 보고 다시 눌러야 결제된다.
                     check()
                 }
             _state.update { it.copy(placing = false) }
