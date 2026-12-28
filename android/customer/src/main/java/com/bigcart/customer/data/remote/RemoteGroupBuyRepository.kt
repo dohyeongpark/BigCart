@@ -14,10 +14,14 @@ import com.bigcart.core.network.dto.SplitItemRequest
 import com.bigcart.core.network.dto.SplitQuoteRequest
 import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
+import com.bigcart.customer.data.groupbuy.MoreRooms
+import com.bigcart.customer.data.groupbuy.SPLIT_ROOM_ORDER
+import com.bigcart.customer.data.groupbuy.SPLIT_ROOM_PAGE_SIZE
 import com.bigcart.customer.data.groupbuy.SmallCartItem
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
 import com.bigcart.customer.data.groupbuy.SplitRoom
+import com.bigcart.customer.data.groupbuy.SplitRoomCursor
 import com.bigcart.customer.data.groupbuy.SplitStore
 import com.bigcart.customer.data.groupbuy.toSplitProduct
 import com.bigcart.customer.data.groupbuy.toSplitQuote
@@ -33,8 +37,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** 방 목록을 다시 받을 때, 받은 범위에서 빠진 방을 하나씩 확인하는 최대 수. */
+private const val MAX_FILLED_CHECKS = 3
 
 /** 소분 구매 실제 서버 구현(서버 SplitRoomController). */
 @Singleton
@@ -54,18 +63,98 @@ class RemoteGroupBuyRepository internal constructor(
     private val _smallCart = MutableStateFlow<SmallCartItem?>(null)
     override val smallCart: StateFlow<SmallCartItem?> = _smallCart.asStateFlow()
 
+    private val _moreRooms = MutableStateFlow(MoreRooms.None)
+    override val moreRooms: StateFlow<MoreRooms> = _moreRooms.asStateFlow()
+
+    /** 다음 묶음을 받을 자리. 다 받았으면 null. */
+    @Volatile private var after: SplitRoomCursor? = null
+    /** 묶음으로 받은 방(내 방 제외) 수. 다시 받을 때 이만큼은 다시 읽는다. */
+    @Volatile private var pagedCount = 0
+    /** 다시 받기와 이어 받기는 하나씩 한다. 섞이면 이어 받을 자리가 어긋난다. */
+    private val roomsLock = Mutex()
+
     init {
         // 방 목록에는 내 수량이 들어 있고 소액 장바구니도 내 것이라, 계정이 바뀌면 앞 사람 것을 비운다.
         scope.launch {
             memberId.drop(1).collect {
                 _rooms.value = null
                 _smallCart.value = null
+                moved(null, 0)
             }
         }
     }
 
-    override suspend fun refreshRooms(): Result<Unit> =
-        apiCall { api.getRooms().map { it.toSplitRoom() } }.map { _rooms.value = it }
+    /**
+     * 첫 묶음(내 방 전부 + 그 밖의 방 한 묶음)을 받고, 앞서 이어 받은 만큼 다음 묶음도 다시 받는다.
+     * 10초마다 다시 받아도 내려가서 보던 방이 목록에서 사라지지 않고, 그 방의 모인 수량도 새 값이 된다.
+     */
+    override suspend fun refreshRooms(): Result<Unit> = roomsLock.withLock {
+        apiCall {
+            var page = api.getRooms(SPLIT_ROOM_PAGE_SIZE).map { it.toSplitRoom() }
+            var next = nextCursor(page, null)
+            val fresh = LinkedHashMap<Long, SplitRoom>()
+            var others = 0
+            while (true) {
+                page.forEach { fresh[it.id] = it } // 읽는 사이 다 차서 다시 온 방은 나중 것으로 바꾼다
+                others += page.count { !it.isMine }
+                val from = next
+                if (from == null || others >= pagedCount) break
+                page = api.getRooms(SPLIT_ROOM_PAGE_SIZE, from.status, from.id).map { it.toSplitRoom() }
+                next = nextCursor(page, from)
+            }
+            filledSince(fresh.keys, next).forEach { fresh[it.id] = it }
+            Triple(fresh, next, others)
+        }.map { (fresh, next, others) ->
+            _rooms.update { old ->
+                // 받은 범위 안에서 빠진 방은 닫힌 방이다. 아직 받지 않은 뒤쪽의 방(방 하나만 따로 받아 둔 것)은 알 수 없어 남긴다.
+                val beyond = if (next == null) emptyList() else old.orEmpty().filter { it.id !in fresh && !it.isMine && next.isBefore(it) }
+                (fresh.values + beyond).sortedWith(SPLIT_ROOM_ORDER)
+            }
+            moved(next, others)
+        }
+    }
+
+    /**
+     * 받아 둔 모집 중인 방이 다시 받은 범위에서 빠졌으면 닫혔거나, 다 차서 아직 받지 않은 아래쪽으로 내려간 것이다.
+     * 보고 있던 방이 "방을 찾을 수 없어요"로 바뀌지 않게 몇 개만 따로 확인해 다 찬 방을 돌려준다. 끝까지 받았으면 확인할 것이 없다.
+     */
+    private suspend fun filledSince(freshIds: Set<Long>, next: SplitRoomCursor?): List<SplitRoom> {
+        if (next == null) return emptyList()
+        return _rooms.value.orEmpty()
+            .filter { it.id !in freshIds && !it.isMine && it.status == SplitRoomStatus.OPEN && !next.isBefore(it) }
+            .take(MAX_FILLED_CHECKS)
+            .mapNotNull { gone -> apiCall { api.getRoom(gone.id).toSplitRoom() }.getOrNull()?.takeIf { it.isFull } }
+    }
+
+    override suspend fun loadMoreRooms(): Result<Unit> = roomsLock.withLock {
+        val from = after ?: return@withLock Result.success(Unit)
+        apiCall { api.getRooms(SPLIT_ROOM_PAGE_SIZE, from.status, from.id).map { it.toSplitRoom() } }.map { page ->
+            // 이미 있는 방은 새로 받은 값으로 바꾸고(나눠 주지 않는 이전 서버는 전체를 다시 준다) 없는 방만 붙인다.
+            _rooms.update { old -> (old.orEmpty().associateBy { it.id } + page.associateBy { it.id }).values.sortedWith(SPLIT_ROOM_ORDER) }
+            moved(nextCursor(page, from), pagedCount + page.count { !it.isMine })
+        }
+    }
+
+    /**
+     * [page] 다음에 받을 자리. 내 방을 뺀 방이 한 묶음을 채워 왔을 때만 더 있다.
+     * 자리가 [from] 에서 나아가지 않았으면 끝으로 본다(자리를 모르는 이전 서버는 전체를 다시 준다).
+     */
+    private fun nextCursor(page: List<SplitRoom>, from: SplitRoomCursor?): SplitRoomCursor? {
+        val others = page.filterNot { it.isMine }
+        if (others.size < SPLIT_ROOM_PAGE_SIZE) return null
+        val last = others.last().let { SplitRoomCursor(it.status, it.id) }
+        return last.takeIf { from == null || from.isBefore(last) }
+    }
+
+    private fun moved(next: SplitRoomCursor?, count: Int) {
+        after = next
+        pagedCount = count
+        _moreRooms.value = when (next?.status) {
+            null -> MoreRooms.None
+            SplitRoomStatus.OPEN -> MoreRooms.Recruiting
+            else -> MoreRooms.FullOnly
+        }
+    }
 
     override suspend fun room(roomId: Long): Result<SplitRoom> = apiCall { api.getRoom(roomId).toSplitRoom() }.onSuccess(::merge)
 
@@ -75,7 +164,7 @@ class RemoteGroupBuyRepository internal constructor(
         when {
             room.status == SplitRoomStatus.CANCELED -> list.filterNot { it.id == room.id }
             list.any { it.id == room.id } -> list.map { if (it.id == room.id) room else it }
-            else -> listOf(room) + list
+            else -> (list + room).sortedWith(SPLIT_ROOM_ORDER)
         }
     }
 

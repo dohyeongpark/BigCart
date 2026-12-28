@@ -45,8 +45,19 @@ public interface SplitRoomMapper {
     /** 방에 나눌 상품을 더한다. 가격과 낱개 수는 지금 상품 값으로 고정된다. */
     void insertRoomProduct(@Param("roomId") long roomId, @Param("product") SplitProductRowDto product);
 
-    /** 모집 중인 방, 다 찬 방 순서로 각각 최신순. 닫혔거나 모집 마감·배송일이 지난 방은 뺀다. products 는 비어 있다. */
-    List<SplitRoomViewRowDto> selectRooms(@Param("userId") long userId, @Param("now") LocalDateTime now);
+    /**
+     * 내 방(방장이거나 취소되지 않은 주문이 있는 방) 전부. 모집 중인 방, 다 찬 방 순서로 각각 최신순.
+     * 닫혔거나 모집 마감·배송일이 지난 방은 뺀다. products 는 비어 있다.
+     */
+    List<SplitRoomViewRowDto> selectMyRooms(@Param("userId") long userId, @Param("now") LocalDateTime now);
+
+    /**
+     * 내 방이 아닌 방을 같은 순서로 size 건. 닫혔거나 모집 마감·배송일이 지난 방은 뺀다. products 는 비어 있다.
+     * afterId 가 있으면 (afterFull, afterId) 자리보다 뒤에 오는 방만 준다. afterFull 은 그 자리가 다 찬 방인지다.
+     */
+    List<SplitRoomViewRowDto> selectOtherRooms(@Param("userId") long userId, @Param("now") LocalDateTime now,
+                                               @Param("afterFull") boolean afterFull, @Param("afterId") Long afterId,
+                                               @Param("size") int size);
 
     /** 방 한 건. 닫힌 방도 준다. 없으면 null. products 는 비어 있다. */
     SplitRoomViewRowDto selectRoom(@Param("roomId") long roomId, @Param("userId") long userId);

@@ -11,6 +11,7 @@ import com.bigcart.core.network.dto.SplitItemRequest
 import com.bigcart.core.network.dto.SplitQuoteRequest
 import com.bigcart.core.network.dto.SplitQuoteResponse
 import com.bigcart.core.network.dto.SplitRoomDto
+import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.location.LatLng
 import com.bigcart.customer.data.remote.RemoteGroupBuyRepository
 import com.bigcart.customer.data.repository.ProductRepository
@@ -38,7 +39,7 @@ class RemoteGroupBuyRepositoryTest {
         "memberCount":3,"deliveryFee":3500,"deliveryDate":"2026-12-26","closesAt":"2026-12-26T00:00:00","isHost":false,"myOrderId":${if (tuna > 0) 51 else null}}""",
     )
     private val api = object : SplitRoomApi by unused() {
-        override suspend fun getRooms() = listOf(room)
+        override suspend fun getRooms(size: Int?, afterStatus: SplitRoomStatus?, afterId: Long?) = listOf(room)
         override suspend fun getRoom(roomId: Long) = room
         override suspend fun createRoom(body: CreateSplitRoomRequest) = room.also { sent += body }
         override suspend fun quote(roomId: Long, body: SplitQuoteRequest): SplitQuoteResponse {

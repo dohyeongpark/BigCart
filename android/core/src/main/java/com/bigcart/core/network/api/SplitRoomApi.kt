@@ -8,12 +8,14 @@ import com.bigcart.core.network.dto.SplitProductDto
 import com.bigcart.core.network.dto.SplitQuoteRequest
 import com.bigcart.core.network.dto.SplitQuoteResponse
 import com.bigcart.core.network.dto.SplitRoomDto
+import com.bigcart.core.network.dto.SplitRoomStatus
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 /** 소분 구매 방(서버 SplitRoomController, 고객 전용). 규칙은 docs/BigCart 소분 구매 서버 작업.md. */
 interface SplitRoomApi {
@@ -21,9 +23,17 @@ interface SplitRoomApi {
     @GET("api/split-rooms/products")
     suspend fun getProducts(): List<SplitProductDto>
 
-    /** 모집 중인 방이 위, 다 찬 방이 아래. 닫혔거나 배송일이 지난 방은 없다. */
+    /**
+     * 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 없다.
+     * 첫 응답은 내 방(방장이거나 참여한 방) 전부와 그 밖의 방 [size] 건(안 보내면 50, 최대 100)이다.
+     * 앞에서 받은 마지막 방(내 방 제외)의 상태와 번호를 [afterStatus]·[afterId] 로 함께 보내면 그 뒤의 방만 준다.
+     */
     @GET("api/split-rooms")
-    suspend fun getRooms(): List<SplitRoomDto>
+    suspend fun getRooms(
+        @Query("size") size: Int? = null,
+        @Query("afterStatus") afterStatus: SplitRoomStatus? = null,
+        @Query("afterId") afterId: Long? = null,
+    ): List<SplitRoomDto>
 
     @GET("api/split-rooms/{roomId}")
     suspend fun getRoom(@Path("roomId") roomId: Long): SplitRoomDto

@@ -2,6 +2,7 @@ package com.bigcart.server.splitroom.service;
 
 import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.order.dto.CreateOrderResponseDto;
+import com.bigcart.server.splitroom.domain.SplitRoomStatus;
 import com.bigcart.server.splitroom.dto.CreateSplitRoomRequestDto;
 import com.bigcart.server.splitroom.dto.JoinSplitRoomRequestDto;
 import com.bigcart.server.splitroom.dto.SplitItemRequestDto;
@@ -19,8 +20,16 @@ public interface SplitRoomService {
 
     List<SplitProductDto> getProducts(AuthUser user);
 
-    /** 모집 중인 방, 다 찬 방 순서로 각각 최신순. */
-    List<SplitRoomDto> getRooms(AuthUser user);
+    /**
+     * 모집 중인 방, 다 찬 방 순서로 각각 최신순. 첫 응답(afterId 없음)은 내 방(방장이거나 참여한 방) 전부와
+     * 그 밖의 방 size 건을 그 순서로 섞어 준다. 고객 앱이 이 목록에서 내 방을 찾으므로 내 방은 개수와 상관없이 빠지지 않는다.
+     *
+     * @param size        내 방이 아닌 방을 한 번에 줄 건수. null 이면 50, 100 보다 크면 100. 1 보다 작으면 INVALID_INPUT
+     * @param afterStatus 앞에서 받은 마지막 방(내 방 제외)의 상태. 받았을 때의 값 그대로 OPEN 이나 FULL
+     * @param afterId     그 방의 번호. afterStatus 와 함께 보내면 그 자리 뒤의 방만 준다(내 방은 다시 주지 않는다).
+     *                    둘 중 하나만 보내거나 afterStatus 가 CANCELED 면 INVALID_INPUT
+     */
+    List<SplitRoomDto> getRooms(AuthUser user, Integer size, SplitRoomStatus afterStatus, Long afterId);
 
     /** 닫힌 방도 준다. */
     SplitRoomDto getRoom(AuthUser user, long roomId);

@@ -6,6 +6,7 @@ import com.bigcart.core.network.dto.SplitQuoteResponse
 import com.bigcart.core.network.dto.SplitRoomDto
 import com.bigcart.core.network.dto.SplitRoomStatus
 import com.bigcart.customer.data.location.LatLng
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -121,14 +122,60 @@ data class SmallCartItem(
     val quote: SplitQuote,
 )
 
+/** 방 목록을 한 번에 받는 건수(내 방 제외). 서버의 기본값과 같다. */
+const val SPLIT_ROOM_PAGE_SIZE = 50
+
+/** 방 목록 순서(서버와 같다): 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. */
+val SPLIT_ROOM_ORDER: Comparator<SplitRoom> = compareBy<SplitRoom> { it.isFull }.thenByDescending { it.id }
+
+/**
+ * 방 목록에서 다음 묶음을 받을 자리: 앞에서 받은 마지막 방(내 방 제외)의 상태와 번호.
+ * 상태는 받았을 때의 값이다. 그 방이 그사이 다 찼어도 모집 중인 방의 그 자리부터 이어 받는다.
+ */
+data class SplitRoomCursor(val status: SplitRoomStatus, val id: Long) {
+    /** 목록 순서로 이 자리가 [other] 보다 앞인지. */
+    fun isBefore(other: SplitRoomCursor): Boolean = isBefore(other.status == SplitRoomStatus.FULL, other.id)
+
+    /** [room] 이 목록 순서로 이 자리보다 뒤에 오는지(아직 받지 않은 쪽인지). */
+    fun isBefore(room: SplitRoom): Boolean = isBefore(room.isFull, room.id)
+
+    private fun isBefore(full: Boolean, otherId: Long): Boolean {
+        val cursorFull = status == SplitRoomStatus.FULL
+        return if (cursorFull == full) id > otherId else !cursorFull
+    }
+}
+
+/** 방 목록에서 아직 받지 않은 뒤쪽. 모집 중인 방이 먼저 오므로, 다 찬 방까지 받았으면 모집 중인 방은 더 없다. */
+enum class MoreRooms {
+    /** 다 받았다. */
+    None,
+    /** 모집 중인 방이 더 있을 수 있다(그 뒤에 다 찬 방도). */
+    Recruiting,
+    /** 다 찬 방만 남았다. */
+    FullOnly,
+}
+
+private val NO_MORE_ROOMS: StateFlow<MoreRooms> = MutableStateFlow(MoreRooms.None)
+
 /**
  * 소분 구매 저장소. 메서드는 서버 SplitRoomController 와 1:1 이고, 소액 장바구니만 앱 메모리에 둔다.
  * 수량은 "상품 id → 낱개 수(1개부터)"로 주고받고, 고르지 않은 상품은 넣지 않는다.
  */
 interface GroupBuyRepository {
-    /** 마지막으로 받은 방 목록(서버가 준 순서). 아직 받지 못했으면 null. */
+    /**
+     * 지금까지 받은 방 목록([SPLIT_ROOM_ORDER] 순서). 아직 받지 못했으면 null.
+     * 내 방(방장이거나 참여한 방)은 모두 있고, 그 밖의 방은 [SPLIT_ROOM_PAGE_SIZE] 건씩 받는다([moreRooms]).
+     */
     val rooms: StateFlow<List<SplitRoom>?>
+
+    /** 첫 묶음부터 지금까지 받아 둔 만큼 다시 받는다. 이어 받은 묶음을 버리지 않는다. */
     suspend fun refreshRooms(): Result<Unit>
+
+    /** [rooms] 뒤에 더 받을 방이 있는지. */
+    val moreRooms: StateFlow<MoreRooms> get() = NO_MORE_ROOMS
+
+    /** 다음 묶음을 받아 [rooms] 에 붙인다. 더 없으면 아무것도 하지 않는다. */
+    suspend fun loadMoreRooms(): Result<Unit> = Result.success(Unit)
     /** 방 하나를 다시 받아 [rooms] 에도 반영한다. */
     suspend fun room(roomId: Long): Result<SplitRoom>
 

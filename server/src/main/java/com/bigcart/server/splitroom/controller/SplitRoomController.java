@@ -3,6 +3,7 @@ package com.bigcart.server.splitroom.controller;
 import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.LoginUser;
 import com.bigcart.server.order.dto.CreateOrderResponseDto;
+import com.bigcart.server.splitroom.domain.SplitRoomStatus;
 import com.bigcart.server.splitroom.dto.ChangeSplitItemsRequestDto;
 import com.bigcart.server.splitroom.dto.CreateSplitRoomRequestDto;
 import com.bigcart.server.splitroom.dto.JoinSplitRoomRequestDto;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -44,10 +46,15 @@ public class SplitRoomController {
     }
 
     @Operation(summary = "방 목록",
-            description = "모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 뺀다")
+            description = "모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 뺀다. "
+                    + "첫 응답은 내 방(방장이거나 참여한 방) 전부와 그 밖의 방 size 건(기본 50, 최대 100)이다. "
+                    + "앞에서 받은 마지막 방(내 방 제외)의 status 와 id 를 afterStatus·afterId 로 보내면 그 뒤의 방만 준다")
     @GetMapping
-    public List<SplitRoomDto> getRooms(@LoginUser AuthUser user) {
-        return splitRoomService.getRooms(user);
+    public List<SplitRoomDto> getRooms(@LoginUser AuthUser user,
+                                       @RequestParam(required = false) Integer size,
+                                       @RequestParam(required = false) SplitRoomStatus afterStatus,
+                                       @RequestParam(required = false) Long afterId) {
+        return splitRoomService.getRooms(user, size, afterStatus, afterId);
     }
 
     @Operation(summary = "방 상세", description = "닫힌 방도 status 와 함께 준다. 없는 방이면 404 NOT_FOUND")

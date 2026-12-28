@@ -138,7 +138,7 @@ ALTER TABLE orders
 | 메서드·경로 | 하는 일 | 요청과 응답 |
 |---|---|---|
 | `GET /api/split-rooms/products` | 나눌 수 있는 상품 전체 | `[{id, name, spec, imageUrl, bundlePrice, bundleCount, unitPrice}]` |
-| `GET /api/split-rooms` | 방 목록. 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 뺀다 | `[방]` |
+| `GET /api/split-rooms` | 방 목록. 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 닫혔거나 배송일이 지난 방은 뺀다. 내 방(방장이거나 참여한 방)은 첫 응답에 모두 주고, 그 밖의 방은 `size` 건(기본 50, 최대 100, 1 미만은 400)씩 준다. 다음 묶음은 앞에서 받은 마지막 방(내 방 제외)의 `status`·`id` 를 `afterStatus`·`afterId` 로 함께 보낸다(2026-12-28) | `?size&afterStatus&afterId` → `[방]` |
 | `GET /api/split-rooms/{roomId}` | 방 상세. 닫힌 방도 `status` 와 함께 준다 | `방` |
 | `POST /api/split-rooms` | 방 만들기 | `{title, storeId, productIds: [1~5개]}` → `방` |
 | `DELETE /api/split-rooms/{roomId}` | 방 삭제. 방장의 주문이 있으면 함께 환불한다 | 204 |
@@ -244,6 +244,7 @@ ALTER TABLE orders
 - 방 만들기에서 상품을 5개까지 더하고, 잘못 고른 것은 뺀다.
 - 방 목록과 상세는 상품마다 모인 수량을 보여 준다. 상품이 여러 개인 방에서는 사지 않을 상품을 0개로 둔다. 모두 0개면 담을 수 없다.
 - 상품이 하나인 방의 화면은 전과 같다.
+- 방 목록은 내 방 전부와 그 밖의 방 50건을 먼저 받고, 목록을 끝까지 내리면 다음 50건을 이어 붙인다(2026-12-28). 10초마다 또는 `SPLIT_ROOM_CHANGED` 신호로 다시 받을 때는 이어 받은 만큼을 처음부터 다시 읽어서, 내려가서 보던 방이 사라지지 않는다. 필터 칩의 개수는 지금까지 받은 수이고 더 있으면 `+` 를 붙인다.
 
 **쇼퍼 앱** (`SplitRooms.kt`, `RemoteSplitDeliveryRepository`, `ShopperOrderScreen.kt`)
 

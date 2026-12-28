@@ -220,7 +220,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
 | 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 | F10, F12, F13 |
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`(선택 `expectedAmount`, `clientOrderKey`), `GET /api/orders`(`size` 기본 50·최대 100, `beforeId`), `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
-| 소분 구매 | `GET /api/split-rooms/products`, `GET·POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
+| 소분 구매 | `GET /api/split-rooms/products`, `GET /api/split-rooms`(`size` 기본 50·최대 100, `afterStatus`·`afterId`. 내 방은 첫 응답에 모두, 그 밖의 방만 나눠 준다), `POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`, `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (본인 알림만) | 로그인 | F17 |
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` | 고객 | — |
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 | F06 |

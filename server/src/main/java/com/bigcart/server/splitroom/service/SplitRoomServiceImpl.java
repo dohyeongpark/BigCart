@@ -40,6 +40,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -89,13 +90,35 @@ public class SplitRoomServiceImpl implements SplitRoomService {
     /** 방과 상품을 따로 읽는 조회는 같은 시점으로 읽는다. 시점이 다르면 참여 인원과 모인 수량이 어긋난다. */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<SplitRoomDto> getRooms(AuthUser user) {
+    public List<SplitRoomDto> getRooms(AuthUser user, Integer size, SplitRoomStatus afterStatus, Long afterId) {
         user.requireRole(Role.CUSTOMER);
+        if (size != null && size < 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "size 는 1 이상이어야 해요.");
+        }
+        if ((afterStatus == null) != (afterId == null) || afterStatus == SplitRoomStatus.CANCELED) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "afterStatus(OPEN·FULL)와 afterId 는 함께 보내야 해요.");
+        }
+        int limit = size == null ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<SplitRoomViewRowDto> rooms = new ArrayList<>();
+        // 내 방은 나누지 않는다. 다른 방이 많아 첫 묶음 밖으로 밀리면 앱의 "내 방"과 방 상세에서 사라진다.
+        if (afterId == null) {
+            rooms.addAll(mapper.selectMyRooms(user.id(), now));
+        }
+        rooms.addAll(mapper.selectOtherRooms(user.id(), now, afterStatus == SplitRoomStatus.FULL, afterId, limit));
+        rooms.sort(LIST_ORDER);
         int deliveryFee = placer.loadSettings().appliedDeliveryFee();
-        return withProducts(user, mapper.selectRooms(user.id(), LocalDateTime.now(clock))).stream()
+        return withProducts(user, rooms).stream()
                 .map(room -> SplitRoomDto.of(room, user.id(), deliveryFee))
                 .toList();
     }
+
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 100;
+    /** 방 목록 순서: 모집 중인 방이 위, 다 찬 방이 아래, 각각 최신순. 매퍼의 ORDER BY 와 같다. */
+    private static final Comparator<SplitRoomViewRowDto> LIST_ORDER = Comparator
+            .comparing((SplitRoomViewRowDto room) -> room.getStatus() == SplitRoomStatus.FULL)
+            .thenComparing(Comparator.comparingLong(SplitRoomViewRowDto::getId).reversed());
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

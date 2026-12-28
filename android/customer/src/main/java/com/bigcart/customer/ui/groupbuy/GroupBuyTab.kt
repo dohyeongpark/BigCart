@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.ScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +77,7 @@ import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.fake.FakeGroupBuyData
 import com.bigcart.customer.data.groupbuy.GroupBuyRepository
 import com.bigcart.customer.data.groupbuy.MAX_SPLIT_PRODUCTS
+import com.bigcart.customer.data.groupbuy.MoreRooms
 import com.bigcart.customer.data.groupbuy.SplitProduct
 import com.bigcart.customer.data.groupbuy.SplitQuote
 import com.bigcart.customer.data.groupbuy.SplitRoom
@@ -90,6 +95,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -161,6 +167,13 @@ fun kotlin.collections.List<SplitRoom>.filteredBy(filter: RoomFilter, now: Local
     RoomFilter.Recruiting -> filter { it.isRecruiting(now) }
 }
 
+/** [filter] 로 걸러 본 목록 뒤에 아직 받지 않은 방이 있을 수 있는지. 내 방은 첫 묶음에 모두 온다. */
+fun MoreRooms.hasMoreFor(filter: RoomFilter): Boolean = when (filter) {
+    RoomFilter.All -> this != MoreRooms.None
+    RoomFilter.Mine -> false
+    RoomFilter.Recruiting -> this == MoreRooms.Recruiting
+}
+
 /** 방 만들기 입력값. */
 data class CreateForm(
     val title: String = "",
@@ -186,6 +199,10 @@ data class GroupBuyUiState(
     val storesError: String? = null,
     /** 방 목록을 한 번도 받지 못했을 때의 이유. */
     val roomsError: String? = null,
+    /** 방 목록 끝에서 다음 묶음을 받는 중. */
+    val loadingMoreRooms: Boolean = false,
+    /** 다음 묶음을 못 받았다. [방 더 보기]로 다시 시도한다. */
+    val moreRoomsFailed: Boolean = false,
     /** 나눌 수 있는 상품 전체(서버가 고른 것). */
     val products: kotlin.collections.List<SplitProduct> = emptyList(),
     val productsLoading: Boolean = false,
@@ -217,6 +234,8 @@ class GroupBuyViewModel @Inject constructor(
     val state = _state.asStateFlow()
     /** null 이면 아직 받지 못했다. */
     val rooms = repo.rooms
+    /** 방 목록 뒤에 더 받을 방이 있는지. */
+    val moreRooms = repo.moreRooms
     /** 오른쪽 위 장바구니 배지. 홈·카테고리·마이 탭과 같은 장바구니 저장소를 봐서 어느 탭에서나 숫자가 같다. */
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -242,6 +261,16 @@ class GroupBuyViewModel @Inject constructor(
     /** 방 목록을 다시 받게 요청한다. 이미 보여 준 목록이 있으면 실패해도 그대로 둔다. */
     fun refreshRooms() {
         roomsRequests.trySend(Unit)
+    }
+
+    /** 방 목록 끝에 닿았을 때 다음 묶음을 받아 붙인다. 받는 중이면 다시 부르지 않는다. */
+    fun loadMoreRooms() {
+        if (_state.value.loadingMoreRooms) return
+        _state.update { it.copy(loadingMoreRooms = true, moreRoomsFailed = false) }
+        viewModelScope.launch {
+            val failed = repo.loadMoreRooms().isFailure
+            _state.update { it.copy(loadingMoreRooms = false, moreRoomsFailed = failed) }
+        }
     }
 
     /** 오류 화면의 [다시 시도]. 누른 것이 보이게 불러오는 중으로 바꾼다. 저절로 다시 받을 때는 오류 화면이 깜빡이지 않게 그대로 둔다. */
@@ -580,6 +609,7 @@ fun GroupBuyTab(
     val s by vm.state.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     val rooms by vm.rooms.collectAsStateWithLifecycle()
+    val moreRooms by vm.moreRooms.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshRooms() } // 탭을 다시 열거나 앱으로 돌아오면 다시 받는다.
     // 화면이 보이는 동안만 다른 폰에서 바뀐 방을 따라간다. 다른 탭·백그라운드로 가면 멈추고 돌아오면 다시 시작한다.
@@ -626,6 +656,7 @@ fun GroupBuyTab(
             onPickProduct = vm::pickProduct,
             onRemoveProduct = vm::removeProduct,
             onRetryRooms = vm::retryRooms,
+            onLoadMoreRooms = vm::loadMoreRooms,
             onCreateRoom = { vm.create(onSmallCart) },
             onCreateQuantity = vm::setCreateQuantity,
             onShowList = vm::showList,
@@ -639,6 +670,7 @@ fun GroupBuyTab(
             onCart = onCart,
         ),
         cartCount = cartCount,
+        moreRooms = moreRooms,
     )
 }
 
@@ -658,6 +690,7 @@ data class GroupBuyActions(
     val onPickProduct: (SplitProduct) -> Unit = {},
     val onRemoveProduct: (SplitProduct) -> Unit = {},
     val onRetryRooms: () -> Unit = {},
+    val onLoadMoreRooms: () -> Unit = {},
     val onCreateRoom: () -> Unit = {},
     val onCreateQuantity: (productId: Long, quantity: Int) -> Unit = { _, _ -> },
     val onShowList: () -> Unit = {},
@@ -672,7 +705,14 @@ data class GroupBuyActions(
 )
 
 @Composable
-fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>?, a: GroupBuyActions, cartCount: Int = 0) {
+fun GroupBuyContent(
+    s: GroupBuyUiState,
+    rooms: List<SplitRoom>?,
+    a: GroupBuyActions,
+    cartCount: Int = 0,
+    /** 방 목록 뒤에 더 받을 방이 있는지. */
+    moreRooms: MoreRooms = MoreRooms.None,
+) {
     val page = s.page
     val title = when (page) {
         GroupBuyPage.List -> "소분 구매"
@@ -705,12 +745,14 @@ fun GroupBuyContent(s: GroupBuyUiState, rooms: List<SplitRoom>?, a: GroupBuyActi
         Column(Modifier.fillMaxSize().padding(bottom = if (hasActions) navInset else 0.dp)) {
             DetailTopAppBar(title, a.onBack, actions = { CartIconButton(cartCount, a.onCart) }, titleColor = BcColor.Navy)
             if (page == GroupBuyPage.Pick) PickProducts(s, a, Modifier.weight(1f))
-            else Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp).padding(bottom = listEnd),
+            // 방 목록이 끝까지 내려갔는지 보려고 스크롤 상태를 꺼내 둔다.
+            val scroll = if (page == GroupBuyPage.Pick) null else rememberScrollState()
+            if (scroll != null) Column(
+                Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp).padding(bottom = listEnd),
                 verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
             ) {
                 when (page) {
-                    GroupBuyPage.List -> RoomList(rooms, s.filter, s.roomsError, a)
+                    GroupBuyPage.List -> RoomList(rooms, s, moreRooms, scroll, a)
                     GroupBuyPage.StoreSelect -> StoreSelect(s.stores, s.storesError, a)
                     GroupBuyPage.Create -> CreateForm(s.form, a)
                     GroupBuyPage.Pick -> Unit
@@ -784,7 +826,9 @@ private fun SplitRoom.pickedText(quantities: Map<Long, Int>) =
 // ---------------- 방 목록 ----------------
 
 @Composable
-private fun ColumnScope.RoomList(rooms: List<SplitRoom>?, filter: RoomFilter, error: String?, a: GroupBuyActions) {
+private fun ColumnScope.RoomList(rooms: List<SplitRoom>?, s: GroupBuyUiState, moreRooms: MoreRooms, scroll: ScrollState, a: GroupBuyActions) {
+    val filter = s.filter
+    val error = s.roomsError
     SplitHeadline("필요한 만큼 나눠 사요", "묶음 상품에서 필요한 개수만 골라요.")
     if (rooms == null) {
         if (error != null) ErrorBox(error, a.onRetryRooms) else LoadingBox()
@@ -796,11 +840,14 @@ private fun ColumnScope.RoomList(rooms: List<SplitRoom>?, filter: RoomFilter, er
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
         RoomFilter.entries.forEach { f ->
-            BcChip("${f.label} ${rooms.filteredBy(f).size}", selected = f == filter, onClick = { a.onFilter(f) })
+            // 아직 다 받지 않았으면 지금까지 받은 수에 + 를 붙인다.
+            val more = if (moreRooms.hasMoreFor(f)) "+" else ""
+            BcChip("${f.label} ${rooms.filteredBy(f).size}$more", selected = f == filter, onClick = { a.onFilter(f) })
         }
     }
     val shown = rooms.filteredBy(filter)
-    if (shown.isEmpty()) {
+    val hasMore = moreRooms.hasMoreFor(filter)
+    if (shown.isEmpty() && !hasMore) {
         when (filter) {
             RoomFilter.Mine -> ContentState(BcIcons.box, "내가 속한 방이 없어요", "방에 참여하거나 ＋ 버튼으로 방을 만들어 보세요")
             else -> ContentState(BcIcons.box, "모집 중인 방이 없어요", "＋ 버튼으로 방을 만들어 보세요")
@@ -808,8 +855,29 @@ private fun ColumnScope.RoomList(rooms: List<SplitRoom>?, filter: RoomFilter, er
         return
     }
     shown.forEach { r -> RoomCard(r) { a.onRoom(r.id) } }
+    if (hasMore) MoreRoomsRow(s, scroll, a.onLoadMoreRooms)
     // 오른쪽 아래 ＋ 버튼에 가리지 않게 여백.
     VSpace(BcSpace.lg * 4)
+}
+
+/**
+ * 방 목록 맨 아래 줄. 목록을 끝까지 내리면 다음 묶음을 받고, 묶음이 붙은 뒤에도 끝이 보이면 또 받는다.
+ * 못 받았으면 [방 더 보기]로 다시 시도한다.
+ */
+@Composable
+private fun MoreRoomsRow(s: GroupBuyUiState, scroll: ScrollState, onLoadMore: () -> Unit) {
+    if (s.moreRoomsFailed) {
+        BcButton("방 더 보기", onLoadMore, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+        return
+    }
+    LaunchedEffect(scroll, s.loadingMoreRooms) {
+        if (s.loadingMoreRooms) return@LaunchedEffect
+        // 방금 붙은 묶음이 화면에 놓여 끝 위치가 바뀐 뒤에 본다.
+        withFrameNanos { }
+        snapshotFlow { !scroll.canScrollForward }.first { it }
+        onLoadMore()
+    }
+    Box(Modifier.fillMaxWidth().padding(BcSpace.md.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 /** 방 목록의 카드. 오른쪽 위에 모집 상태, 내가 속한 방이면 제목 위에 [방장]·[참여 중] 표시. */
@@ -1117,6 +1185,18 @@ private fun RoomListErrorPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiSt
 @Preview(showBackground = true, heightDp = 800, name = "방 목록 · 비어 있음")
 @Composable
 private fun RoomListEmptyPreview() = BigCartTheme { GroupBuyContent(GroupBuyUiState(), emptyList(), GroupBuyActions()) }
+
+@Preview(showBackground = true, heightDp = 800, name = "방 목록 · 다음 묶음 받는 중")
+@Composable
+private fun RoomListMorePreview() = BigCartTheme {
+    GroupBuyContent(GroupBuyUiState(loadingMoreRooms = true), previewRooms, GroupBuyActions(), moreRooms = MoreRooms.Recruiting)
+}
+
+@Preview(showBackground = true, heightDp = 800, name = "방 목록 · 다음 묶음 실패")
+@Composable
+private fun RoomListMoreFailedPreview() = BigCartTheme {
+    GroupBuyContent(GroupBuyUiState(moreRoomsFailed = true), previewRooms, GroupBuyActions(), moreRooms = MoreRooms.FullOnly)
+}
 
 @Preview(showBackground = true, heightDp = 800, name = "02 매장 선택")
 @Composable
