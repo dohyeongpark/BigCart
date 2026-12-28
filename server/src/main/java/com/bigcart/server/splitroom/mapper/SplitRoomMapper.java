@@ -25,7 +25,7 @@ public interface SplitRoomMapper {
      *
      * 부르는 트랜잭션은 READ_COMMITTED 로 연다. MySQL 기본값(REPEATABLE READ)은 트랜잭션의 첫 조회 시점을
      * 계속 보여 준다. 쇼퍼 쪽은 방 번호를 알려고 주문을 먼저 읽으므로, 기본값이면 잠금을 기다리는 동안 바뀐 품목을
-     * 못 보고 환불액이 틀린다. 고객 쪽도 앞에 조회가 생겼을 때 수량을 넘겨 받지 않게 같이 맞춘다.
+     * 못 보고 환불액이 틀린다. 고객 쪽도 수량 수정·나가기·삭제가 자격을 확인하려고 방을 먼저 읽는다.
      */
     SplitRoomRowDto lockRoom(@Param("roomId") long roomId);
 

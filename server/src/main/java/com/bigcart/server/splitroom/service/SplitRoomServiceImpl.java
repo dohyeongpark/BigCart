@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -161,10 +162,8 @@ public class SplitRoomServiceImpl implements SplitRoomService {
     @Override
     public void deleteRoom(AuthUser user, long roomId) {
         user.requireRole(Role.CUSTOMER);
-        SplitRoomViewRowDto room = lockRoom(user, roomId);
-        if (room.getHostId() != user.id()) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "방장만 방을 지울 수 있어요.");
-        }
+        // 모집 중인지와 다른 참여자가 있는지는 잠근 뒤의 값으로만 본다
+        SplitRoomViewRowDto room = lockRoomIfAllowed(user, roomId, r -> requireHost(user, r));
         requireRecruiting(room);
         if (room.hasOtherMembers()) {
             throw new BusinessException(ErrorCode.SPLIT_ROOM_HAS_MEMBERS);
@@ -199,9 +198,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
     @Override
     public SplitRoomDto changeItems(AuthUser user, long roomId, List<SplitItemRequestDto> items) {
         user.requireRole(Role.CUSTOMER);
-        SplitRoomViewRowDto room = lockRoom(user, roomId);
-        requireRecruiting(room);
-        requireJoined(room);
+        SplitRoomViewRowDto room = lockRoomIfAllowed(user, roomId, this::requireRecruitingMember);
         List<OrderLine> lines = orderLines(room, items);
         long orderId = room.getMyOrderId();
         if (mapper.updateOrderPrice(orderId, repriced(room, lines)) == 0) {
@@ -221,9 +218,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
     @Override
     public void leave(AuthUser user, long roomId) {
         user.requireRole(Role.CUSTOMER);
-        SplitRoomViewRowDto room = lockRoom(user, roomId);
-        requireRecruiting(room);
-        requireJoined(room);
+        SplitRoomViewRowDto room = lockRoomIfAllowed(user, roomId, this::requireRecruitingMember);
         if (room.getHostId() == user.id()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "방장은 참여를 취소할 수 없어요. 다른 참여자가 없으면 방을 삭제해 주세요.");
         }
@@ -273,6 +268,22 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         return loadRoom(user, roomId);
     }
 
+    /**
+     * 방장이나 참여자만 하는 동작이 쓴다. 자격을 잠그지 않고 먼저 확인하고, 통과했을 때만 방을 잠근 뒤 같은 확인을 다시 한다.
+     * 자격이 없는 고객이 요청을 되풀이해 남의 방을 잠가 두면 그 방의 참여와 쇼퍼 동작이 기다린다.
+     * 참여(join)는 누구나 할 수 있고 남은 수량을 세려면 먼저 잠가야 해서 쓰지 않는다.
+     */
+    private SplitRoomViewRowDto lockRoomIfAllowed(AuthUser user, long roomId, Consumer<SplitRoomViewRowDto> allowed) {
+        SplitRoomViewRowDto unlocked = mapper.selectRoom(roomId, user.id());
+        if (unlocked == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "방을 찾을 수 없어요.");
+        }
+        allowed.accept(unlocked);
+        SplitRoomViewRowDto room = lockRoom(user, roomId);
+        allowed.accept(room);
+        return room;
+    }
+
     private SplitRoomViewRowDto loadRoom(AuthUser user, long roomId) {
         SplitRoomViewRowDto room = mapper.selectRoom(roomId, user.id());
         if (room == null) {
@@ -302,6 +313,18 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (!room.isJoined()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "참여하지 않은 방이에요.");
         }
+    }
+
+    private static void requireHost(AuthUser user, SplitRoomRowDto room) {
+        if (room.getHostId() != user.id()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "방장만 방을 지울 수 있어요.");
+        }
+    }
+
+    /** 모집이 끝난 방은 참여하지 않은 고객에게도 SPLIT_ROOM_CLOSED 다. 모집이 끝난 방은 다시 열리지 않아 잠그기 전에 봐도 된다. */
+    private void requireRecruitingMember(SplitRoomViewRowDto room) {
+        requireRecruiting(room);
+        requireJoined(room);
     }
 
     // ---- 금액 ----
