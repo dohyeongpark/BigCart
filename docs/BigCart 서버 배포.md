@@ -74,7 +74,7 @@ UPDATE users SET password_hash = '!no-login', token_version = token_version + 1
 
 확인:
 - `https://<DOMAIN>/api/catalog` 에서 JSON 이 나온다(시드를 넣은 뒤).
-- `https://<DOMAIN>/swagger-ui.html`
+- `https://<DOMAIN>/swagger-ui.html` 과 `https://<DOMAIN>/v3/api-docs` 는 404 다. Swagger 는 운영에서 꺼 둔다(`compose.prod.yaml` 의 `SPRINGDOC_API_DOCS_ENABLED`·`SPRINGDOC_SWAGGER_UI_ENABLED` 가 `false`). API 문서는 `local` 프로필로 띄운 로컬 서버에서 본다.
 - 앱의 서버 주소(BASE_URL)를 `https://<DOMAIN>/` 로 바꾸는 건 A 에게 알려 준다.
 
 ## 5. 새 코드 배포 (손으로)
@@ -154,5 +154,5 @@ GitLab 에서 옮겨 올 때(2026-12-24, 한 번):
   ```
 - 처음부터 다시 만들어도 되는 시점(데이터가 시드뿐일 때)에만 `down -v` 후 `up -d --build` 로 초기화한다. 그다음 4장처럼 시드를 다시 넣는다.
 - 프로젝트가 끝나면 VM, 디스크, **고정 IP** 를 모두 삭제한다. 고정 IP 는 남겨 두기만 해도 요금이 나간다.
-- TODO: Swagger 를 시연 후에도 공개로 둘지 정한다(`springdoc.swagger-ui.enabled=false`).
+- Swagger 화면과 OpenAPI 문서는 로그인 없이 열리는 주소라 운영에서 꺼 둔다(2026-12-28). 기본값이 꺼짐이고 `local` 프로필만 켠다. 운영 구성은 환경 변수로 꺼짐을 고정해서 실수로 `local` 프로필을 켜도 열리지 않는다. Swagger 화면의 정적 파일(`/webjars/swagger-ui/…`)은 남아 있지만 API 문서를 읽어 오지 못한다.
 - **디스크**: 루트 디스크가 10GB 라 쉽게 찬다. 2026-12-19 에 꽉 찼을 때 원인은 권한 없는 Google Cloud Ops Agent 가 실패 로그를 syslog(868MB)와 자기 로그(702MB)에 쌓은 것이었다. 에이전트를 끄고 로그를 비워 2.8GB 를 확보했다. 공간을 볼 때는 `df -h /`, `sudo du -xh --max-depth=1 / | sort -rh`, `docker system df` 를 쓴다. `docker volume prune`·`system prune --volumes` 는 운영 DB 와 업로드 파일을 지우므로 쓰지 않는다.

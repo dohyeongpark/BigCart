@@ -46,7 +46,7 @@ docker compose up -d    # MySQL
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-API 문서는 `http://localhost:8080/swagger-ui/index.html` 에서 본다.
+API 문서는 `http://localhost:8080/swagger-ui/index.html` 에서 본다. `local` 프로필로 띄운 서버에서만 열리고, 운영 서버에서는 꺼져 있다.
 
 ### 앱
 

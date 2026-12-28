@@ -11,7 +11,7 @@
 | 소분 구매 규칙 | [BigCart 소분 구매 서버 작업](<BigCart 소분 구매 서버 작업.md>) |
 | AI 장보기 검색·선택 설계 | [A01 RAG 설계](ai/A01_RAG_design.md) |
 | 화면, 시나리오, 측정 결과 | [BigCart 최종 발표 레포트](<BigCart 최종 발표 레포트.md>) |
-| 요청·응답 필드 | 서버의 Swagger (`/swagger-ui/index.html`) |
+| 요청·응답 필드 | 로컬 서버의 Swagger (`/swagger-ui/index.html`, 운영 서버에서는 꺼져 있다) |
 
 ## 1. 프로젝트 개요
 
@@ -207,7 +207,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 ## 9. REST API 명세
 
-모든 API 는 `/api` 아래 JSON 이고, 인증은 `Authorization: Bearer {JWT}` 다. 요청·응답 필드는 Swagger(`/swagger-ui.html`, OpenAPI JSON `/v3/api-docs`)를 본다. 응답은 JSON 으로만 준다. `Accept` 헤더가 JSON 을 받지 않는 요청은 406 이고, 이때도 오류 본문은 JSON 이다.
+모든 API 는 `/api` 아래 JSON 이고, 인증은 `Authorization: Bearer {JWT}` 다. 요청·응답 필드는 로컬 서버의 Swagger(`/swagger-ui.html`, OpenAPI JSON `/v3/api-docs`)를 본다. 운영 서버에서는 두 주소가 꺼져 있다(404). 응답은 JSON 으로만 준다. `Accept` 헤더가 JSON 을 받지 않는 요청은 406 이고, 이때도 오류 본문은 JSON 이다.
 
 로그인 열: `-` 필요 없음, `로그인` 역할 상관없음, `고객`·`쇼퍼` 그 역할만.
 

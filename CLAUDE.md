@@ -8,7 +8,7 @@
 | 볼 것 | 문서 |
 |---|---|
 | 요구사항, API 경로, 오류 코드, 주문 상태, 금액 규칙 | `docs/BigCart 개발 명세서.md` (3장 요구사항, 9장 API·오류 코드) |
-| 요청·응답 필드 | Swagger(`/swagger-ui/index.html`), 서버 `…Dto`, 앱 `core/network/dto` |
+| 요청·응답 필드 | 로컬 서버의 Swagger(`http://localhost:8080/swagger-ui/index.html`, 운영 서버에서는 꺼져 있다), 서버 `…Dto`, 앱 `core/network/dto` |
 | 서버 구조·설정·테스트 | `docs/BigCart 서버 구조.md` |
 | 테이블·ERD·시연 계정 | `docs/BigCart DB 설계.md` (컬럼은 `server/src/main/resources/db/01_schema.sql`) |
 | 앱 파일 위치 | `docs/code-overview.md` |
@@ -133,11 +133,11 @@ Java 21 · Spring Boot 4.2 · MyBatis(XML 매퍼) · MySQL 8.4. 패키지는 `co
 - 빌드: `./gradlew assembleDebug` (Gradle JDK = Android Studio 내장 JBR, Android SDK 36)
 - 화면 PNG: `./gradlew :customer:recordPaparazziDebug :shopper:recordPaparazziDebug :ai:recordPaparazziDebug` (테스트는 각 모듈 `src/test` 의 `*ScreenshotTest`)
 - 단위 테스트: `./gradlew testDebugUnitTest`, A01 하네스만: `./gradlew :ai:testDebugUnitTest`
-- 서버 주소: 기본 `https://34-47-114-151.sslip.io/`(B 배포 서버, Swagger `/swagger-ui/index.html`). 로컬 서버는 `android/local.properties` 의 `bigcart.baseUrl=http://10.0.2.2:8080/`
+- 서버 주소: 기본 `https://34-47-114-151.sslip.io/`(B 배포 서버. Swagger 는 운영에서 꺼져 있어 로컬 서버에서 본다). 로컬 서버는 `android/local.properties` 의 `bigcart.baseUrl=http://10.0.2.2:8080/`
 - `android/local.properties` 의 선택 키: `kakao.restApiKey`(매장 선택 지도, 없으면 약도), `bigcart.onDeviceModel`(기본 `gemma-4-E2B-it.litertlm`), `bigcart.onDeviceBackend`(기본 `gpu`). `app/google-services.json` 이 있을 때만 FCM 플러그인을 적용한다.
 - 가짜 로그인(Fake 저장소로 바꿨을 때만): 아무 이메일 → 고객 홈, `shopper*` → 쇼퍼 홈, `pending*` → 승인 대기
 
 **서버 (`server/` 에서)**
 
-- 실행: `cp .env.example .env` → `docker compose up -d`(MySQL) → `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`. `local` 프로필에서는 토큰 없이 `X-User-Id`·`X-User-Role` 헤더로 로그인 사용자를 정할 수 있다.
+- 실행: `cp .env.example .env` → `docker compose up -d`(MySQL) → `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`. `local` 프로필에서는 토큰 없이 `X-User-Id`·`X-User-Role` 헤더로 로그인 사용자를 정할 수 있고, Swagger(`/swagger-ui/index.html`)도 이 프로필에서만 열린다.
 - 테스트: `./mvnw test` (Docker 필요)

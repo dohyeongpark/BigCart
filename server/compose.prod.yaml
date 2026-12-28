@@ -58,11 +58,14 @@ services:
       # 관리자 웹 계정. 둘 다 넣으면 서버가 뜰 때 만든다(이미 있는 계정은 비밀번호도 그대로 둔다). 비밀번호는 8자 이상.
       BIGCART_ADMIN_EMAIL: ${BIGCART_ADMIN_EMAIL:-}
       BIGCART_ADMIN_PASSWORD: ${BIGCART_ADMIN_PASSWORD:-}
-      # 로컬 전용 설정 두 가지를 운영에서는 항상 끈다: 개발용 헤더(토큰 없이 X-User-Id 만으로 로그인), 인증번호를 로그에 남기기.
+      # 로컬 전용 설정을 운영에서는 항상 끈다: 개발용 헤더(토큰 없이 X-User-Id 만으로 로그인), 인증번호를 로그에 남기기,
+      # Swagger 화면과 OpenAPI 문서(로그인 없이 API 전체가 보인다).
       # 환경 변수가 application-local.properties 보다 우선이라, 실수로 local 프로필을 켜도 꺼진 채로 뜬다.
       BIGCART_AUTH_DEV_HEADER_ENABLED: "false"
       BIGCART_AUTH_LOG_VERIFICATION_CODE: "false"
-      # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(Swagger 서버 주소 등).
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+      # Caddy 뒤에 있으므로 X-Forwarded-* 를 믿고 https 주소를 만든다(관리자 웹의 리다이렉트 주소, 로그인 시도 제한이 보는 접속 주소).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       TZ: Asia/Seoul
     volumes:

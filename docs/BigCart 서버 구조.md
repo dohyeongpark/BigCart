@@ -1,7 +1,7 @@
 # BigCart 서버 구조
 
 > 기준: 2026-12-24 `master` 최종 코드.
-> 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, 요구사항과 오류 코드는 `docs/BigCart 개발 명세서.md`, 앱 구조는 `docs/code-overview.md` 를 본다. API 요청·응답 필드는 Swagger 에서 본다.
+> 배포 절차는 `docs/BigCart 서버 배포.md`, 테이블·컬럼·시드는 `docs/BigCart DB 설계.md`, 요구사항과 오류 코드는 `docs/BigCart 개발 명세서.md`, 앱 구조는 `docs/code-overview.md` 를 본다. API 요청·응답 필드는 로컬 서버의 Swagger 에서 본다(운영 서버에서는 꺼져 있다).
 
 ## 목차
 
@@ -77,6 +77,7 @@ server/
 | `bigcart.jwt.secret` | 환경 변수 `BIGCART_JWT_SECRET` | 32바이트 이상. 비면 실행할 때마다 임의 키를 만든다(로컬·테스트) |
 | `bigcart.jwt.expiration` | `P7D` | 토큰 유효 기간 7일. 재발급 API 는 없다. 비밀번호를 재설정하면 그전 토큰은 만료 전에도 무효다(5.1) |
 | `bigcart.auth.dev-header-enabled` | `false` (`local` 프로필과 통합 테스트는 `true`) | 토큰 없이 `X-User-Id`·`X-User-Role` 헤더로 로그인 사용자를 정한다. 켜져 있으면 서버가 뜰 때 경고 로그를 남긴다. 운영 구성(`compose.prod.yaml`)은 `false` 로 고정한다 |
+| `springdoc.api-docs.enabled` / `springdoc.swagger-ui.enabled` | `false` (`local` 프로필은 `true`) | Swagger 화면(`/swagger-ui.html`)과 OpenAPI 문서(`/v3/api-docs`)를 열지. 둘 다 로그인 없이 열리므로 꺼 두고, 꺼지면 404 다. 운영 구성은 환경 변수 `SPRINGDOC_API_DOCS_ENABLED`·`SPRINGDOC_SWAGGER_UI_ENABLED` 를 `false` 로 고정한다 |
 | `bigcart.auth.log-verification-code` | `false` (`local` 프로필은 `true`) | 메일 계정이 없을 때 인증번호를 서버 로그에 남길지. 운영 구성은 `false` 로 고정한다 |
 | `bigcart.admin.email` / `password` | 환경 변수 `BIGCART_ADMIN_EMAIL` / `BIGCART_ADMIN_PASSWORD` | 둘 다 있으면 서버가 뜰 때 그 이메일의 관리자 계정을 만든다. 이미 있는 계정은 그대로 둔다(10장) |
 | `bigcart.upload-dir` | `uploads` (운영 `/app/uploads` 볼륨) | 업로드 파일 폴더 |
@@ -531,7 +532,7 @@ master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너�
 
 - GCP VM 한 대, 도메인은 `{외부 IP}.sslip.io`. 비밀 값은 VM 의 `/srv/bigcart/.env` 에만 둔다.
 - 서버 컨테이너 메모리 한도 1GB, 힙은 그 75%.
-- Caddy 뒤에 있으므로 `SERVER_FORWARD_HEADERS_STRATEGY=framework` 로 `X-Forwarded-*` 를 믿는다(Swagger 서버 주소가 https 로 나온다). 로그인 시도 제한이 보는 접속 주소도 이 값이다. Caddy 는 클라이언트가 보낸 `X-Forwarded-For` 를 버리고 실제 접속 주소를 넣으므로 밖에서 속일 수 없다. 서버의 8080 포트는 밖으로 열지 않는다.
+- Caddy 뒤에 있으므로 `SERVER_FORWARD_HEADERS_STRATEGY=framework` 로 `X-Forwarded-*` 를 믿는다. 로그인 시도 제한이 보는 접속 주소가 이 값이다. Caddy 는 클라이언트가 보낸 `X-Forwarded-For` 를 버리고 실제 접속 주소를 넣으므로 밖에서 속일 수 없다. 서버의 8080 포트는 밖으로 열지 않는다.
 - 이미지 빌드에서는 테스트를 돌리지 않는다. 테스트는 GitHub Actions 의 `test-server` 작업이 돌리고, 통과해야 배포한다.
 - 자세한 절차는 `docs/BigCart 서버 배포.md`.
 
@@ -539,7 +540,7 @@ master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너�
 
 ## 16. API 목록
 
-Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 Swagger 를 본다.
+Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 Swagger 를 본다. `local` 프로필로 띄운 로컬 서버에서만 열리고, 운영 서버에서는 꺼져 있어 404 다.
 
 앱 API 66개와 관리자 웹 8개의 경로, 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장의 표에 있다.
 
