@@ -16,6 +16,8 @@ enum class ApiErrorCode(val message: String) {
     FORBIDDEN("권한이 없어요."),
     NOT_FOUND("찾을 수 없어요."),
     INTERNAL_ERROR("잠시 후 다시 시도해 주세요."),
+    // 서버가 지금 일을 더 받지 못할 때(503). 사진 올리기가 몰리면 온다. 잠시 뒤 다시 하면 된다.
+    SERVER_BUSY("지금 요청이 많아요. 잠시 후 다시 시도해 주세요."),
     // 회원
     EMAIL_DUPLICATED("이미 가입된 이메일이에요."),
     NICKNAME_DUPLICATED("이미 쓰고 있는 닉네임이에요."),

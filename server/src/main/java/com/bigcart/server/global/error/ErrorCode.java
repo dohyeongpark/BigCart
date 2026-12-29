@@ -14,6 +14,8 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없어요."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없어요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
+    /** 서버가 지금 일을 더 받지 못한다(사진을 여는 자리가 없음). 요청은 잘못이 없고 잠시 뒤 다시 보내면 된다. */
+    SERVER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "지금 요청이 많아요. 잠시 후 다시 시도해 주세요."),
 
     // 회원
     EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일이에요."),

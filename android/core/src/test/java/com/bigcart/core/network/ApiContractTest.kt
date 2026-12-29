@@ -72,10 +72,19 @@ class ApiContractTest {
         assertEquals(ApiErrorCode.TOO_MANY_REQUESTS, parseApiError(429, null).code)
     }
 
+    // 사진 올리기가 몰려 서버가 사진을 열 자리가 없을 때(503). 10분을 기다리라는 429 문구와 달라야 한다.
+    @Test fun `server busy maps to its own code and message`() {
+        val busy = parseApiError(503, """{"code":"SERVER_BUSY","message":"지금 요청이 많아요. 잠시 후 다시 시도해 주세요."}""")
+        assertEquals(ApiErrorCode.SERVER_BUSY, busy.code)
+        assertEquals("지금 요청이 많아요. 잠시 후 다시 시도해 주세요.", busy.message)
+        // 본문이 없는 503(서버 앞단이 준 것)은 전처럼 일반 서버 오류로 본다.
+        assertEquals(ApiErrorCode.INTERNAL_ERROR, parseApiError(503, null).code)
+    }
+
     @Test fun `every server ErrorCode name exists in app enum`() {
         // 서버 global.error.ErrorCode 의 이름 목록. 서버에 코드가 늘면 여기와 ApiErrorCode 에 같이 추가한다.
         val server = listOf(
-            "INVALID_INPUT", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "INTERNAL_ERROR",
+            "INVALID_INPUT", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "INTERNAL_ERROR", "SERVER_BUSY",
             "EMAIL_DUPLICATED", "NICKNAME_DUPLICATED", "NICKNAME_NOT_ALLOWED",
             "INVALID_CREDENTIALS", "MEMBER_NOT_FOUND", "MEMBERSHIP_NOT_APPROVED",
             "INVALID_VERIFICATION_CODE", "VERIFICATION_CODE_EXPIRED", "TOO_MANY_REQUESTS",
