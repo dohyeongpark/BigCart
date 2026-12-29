@@ -1,5 +1,7 @@
 package com.bigcart.server.global.error;
 
+import com.bigcart.server.global.web.RequestBodyLimitFilter;
+import com.bigcart.server.global.web.RequestBodyTooLargeException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +73,12 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class
     })
     public ResponseEntity<ErrorResponseDto> handleBadRequest(Exception e) {
+        // 길이를 알리지 않고 온 본문이 상한(RequestBodyLimitFilter)을 넘어 읽다가 끊긴 경우
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RequestBodyTooLargeException) {
+                return invalidInput(RequestBodyLimitFilter.tooLargeMessage());
+            }
+        }
         return invalidInput(ErrorCode.INVALID_INPUT.getMessage());
     }
 

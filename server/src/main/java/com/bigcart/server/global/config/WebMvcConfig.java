@@ -1,11 +1,13 @@
 package com.bigcart.server.global.config;
 
 import com.bigcart.server.global.auth.LoginUserArgumentResolver;
+import com.bigcart.server.global.web.ResponseHeaderInterceptor;
 import java.nio.file.Path;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -23,6 +25,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.loginUserArgumentResolver = loginUserArgumentResolver;
         this.uploadDir = uploadDir;
+    }
+
+    /** 공개 업로드 폴더의 파일은 브라우저가 내용을 보고 형식을 추측해 열지 못하게 한다. */
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new ResponseHeaderInterceptor(ResponseHeaderInterceptor.NO_SNIFF))
+                .addPathPatterns("/uploads/**");
     }
 
     @Override

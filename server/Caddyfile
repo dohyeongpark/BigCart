@@ -2,5 +2,14 @@
 # Caddy 가 Let's Encrypt 인증서를 자동으로 받아 HTTPS 로 서비스한다.
 {$DOMAIN} {
 	encode gzip
-	reverse_proxy app:8080
+	# 요청 본문 전체 상한. 사진 올리기(서버 설정: 파일 10MB, 요청 20MB)가 통과하는 크기로 둔다.
+	# 그보다 작은 상한(사진이 아닌 요청 64KB)은 서버가 건다(RequestBodyLimitFilter).
+	request_body {
+		max_size 20MB
+	}
+	reverse_proxy app:8080 {
+		# 클라이언트가 보낸 Forwarded 헤더는 서버로 넘기지 않는다. 서버는 Caddy 가 실제 값으로 덮어쓰는
+		# X-Forwarded-* 만 믿는다. 지금 서버 설정은 Forwarded 를 읽지 않지만, 설정이 바뀌어도 접속 주소를 속이지 못하게 지운다.
+		header_up -Forwarded
+	}
 }
