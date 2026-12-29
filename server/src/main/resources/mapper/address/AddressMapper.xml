@@ -10,13 +10,11 @@
             <arg column="zonecode" javaType="String"/>
             <arg column="road_address" javaType="String"/>
             <arg column="detail" javaType="String"/>
-            <arg column="recipient_name" javaType="String"/>
-            <arg column="recipient_phone" javaType="String"/>
             <arg column="is_default" javaType="_boolean"/>
         </constructor>
     </resultMap>
 
-    <sql id="columns">id, label, zonecode, road_address, detail, recipient_name, recipient_phone, is_default</sql>
+    <sql id="columns">id, label, zonecode, road_address, detail, is_default</sql>
 
     <select id="lockUser" resultType="long">
         SELECT id FROM users WHERE id = #{userId} FOR UPDATE
@@ -41,9 +39,9 @@
 
     <insert id="insert">
         INSERT INTO user_address
-               (user_id, label, zonecode, road_address, detail, recipient_name, recipient_phone, is_default)
+               (user_id, label, zonecode, road_address, detail, is_default)
         VALUES (#{userId}, #{address.label}, #{address.zonecode}, #{address.roadAddress}, #{address.detail},
-                #{address.recipientName}, #{address.recipientPhone}, #{isDefault})
+                #{isDefault})
     </insert>
 
     <select id="selectLastInsertId" resultType="_long" useCache="false" flushCache="true">
@@ -55,9 +53,7 @@
            SET label = #{address.label},
                zonecode = #{address.zonecode},
                road_address = #{address.roadAddress},
-               detail = #{address.detail},
-               recipient_name = #{address.recipientName},
-               recipient_phone = #{address.recipientPhone}
+               detail = #{address.detail}
          WHERE id = #{id} AND user_id = #{userId}
     </update>
 

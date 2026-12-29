@@ -11,8 +11,6 @@ data class AddressDto(
     val roadAddress: String,
     /** 상세 주소. 없으면 빈 문자열. */
     val detail: String = "",
-    val recipientName: String? = null,
-    val recipientPhone: String? = null,
     val isDefault: Boolean = false,
 )
 
@@ -23,6 +21,4 @@ data class AddressRequest(
     val zonecode: String,
     val roadAddress: String,
     val detail: String? = null,
-    val recipientName: String? = null,
-    val recipientPhone: String? = null,
 )

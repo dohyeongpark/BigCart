@@ -303,7 +303,7 @@ class FakeServerCartRepository @Inject constructor() : ServerCartRepository {
 class FakeAddressRepository @Inject constructor() : AddressRepository {
     private var nextId = 3L
     private var items = listOf(
-        AddressDto(1, "집", "41585", "대구 북구 검단로 97", "101동 302호", "민지", "010-0000-4829", isDefault = true),
+        AddressDto(1, "집", "41585", "대구 북구 검단로 97", "101동 302호", isDefault = true),
         AddressDto(2, "직장", "41068", "대구 동구 첨단로 53", "12층"),
     )
 
@@ -346,7 +346,7 @@ class FakeAddressRepository @Inject constructor() : AddressRepository {
     private fun markDefault(addressId: Long) { items = items.map { it.copy(isDefault = it.id == addressId) } }
     private fun <T> notFound(): Result<T> = Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
     private fun AddressRequest.toDto(id: Long, isDefault: Boolean) =
-        AddressDto(id, label, zonecode, roadAddress, detail.orEmpty(), recipientName, recipientPhone, isDefault)
+        AddressDto(id, label, zonecode, roadAddress, detail.orEmpty(), isDefault)
 }
 
 @Singleton

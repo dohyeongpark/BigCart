@@ -40,7 +40,7 @@ public class AddressController {
 
     @Operation(summary = "배송지 추가",
             description = "회원당 최대 10개, 넘으면 409 ADDRESS_LIMIT_EXCEEDED. 첫 배송지는 기본 배송지가 된다. "
-                    + "detail·recipientName·recipientPhone 은 선택. 고객만, 다른 역할은 403")
+                    + "detail 은 선택. 글자 칸에 줄바꿈·보이지 않는 글자가 있으면 400 INVALID_INPUT. 고객만, 다른 역할은 403")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AddressDto add(@LoginUser AuthUser user, @Valid @RequestBody AddressRequestDto request) {

@@ -63,8 +63,8 @@ class AddressPicker(private val repo: AddressRepository, private val scope: Coro
     fun add(zonecode: String, roadAddress: String, detail: String, label: String) {
         val name = label.trim().take(ADDRESS_LABEL_MAX)
         val zone = zonecode.trim()
-        val road = roadAddress.trim()
-        val rest = detail.trim()
+        val road = roadAddress.trim().take(ADDRESS_ROAD_MAX)
+        val rest = detail.trim().take(ADDRESS_DETAIL_MAX)
         if (_state.value.busy) return
         if (road.isEmpty()) { _state.update { it.copy(editError = "도로명 주소를 입력해 주세요.") }; return }
         if (zone.length != 5 || zone.any { it !in '0'..'9' }) { _state.update { it.copy(editError = ZONECODE_INVALID) }; return }

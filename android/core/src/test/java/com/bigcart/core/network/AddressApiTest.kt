@@ -31,7 +31,7 @@ class AddressApiTest {
         ),
     )
 
-    private val home = """{"id":7,"label":"집","zonecode":"41585","roadAddress":"대구 북구 가상로 1","detail":"","recipientName":null,"recipientPhone":null,"isDefault":true}"""
+    private val home = """{"id":7,"label":"집","zonecode":"41585","roadAddress":"대구 북구 가상로 1","detail":"","isDefault":true}"""
 
     @Test fun `서버 AddressController 의 경로와 본문으로 나가고 응답을 읽는다`() = runTest {
         api.delete(7)

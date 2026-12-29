@@ -210,8 +210,8 @@ class CheckoutViewModel @Inject constructor(
     fun addAddressAndChoose(zonecode: String, roadAddress: String, detail: String, label: String = "") {
         val name = label.trim().take(ADDRESS_LABEL_MAX)
         val zone = zonecode.trim()
-        val road = roadAddress.trim()
-        val rest = detail.trim()
+        val road = roadAddress.trim().take(ADDRESS_ROAD_MAX)
+        val rest = detail.trim().take(ADDRESS_DETAIL_MAX)
         if (road.isEmpty()) { _state.update { it.copy(error = "도로명 주소를 입력해 주세요.") }; return }
         if (zone.length != 5 || zone.any { it !in '0'..'9' }) { _state.update { it.copy(error = ZONECODE_INVALID) }; return }
         if (_state.value.addressBusy) return
@@ -387,6 +387,9 @@ internal const val ZONECODE_INVALID = "우편번호를 검색해서 주소를 �
 internal const val NEW_ADDRESS_LABEL = "새 배송지"
 /** 서버가 받는 배송지 이름 길이. */
 internal const val ADDRESS_LABEL_MAX = 20
+/** 서버가 받는 도로명 주소·상세 주소 길이(서버 AddressRequestDto). 칸에 그보다 길게 쓰지 못하게 한다. */
+internal const val ADDRESS_ROAD_MAX = 150
+internal const val ADDRESS_DETAIL_MAX = 100
 internal const val DELIVERY_TIME_PASSED = "고른 배달 시간을 더는 쓸 수 없어요. 시간을 다시 골라 주세요."
 
 /**
@@ -521,7 +524,7 @@ internal fun CheckoutContent(
     }
 }
 
-/** 연파랑 배송지 카드: "배송지" (+ 기본 배송지), 주소, 받는 사람, [배송지 변경]. */
+/** 연파랑 배송지 카드: "배송지" (+ 기본 배송지), 주소, [배송지 변경]. */
 @Composable
 private fun AddressCard(selected: SavedAddress?, address: String, onChange: () -> Unit) {
     Column(
@@ -535,7 +538,6 @@ private fun AddressCard(selected: SavedAddress?, address: String, onChange: () -
         }
         val shown = selected?.display ?: address
         Text(shown.ifBlank { "배송지를 선택해 주세요" }, style = BcType.body15Regular, color = if (shown.isBlank()) BcColor.Sub else BcColor.Text)
-        selected?.recipient?.let { Text(it, style = BcType.body14Regular, color = BcColor.Sub) }
         BcButton("배송지 변경", onChange, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
     }
 }
@@ -648,15 +650,15 @@ internal fun AddressEditContent(onBack: () -> Unit, error: String?, busy: Boolea
             Text("배달받을 주소를 알려 주세요", style = BcType.title20, color = BcColor.Navy)
             BcFilledField(label, { label = it.take(ADDRESS_LABEL_MAX) }, label = "배송지 이름 (선택)", placeholder = "예: 집, 직장")
             BcFilledField(zonecode, { zonecode = it }, label = "우편번호", trailingText = "검색", trailingColor = BcColor.Primary, onTrailingClick = { searching = true })
-            BcFilledField(road, { road = it }, label = "도로명 주소")
-            BcFilledField(detail, { detail = it }, label = "상세 주소")
+            BcFilledField(road, { road = it.take(ADDRESS_ROAD_MAX) }, label = "도로명 주소")
+            BcFilledField(detail, { detail = it.take(ADDRESS_DETAIL_MAX) }, label = "상세 주소")
             NoticeCard("문 앞 배달로 진행해요", "동·호수 등 기사님이 확인할 수 있는 정보를 적어 주세요.", NoticeTone.Info)
             error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         }
         BottomActionBar { BcButton(if (busy) "저장하는 중" else "이 주소로 주문", { onSubmit(zonecode, road, detail, label) }, Modifier.fillMaxWidth(), enabled = road.isNotBlank() && !busy) }
     }
     if (searching) {
-        PostcodeSearchDialog(onSelected = { zonecode = it.zonecode; road = it.address; searching = false }, onDismiss = { searching = false })
+        PostcodeSearchDialog(onSelected = { zonecode = it.zonecode; road = it.address.take(ADDRESS_ROAD_MAX); searching = false }, onDismiss = { searching = false })
     }
 }
 
@@ -691,7 +693,7 @@ private val previewItems = listOf(
     CartItemEntity(3, 1, "그릭요거트 1kg", 7_980, 1),
     CartItemEntity(4, 1, "우유 2.3L×2", 7_980, 1),
 )
-private val previewAddress = SavedAddress(1, "집", "03925", "서울 마포구 월드컵북로 21", "302호", "민지 · 010-0000-4829", true)
+private val previewAddress = SavedAddress(1, "집", "03925", "서울 마포구 월드컵북로 21", "302호", true)
 private val previewNow = LocalDateTime.of(2026, 12, 19, 10, 0)
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 1000, name = "날짜·시간 선택 전")

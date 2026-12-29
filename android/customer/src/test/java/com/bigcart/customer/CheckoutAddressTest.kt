@@ -36,7 +36,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckoutAddressTest {
     private val dispatcher = StandardTestDispatcher()
-    private val home = AddressDto(1, "집", "41585", "대구 북구 가상로 1", "101호", "민지", "010-0000-0002", isDefault = true)
+    private val home = AddressDto(1, "집", "41585", "대구 북구 가상로 1", "101호", isDefault = true)
     private val work = AddressDto(2, "직장", "41068", "대구 동구 가상로 2")
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
@@ -48,11 +48,10 @@ class CheckoutAddressTest {
 
     private val CheckoutViewModel.s get() = state.value
 
-    @Test fun `열면 서버의 기본 배송지가 받는 사람과 함께 미리 골라진다`() = runTest(dispatcher) {
+    @Test fun `열면 서버의 기본 배송지가 미리 골라진다`() = runTest(dispatcher) {
         val vm = vm(Addresses(work, home)); advanceUntilIdle()
         assertEquals(1L, vm.s.selectedAddress!!.id)
         assertEquals("대구 북구 가상로 1 101호", vm.s.address)
-        assertEquals("민지 · 010-0000-0002", vm.s.selectedAddress!!.recipient)
         assertEquals(listOf(1L, 2L), vm.s.savedAddresses!!.map { it.id })
     }
 

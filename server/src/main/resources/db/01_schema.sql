@@ -388,8 +388,6 @@ CREATE TABLE user_address (
   zonecode        CHAR(5)      NOT NULL COMMENT '우편번호',
   road_address    VARCHAR(150) NOT NULL,
   detail          VARCHAR(100) NOT NULL DEFAULT '' COMMENT '상세 주소. 없으면 빈 문자열',
-  recipient_name  VARCHAR(50)  NULL     COMMENT '받는 사람. NULL 이면 입력하지 않음',
-  recipient_phone VARCHAR(20)  NULL,
   is_default      BOOLEAN      NOT NULL DEFAULT FALSE,
   created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

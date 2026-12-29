@@ -64,7 +64,7 @@ class AddressApiIntegrationTest {
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(result).bodyJson().isLenientlyEqualTo("""
                 {"label": "집", "zonecode": "41585", "roadAddress": "대구 북구 가상로 1", "detail": "101호",
-                 "recipientName": "민지", "recipientPhone": "010-0000-0002", "isDefault": true}""");
+                 "isDefault": true}""");
         assertLabels(MINJI).containsExactly("집");
     }
 
@@ -73,7 +73,7 @@ class AddressApiIntegrationTest {
         assertThat(as(MINJI, "CUSTOMER", post("""
                 {"label": "집", "zonecode": "41585", "roadAddress": "대구 북구 가상로 1", "recipientPhone": " "}""")))
                 .hasStatus(HttpStatus.CREATED).bodyJson().isLenientlyEqualTo("""
-                {"detail": "", "recipientName": null, "recipientPhone": null}""");
+                {"detail": ""}""");
     }
 
     @Test
@@ -144,7 +144,7 @@ class AddressApiIntegrationTest {
         for (int i = 0; i < 2; i++) {
             assertThat(as(MINJI, "CUSTOMER", put(home, changed))).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                     {"label": "새 집", "zonecode": "41000", "roadAddress": "대구 동구 가상로 9", "detail": "202호",
-                     "recipientName": null, "recipientPhone": null, "isDefault": true}""");
+                     "isDefault": true}""");
         }
         assertLabels(MINJI).containsExactly("새 집", "직장");
     }
