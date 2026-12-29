@@ -59,6 +59,8 @@ sealed interface ShopperApproval {
     data class Rejected(val reason: String?) : ShopperApproval
     /** 승인 뒤 1년이 지났다(서버 EXPIRED). [validUntil] 은 마지막 유효일(yyyy-MM-dd), 없으면 null. 다시 제출해야 한다. */
     data class Expired(val validUntil: String?) : ShopperApproval
+    /** 관리자가 승인을 취소했고 효력이 생겼다(서버 REVOKED). 다시 제출해야 한다. */
+    data class Revoked(val reason: String?) : ShopperApproval
     /** 앱이 모르는 서버 상태. 심사 중이나 승인으로 짐작하지 않고 새로고침만 둔다. */
     data class Unknown(val status: String) : ShopperApproval
     data object Approved : ShopperApproval
@@ -72,6 +74,7 @@ sealed interface ShopperApproval {
             "REJECTED" -> Rejected(dto.rejectReason)
             "PENDING" -> Pending
             "EXPIRED" -> Expired(dto.validUntil?.take(10))
+            "REVOKED" -> Revoked(dto.revocation?.reason)
             else -> Unknown(status)
         }
     }
@@ -136,6 +139,10 @@ fun ShopperPendingContent(
                     Headline(BcIcons.warning, "회원권 인증이 반려됐어요", "사유를 확인하고 카드 뒷면을 다시 찍어 주세요.")
                     NoticeCard(state.reason ?: "반려 사유가 없어요.", "반려 사유", NoticeTone.Error, icon = BcIcons.warning)
                 }
+                is ShopperApproval.Revoked -> {
+                    Headline(BcIcons.warning, "회원권 승인이 취소됐어요", "사유를 확인하고 카드 뒷면을 다시 찍어 올리면\n관리자가 다시 확인해요.")
+                    NoticeCard(state.reason ?: "취소 사유가 없어요.", "취소 사유", NoticeTone.Error, icon = BcIcons.warning)
+                }
                 ShopperApproval.Approved -> Headline(BcIcons.checkCircle, "승인됐어요", "주문 받기 화면으로 이동해요.")
                 is ShopperApproval.Error -> {
                     Headline(BcIcons.warning, "인증 상태를 불러오지 못했어요", state.message)
@@ -154,7 +161,7 @@ fun ShopperPendingContent(
             when (state) {
                 // 피그마 12-21 ShopperApprovalUnverified·Rejected: "멤버십 인증하기"·"멤버십 다시 인증하기" → 재인증 촬영.
                 ShopperApproval.NotSubmitted -> BcButton("멤버십 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
-                is ShopperApproval.Rejected, is ShopperApproval.Expired -> BcButton("멤버십 다시 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
+                is ShopperApproval.Rejected, is ShopperApproval.Expired, is ShopperApproval.Revoked -> BcButton("멤버십 다시 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
                 // 피그마 12-21 ShopperApprovalPending: [확인] → 로그인 화면.
                 ShopperApproval.Pending -> BcButton("확인", onLogout, Modifier.fillMaxWidth())
                 is ShopperApproval.Error, is ShopperApproval.Unknown -> BcButton("승인 상태 새로고침", onRefresh, Modifier.fillMaxWidth())
@@ -189,3 +196,7 @@ private fun NotSubmittedPreview() = BigCartTheme { ShopperPendingContent(Shopper
 @Preview(showBackground = true)
 @Composable
 private fun ExpiredPreview() = BigCartTheme { ShopperPendingContent(ShopperApproval.Expired("2026-12-16"), onLogout = {}) }
+
+@Preview(showBackground = true)
+@Composable
+private fun RevokedPreview() = BigCartTheme { ShopperPendingContent(ShopperApproval.Revoked("다른 사람의 카드로 확인됐어요"), onLogout = {}) }

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>승인된 회원권</title>
+    <style>
+        body { font-family: sans-serif; max-width: 960px; margin: 32px auto; color: #222; }
+        header { display: flex; justify-content: space-between; align-items: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        th, td { border-bottom: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: top; }
+        form { display: inline-block; margin: 0 4px 4px 0; }
+        input[type=text] { width: 200px; padding: 4px; }
+        .message { color: #2e7d32; }
+        .error { color: #c62828; }
+        nav a { margin-right: 12px; }
+        .pager { margin-top: 16px; }
+        .pager a, .pager span { margin-right: 12px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>승인된 회원권</h1>
+    <form method="post" th:action="@{/admin/logout}">
+        <input type="hidden" name="_csrf" th:value="${csrf}">
+        <button type="submit">로그아웃</button>
+    </form>
+</header>
+<nav>
+    <a th:href="@{/admin/memberships}">승인 대기</a>
+    <strong>승인된 회원권</strong>
+</nav>
+<p class="message" th:if="${message}" th:text="${message}"></p>
+<p class="error" th:if="${error}" th:text="${error}"></p>
+<p>승인을 취소해도 바로 끊기지 않아요. 쇼퍼에게 사유와 효력일을 알리고, 효력일 전날까지는 지금처럼 주문을 받아요. 효력일 전에는 되돌릴 수 있어요.</p>
+<p th:if="${#lists.isEmpty(page.rows())}">지금 유효한 회원권이 없어요.</p>
+<table th:unless="${#lists.isEmpty(page.rows())}">
+    <thead>
+    <tr><th>쇼퍼</th><th>승인 시각</th><th>유효 기간</th><th>승인 취소</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="m : ${page.rows()}">
+        <td>
+            <div th:text="${m.userName}">이름</div>
+            <div th:text="${m.userEmail}">이메일</div>
+            <div th:text="${m.userPhone}">전화</div>
+        </td>
+        <td th:text="${m.reviewedAt == null ? '-' : #temporals.format(m.reviewedAt, 'yyyy-MM-dd HH:mm')}">승인 시각</td>
+        <td th:text="${m.validUntil == null ? '만료 없음' : #temporals.format(m.validUntil, 'yyyy-MM-dd') + '까지'}">유효 기간</td>
+        <td>
+            <form method="post" th:if="${m.revokeEffectiveOn == null}"
+                  th:action="@{/admin/memberships/{id}/revoke(id=${m.id})}">
+                <input type="hidden" name="_csrf" th:value="${csrf}">
+                <input type="text" name="reason" maxlength="200" placeholder="취소 사유" required>
+                <button type="submit">승인 취소</button>
+            </form>
+            <div th:if="${m.revokeEffectiveOn != null}">
+                <div class="error">취소 예정 · <span th:text="${#temporals.format(m.revokeEffectiveOn, 'yyyy-MM-dd')}">효력일</span>부터 주문 불가</div>
+                <div>사유: <span th:text="${m.revokeReason}">사유</span></div>
+                <form method="post" th:action="@{/admin/memberships/{id}/revoke/undo(id=${m.id})}">
+                    <input type="hidden" name="_csrf" th:value="${csrf}">
+                    <button type="submit">취소 되돌리기</button>
+                </form>
+            </div>
+        </td>
+    </tr>
+    </tbody>
+</table>
+<p class="pager">
+    <a th:if="${page.hasPrevious()}" th:href="@{/admin/memberships/approved(page=${page.page() - 1})}">이전</a>
+    <span th:text="${page.page()} + '쪽'">1쪽</span>
+    <a th:if="${page.hasNext()}" th:href="@{/admin/memberships/approved(page=${page.page() + 1})}">다음</a>
+</p>
+</body>
+</html>

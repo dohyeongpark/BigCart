@@ -13,6 +13,9 @@
         input[type=text] { width: 200px; padding: 4px; }
         .message { color: #2e7d32; }
         .error { color: #c62828; }
+        nav a { margin-right: 12px; }
+        .pager { margin-top: 16px; }
+        .pager a, .pager span { margin-right: 12px; }
     </style>
 </head>
 <body>
@@ -23,16 +26,21 @@
         <button type="submit">로그아웃</button>
     </form>
 </header>
+<nav>
+    <strong>승인 대기</strong>
+    <a th:href="@{/admin/memberships/approved}">승인된 회원권</a>
+</nav>
 <p class="message" th:if="${message}" th:text="${message}"></p>
 <p class="error" th:if="${error}" th:text="${error}"></p>
 <p>승인하면 1년 동안 유효해요. 승인하거나 반려하면 회원권 사진은 바로 삭제돼요.</p>
-<p th:if="${#lists.isEmpty(memberships)}">승인 대기 중인 신청이 없어요.</p>
-<table th:unless="${#lists.isEmpty(memberships)}">
+<p>전체 승인 대기 <span th:text="${pendingCount}">0</span>건 · <span th:text="${page.page()}">1</span>쪽</p>
+<p th:if="${#lists.isEmpty(page.rows())}">승인 대기 중인 신청이 없어요.</p>
+<table th:unless="${#lists.isEmpty(page.rows())}">
     <thead>
     <tr><th>회원권 사진</th><th>쇼퍼</th><th>제출 시각</th><th>처리</th></tr>
     </thead>
     <tbody>
-    <tr th:each="m : ${memberships}">
+    <tr th:each="m : ${page.rows()}">
         <td><a th:href="@{/admin/memberships/{id}/photo(id=${m.id})}" target="_blank"><img th:src="@{/admin/memberships/{id}/photo(id=${m.id})}" alt="회원권 사진"></a></td>
         <td>
             <div th:text="${m.userName}">이름</div>
@@ -54,5 +62,9 @@
     </tr>
     </tbody>
 </table>
+<p class="pager">
+    <a th:if="${page.hasPrevious()}" th:href="@{/admin/memberships(page=${page.page() - 1})}">이전</a>
+    <a th:if="${page.hasNext()}" th:href="@{/admin/memberships(page=${page.page() + 1})}">다음</a>
+</p>
 </body>
 </html>

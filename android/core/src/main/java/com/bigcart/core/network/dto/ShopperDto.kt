@@ -177,10 +177,13 @@ data class ReceiptSummaryRequest(
 )
 
 /**
- * GET /api/shoppers/membership 응답(서버 MembershipStatusDto). 아직 인증하지 않았으면 값이 모두 null.
- * status: PENDING(관리자 심사 중) / APPROVED(쇼퍼 활동 가능) / REJECTED(반려, 다시 제출) / EXPIRED(승인 1년 경과, 다시 제출).
+ * GET /api/shoppers/membership 응답(서버 MembershipStatusDto). 아직 인증하지 않았으면 status 가 null.
+ * status: PENDING(관리자 심사 중) / APPROVED(쇼퍼 활동 가능) / REJECTED(반려, 다시 제출) / EXPIRED(유효 기간 지남, 다시 제출)
+ * / REVOKED(관리자가 승인을 취소했고 효력이 생김, 다시 제출). 유효한 승인이 있으면 갱신 심사 중이어도 APPROVED 다.
  * 승인 여부는 이 서버 값만 따른다.
  * [validUntil] 은 인증 만료일(yyyy-MM-dd, 서버 LocalDate). 승인 전이면 null. 앱은 표시만 하고 이 값으로 만료를 판단하지 않는다.
+ * [canSubmit] 은 지금 새 사진을 낼 수 있는지다(반려·만료·취소 뒤, 만료가 가까운 승인, 취소 예정인 승인). 앱이 날짜로 따지지 않는다.
+ * [renewableFrom] 은 갱신 사진을 낼 수 있게 되는 날(yyyy-MM-dd). APPROVED 가 아니면 null.
  */
 @Serializable
 data class MembershipStatusDto(
@@ -189,5 +192,28 @@ data class MembershipStatusDto(
     val submittedAt: String? = null,
     val reviewedAt: String? = null,
     val validUntil: String? = null,
+    val canSubmit: Boolean = false,
+    val renewableFrom: String? = null,
+    /** 승인이 유효한 동안 낸 갱신 제출. 없으면 null. */
+    val renewal: MembershipRenewalDto? = null,
+    /** 승인 취소. 예정이면 status 는 APPROVED, 효력이 생겼으면 REVOKED. 없으면 null. */
+    val revocation: MembershipRevocationDto? = null,
+)
+
+/** 갱신 제출의 심사 상태. status 는 PENDING 또는 REJECTED. */
+@Serializable
+data class MembershipRenewalDto(
+    val status: String? = null,
+    val rejectReason: String? = null,
+    val submittedAt: String? = null,
+    val reviewedAt: String? = null,
+)
+
+/** 승인 취소. [effectiveOn](yyyy-MM-dd)부터 새 주문을 받을 수 없다. */
+@Serializable
+data class MembershipRevocationDto(
+    val reason: String? = null,
+    val effectiveOn: String? = null,
+    val revokedAt: String? = null,
 )
 

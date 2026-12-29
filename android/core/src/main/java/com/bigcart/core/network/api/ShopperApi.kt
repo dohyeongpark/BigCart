@@ -95,7 +95,9 @@ interface ShopperApi {
      * 회원권 사진 제출(서버 MembershipController, multipart). 앱이 ML Kit 로 뒷면·이름을 먼저 확인한 사진만 올린다.
      * 승인은 관리자 웹에서만 한다(결과만 보내는 API 는 카드 없이 승인될 수 있어 쓰지 않는다, 2026-12-17 사용자 결정).
      * 파트는 image 하나(10MB 이하). ML Kit 로 뽑은 글자는 기기 안에서 확인에만 쓰고 보내지 않는다(2026-12-17 사용자 결정).
-     * 응답 status 는 PENDING. 이미 심사 중이거나 승인이 유효하면 INVALID_STATUS.
+     * 응답 status 는 PENDING. 승인이 유효한 동안 낸 것(만료 전 갱신, 취소 예정에 다시 제출)이면 APPROVED 이고 renewal.status 가 PENDING 이다.
+     * 이미 심사 중이거나 아직 갱신할 수 없으면(상태 응답의 canSubmit 이 false) INVALID_STATUS, 전체 심사 대기가 가득 차면 MEMBERSHIP_REVIEW_BUSY(503).
+     * 서버는 JPEG·PNG 만 받고 긴 변 1600px JPEG 로 다시 만들어 저장한다.
      */
     @Multipart
     @POST("api/shoppers/membership")

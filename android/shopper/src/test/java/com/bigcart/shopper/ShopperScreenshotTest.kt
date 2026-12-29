@@ -27,6 +27,8 @@ import com.bigcart.core.network.dto.SettlementPeriod
 import com.bigcart.core.network.dto.ShopperSettlementDto
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
+import com.bigcart.core.network.dto.MembershipRenewalDto
+import com.bigcart.core.network.dto.MembershipRevocationDto
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.ShopperOrderDetailDto
 import org.junit.Rule
@@ -108,6 +110,17 @@ class ShopperScreenshotTest {
     @Test fun tab_my() = shot("tab_my") { my(homeData) }
     @Test fun tab_my_empty() = shot("tab_my_empty") { my(ShopperHomeData(emptyList(), emptyList()), membership = null) }
 
+    // 회원권 만료 전 갱신과 승인 취소 예정 안내
+    private val approvedUntil = MembershipStatusDto("APPROVED", validUntil = "2027-01-20", renewableFrom = "2026-12-21")
+    @Test fun tab_my_renewal() = shot("tab_my_renewal") { my(homeData, approvedUntil.copy(canSubmit = true)) }
+    @Test fun tab_my_renewalPending() = shot("tab_my_renewalPending") { my(homeData, approvedUntil.copy(renewal = MembershipRenewalDto("PENDING"))) }
+    @Test fun tab_my_renewalRejected() = shot("tab_my_renewalRejected") {
+        my(homeData, approvedUntil.copy(canSubmit = true, renewal = MembershipRenewalDto("REJECTED", "사진이 흐려 회원번호가 보이지 않아요")))
+    }
+    @Test fun tab_my_revocation() = shot("tab_my_revocation") {
+        my(homeData, approvedUntil.copy(canSubmit = true, revocation = MembershipRevocationDto("카드의 이름이 가입한 이름과 달라요", "2027-01-06")))
+    }
+
     /** 시안처럼 주문이 한 건일 때. */
     private fun only(vararg ids: Long) = UiState.Success(homeData.copy(myOrders = homeData.myOrders.filter { it.id in ids }))
     @Test fun tab_delivery_shopping() = shot("tab_delivery_shopping") { ShopperMainContent(ShopperTab.Delivery, only(1024), {}, {}, {}) }
@@ -137,6 +150,7 @@ class ShopperScreenshotTest {
     @Test fun pending_notSubmitted() = shot("pending_notSubmitted") { ShopperPendingContent(ShopperApproval.NotSubmitted, onLogout = {}) }
     @Test fun pending_rejected() = shot("pending_rejected") { ShopperPendingContent(ShopperApproval.Rejected("사진이 흐려 회원번호가 보이지 않아요"), onLogout = {}) }
     @Test fun pending_expired() = shot("pending_expired") { ShopperPendingContent(ShopperApproval.Expired("2026-12-16"), onLogout = {}) }
+    @Test fun pending_revoked() = shot("pending_revoked") { ShopperPendingContent(ShopperApproval.Revoked("카드의 이름이 가입한 이름과 달라요"), onLogout = {}) }
 
     // ---------------- 피그마 picking · receipt 화면 ----------------
 

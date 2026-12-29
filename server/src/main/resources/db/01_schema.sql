@@ -48,7 +48,7 @@ CREATE TABLE users (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 3. 쇼퍼 회원권 사진 심사 (제출할 때마다 한 행, 최신 행으로 판정)
+-- 3. 쇼퍼 회원권 사진 심사 (제출할 때마다 한 행. 가장 최근 승인 행이 지금 회원권, 가장 최근 행이 지금 심사)
 -- ---------------------------------------------------------------------
 CREATE TABLE shopper_membership (
   id             BIGINT       NOT NULL AUTO_INCREMENT,
@@ -59,11 +59,17 @@ CREATE TABLE shopper_membership (
   submitted_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   reviewed_at    DATETIME     NULL,
   reviewed_by    BIGINT       NULL COMMENT '심사한 관리자 users.id',
+  valid_until    DATE         NULL COMMENT '승인이 유효한 마지막 날. 비어 있는 승인 행은 reviewed_at 날짜 + 1년으로 본다',
+  revoke_reason  VARCHAR(255) NULL COMMENT '승인 취소 사유',
+  revoked_at     DATETIME     NULL COMMENT '관리자가 승인 취소를 누른 시각',
+  revoked_by     BIGINT       NULL COMMENT '승인을 취소한 관리자 users.id',
+  revoke_effective_on DATE    NULL COMMENT '승인 취소의 효력이 생기는 날. 이날부터 새 주문을 받을 수 없다',
   PRIMARY KEY (id),
   KEY idx_membership_user (user_id, id),
   KEY idx_membership_status (status, submitted_at),
   CONSTRAINT fk_membership_user     FOREIGN KEY (user_id)     REFERENCES users (id),
   CONSTRAINT fk_membership_reviewer FOREIGN KEY (reviewed_by) REFERENCES users (id),
+  CONSTRAINT fk_membership_revoker  FOREIGN KEY (revoked_by)  REFERENCES users (id),
   CONSTRAINT ck_membership_status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED'))
 ) ENGINE=InnoDB;
 

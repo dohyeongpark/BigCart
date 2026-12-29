@@ -129,7 +129,12 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
 
     fun loadProfile() = viewModelScope.launch {
         launch { repo.getProfile().onSuccess { _profile.value = it } }
-        launch { repo.getMembershipStatus().onSuccess { _membership.value = it } }
+        loadMembership()
+    }
+
+    /** 회원권 상태만 다시 읽는다. 갱신 사진을 내고 돌아왔을 때와 심사·승인 취소 알림이 왔을 때 부른다. */
+    fun loadMembership() = viewModelScope.launch {
+        repo.getMembershipStatus().onSuccess { _membership.value = it }
     }
 
     /** 프로필 사진을 올리는 중. 그동안 사진을 다시 누를 수 없다. */
@@ -167,7 +172,7 @@ class ShopperHomeViewModel @Inject constructor(private val repo: ShopperReposito
 
     init {
         // 새 주문 요청·고객 취소 등은 FCM 으로 받아 목록을 다시 불러온다(폴링 없음).
-        viewModelScope.launch { FcmEventBus.events.collect { load(); loadUnread() } }
+        viewModelScope.launch { FcmEventBus.events.collect { load(); loadUnread(); loadMembership() } }
     }
 
     fun refresh() = viewModelScope.launch {

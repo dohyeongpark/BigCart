@@ -510,6 +510,7 @@ internal fun ShopperMyTab(
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             ProfileCard(profile, membership, actions)
+            MembershipNotice.from(membership)?.let { MembershipNoticeCard(it, actions.onMembership) }
             SectionHeader("쇼퍼 활동", Modifier.padding(top = BcSpace.sm.dp))
             BcCard(Modifier.fillMaxWidth()) {
                 Column {
@@ -556,16 +557,34 @@ private fun ProfileCard(profile: MemberDto?, membership: MembershipStatusDto?, a
             horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
             Icon(BcIcons.shield, null, tint = BcColor.SuccessText, modifier = Modifier.size(20.dp))
-            Text("회원권 인증", style = BcType.body14Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("회원권 인증", style = BcType.body14Medium, color = BcColor.Text)
+                // 서버가 준 만료일을 표시만 한다.
+                membership?.takeIf { it.status == "APPROVED" }?.validUntil?.let {
+                    Text("${dottedDate(it)}까지 유효", style = BcType.caption12, color = BcColor.NeutralText)
+                }
+            }
             // 서버 status 를 문구로만 바꾼다. 못 받았으면 배지를 그리지 않는다.
             when (membership?.status) {
                 "APPROVED" -> Pill("승인 완료", BcColor.SuccessSurface, BcColor.SuccessText)
                 "PENDING" -> Pill("심사 중", BcColor.InfoSurface, BcColor.Primary)
                 "REJECTED" -> Pill("반려", BcColor.ErrorSurface, BcColor.ErrorText)
                 "EXPIRED" -> Pill("만료", BcColor.ErrorSurface, BcColor.ErrorText)
+                "REVOKED" -> Pill("승인 취소", BcColor.ErrorSurface, BcColor.ErrorText)
             }
         }
     }
+}
+
+/** 만료가 가까울 때의 갱신, 갱신 심사 결과, 승인 취소 예정 안내. 버튼은 회원권 촬영 화면으로 간다. */
+@Composable
+private fun MembershipNoticeCard(notice: MembershipNotice, onMembership: () -> Unit) {
+    NoticeCard(
+        notice.title, notice.body, notice.tone, icon = if (notice.tone == NoticeTone.Error) BcIcons.warning else BcIcons.shield,
+        content = notice.action?.let { label ->
+            { BcButton(label, onMembership, Modifier.fillMaxWidth().padding(top = BcSpace.sm.dp), leadingIcon = BcIcons.camera) }
+        },
+    )
 }
 
 @Composable

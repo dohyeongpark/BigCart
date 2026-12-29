@@ -5,6 +5,7 @@ import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MembershipRenewalDto
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.ReceiptSummaryRequest
@@ -328,8 +329,11 @@ class FakeShopperRepository @Inject constructor() : ShopperRepository {
     /** 서버 흉내: 사진을 받으면 심사 대기(PENDING). 승인은 관리자 웹에서만 하므로 가짜 저장소도 승인하지 않는다. */
     override suspend fun submitMembership(photo: ByteArray): Result<MembershipStatusDto> {
         delay(FAKE_DELAY)
-        if (membership.status == "PENDING" || membership.status == "APPROVED") return error(ApiErrorCode.INVALID_STATUS)
-        membership = MembershipStatusDto("PENDING", null, now(), null)
+        // 승인이 유효한 동안에는 서버가 canSubmit 으로 알려 준 때(만료가 가깝거나 취소 예정)에만 낼 수 있다.
+        if (membership.status == "PENDING" || (membership.status == "APPROVED" && !membership.canSubmit)) return error(ApiErrorCode.INVALID_STATUS)
+        membership = if (membership.status == "APPROVED") {
+            membership.copy(canSubmit = false, renewal = MembershipRenewalDto("PENDING", submittedAt = now()))
+        } else MembershipStatusDto("PENDING", null, now(), null)
         return Result.success(membership)
     }
 

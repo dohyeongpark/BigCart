@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestImages;
 import com.bigcart.server.admin.config.AdminSessionInterceptor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -81,7 +82,9 @@ class MembershipAdminIntegrationTest {
         String photoUrl = "/admin/memberships/" + membershipId + "/photo";
         assertThat(mvc.get().uri("/admin/memberships").session(admin))
                 .hasStatusOk().bodyText().contains(photoUrl);
-        assertThat(mvc.get().uri(photoUrl).session(admin)).hasStatusOk().body().containsExactly(1, 2, 3);
+        MvcTestResult photo = mvc.get().uri(photoUrl).session(admin).exchange();
+        assertThat(photo).hasStatusOk();
+        assertThat(TestImages.read(photo.getResponse().getContentAsByteArray())).isNotNull();
         assertThat(mvc.get().uri(photoUrl)).hasStatus3xxRedirection().hasRedirectedUrl("/admin/login");
 
         assertThat(mvc.post().uri("/admin/memberships/" + membershipId + "/approve").session(admin)
@@ -243,7 +246,7 @@ class MembershipAdminIntegrationTest {
         String token = JsonPath.read(
                 login(email).getResponse().getContentAsString(StandardCharsets.UTF_8), "$.accessToken");
 
-        MockMultipartFile image = new MockMultipartFile("image", "card.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        MockMultipartFile image = new MockMultipartFile("image", "card.jpg", "image/jpeg", TestImages.jpeg());
         assertThat(mvc.post().uri("/api/shoppers/membership").multipart().file(image)
                 .header("Authorization", "Bearer " + token))
                 .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("PENDING");
@@ -268,7 +271,7 @@ class MembershipAdminIntegrationTest {
     }
 
     private MvcTestResult submit(long shopper) {
-        MockMultipartFile image = new MockMultipartFile("image", "card.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        MockMultipartFile image = new MockMultipartFile("image", "card.jpg", "image/jpeg", TestImages.jpeg());
         return mvc.post().uri("/api/shoppers/membership").multipart().file(image)
                 .header("X-User-Id", shopper).header("X-User-Role", "SHOPPER").exchange();
     }

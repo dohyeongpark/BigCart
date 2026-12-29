@@ -396,12 +396,13 @@ flowchart LR
 |---|---|
 | `ui/main/ShopperMainScreen.kt` | 하단 탭 4개: 오늘 주문 / 새 배송(수락 전 주문) / 배달(수락한 뒤의 장보기·배달) / 마이 |
 | `ui/main/ShopperTabs.kt`, `SplitDeliveryViewModel.kt` | 배달 탭(일반 주문과 소분 구매), 마이 탭(프로필, 회원권 상태, 완료한 배달, 정산, 설정) |
+| `ui/main/MembershipNotice.kt` | 마이 탭의 회원권 안내 문구: 만료가 가까울 때의 갱신, 갱신 심사 중·반려, 승인 취소 예정. 서버 값(`canSubmit`·`renewal`·`revocation`)을 문구로만 바꾼다 |
 | `ui/home/ShopperHomeScreen.kt` | "오늘 주문" 탭과 "새 배송" 탭 본문, 공용 `OrderCard` |
 | `ui/order/ShopperOrderScreen.kt` | 주문 진행 화면: 상태 안내, 매장 도착 카드, 구역별 품목 체크리스트(담음·품절, 수량 2개 이상은 확인 팝업), 소분 주문의 배송지 순서, 금액, 배송지(전화·길 찾기), 상태별 하단 버튼 |
 | `ui/receipt/ReceiptScreen.kt` | 영수증 흐름: 촬영·갤러리 → 사진 모음 → 기기 OCR·대조 결과(금액 수정, 일부 누락이면 다시 찍기) → 결제 완료 → 배송 출발. 결제할 때 숫자 3가지만 서버에 저장하고(실패해도 결제는 진행) 사진은 보내지 않는다 |
 | `ui/signup/` | 쇼퍼 회원가입: 정보 입력 + 회원권 카드 촬영 + 가입 신청 |
 | `ui/membership/` | 회원권 인증 화면: 카드 앞·뒷면 촬영, 기기 확인, 서버 제출 |
-| `ui/pending/ShopperPendingScreen.kt` | 승인 대기·반려·만료 화면. 서버 `GET api/shoppers/membership` 의 status 로만 나눈다 |
+| `ui/pending/ShopperPendingScreen.kt` | 승인 대기·반려·만료·승인 취소 화면. 서버 `GET api/shoppers/membership` 의 status 로만 나눈다 |
 | `ui/settlement/SettlementScreen.kt` | 정산 내역(하루·1주일·한 달). 서버가 계산한 배달비를 보여 준다 |
 | `ui/completed/CompletedDeliveriesScreen.kt` | 완료한 배달. 소분 방은 한 줄 |
 | `ui/common/ShopperUi.kt`, `SplitRooms.kt`, `OrderPaging.kt` | 시각·구역 표시 변환, 같은 방의 주문을 한 줄로 합치기, 주문 목록 끝에서 다음 묶음 이어 붙이기 |
@@ -456,7 +457,7 @@ flowchart LR
 | customer | `CustomerScreenshotTest` 외 스냅샷 테스트 6개 | 고객 화면 스냅샷 |
 | shopper | `ShopperActionsTest`, `ShopperTabsTest`, `SplitDeliveryTest` | 쇼퍼 버튼 동작, 탭, 소분 배달 |
 | shopper | `ReceiptParserTest`, `ReceiptMatcherTest`, `TiltedReceiptTest` | 영수증 읽기와 대조 |
-| shopper | `MembershipVerifyTest`, `MembershipCardReaderTest`, `MembershipSubmitTest`, `CardGuideSpecTest`, `ShopperSignupViewModelTest` | 회원권 카드 확인과 쇼퍼 가입 |
+| shopper | `MembershipVerifyTest`, `MembershipCardReaderTest`, `MembershipSubmitTest`, `MembershipNoticeTest`, `CardGuideSpecTest`, `ShopperSignupViewModelTest` | 회원권 카드 확인과 쇼퍼 가입, 갱신·승인 취소 안내 |
 | shopper | `StoreLocationsTest`, `GeofenceIdsTest`, `DeliveryLocationReporterTest` | 매장 거리, 지오펜스, 위치 보내기 |
 | shopper | `ShopperScreenshotTest`, `ShopperLongNameScreenshotTest`, `ShopperSignupScreenshotTest` | 쇼퍼 화면 스냅샷 |
 

@@ -27,6 +27,7 @@ import com.bigcart.core.designsystem.ShopperBottomNavigation
 import com.bigcart.core.designsystem.ShopperTab
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MembershipRevocationDto
 import com.bigcart.core.network.dto.MembershipStatusDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.fake.FakeSplitDeliveryData
@@ -54,6 +55,8 @@ data class ShopperMyActions(
     /** 프로필 사진을 눌렀을 때. null 이면 누를 수 없다(미리보기·스냅샷). */
     val onProfilePhoto: (() -> Unit)? = null,
     val photoUploading: Boolean = false,
+    /** 회원권 안내의 [회원권 갱신하기]·[회원권 다시 인증하기] → 회원권 촬영 화면. */
+    val onMembership: () -> Unit = {},
 )
 
 /** 고객센터 전화번호. TODO: 운영 번호가 정해지면 넣는다(지금은 null 이라 안내 토스트만 띄운다). */
@@ -66,6 +69,7 @@ fun ShopperMainScreen(
     onNotifications: () -> Unit,
     onSettlement: () -> Unit,
     onCompleted: () -> Unit,
+    onMembership: () -> Unit = {},
     vm: ShopperHomeViewModel = hiltViewModel(),
     splitVm: SplitDeliveryViewModel = hiltViewModel(),
     /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
@@ -77,7 +81,7 @@ fun ShopperMainScreen(
     val profile by vm.profile.collectAsStateWithLifecycle()
     val membership by vm.membership.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load(); vm.loadUnread(); splitVm.load() } // 탭 화면 재진입 시 재조회
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load(); vm.loadUnread(); vm.loadMembership(); splitVm.load() } // 탭 화면 재진입 시 재조회
     val hasUnread by vm.hasUnread.collectAsStateWithLifecycle()
     val splitState by splitVm.state.collectAsStateWithLifecycle()
     val splitRefreshing by splitVm.refreshing.collectAsStateWithLifecycle()
@@ -116,6 +120,7 @@ fun ShopperMainScreen(
         },
         onProfilePhoto = pickPhoto,
         photoUploading = photoUploading,
+        onMembership = onMembership,
     )
     ShopperMainContent(
         tab, s, onTab = { tab = it }, onOrder = onOrder, onLogout = onLogout, onRetry = { vm.load() }, profile = profile,
@@ -197,4 +202,21 @@ private fun SplitDeliveryPreview() = BigCartTheme { ShopperMainContent(
 @Composable
 private fun MyPreview() = BigCartTheme { ShopperMainContent(
     ShopperTab.My, previewData, {}, {}, {}, profile = FakeShopperData.profile, membership = MembershipStatusDto("APPROVED"),
+) }
+
+@Preview(showBackground = true, heightDp = 860, name = "마이 · 회원권 만료가 가까움")
+@Composable
+private fun MyRenewalPreview() = BigCartTheme { ShopperMainContent(
+    ShopperTab.My, previewData, {}, {}, {}, profile = FakeShopperData.profile,
+    membership = MembershipStatusDto("APPROVED", validUntil = "2027-01-20", canSubmit = true, renewableFrom = "2026-12-21"),
+) }
+
+@Preview(showBackground = true, heightDp = 860, name = "마이 · 회원권 승인 취소 예정")
+@Composable
+private fun MyRevocationPreview() = BigCartTheme { ShopperMainContent(
+    ShopperTab.My, previewData, {}, {}, {}, profile = FakeShopperData.profile,
+    membership = MembershipStatusDto(
+        "APPROVED", validUntil = "2027-06-30", canSubmit = true,
+        revocation = MembershipRevocationDto("카드의 이름이 가입한 이름과 달라요", "2027-01-06"),
+    ),
 ) }

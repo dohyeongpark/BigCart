@@ -88,7 +88,8 @@ sealed interface MembershipStep {
     /** [type] 은 앞면에서 확인한 카드 종류. 앞면을 건너뛰면 null. */
     data class Back(val type: MembershipCardType?) : MembershipStep
     /** 사진 제출 완료, 관리자 심사 대기. [maskedNumber]·[maskedName] 은 화면 표시용으로 가린 값. */
-    data class Submitted(val type: MembershipCardType?, val maskedNumber: String, val maskedName: String) : MembershipStep
+    /** [renewal] 이면 승인이 유효한 동안 낸 사진이다(만료 전 갱신, 취소 예정에 다시 제출). 심사하는 동안에도 주문을 받는다. */
+    data class Submitted(val type: MembershipCardType?, val maskedNumber: String, val maskedName: String, val renewal: Boolean = false) : MembershipStep
 }
 
 /** 인증 첫 단계. 앞면 확인을 뺐으면 뒷면부터. */
@@ -136,9 +137,10 @@ class MembershipVerifyViewModel @Inject constructor(
                 // 카메라 사진은 긴 변 1600px JPEG 라 보통 1MB 안팎이다. 서버 한도(10MB)를 넘으면 올리지 않고 다시 찍게 한다.
                 _error.value = PHOTO_TOO_LARGE
             } else repo.submitMembership(image)
-                .onSuccess {
+                .onSuccess { status ->
                     _error.value = null
-                    _step.value = MembershipStep.Submitted(back.type ?: r.type, r.memberNumber.masked, NameMasker.mask(r.name))
+                    // 서버가 여전히 APPROVED 라고 답하면 기존 승인이 유효한 채로 낸 것이다.
+                    _step.value = MembershipStep.Submitted(back.type ?: r.type, r.memberNumber.masked, NameMasker.mask(r.name), renewal = status.status == "APPROVED")
                 }
                 .onFailure { e ->
                     val msg = (e as? ApiException)?.code?.message ?: "사진을 올리지 못했어요. 다시 시도해 주세요."
@@ -288,7 +290,8 @@ private fun ColumnScope.SubmittedBody(step: MembershipStep.Submitted) {
         InfoRow("이름", step.maskedName)
         InfoRow("상태", "관리자 확인 중")
     }
-    NoticeCard("관리자가 승인하면 주문을 받을 수 있어요", "승인·반려 결과는 알림으로 알려 드려요.", NoticeTone.Info, icon = BcIcons.shield)
+    if (step.renewal) NoticeCard("심사하는 동안에도 지금처럼 주문을 받을 수 있어요", "승인·반려 결과는 알림으로 알려 드려요.", NoticeTone.Info, icon = BcIcons.shield)
+    else NoticeCard("관리자가 승인하면 주문을 받을 수 있어요", "승인·반려 결과는 알림으로 알려 드려요.", NoticeTone.Info, icon = BcIcons.shield)
     NoticeCard("심사가 끝나면 사진을 삭제해요", "승인하거나 반려하면 서버에서 회원권 사진을 지워요.", NoticeTone.Neutral, icon = BcIcons.shield)
 }
 

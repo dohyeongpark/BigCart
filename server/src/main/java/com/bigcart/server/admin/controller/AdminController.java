@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * 관리자 웹 (M01): 로그인 · 회원권 승인 대기 목록 · 사진 보기 · 승인 · 반려(사유).
+ * 관리자 웹 (M01): 로그인 · 회원권 승인 대기 목록 · 사진 보기 · 승인 · 반려(사유) · 승인된 회원권 목록 · 승인 취소(사유)와 되돌리기.
  * /admin/login 외의 경로는 AdminSessionInterceptor 가 관리자 세션을 확인한 뒤에만 들어온다.
  */
 @Controller
@@ -32,6 +32,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class AdminController {
 
     private static final String REDIRECT_LIST = "redirect:/admin/memberships";
+    private static final String REDIRECT_APPROVED = "redirect:/admin/memberships/approved";
 
     private final AdminAuthService adminAuthService;
     private final MembershipService membershipService;
@@ -90,10 +91,19 @@ public class AdminController {
     }
 
     @GetMapping("/memberships")
-    public String memberships(HttpSession session, Model model) {
-        model.addAttribute("memberships", membershipService.getPending());
+    public String memberships(@RequestParam(defaultValue = "1") int page, HttpSession session, Model model) {
+        model.addAttribute("page", membershipService.getPending(page));
+        model.addAttribute("pendingCount", membershipService.countPending());
         model.addAttribute("csrf", session.getAttribute(AdminSessionInterceptor.CSRF_TOKEN));
         return "admin/memberships";
+    }
+
+    /** 지금 유효한 회원권 목록. 여기서 승인을 취소하거나 취소를 되돌린다. */
+    @GetMapping("/memberships/approved")
+    public String approvedMemberships(@RequestParam(defaultValue = "1") int page, HttpSession session, Model model) {
+        model.addAttribute("page", membershipService.getApproved(page));
+        model.addAttribute("csrf", session.getAttribute(AdminSessionInterceptor.CSRF_TOKEN));
+        return "admin/memberships-approved";
     }
 
     /** 회원권 사진은 이 주소로만 내려준다. 공개 /uploads 경로로는 열리지 않는다(SCRUM-67). */
@@ -125,6 +135,28 @@ public class AdminController {
             redirect.addFlashAttribute("error", e.getMessage());
         }
         return REDIRECT_LIST;
+    }
+
+    /** 승인 취소. 바로 끊지 않고 대비 기간 뒤에 효력이 생긴다. */
+    @PostMapping("/memberships/{id}/revoke")
+    public String revoke(@PathVariable long id, @RequestParam(required = false) String reason,
+                         HttpSession session, RedirectAttributes redirect) {
+        try {
+            boolean done = membershipService.revoke(id, adminId(session), reason);
+            redirect.addFlashAttribute(done ? "message" : "error",
+                    done ? "승인을 취소했어요. 쇼퍼에게 알렸고, 효력일 전에는 되돌릴 수 있어요." : "이미 취소했거나 지금 유효한 회원권이 아니에요.");
+        } catch (BusinessException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
+        }
+        return REDIRECT_APPROVED;
+    }
+
+    @PostMapping("/memberships/{id}/revoke/undo")
+    public String undoRevoke(@PathVariable long id, HttpSession session, RedirectAttributes redirect) {
+        boolean done = membershipService.undoRevoke(id, adminId(session));
+        redirect.addFlashAttribute(done ? "message" : "error",
+                done ? "승인 취소를 되돌렸어요." : "되돌릴 수 있는 승인 취소가 아니에요.");
+        return REDIRECT_APPROVED;
     }
 
     private static long adminId(HttpSession session) {

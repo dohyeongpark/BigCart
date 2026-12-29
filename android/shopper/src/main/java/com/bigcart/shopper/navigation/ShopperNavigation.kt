@@ -53,6 +53,8 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
             onNotifications = { navController.navigate(Route.Notifications(shopper = true)) { launchSingleTop = true } },
             onSettlement = { navController.navigate(Route.ShopperSettlement) { launchSingleTop = true } },
             onCompleted = { navController.navigate(Route.ShopperCompletedDeliveries) { launchSingleTop = true } },
+            // 만료 전 갱신, 취소 예정에 다시 제출. 내고 돌아오면 마이 탭이 상태를 다시 읽는다.
+            onMembership = { navController.navigate(Route.ShopperMembership) { launchSingleTop = true } },
             requestedTab = requested?.let { runCatching { ShopperTab.valueOf(it) }.getOrNull() },
             onTabConsumed = { entry.savedStateHandle[REQUESTED_SHOPPER_TAB] = null },
         )

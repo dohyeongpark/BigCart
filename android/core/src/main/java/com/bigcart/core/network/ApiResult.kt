@@ -25,6 +25,8 @@ enum class ApiErrorCode(val message: String) {
     INVALID_CREDENTIALS("이메일 또는 비밀번호가 맞지 않아요."),
     MEMBER_NOT_FOUND("일치하는 회원이 없어요."),
     MEMBERSHIP_NOT_APPROVED("회원권 인증이 끝난 뒤에 이용할 수 있어요."),
+    // 전체 심사 대기가 가득 찼을 때(503). 사진은 저장되지 않았다.
+    MEMBERSHIP_REVIEW_BUSY("지금은 심사 대기가 많아 사진을 받을 수 없어요. 나중에 다시 제출해 주세요."),
     // 아이디·비밀번호 찾기
     INVALID_VERIFICATION_CODE("인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
