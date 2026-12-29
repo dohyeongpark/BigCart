@@ -65,7 +65,7 @@
 | O02, O03 | 품절 처리 | 품절 품목은 차액 환불, 전 품목 품절이면 자동 취소·전액 환불 |
 | O04 | 주문 취소 | 접수 상태에서만 고객이 취소 |
 | S01~S04 | 쇼퍼 | 주문 수락, 매장 도착, 품목별 담음·품절, 결제 완료 |
-| M01 | 회원권 인증 | 관리자 웹에서 쇼퍼 회원권 사진을 승인·반려 |
+| M01 | 회원권 인증 | 관리자 웹에서 쇼퍼 회원권 사진을 승인·반려, 승인된 회원권의 취소(대비 기간 뒤 효력)와 되돌리기 |
 | — | 소분 구매 | 묶음 상품을 여러 고객이 낱개로 나눠 산다 (2026-12-22 추가) |
 
 F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
@@ -114,8 +114,17 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 - 같은 계정에 같은 접속 주소(IP)에서 로그인을 10분에 5번 넘게 시도하면 그 주소에서는 10분 동안 그 계정으로 로그인할 수 없다(429). 관리자 웹 로그인도 같다.
 - 비밀번호를 재설정하면 그전에 받은 JWT 는 만료 전이어도 쓸 수 없다(401). 모든 기기에서 다시 로그인해야 한다.
 - 로그아웃하면 서버는 그 기기의 푸시 토큰만 지운다. 같은 계정으로 로그인한 다른 기기의 알림은 그대로 간다.
+- 닉네임에는 화면을 깨뜨리는 글자를 쓸 수 없다(400 `INVALID_INPUT`): 보이지 않는 글자, 제어 문자와 줄바꿈, 글자 방향을 바꾸는 문자, 보통 빈칸이 아닌 빈칸, 한 글자에 4개 넘게 겹쳐 쌓은 결합 문자. 보이는 글자가 하나도 없는 닉네임도 받지 않는다. 이모지는 쓸 수 있다. 모양이 비슷한 다른 문자와 사칭 단어는 막지 않는다.
+- 내 정보 수정으로 이름과 휴대폰 번호를 고칠 수 있다(가입할 때와 같은 형식). 이메일은 고칠 수 없다.
+- 프로필 사진은 JPG·PNG 를 2MB 까지 받는다. 서버는 받은 사진을 긴 변 720px 이하의 JPG 로 다시 만들어 저장한다(촬영 위치 같은 사진 정보는 빠진다).
+- 아이디 찾기는 같은 접속 주소(IP)에서 10분에 5번까지 할 수 있다. 찾았든 못 찾았든 센다. 넘으면 429 다.
+- 회원 탈퇴는 비밀번호를 다시 확인한다. 틀리면 400 `INVALID_PASSWORD` 이고, 틀린 횟수는 로그인 시도와 같이 세어 10분에 5번을 넘기면 429 다. 끝나지 않은 주문(고객이 한 주문과 소분 주문, 쇼퍼가 맡은 주문)이나 방장으로 모집 중인 소분 방이 있으면 탈퇴할 수 없다(409 `WITHDRAWAL_BLOCKED`). 관리자 계정은 이 API 로 탈퇴할 수 없다.
+- 탈퇴하면 회원 행은 남기고 개인정보를 비운다. 이름은 "탈퇴한 회원"이 되고 이메일·휴대폰 번호·닉네임·프로필 사진·푸시 토큰이 지워진다. 배송지·장바구니·찜·알림도 지운다. 쇼퍼가 심사 대기 중인 회원권 사진을 냈으면 그 심사를 닫고 사진을 지우며, 승인된 회원권은 관리자의 승인 목록에서 빠진다. 주문 기록(주문에 복사된 배송 주소 포함)과 후기는 남고, 다른 사람 화면에는 "탈퇴한 회원"으로 보인다. 탈퇴한 계정은 로그인·아이디 찾기·비밀번호 재설정에서 없는 계정과 같고, 그전에 받은 JWT 는 쓸 수 없다(401). 같은 이메일로 다시 가입할 수 있지만 새 계정이다. `TODO:` 탈퇴한 회원의 주문 기록을 언제까지 둘지는 정해지지 않았다.
 - 관리자 계정은 앱으로 가입할 수 없다. 서버 환경 변수(`BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD`)를 넣어 두면 서버가 뜰 때 만든다.
+- 관리자 계정은 관리자 웹으로만 쓴다. 앱 로그인·아이디 찾기·비밀번호 재설정은 관리자 계정을 없는 계정과 똑같이 답한다. 관리자 웹은 열려 있는 세션도 요청마다 다시 확인해, 관리자 역할이 아니게 됐거나 비밀번호가 바뀌었으면 다시 로그인하게 한다.
 - 쇼퍼는 회원권 사진을 제출하고 관리자가 승인해야 주문을 받을 수 있다. 승인 전에는 "인증 대기 중" 화면만 보인다.
+- 승인은 1년 유효하다. 만료 30일 전부터 새 사진을 내 갱신할 수 있고, 심사하는 동안과 반려된 뒤에도 기존 승인은 만료일까지 유효하다. 갱신이 승인되면 기존 만료일에서 1년이 이어진다.
+- 관리자가 승인을 취소하면 바로 끊기지 않는다. 쇼퍼에게 사유와 효력일을 바로 알리고, 취소한 날부터 7일 동안은 그대로 주문을 받으며 그다음 날부터 새 주문을 보거나 수락할 수 없다(맡은 주문은 끝까지 배달한다). 그 전에 사진을 다시 내 승인받으면 새 회원권이 되고, 관리자는 효력일 전에 취소를 되돌릴 수 있다.
 - 승인은 1년 동안 유효하다. 만료되면 다시 제출해야 하고, 이미 맡은 주문은 끝까지 처리할 수 있다. 심사가 끝나면 사진 파일을 지운다.
 
 ### 금액 규칙
@@ -143,7 +152,7 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 ### 장바구니·주문
 
 - 장바구니는 회원별로 서버(`/api/cart`)에 저장하고, 앱은 기기(Room)에 사본을 둔다. 연결이 안 되면 기기에 남겼다가 다시 보낸다.
-- 배송지는 회원별로 최대 10개다(`/api/addresses`).
+- 배송지는 회원별로 최대 10개다(`/api/addresses`). 배송지 이름·도로명 주소·상세 주소와 주문의 주소·요청 사항에는 줄바꿈이나 보이지 않는 글자를 쓸 수 없다(400 `INVALID_INPUT`). 받는 사람 이름·전화번호는 받지 않는다.
 - 수령은 문 앞 배송 하나다. 배송지가 매장에서 직선 20km 이내일 때만 주문할 수 있다(`OUT_OF_DELIVERY_RANGE`).
 - 품절은 대체 상품 없이 주문에서 빼고 환불한다. 품목은 대기에서 담음·품절로 한 번만 처리한다.
 - 고객은 접수(`PLACED`) 상태에서만 취소할 수 있다.
@@ -214,9 +223,10 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 구분 | 메서드·경로 | 로그인 | 요구사항 |
 | --- | --- | --- | --- |
 | 인증 | `POST /api/auth/signup`, `GET /api/auth/email-check`(이메일 형식이 아니면 400), `GET /api/auth/nickname-check`, `POST /api/auth/login`(같은 계정·같은 접속 주소에서 10분에 5번을 넘기면 429) | - | F02~F04 |
-| 인증 | `POST /api/auth/find-email`, `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - | — |
+| 인증 | `POST /api/auth/find-email`(같은 접속 주소에서 10분에 5번을 넘기면 429), `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - | — |
 | 인증 | `POST /api/auth/logout`(본문 `fcmToken`: 서버에 저장된 푸시 토큰이 이 값과 같을 때만 지운다) | 로그인 | F05 |
-| 회원 | `GET /api/members/me`, `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 | F07, F14, F17 |
+| 인증 | `POST /api/auth/withdraw`(회원 탈퇴. 본문 `password`, 성공하면 204) | 로그인 | — |
+| 회원 | `GET /api/members/me`, `PUT /api/members/me`(이름·휴대폰 번호 수정. 본문 `name`, `phone`), `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`, JPG·PNG 2MB 까지), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 | F07, F14, F17 |
 | 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
 | 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
@@ -227,11 +237,11 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 찜 | `GET /api/wishlist`, `PUT /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}` | 고객 | — |
 | 장바구니 | `GET /api/cart`, `PUT /api/cart/{productId}`, `DELETE /api/cart/{productId}` | 고객 | F06 |
 | 배송지 | `GET /api/addresses`, `POST /api/addresses`, `PUT /api/addresses/{addressId}`, `DELETE /api/addresses/{addressId}`, `PUT /api/addresses/{addressId}/default` | 고객 | F06 |
-| 회원권 | `POST /api/shoppers/membership`(multipart `image`), `GET /api/shoppers/membership` | 쇼퍼 | F02, M01 |
+| 회원권 | `POST /api/shoppers/membership`(multipart `image`. JPEG·PNG 만 받고 긴 변 1600px JPEG 로 다시 만들어 저장한다. 승인이 유효한 동안에는 만료 30일 전부터나 승인 취소가 예정됐을 때만 낼 수 있다), `GET /api/shoppers/membership`(`status` 는 `PENDING`·`APPROVED`·`REJECTED`·`EXPIRED`·`REVOKED`, 그 밖에 `validUntil`·`canSubmit`·`renewableFrom`·`renewal`·`revocation`) | 쇼퍼 | F02, M01 |
 | 쇼퍼 조회 | `GET /api/shopper/orders/available`(`size` 기본 50·최대 100, `afterId`), `GET /api/shopper/orders`(`size` 기본 50·최대 100, `beforeId`. 진행 중인 주문은 첫 응답에 모두, 끝난 주문만 나눠 준다), `GET /api/shopper/orders/{orderId}`, `GET /api/shopper/settlements` | 쇼퍼 (수락 대기 목록은 승인 필요) | S01~S03 |
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 | S01~S04, O01~O03, A03 |
 | 쇼퍼 위치 | `POST /api/shopper/location` (배송 중에만 기억, 응답 `{delivering}`) | 쇼퍼 | O01 |
-| 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`, `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject` | 관리자 세션 | M01 |
+| 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`(`page`, 20건씩), `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject`, `GET /admin/memberships/approved`(`page`, 20건씩), `POST /admin/memberships/{id}/revoke`, `POST /admin/memberships/{id}/revoke/undo` | 관리자 세션 | M01 |
 
 쇼퍼 조회·동작 응답의 고객 전화번호(`customerPhone`)·요청 사항(`requestNote`)·전체 주소는 담당 쇼퍼가 맡아 일하는 동안(`ASSIGNED`~`DELIVERING`)에만 준다. 수락 전과 수령 완료·취소 뒤에는 전화번호와 요청 사항은 null, 주소는 동네까지만 준다. 소분 방의 배송지(`splitRoom.orders`)는 주문마다 따로 판단하고, 주소를 동네까지만 줄 때는 매장 거리(`distanceFromStoreM`)도 null 이다.
 
@@ -241,20 +251,24 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 | 코드 | HTTP | 의미 |
 | --- | --- | --- |
-| INVALID_INPUT | 400 | 요청 값 검증 실패. JSON 을 받지 않는 `Accept` 로 부르면 같은 코드에 406 |
+| INVALID_INPUT | 400 | 요청 값 검증 실패. 사진 올리기가 아닌 요청의 본문이 64KB 를 넘거나, 올린 파일이 JPEG·PNG 사진이 아닐 때도 이 코드다. JSON 을 받지 않는 `Accept` 로 부르면 같은 코드에 406 |
 | UNAUTHORIZED | 401 | 로그인 필요·토큰 만료 |
 | FORBIDDEN | 403 | 권한 없음 |
 | NOT_FOUND | 404 | 대상 없음 |
 | INTERNAL_ERROR | 500 | 서버 내부 오류 |
+| SERVER_BUSY | 503 | 서버가 지금 일을 더 받지 못함. 사진 올리기가 몰려 3초 안에 사진을 열지 못할 때다. 요청은 잘못이 없고 잠시 뒤 다시 보내면 된다 |
 | EMAIL_DUPLICATED | 409 | 이미 가입된 이메일 |
 | NICKNAME_DUPLICATED | 409 | 다른 회원이 쓰는 닉네임 |
 | NICKNAME_NOT_ALLOWED | 400 | 비속어가 든 닉네임 |
 | INVALID_CREDENTIALS | 401 | 이메일 또는 비밀번호 불일치 |
 | MEMBER_NOT_FOUND | 404 | 일치하는 회원 없음 |
+| INVALID_PASSWORD | 400 | 회원 탈퇴에서 다시 입력한 비밀번호가 틀림. 토큰은 그대로 쓸 수 있다(401 이 아니다) |
+| WITHDRAWAL_BLOCKED | 409 | 끝나지 않은 주문이나 모집 중인 소분 방이 있어 탈퇴할 수 없음 |
 | INVALID_VERIFICATION_CODE | 400 | 인증번호 불일치 |
 | VERIFICATION_CODE_EXPIRED | 400 | 인증 시간 초과 |
-| TOO_MANY_REQUESTS | 429 | 10분 안에 로그인을 5번 넘게 시도함. 또는 비밀번호 재설정 인증번호를 이미 3번 받았거나 5번 틀린 뒤에 다시 요청함 |
-| MEMBERSHIP_NOT_APPROVED | 403 | 승인이 없거나 만료된 쇼퍼 |
+| TOO_MANY_REQUESTS | 429 | 10분 안에 로그인을 5번 넘게 시도함. 또는 비밀번호 재설정 인증번호를 이미 3번 받았거나 5번 틀린 뒤에 다시 요청함. 또는 아이디 찾기를 10분에 5번 넘게 함. 또는 회원 탈퇴에서 비밀번호를 5번 넘게 틀림 |
+| MEMBERSHIP_NOT_APPROVED | 403 | 승인이 없거나 만료된 쇼퍼, 승인 취소의 효력이 생긴 쇼퍼 |
+| MEMBERSHIP_REVIEW_BUSY | 503 | 전체 회원권 심사 대기가 상한(500건)에 닿아 새 사진을 받지 않음 |
 | ADDRESS_LIMIT_EXCEEDED | 409 | 배송지가 이미 10개 |
 | ORDER_NOT_CANCELABLE | 409 | 취소할 수 없는 주문 |
 | OUT_OF_DELIVERY_RANGE | 400 | 배송 거리(20km) 밖 |

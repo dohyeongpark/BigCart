@@ -37,7 +37,7 @@
 ```
 server/
 ├─ src/main/java/com/bigcart/server/
-│  ├─ global/                                  auth(JWT·@LoginUser), config, error(ErrorCode·전역 예외 처리)
+│  ├─ global/                                  auth(JWT·@LoginUser), config, error(ErrorCode·전역 예외 처리), image(사진 다시 만들기), validation(글자 칸 검사), web(요청 크기 상한·응답 헤더)
 │  ├─ auth/ member/ membership/ admin/         가입·로그인, 내 정보, 쇼퍼 회원권, 관리자 웹
 │  ├─ store/ product/ catalog/ review/         매장, 상품, A01 카탈로그, 후기와 A02 요약
 │  ├─ order/ splitroom/ shopper/ stamp/        고객 주문, 소분 구매, 쇼퍼 진행, Stamp
@@ -45,7 +45,7 @@ server/
 ├─ src/main/resources/
 │  ├─ mapper/            MyBatis XML (기능별 폴더)
 │  ├─ db/                01_schema.sql (스키마. 빈 DB 를 처음 만들 때만 실행)
-│  ├─ templates/admin/   login.html, memberships.html
+│  ├─ templates/admin/   login.html, memberships.html, memberships-approved.html
 │  └─ nickname/          닉네임 금지어·허용어 목록
 ├─ db-seed/              02_seed_base ~ 06_seed_product_detail (시드. 로컬·테스트 DB 에만 자동으로 들어가고 jar 에는 없다)
 ├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
@@ -82,7 +82,13 @@ server/
 | `bigcart.admin.email` / `password` | 환경 변수 `BIGCART_ADMIN_EMAIL` / `BIGCART_ADMIN_PASSWORD` | 둘 다 있으면 서버가 뜰 때 그 이메일의 관리자 계정을 만든다. 이미 있는 계정은 그대로 둔다(10장) |
 | `bigcart.upload-dir` | `uploads` (운영 `/app/uploads` 볼륨) | 업로드 파일 폴더 |
 | `spring.servlet.multipart.max-file-size` / `max-request-size` | 10MB / 20MB | 넘으면 400 `INVALID_INPUT` |
+| `spring.servlet.multipart.resolve-lazily` | `true` | multipart 본문은 컨트롤러가 사진을 꺼낼 때 읽는다. `@LoginUser` 가 먼저 확인되므로 로그인하지 않은 요청의 사진은 받지 않고 401 로 끝난다 |
+| `bigcart.request.max-body-size` | `64KB` | 사진 올리기를 뺀 요청의 본문 상한. 넘으면 본문을 읽지 않고 400 `INVALID_INPUT`(5.2) |
+| `server.tomcat.max-http-form-post-size` | `64KB` | 폼(관리자 웹)으로 받는 값의 상한. 위 상한과 맞춘다 |
 | `bigcart.fcm.credentials-path` | 환경 변수 `BIGCART_FCM_CREDENTIALS` | Firebase 서비스 계정 키 경로. 비면 FCM 대신 로그만 남긴다 |
+| `bigcart.membership.max-pending` | `500` | 전체 회원권 심사 대기 건수 상한. 차 있으면 새 사진을 받지 않는다(503 `MEMBERSHIP_REVIEW_BUSY`) |
+| `bigcart.membership.renewal-window-days` | `30` | 만료 며칠 전부터 갱신 사진을 받는지 |
+| `bigcart.membership.revoke-grace-days` | `7` | 관리자가 승인을 취소한 날부터 며칠 동안 그대로 주문을 받게 둘지. 효력은 그다음 날 생긴다 |
 | `bigcart.ai.api-key` / `model` / `url` / `timeout` | `AI_API_KEY` / `AI_MODEL`(비우면 `gpt-5.4-nano`) / `AI_API_URL`(비우면 OpenAI 주소) / 10초 | 키가 비면 A02 요약을 만들지 않는다. OpenAI 호환 Chat Completions 주소면 바꿔 쓸 수 있다 |
 | `spring.mail.username` / `password` | `MAIL_USERNAME` / `MAIL_PASSWORD` | Gmail SMTP. 비면 인증번호를 보내지 못해 비밀번호 재설정 요청이 500 `INTERNAL_ERROR` 다. `bigcart.auth.log-verification-code=true`(로컬)일 때만 메일 대신 서버 로그에 남긴다 |
 
@@ -112,11 +118,14 @@ server/
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role`, `LoginAttemptLimiter`, `TokenVersionReader` | JWT 발급·검증(토큰 버전 포함), `AuthUser` 파라미터에 로그인 사용자 주입, 역할 검사, 로그인 시도 제한 |
 | `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`, `/uploads/profile`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
-| `global/error` | `ErrorCode`(28개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
-| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기, 비밀번호 재설정(인증번호 3분·회원당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관. 메일을 보내지 못한 요청은 횟수에 세지 않는다). 비밀번호는 UTF-8 72바이트 이하 |
-| `member` | `MemberServiceImpl`, `ProfileImageStorage`, `domain/Nickname`, `domain/Profanity`, `domain/NameMasker` | 내 정보(Stamp·등급 포함), 닉네임 변경, 프로필 사진 올리기·바꾸기·지우기, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명) |
-| `membership` | `MembershipServiceImpl` | 쇼퍼 회원권 사진 제출·상태 조회, 승인·반려 |
-| `admin` | `AdminController`, `AdminSessionInterceptor`, `AdminAccountInitializer` | 관리자 웹(로그인, 회원권 목록·사진·승인·반려), 서버가 뜰 때 설정으로 관리자 계정 만들기 |
+| `global/error` | `ErrorCode`(33개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
+| `global/image` | `ImageReencoder` | 올라온 사진(JPEG·PNG)을 디코드해 JPEG 로 다시 만든다. EXIF 방향을 반영하고 EXIF 는 뺀다(13장) |
+| `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote` 에 붙는다 |
+| `global/web` | `RequestBodyLimitFilter`, `ResponseHeaderInterceptor` | 요청 본문 크기 상한(5.2), `/uploads/**` 와 `/admin/**` 응답 헤더(`X-Content-Type-Options: nosniff`, 관리자 웹은 `Cache-Control: no-store` 도) |
+| `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender`, `FindEmailAttemptLimiter`, `WithdrawalServiceImpl` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기(접속 주소마다 10분에 5번), 비밀번호 재설정(인증번호 3분·회원당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관. 메일을 보내지 못한 요청은 횟수에 세지 않는다), 회원 탈퇴(5.1). 비밀번호는 UTF-8 72바이트 이하 |
+| `member` | `MemberServiceImpl`, `ProfileImageStorage`, `domain/Nickname`, `domain/NicknameCharacters`, `domain/Profanity`, `domain/NameMasker`, `domain/MemberName`, `domain/WithdrawnMember` | 내 정보(Stamp·등급 포함), 이름·휴대폰 번호 수정, 닉네임 변경(화면을 깨뜨리는 글자 거절), 프로필 사진 올리기·바꾸기·지우기, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명. 탈퇴한 회원은 "탈퇴한 회원"), 탈퇴한 회원 행에 넣는 값 |
+| `membership` | `MembershipServiceImpl`, `MembershipState`, `MembershipPhotoCleanupScheduler` | 쇼퍼 회원권 사진 제출·상태 조회(만료 전 갱신 포함), 승인·반려, 승인 취소와 되돌리기, 남은 사진 치우기 |
+| `admin` | `AdminController`, `AdminSessionInterceptor`, `AdminAccountInitializer` | 관리자 웹(로그인, 회원권 대기 목록·사진·승인·반려, 승인된 회원권 목록·승인 취소), 서버가 뜰 때 설정으로 관리자 계정 만들기 |
 | `store` | `StoreServiceImpl` | 매장 목록 |
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
@@ -133,7 +142,7 @@ server/
 
 ### 4.1 패키지 관계도
 
-기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 31개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다.
+기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 31개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 2026-12-29 에 회원 탈퇴가 더한 6개(아래 32~37번)는 표에만 있고 그림에는 없다.
 
 ![BigCart 서버 패키지 관계도: 기능 패키지 17개와 그 사이에서 주고받는 일 31가지](server-package-deps.svg)
 
@@ -156,6 +165,7 @@ server/
 - **도움을 가장 많이 받는 곳**: `shopper` 와 `order` (각 6곳). 쇼퍼 동작 하나가 주문 상태·환불·알림·Stamp·소분 방을 함께 바꿈. 주문 하나에 상품·설정값·등급·알림·쇼퍼 위치가 필요함
 - **가장 많이 기대는 곳**: `product` 와 `member` (각 5곳). 상품이 있는지와 이름·가격은 `cart`·`wishlist`·`review`·`order`·`catalog` 가 확인함. 회원 테이블은 `auth`·`admin` 이 직접 읽음. 이름 가리는 규칙은 `shopper`·`product`·`order` 가 빌림
 - **서로 주고받는 쌍 4개**: `membership` ↔ `notification` (4·23). `order` ↔ `notification` (5·25). `order` ↔ `shopper` (11·24). `product` ↔ `review` (12·18)
+- **그림과 달라진 곳 (2026-12-29)**: 그림은 12-28 기준이라 다음이 없다. ① 회원 탈퇴가 더한 `auth` → `order`·`splitroom`·`address`·`cart`·`wishlist`·`notification` 여섯 방향(32~37번). 그래서 도움을 가장 많이 받는 곳은 이제 `auth` 다(`member`·`membership` 까지 8곳). ② `shopper → member`(28)와 `order → member`(31)는 그림에 회색 점선이지만 이제 일도 맡긴다(탈퇴한 회원인지 확인). ③ 1·2·4·14번은 방향은 같고 하는 일이 늘었다. ④ `global` 에 `image`(`membership`·`shopper`·`member` 가 올라온 사진을 다시 만들 때 쓴다), `validation`(`address`·`order`·`splitroom` 의 글자 검사), `web`(모든 요청의 본문 상한, `/uploads/**` 와 `admin` 의 응답 헤더)이 생겼다
 - **주황 선 11개**: "다른 기능은 그 기능에 부탁한다"는 4장 규칙과 다른 곳. `setting` 은 부탁할 창구가 없어 `order`·`catalog` 가 설정 테이블을 직접 읽음. `member`·`product` 는 창구가 있지만 `auth`·`admin` 과 `cart`·`catalog`·`wishlist`·`review` 가 테이블을 직접 읽음
 
 **코드를 고칠 때 알아 둘 점**
@@ -169,10 +179,10 @@ server/
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
-| 1 | `admin` → `membership` | 관리자 웹이 회원권 심사를 맡긴다 | 관리자가 웹에서 심사 대기 목록을 열 때, 쇼퍼가 낸 회원권 사진을 볼 때, 승인이나 반려를 누를 때. | 어느 신청인지, 누가 처리하는지(관리자), 반려라면 그 사유. | 심사를 기다리는 신청 목록, 회원권 사진, 처리가 됐는지 여부. 다른 관리자가 먼저 처리했으면 "이미 처리됨"으로 답한다. |
-| 2 | `auth` → `membership` | 로그인하는 쇼퍼가 승인된 쇼퍼인지 물어본다 | 쇼퍼가 로그인할 때. 고객이 로그인할 때는 묻지 않는다. | 로그인한 회원이 누구인지. | 지금 유효한 회원권 승인이 있는지(예 또는 아니오). |
+| 1 | `admin` → `membership` | 관리자 웹이 회원권 심사와 승인 취소를 맡긴다 | 관리자가 웹에서 심사 대기 목록이나 승인된 회원권 목록을 열 때, 쇼퍼가 낸 회원권 사진을 볼 때, 승인이나 반려를 누를 때, 승인을 취소하거나 취소를 되돌릴 때. | 어느 신청인지, 누가 처리하는지(관리자), 반려나 승인 취소라면 그 사유, 목록이라면 몇 쪽인지. | 심사를 기다리는 신청 목록(20건씩)과 전체 대기 건수, 지금 유효한 회원권 목록(20건씩, 탈퇴한 회원은 뺀다), 회원권 사진, 처리가 됐는지 여부. 다른 관리자가 먼저 처리했으면 "이미 처리됨"으로 답한다. |
+| 2 | `auth` → `membership` | 로그인하는 쇼퍼가 승인된 쇼퍼인지 물어보고, 탈퇴하는 회원의 심사 대기 건을 닫아 달라고 맡긴다 | 쇼퍼가 로그인할 때(고객이 로그인할 때는 묻지 않는다). 회원이 탈퇴할 때. | 로그인한 회원이 누구인지. 탈퇴하는 회원이 누구인지. | 지금 유효한 회원권 승인이 있는지(예 또는 아니오). 탈퇴 때는 심사 대기 중인 건을 반려(사유 "회원 탈퇴")로 닫고 탈퇴가 확정된 뒤에 그 사진을 지운다. 알림은 보내지 않는다. |
 | 3 | `shopper` → `membership` | 새 주문을 보여 주거나 맡기기 전에 승인된 쇼퍼인지 확인한다 | 쇼퍼가 새 주문 목록을 볼 때, 아직 아무도 맡지 않은 주문을 열어 볼 때, 주문을 수락할 때. | 쇼퍼가 누구인지. | 예 또는 아니오. 아니오면 "회원권 승인이 필요하다"는 오류로 거절한다. |
-| 4 | `membership` → `notification` | 회원권 심사 결과를 쇼퍼에게 알려 달라고 맡긴다 | 관리자가 회원권을 승인하거나 반려했을 때. | 알릴 쇼퍼, 제목("회원권 인증이 승인됐어요" 또는 "반려됐어요"), 본문(반려면 사유와 "사진을 다시 제출해 주세요"). | 돌려받는 것은 없다. `notification` 이 알림함에 저장하고, 심사 처리가 확정된 뒤에 푸시를 보낸다. |
+| 4 | `membership` → `notification` | 회원권 심사 결과와 승인 취소를 쇼퍼에게 알려 달라고 맡긴다 | 관리자가 회원권을 승인하거나 반려했을 때(만료 전 갱신 포함), 승인을 취소하거나 취소를 되돌렸을 때. | 알릴 쇼퍼, 제목("회원권 인증이 승인됐어요" 또는 "반려됐어요", 갱신이면 "회원권 갱신이 승인됐어요" 또는 "반려됐어요", "회원권 승인이 취소될 예정이에요", "회원권 승인 취소가 철회됐어요"), 본문(반려면 사유와 "사진을 다시 제출해 주세요", 승인 취소면 사유와 언제부터 새 주문을 받을 수 없는지). | 돌려받는 것은 없다. `notification` 이 알림함에 저장하고, 처리가 확정된 뒤에 푸시를 보낸다. |
 | 5 | `order` → `notification` | 주문이 접수되거나 취소되면 고객과 쇼퍼들에게 알려 달라고 맡긴다 | 고객이 주문했을 때, 고객이 주문을 취소했을 때. | 주문 번호와 새 상태. 새 주문이면 매장 이름과 상품 수도 건넨다. | 돌려받는 것은 없다. `notification` 이 고객에게 "주문이 접수됐어요"나 "주문이 취소됐어요"를 보내고, 승인된 쇼퍼 모두에게 "새 주문이 들어왔어요"를 보낸다. 취소된 주문은 쇼퍼 화면의 새 주문 목록에서 빠지게 신호를 보낸다. |
 | 6 | `shopper` → `notification` | 쇼퍼가 한 단계 진행할 때마다 고객에게 알려 달라고 맡긴다 | 주문 수락, 매장 도착, 상품 담기, 품절 처리, 결제, 배송 출발, 문 앞 배달 완료. | 주문 번호와 바뀐 상태. 품절이면 어떤 상품이 품절됐고 얼마를 환불하는지도 건넨다. | 돌려받는 것은 없다. 고객은 단계마다 알림을 받는다("쇼퍼가 배정됐어요"부터 "배달이 완료됐어요"까지). 상품을 하나 담을 때는 알림함이 쌓이지 않게 화면만 새로 고친다. 모든 상품이 품절이면 "주문이 취소됐어요 · 전액 환불"을 보낸다. |
 | 7 | `splitroom` → `notification` | 소분 방이 바뀌면 화면을 새로 고치게 하고, 방이 차거나 취소되면 알려 달라고 맡긴다 | 방을 만들거나 지울 때, 누가 참여하거나 수량을 바꾸거나 나갈 때, 수량이 다 모였을 때, 자동 취소될 때. | 어느 방인지, 누구에게 무슨 말을 알릴지. | 돌려받는 것은 없다. 방이 바뀌면 모든 고객 화면의 방 목록이 새로 고쳐진다(알림은 뜨지 않는다). 수량이 다 모이면 참여자에게 "소분 방이 다 찼어요"를, 쇼퍼들에게 새 주문 알림을 보낸다. |
@@ -182,12 +192,23 @@ server/
 | 11 | `order` → `shopper` | 고객에게 "쇼퍼가 어디쯤 왔는지" 보여 주려고 쇼퍼의 마지막 위치를 물어본다 | 고객이 배송 중인 주문의 상세 화면을 볼 때. | 그 주문을 맡은 쇼퍼가 누구인지. | 쇼퍼 앱이 마지막으로 보낸 위치와 그 뒤로 지난 시간. 받은 위치가 없으면 "없음"으로 답한다. |
 | 12 | `product` → `review` | 상품 상세 화면에 넣을 AI 후기 요약을 달라고 한다 | 고객이 상품 상세 화면을 열 때. | 어느 상품인지. | 미리 만들어 둔 후기 요약(제품 특징, 추천 대상). 후기가 5개 미만이거나 요약이 아직 없으면 "없음"이고, 앱은 요약 카드를 숨긴다. |
 
+**회원 탈퇴가 부탁한다 (6개, 2026-12-29 추가, 그림에는 없다)** — `auth` 의 탈퇴(`WithdrawalServiceImpl`)가 각 기능의 서비스 인터페이스에 맡긴다. 회원권 심사 닫기는 2번, 회원 행과 프로필 사진은 14번이다.
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 32 | `auth` → `order` | 탈퇴해도 되는지, 끝나지 않은 주문이 있는지 물어본다 | 회원이 탈퇴할 때. 회원 행을 잠그기 전에 한 번, 잠근 뒤에 한 번 더 묻는다. | 탈퇴하는 회원이 누구인지. | 끝나지 않은 주문이 있는지(고객으로 한 주문과 소분 주문, 쇼퍼로 맡은 주문). 있으면 탈퇴를 `WITHDRAWAL_BLOCKED` 로 거절한다. |
+| 33 | `auth` → `splitroom` | 방장으로 모집 중인 소분 방이 있는지 물어본다 | 32번과 같은 때. | 탈퇴하는 회원이 누구인지. | 모집 중인 방이 있는지. 있으면 탈퇴를 `WITHDRAWAL_BLOCKED` 로 거절한다. |
+| 34 | `auth` → `address` | 탈퇴하는 회원의 배송지를 지워 달라고 맡긴다 | 탈퇴를 저장할 때(32·33번을 통과한 뒤, 같은 트랜잭션). | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. 주문에 복사된 배송 주소는 주문 기록으로 남는다. |
+| 35 | `auth` → `cart` | 탈퇴하는 회원의 장바구니를 지워 달라고 맡긴다 | 34번과 같은 때. | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. |
+| 36 | `auth` → `wishlist` | 탈퇴하는 회원의 찜을 지워 달라고 맡긴다 | 34번과 같은 때. | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. |
+| 37 | `auth` → `notification` | 탈퇴하는 회원의 알림함을 지워 달라고 맡긴다 | 34번과 같은 때. | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. 푸시 주소는 회원 행을 비울 때 같이 지워진다(14번). |
+
 **상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
 | 13 | `admin` → `member` | 관리자 로그인에서 회원 정보를 직접 찾아본다 | 관리자가 관리자 웹에 로그인할 때. | 입력한 이메일. | 그 이메일의 회원 정보. `admin` 이 비밀번호가 맞는지와 관리자 역할인지를 직접 확인한다. |
-| 14 | `auth` → `member` | 가입, 로그인, 계정 찾기에서 회원 정보를 직접 읽고 쓴다 | 회원 가입, 이메일·닉네임 중복 확인, 로그인, 로그아웃, 이메일 찾기, 비밀번호 재설정. | 이메일, 닉네임, 이름과 전화번호, 새 비밀번호 같은 입력값. | 가입 때는 같은 이메일·닉네임이 이미 있는지 확인한 뒤 새 회원을 저장한다. 로그인 때는 이메일로 회원을 찾아 비밀번호를 확인한다. 로그아웃 때는 그 회원의 푸시 주소를 지워 알림이 더 가지 않게 한다. 이메일 찾기는 이름과 전화번호로 회원을 찾고, 비밀번호 재설정은 새 비밀번호를 저장한다. |
+| 14 | `auth` → `member` | 가입, 로그인, 계정 찾기에서 회원 정보를 직접 읽고 쓴다 | 회원 가입, 이메일·닉네임 중복 확인, 로그인, 로그아웃, 이메일 찾기, 비밀번호 재설정, 회원 탈퇴. | 이메일, 닉네임, 이름과 전화번호, 새 비밀번호 같은 입력값. | 가입 때는 같은 이메일·닉네임이 이미 있는지 확인한 뒤 새 회원을 저장한다. 로그인 때는 이메일로 회원을 찾아 비밀번호를 확인한다. 로그아웃 때는 그 회원의 푸시 주소를 지워 알림이 더 가지 않게 한다. 이메일 찾기는 이름과 전화번호로 회원을 찾고, 비밀번호 재설정은 새 비밀번호를 저장한다. 회원 탈퇴는 회원 행을 잠그고 개인정보를 비운 뒤 프로필 사진 파일을 지워 달라고 맡긴다(`ProfileImageStorage`). 가입 때 이름 형식은 `member` 의 규칙(`MemberName`)으로 검사한다. |
 | 15 | `cart` → `product` | 장바구니에 담기 전에 그 상품이 실제로 있는지 확인한다 | 고객이 상품을 장바구니에 담거나 수량을 바꿀 때. | 상품 번호. | 상품이 있는지. 없는 상품이거나 푸드코트 메뉴면 "상품을 찾을 수 없어요"로 거절한다. |
 | 16 | `catalog` → `product` | AI 장보기가 쓸 전체 상품 목록을 가져온다 | 앱이 AI 장보기용 상품 목록(카탈로그)을 받아 갈 때. | 건네는 것은 없다. 전체 상품을 달라고 한다. | 푸드코트를 뺀 모든 상품의 정보. `catalog` 가 이것을 AI 장보기가 쓰기 좋은 모양으로 바꿔 앱에 내려 준다. |
 | 17 | `wishlist` → `product` | 찜하기 전에 상품이 있는지 확인하고, 찜 목록을 상품 목록과 같은 모양으로 돌려준다 | 고객이 상품을 찜할 때, 내 찜 목록을 볼 때. | 상품 번호. | 찜할 때는 상품이 있는지 확인한다(없거나 푸드코트 메뉴면 거절). 찜 목록은 상품 목록 화면과 똑같은 항목(이름, 가격, 사진 등)으로 돌려준다. |
@@ -206,10 +227,10 @@ server/
 | 25 | `notification` → `order` | 주문 상태 이름을 보고 고객에게 보낼 문구를 고른다 | 주문 상태가 바뀌어 고객에게 알릴 때. | 바뀐 주문 상태. | 상태마다 정해 둔 문구. 예: 접수는 "주문이 접수됐어요", 배송은 "배송을 시작했어요", 완료는 "배달이 완료됐어요". |
 | 26 | `review` → `order` | 후기를 쓸 수 있는 품목인지 주문 상태로 판단한다 | 고객이 후기를 쓸 때. | 후기를 쓰려는 주문 품목. | 쓸 수 있는지 여부. 주문이 "수령 완료"이고 그 품목을 실제로 받았을 때만 쓸 수 있다. |
 | 27 | `order` → `product` | 주문할 상품의 이름과 가격을 상품 정보에서 가져온다 | 예상 금액을 낼 때, 주문할 때. | 고객이 고른 상품 번호들. | 각 상품의 이름과 가격. 앱이 보낸 이름과 가격은 쓰지 않는다. 없는 상품이나 푸드코트 메뉴가 하나라도 있으면 "주문할 수 없는 상품이 있어요"로 거절한다. |
-| 28 | `shopper` → `member` | 쇼퍼에게 고객 이름을 보여 줄 때 실명을 가린다 | 쇼퍼가 주문 목록이나 주문 상세를 볼 때. | 고객의 닉네임과 실명. | 보여 줘도 되는 이름. 닉네임이 있으면 닉네임, 없으면 실명을 첫 글자만 남기고 가린다("정하늘"은 "정○○"). |
+| 28 | `shopper` → `member` | 쇼퍼에게 고객 이름을 보여 줄 때 실명을 가린다 | 쇼퍼가 주문 목록이나 주문 상세를 볼 때. | 고객의 닉네임과 실명. | 보여 줘도 되는 이름. 닉네임이 있으면 닉네임, 없으면 실명을 첫 글자만 남기고 가린다("정하늘"은 "정○○"). 2026-12-29 부터는 일도 맡긴다: 주문을 수락해 저장하기 직전에 그 쇼퍼가 탈퇴한 회원이 아닌지 확인한다(`MemberService.requireNotWithdrawn`). |
 | 29 | `product` → `member` | 상품 후기의 작성자 이름을 가린다 | 상품 상세나 후기 목록에 후기를 보여 줄 때. | 작성자의 닉네임과 실명. | 보여 줘도 되는 이름. 쇼퍼에게 고객 이름을 보여 줄 때(28번)와 같은 규칙이다. |
 | 30 | `member` → `stamp` | "내 정보"에 등급을 넣으려고 Stamp 개수를 등급으로 바꾼다 | 고객이 마이 화면에서 내 정보를 볼 때. | 지금까지 모은 Stamp 개수. | 등급 이름, 수수료 할인율, 다음 등급까지 남은 Stamp 개수. |
-| 31 | `order` → `member` | 주문 상세에 담당 쇼퍼 이름을 보여 줄 때 실명을 가린다 | 고객이 주문 상세를 볼 때. 쇼퍼가 아직 배정되지 않았으면 이름이 없다. | 담당 쇼퍼의 닉네임과 실명. | 보여 줘도 되는 이름. 쇼퍼에게 고객 이름을 보여 줄 때(28번)와 같은 규칙이다. |
+| 31 | `order` → `member` | 주문 상세에 담당 쇼퍼 이름을 보여 줄 때 실명을 가린다 | 고객이 주문 상세를 볼 때. 쇼퍼가 아직 배정되지 않았으면 이름이 없다. | 담당 쇼퍼의 닉네임과 실명. | 보여 줘도 되는 이름. 쇼퍼에게 고객 이름을 보여 줄 때(28번)와 같은 규칙이다. 2026-12-29 부터는 일도 맡긴다: 주문과 소분 방을 저장하기 직전에 그 고객이 탈퇴한 회원이 아닌지 확인한다(`OrderPlacer` 가 `MemberService.requireNotWithdrawn` 을 부른다). |
 
 ---
 
@@ -233,12 +254,20 @@ flowchart LR
 
 - `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(53개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다. 해석기는 애너테이션이 아니라 `AuthUser` 타입을 보고 채운다. `@LoginUser` 를 빠뜨려도 Spring 이 요청 파라미터(`?id=1&role=ADMIN`)로 `AuthUser` 를 만들어 주는 일이 없다.
 - `LoginUserArgumentResolver` 순서
-  1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id), `role`, `ver`(토큰 버전)를 꺼낸다. `ver` 가 그 회원의 `users.token_version` 과 다르거나 회원이 없으면 401 이다(요청마다 회원 한 줄을 읽는다).
+  1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id), `role`, `ver`(토큰 버전)를 꺼낸다. `ver` 가 그 회원의 `users.token_version` 과 다르거나 회원이 없거나 탈퇴했으면(`users.withdrawn_at`) 401 이다(요청마다 회원 한 줄을 읽는다).
   2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다. 이 설정이 켜져 있으면 서버가 뜰 때 경고 로그를 남긴다.
   3. 둘 다 아니면 401 `UNAUTHORIZED`.
 - 역할은 서비스가 `user.requireRole(Role.CUSTOMER)` 처럼 직접 검사한다(다르면 403 `FORBIDDEN`). 쇼퍼의 주문 목록·수락은 회원권 승인(`MembershipService.isApproved`)도 본다.
 - JWT 는 서버에 저장하지 않는다(7일). 대신 발급할 때 `users.token_version` 을 토큰의 `ver` 에 넣고, 비밀번호를 재설정할 때 이 값을 1 올린다. 그러면 그전에 발급한 토큰은 모든 기기에서 401 이 된다. `ver` 가 없는 옛 토큰은 버전 0 으로 읽는다.
 - 로그인 시도 제한(`LoginAttemptLimiter`): 회원 id 와 접속 주소(IP) 한 쌍마다 10분에 5번까지만 비밀번호를 확인한다. 넘으면 429 `TOO_MANY_REQUESTS` 이고, 로그인에 성공하면 횟수를 지운다. 앱 로그인과 관리자 웹 로그인이 같이 쓰고 횟수는 서버 메모리에 둔다. 접속 주소는 `request.getRemoteAddr()` 이다. 운영에서는 Caddy 가 넣은 `X-Forwarded-For` 의 주소가 된다(15장).
+- 아이디 찾기 제한(`FindEmailAttemptLimiter`): 접속 주소(IP)마다 10분에 5번까지만 찾는다. 찾았든 못 찾았든 세고(이름·전화번호를 바꿔 가며 가입 여부를 알아보지 못하게), 형식 오류로 거절된 요청은 세지 않는다. 넘으면 429 `TOO_MANY_REQUESTS`. 횟수는 서버 메모리에 둔다.
+- 회원 탈퇴(`POST /api/auth/withdraw`, `WithdrawalServiceImpl`)
+  - 비밀번호를 다시 확인한다. 로그인 시도 제한(`LoginAttemptLimiter`)과 횟수를 같이 센다. 틀리면 400 `INVALID_PASSWORD` 다(401 이면 앱이 세션이 끝난 것으로 본다). 비밀번호 확인(BCrypt)은 DB 트랜잭션 밖에서 한다.
+  - 끝나지 않은 주문(고객의 주문·소분 주문, 쇼퍼가 맡은 주문. `OrderService.hasUnfinishedOrders`)이나 방장으로 모집 중인 소분 방(`SplitRoomService.hasOpenRoomAsHost`)이 있으면 409 `WITHDRAWAL_BLOCKED`. 관리자 계정은 403 `FORBIDDEN`.
+  - 지우는 일은 `READ_COMMITTED` 트랜잭션 하나다. 회원 행을 `FOR UPDATE` 로 잠근 뒤 위 확인을 다시 하고(잠금을 기다리는 동안 들어온 주문을 본다), 배송지·장바구니·찜·알림을 지우고(각 기능의 `deleteAllOnWithdrawal`), 회원 행의 개인정보를 비운다: 이메일은 `withdrawn-회원번호`(같은 이메일로 다시 가입할 수 있다), 이름은 "탈퇴한 회원", 휴대폰 번호는 빈 값, 비밀번호 해시는 맞을 수 없는 값, 닉네임·프로필 사진(파일은 커밋 뒤 삭제)·FCM 토큰은 NULL, `token_version` + 1, `withdrawn_at` = 지금.
+  - 주문·후기·Stamp 이력은 `users` 를 참조하므로 회원 행은 지우지 않는다. 주문 기록(주문에 복사된 주소 포함)과 후기는 남고 이름 자리에 "탈퇴한 회원"이 나간다(`NameMasker.displayName`). `TODO:` 주문 기록의 보관 기간은 정해지지 않았다.
+  - 탈퇴한 회원은 로그인·아이디 찾기·비밀번호 재설정에서 없는 계정과 같다(`MemberMapper` 의 조회가 `withdrawn_at IS NULL` 을 건다). "탈퇴한 회원"은 가입·내 정보 수정의 이름으로 쓸 수 없다(`MemberName`).
+  - 로그인 확인을 지난 직후에 탈퇴한 회원의 요청이 주문·소분 방·배송지를 새로 만들지 못하게, 주문 저장(`OrderPlacer`)·방 만들기·주문 수락·배송지 추가는 저장하기 전에 회원 행을 잠그며 탈퇴 여부를 다시 본다(`MemberService.requireNotWithdrawn`, 탈퇴했으면 401).
 - 로그아웃은 본문의 `fcmToken` 이 `users.fcm_token` 과 같을 때만 그 토큰을 지운다. 같은 계정으로 나중에 로그인한 다른 기기의 푸시는 끊기지 않는다. 본문은 있는데 `fcmToken` 이 없으면(푸시 토큰이 없는 기기) 아무것도 지우지 않고, 본문을 보내지 않는 옛 앱은 전처럼 그냥 지운다.
 - 로그인 응답은 `accessToken`, `role`, `approved`. 승인 전 쇼퍼도 로그인은 되고, 앱이 `approved=false` 를 보고 "인증 대기 중" 화면을 띄운다.
 - 관리자 웹은 JWT 가 아니라 서버 세션을 쓴다(10장).
@@ -252,13 +281,14 @@ flowchart LR
 | 본문 JSON 이 깨짐, Content-Type 이 다름, 필수 파라미터·헤더·파트 없음, 타입 불일치, multipart 본문을 읽지 못함 | 400 | `INVALID_INPUT` |
 | `Accept` 헤더가 JSON 을 받지 않음 | 406 | `INVALID_INPUT` |
 | 업로드 크기 초과 | 400 | `INVALID_INPUT` |
+| 사진 올리기가 아닌 요청의 본문이 64KB 를 넘음 | 400 | `INVALID_INPUT` ("요청이 너무 커요.") |
 | 없는 경로 | 404 | `NOT_FOUND` |
 | 지원하지 않는 메서드 | 405 | `NOT_FOUND` |
 | 그 밖의 예외 | 500 | `INTERNAL_ERROR` (내용은 로그에만 남긴다) |
 
 오류 본문은 요청의 `Accept` 헤더와 상관없이 항상 JSON 이다(`Accept: text/html` 로 불러도 401·404·500 이 같은 모양으로 나간다).
 
-오류 코드 전체(28개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
+오류 코드 전체(33개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
 
 ---
 
@@ -389,7 +419,7 @@ sequenceDiagram
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. `read` 는 `notification.read_at` 이 있으면 `true` 다.
 - 모두 읽음(`POST /api/notifications/read-all`)은 앱이 알림함을 열 때 부른다. `UPDATE notification SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL` 한 문장이라 본인 알림만 바뀌고, 이미 읽은 알림의 시각은 그대로다. 여러 번 불러도 결과가 같다(204).
 - 알림 삭제(`DELETE /api/notifications/{notificationId}`)는 본인 알림만 지운다. `WHERE id = ? AND user_id = ?` 조건으로 한 번에 지워 주인까지 확인하고, 지운 행이 없으면 없는 알림과 남의 알림을 나누지 않고 404 `NOT_FOUND` 로 답한다.
-- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고, 그 기기에서 로그아웃할 때 지운다(5.1). 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
+- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고, 그 기기에서 로그아웃할 때 지운다(5.1). 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 이 트랜잭션은 `READ_COMMITTED` 로 연다. `fcm_token` 에 인덱스가 없어 기본 격리 수준에서는 토큰이 같은 행을 찾느라 읽은 모든 회원 행이 커밋까지 잠기는데, `READ_COMMITTED` 에서는 실제로 바꾼 행만 잠긴다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
 
 ---
 
@@ -424,7 +454,8 @@ sequenceDiagram
     participant API as POST /api/shoppers/membership
     participant DB as shopper_membership
     participant AW as 관리자 웹 /admin
-    SA->>API: 회원권 사진 (image/*)
+    SA->>API: 회원권 사진 (JPEG·PNG)
+    Note over API: 긴 변 1600px JPEG 로 다시 만들어 저장
     API->>DB: 새 줄 PENDING
     AW->>DB: 목록 조회 (사진은 관리자 세션에서만 열린다)
     AW->>DB: 승인 APPROVED 또는 반려 REJECTED + 사유
@@ -432,17 +463,27 @@ sequenceDiagram
     Note over AW: 커밋 뒤 회원권 사진 파일 삭제
 ```
 
-- 제출할 때마다 한 줄이 쌓이고 가장 최근 줄이 현재 상태다. 심사 중(`PENDING`)이거나 승인(`APPROVED`) 상태면 다시 제출할 수 없다(`INVALID_STATUS`).
-- 승인은 심사일 + 1년(같은 날까지) 유효하다. 그다음 날부터는 SQL 이 `EXPIRED` 로 계산하고, 쇼퍼는 다시 제출해야 한다.
+- 제출할 때마다 한 줄이 쌓인다. 쇼퍼의 **지금 회원권은 가장 최근에 승인된 줄**이고, **지금 심사는 가장 최근 줄**이다. 두 줄로 상태를 정하는 규칙은 `membership/domain/MembershipState`(순수 Java)에 있다: 유효한 승인이 있으면 그 뒤에 낸 사진이 심사 중이거나 반려됐어도 `APPROVED`, 없으면 가장 최근 줄의 상태다.
+- 승인은 `valid_until` 까지 유효하다(처음 승인은 승인일 + 1년. 이 컬럼이 비어 있는 옛 승인 행은 `reviewed_at` 날짜 + 1년으로 본다). 그다음 날부터는 SQL 이 `EXPIRED` 로 계산하고, 쇼퍼는 다시 제출해야 한다.
+- **다시 낼 수 있는 때**(`canSubmit`): 심사 중(`PENDING`)이 아니고, 승인이 유효한 동안에는 만료 30일 전부터(갱신) 또는 승인 취소가 예정돼 있을 때. 아니면 `INVALID_STATUS`.
+- **만료 전 갱신**: 갱신 사진을 내도 기존 승인은 만료일까지 그대로다. 승인하면 새 줄의 `valid_until` 은 기존 만료일과 승인일 중 늦은 날 + 1년이다(일찍 갱신해도 남은 기간을 잃지 않는다). 반려돼도 기존 승인은 그대로다.
+- **승인 취소**: 관리자가 지금 유효한 회원권을 사유(1~200자)와 함께 취소하면 `revoke_effective_on`(효력일) = 취소한 날 + 7일 + 1일이 들어가고 쇼퍼에게 바로 알린다(알림함 + FCM: 사유, 효력일). 효력일 전까지는 `APPROVED` 그대로 주문을 보고 수락하고, 효력일부터 SQL 이 `REVOKED` 로 계산한다(`MEMBERSHIP_NOT_APPROVED`. 맡은 주문의 진행은 승인을 보지 않으므로 끝까지 배달한다). 효력일 전에는 관리자가 되돌릴 수 있고(컬럼을 다시 비운다), 쇼퍼가 다시 낸 사진이 승인되면 그날부터 1년인 새 회원권이 된다(취소 예정이던 회원권의 남은 기간은 이어받지 않는다). 바로 끊는 취소는 없다.
+- **사진이 쌓이는 양**: 올라온 사진은 `ImageReencoder` 로 실제로 읽어 긴 변 1600px JPEG 로 다시 만든다(사진이 아니면 400). 전체 심사 대기가 500건(`bigcart.membership.max-pending`)이면 새 사진을 받지 않는다(503 `MEMBERSHIP_REVIEW_BUSY`. 쇼퍼끼리는 잠그지 않아 동시에 낸 수만큼은 넘을 수 있다). 저장이 롤백되면 파일을 지우고, `MembershipPhotoCleanupScheduler` 가 매일 새벽 4시 30분에 심사 대기 행이 가리키지 않는 1시간 넘은 사진을 치운다.
+- 같은 쇼퍼의 제출·승인·반려·취소·되돌리기는 `users` 행 잠금으로 줄을 세운다.
+- **회원 탈퇴**: 쇼퍼가 탈퇴하면 탈퇴(`auth`)가 `MembershipService.closePendingForWithdrawal` 을 불러 심사 대기 중인 건을 반려(사유 "회원 탈퇴")로 닫고 탈퇴가 커밋된 뒤 그 사진을 지운다. 알림은 보내지 않는다. 승인된 행은 기록으로 남지만 관리자의 승인된 회원권 목록에는 나오지 않는다(`users.withdrawn_at`).
+- 제출은 **사진을 다 연 뒤에** 트랜잭션을 연다(`submit` 에는 트랜잭션을 걸지 않고 `TransactionTemplate` 으로 직접 연다). 낼 수 있는 쇼퍼인지와 대기 상한을 잠금 없이 짧은 트랜잭션으로 먼저 보고 → 사진을 JPEG 바이트로 만들고 → 회원 행을 잠가 다시 확인한 뒤 저장한다. 사진을 여는 동안에는 DB 연결도 행 잠금도 쥐지 않는다. `submit` 에서 매퍼를 직접 부르면 트랜잭션이 없어도 MyBatis 가 연결을 메서드 끝까지 쥐므로, DB 를 읽는 일은 모두 그 짧은 트랜잭션 안에 둔다.
 - 승인 여부(`isApproved`)는 로그인 응답의 `approved`, 쇼퍼 주문 목록·수락에서 쓴다.
 
 관리자 웹 (`admin/`, Thymeleaf)
 
 - 관리자 계정: 앱으로 가입할 수 없고 시드 SQL 에도 없다(비밀번호 해시를 저장소에 두지 않는다). `BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD` 가 둘 다 있으면 서버가 뜰 때 `AdminAccountInitializer` 가 만든다. 그 이메일의 회원이 이미 있으면 아무것도 바꾸지 않는다(비밀번호도 그대로). 비밀번호는 8자 이상 72바이트 이하이고, 어기거나 둘 중 하나만 있으면 만들지 않고 로그만 남긴다.
 - `/admin/login`: `role=ADMIN` 계정만 들어간다(BCrypt 비밀번호). 성공하면 세션 id 를 새로 바꾸고(세션 고정 방지) 세션에 관리자 id 와 CSRF 토큰을 넣는다. 같은 계정에 같은 접속 주소에서 10분에 5번 넘게 시도하면 막는다(5.1).
-- `AdminSessionInterceptor`: `/admin/**`(로그인 화면 제외)에 걸린다. 세션이 없으면 로그인으로 보낸다. POST 는 폼의 `_csrf` 값이 세션 값과 같아야 한다(아니면 403).
+- `AdminSessionInterceptor`: `/admin/**`(로그인 화면 제외)에 걸린다. 세션이 없으면 로그인으로 보낸다. 세션이 있어도 요청마다 그 회원을 다시 읽어, 역할이 `ADMIN` 이 아니거나 토큰 버전이 로그인 때와 다르면(비밀번호가 바뀜) 세션을 끊고 로그인으로 보낸다. POST 는 폼의 `_csrf` 값이 세션 값과 같아야 한다(아니면 403).
+- 관리자 계정은 관리자 웹으로만 쓴다. 앱 로그인(`/api/auth/login`)·아이디 찾기·비밀번호 재설정(인증번호 요청·확인)은 관리자 계정을 없는 계정과 같은 응답으로 다룬다(토큰을 주지 않고 인증번호도 보내지 않는다). 그래서 관리자 비밀번호를 잊으면 앱으로 재설정할 수 없다.
+- 관리자 웹의 모든 응답(로그인 화면, 회원권 사진 포함)에는 `Cache-Control: no-store` 와 `X-Content-Type-Options: nosniff` 가 붙는다.
 - 회원권 사진: `GET /admin/memberships/{id}/photo` 로만 내려준다. `card_image_url` 의 저장 경로를 회원권 폴더 바로 아래 파일로 바꿔 읽고, 심사가 끝나 지워졌으면 404. 컨트롤러 매핑과 인터셉터는 같은 방식으로 주소를 해석해서, 주소를 `//`·`/./` 로 바꿔 써도 세션 검사를 건너뛰지 못한다(SCRUM-67).
-- 화면: 회원권 목록 → 사진 확인 → 승인 또는 반려(사유 1~200자). 반려 알림 본문은 사유에 22자를 붙이므로 `notification.body`(255자) 안에 들어가게 200자로 막는다(SCRUM-68).
+- 화면: 승인 대기 목록(`/admin/memberships`, 20건씩, 먼저 낸 것부터, 전체 대기 건수 표시) → 사진 확인 → 승인 또는 반려(사유 1~200자). 반려 알림 본문은 사유에 22자를 붙이므로 `notification.body`(255자) 안에 들어가게 200자로 막는다(SCRUM-68).
+- 화면: 승인된 회원권 목록(`/admin/memberships/approved`, 20건씩, 지금 유효한 것만, 취소 예정인 것 먼저) → 승인 취소(사유 1~200자) 또는 취소 되돌리기. 승인 취소 알림 본문은 사유에 효력일까지 53자를 붙인다.
 - 세션 쿠키는 `HttpOnly`·`Secure`·`SameSite=Lax` 이고, 세션 id 를 주소(`;jsessionid=`)로 넘기지 않는다. http 로 띄우는 `local` 프로필만 `Secure` 를 끈다(SCRUM-73).
 - Spring Security 없이 세션과 인터셉터로만 막는다.
 
@@ -492,14 +533,23 @@ sequenceDiagram
 
 | 폴더 | 무엇 | 파일 이름 | 열 수 있는 사람 | 지우는 때 |
 |---|---|---|---|---|
-| `membership/` | 쇼퍼 회원권 사진 (`image/*` 만 받음) | `{userId}-{uuid}.{확장자}` | 관리자 세션 (`/admin/memberships/{id}/photo`) | 승인·반려 커밋 뒤 |
-| `door/` | 문 앞 배달 사진 (`image/*` 만 받음) | `{orderId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 롤백되면 새 파일 |
-| `profile/` | 회원 프로필 사진 (`image/jpeg`·`image/png`·`image/webp` 만 받음) | `{userId}-{uuid}.{확장자}` | 주소를 아는 누구나 | 바꾸거나 지운 커밋 뒤 옛 파일, 롤백되면 새 파일 |
+| `membership/` | 쇼퍼 회원권 사진 (JPEG·PNG 를 읽어 긴 변 1600px JPEG 로 다시 만듦) | `{userId}-{uuid}.jpg` | 관리자 세션 (`/admin/memberships/{id}/photo`) | 승인·반려 커밋 뒤, 저장이 롤백되면 새 파일, 남은 파일은 매일 새벽 4시 30분 정리 |
+| `door/` | 문 앞 배달 사진 (JPEG·PNG 를 받아 JPEG 로 다시 만들어 저장, 긴 변 1600px 이하) | `{orderId}-{uuid}.jpg` | 주소를 아는 누구나 | 롤백되면 새 파일 |
+| `profile/` | 회원 프로필 사진 (JPEG·PNG 2MB 까지 받아 긴 변 720px 이하 JPEG 로 다시 만들어 저장) | `{uuid}.jpg` (2026-12-29 전에 올린 파일은 `{userId}-{uuid}.{확장자}`) | 주소를 아는 누구나 | 바꾸거나 지운 커밋 뒤 옛 파일, 회원 탈퇴 커밋 뒤, 롤백되면 새 파일 |
 
 - 위치는 `bigcart.upload-dir`(운영은 Docker 볼륨 `uploads` 를 `/app/uploads` 에 연결).
+- 사진은 `global/image/ImageReencoder` 를 거쳐 저장한다(문 앞 배달 사진, 2026-12-29). 요청의 Content-Type 과 파일 이름은 믿지 않고 바이트를 실제로 디코드해, 화소만으로 JPEG 를 새로 만든다. 사진이 아니거나 JPEG·PNG 가 아니면(WebP 포함) 400 `INVALID_INPUT` 이고, EXIF(촬영 위치)와 사진 뒤에 덧붙인 내용은 저장되지 않는다. EXIF 방향값은 반영해 세워서 저장한다.
+- 사진 하나가 서버 메모리와 CPU 를 붙잡지 못하게 묶는다(상수는 모두 `ImageReencoder`, 운영과 같은 1GB 컨테이너에서 재서 정했다). 넘으면 디코드하지 않고 400 `INVALID_INPUT` "사진이 너무 커요." 다.
+  - 가로×세로 4096×3072(약 1258만) 화소까지, 한 변 8000px 까지. 앱은 긴 변 1600px 이하로 줄여 보낸다.
+  - 점진식 JPEG 처럼 여러 번에 나눠 담은 JPEG 는 400만 화소까지(디코더가 그림 전체를 JVM 힙 밖 메모리에 올린다).
+  - 디코드한 그림은 48MB 까지. 넘을 그림(16비트 PNG 등)은 화소를 더 건너뛰며 읽는다.
+  - 동시에 2장까지만 연다. 3초 안에 자리가 나지 않으면 503 `SERVER_BUSY`("지금 요청이 많아요. 잠시 후 다시 시도해 주세요."). 요청은 잘못이 없고 잠시 뒤 다시 보내면 된다. 이 코드를 모르는 옛 앱은 5xx 로 보고 "잠시 후 다시 시도해 주세요."를 보여 준다.
+- 사진은 DB 트랜잭션을 열기 전에, 행을 잠그기 전에 연다(문 앞 배달 사진: `ShopperOrderServiceImpl.doorDelivered`). 담당 쇼퍼인지와 주문 상태를 잠그지 않고 먼저 확인하고, 사진을 JPEG 로 만든 뒤 트랜잭션을 열어 잠그고 다시 확인한다. 사진을 여는 동안에는 DB 연결도 쥐지 않는다. `@Transactional(propagation = NOT_SUPPORTED)` 메서드에서 매퍼를 바로 부르면 MyBatis 가 그 연결을 메서드가 끝날 때까지 쥐므로, 먼저 하는 조회도 짧은 트랜잭션(`TransactionTemplate`)으로 감싼다.
+- `/uploads/**` 응답에는 `X-Content-Type-Options: nosniff` 가 붙는다.
 - `WebMvcConfig` 는 허용 목록 폴더(`door`, `profile`)만 `/uploads/폴더/**` 주소로 내려준다. 폴더마다 위치를 따로 잡아, 주소를 `./`·`//`·`../` 로 바꿔 써도 그 폴더 밖 파일은 열리지 않는다. 새 업로드 폴더를 공개하려면 허용 목록에 넣어야 한다.
 - DB 에는 `/uploads/폴더/파일명` 경로만 저장한다(`orders.delivery_photo_url`, `users.profile_image_url`, `shopper_membership.card_image_url`).
 - 프로필 사진을 바꾸거나 지울 때는 `users` 행을 `FOR UPDATE` 로 잠그고 옛 주소를 읽는다. 같은 회원의 요청이 겹쳐도 DB 가 가리키는 파일 하나만 남는다.
+- 프로필 사진은 DB 트랜잭션을 열기 전에 연다(`MemberServiceImpl.updateProfileImage` → `ProfileImageStorage.reencode`). 사진이 아니거나 2MB 를 넘는 요청은 DB 에 닿지 않고 400 으로 끝나고, 사진을 여는 동안에는 DB 연결도 회원 행 잠금도 쥐지 않는다. JPEG 를 만든 뒤에 트랜잭션을 열어 회원 행을 잠그고 저장한다. 공개 주소로 내려가는 파일 이름에는 회원 번호를 넣지 않는다.
 - 영수증 사진은 받지 않는다(2026-12-21). 이전에 올라온 파일은 운영 볼륨의 `receipt/` 폴더에 남아 있다. 더는 공개하지 않으니 필요 없으면 직접 지운다.
 
 ---
@@ -548,7 +598,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -565,6 +615,11 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `SwaggerDisabledIntegrationTest`, `SwaggerLocalIntegrationTest` | 기본 설정에서 Swagger 화면과 `/v3/api-docs` 가 404 이고 API 는 그대로인 것, 두 설정을 켜면 열리는 것과 `application-local.properties` 가 켜 두는 것 |
 | 통합 | `OrderDeliveryProgressApiIntegrationTest` | 쇼퍼 위치 받기(배송 중에만 기억, 잘못된 좌표·고객 거절)와 주문 상세의 배달 현황(일반 주문, 소분 주문에서 먼저 들를 남은 배송지 수와 다른 고객 정보가 없는 것, 취소된 주문 제외, 다른 상태에서는 null) |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소, `X-Forwarded-For` 의 접속 주소마다 세는 로그인 시도 제한, 서버가 뜰 때 설정으로 만든 관리자 계정 확인 |
+| 단위 | `ImageReencoderTest`, `ImageReencoderLimitTest`, `PlainTextValidatorTest` | 올린 사진을 다시 만드는 도구(JPEG·PNG 만 받기, 방향 세우기, 긴 변 줄이기, 화소·한 변 상한, 동시에 여는 수와 자리가 없을 때의 `SERVER_BUSY`), 한 줄 글자 칸 검사(줄바꿈·보이지 않는 글자 거절) |
+| 단위 | `MembershipStateTest`, `MembershipRevokeNoticeTest`, `NicknameCharacterRuleTest`, `WithdrawnMemberTest`, `FindEmailAttemptLimiterTest` | 회원권 상태 규칙(만료 전 갱신, 승인 취소 예정과 효력), 승인 취소 알림 본문이 255자 안에 드는 것, 닉네임에 쓸 수 있는 글자, 탈퇴한 회원 행에 남기는 값, 아이디 찾기 횟수 제한 |
+| 통합 | `RequestBodyLimitIntegrationTest`, `AddressInputIntegrationTest`, `AdminAccountIsolationIntegrationTest` | 실제 Tomcat 으로 본문 상한·로그인 확인 뒤에 읽는 multipart·응답 헤더, 배송지·주문·소분 참여의 글자 검사와 받는 사람 칸이 빠진 것, 관리자 세션을 요청마다 다시 확인하는 것과 앱 인증이 관리자 계정을 없는 계정처럼 답하는 것 |
+| 통합 | `DoorPhotoIntegrationTest`, `DoorPhotoBeforeTransactionIntegrationTest`, `ProfileImageReencodeIntegrationTest`, `MembershipSubmitLimitIntegrationTest`, `MembershipSubmitLockIntegrationTest` | 문 앞 사진·프로필 사진·회원권 사진을 JPEG 로 다시 만들어 저장하는 것, 사진이 아닌 파일 거절, 사진을 여는 동안 DB 연결과 행 잠금을 쥐지 않는 것, 회원권 심사 대기 상한과 관리자 대기 목록 나누기, 롤백 뒤 파일이 남지 않는 것과 남은 사진 정리 |
+| 통합 | `MembershipRenewalRevokeIntegrationTest`, `WithdrawalApiIntegrationTest`, `WithdrawalMembershipIntegrationTest`, `MemberUpdateApiIntegrationTest`, `FindEmailLimitIntegrationTest`, `MemberFcmTokenLockIntegrationTest` | 회원권 갱신(만료일 이어 가기)과 승인 취소(대비 기간, 효력, 되돌리기), 회원 탈퇴(지워지는 것과 남는 것, 막히는 경우, 탈퇴와 겹친 주문), 탈퇴하는 쇼퍼의 심사 대기 건 닫기와 승인 목록에서 빠지는 것, 이름·휴대폰 번호 수정, 아이디 찾기 횟수 제한, FCM 토큰 등록이 다른 회원의 행을 잠그지 않는 것 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다. PC 의 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트에서 뺀다.
@@ -592,6 +647,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 쇼퍼 위치, 비밀번호 재설정 인증번호, 로그인 시도 횟수를 서버 메모리에 둔다 | `ShopperLocationServiceImpl`, `PasswordResetStore`, `LoginAttemptLimiter` | 서버를 여러 대로 늘리면 서로 못 본다. 서버를 다시 켜면 횟수가 지워진다 | — |
 | 로그인 시도 제한이 회원과 접속 주소 한 쌍 단위다 | `LoginAttemptLimiter` | 주소를 바꿔 가며 시도하면 주소마다 5번씩 더 해 볼 수 있다 | — |
+| 회원 탈퇴와 같은 순간에 들어온 회원권 제출이 심사 대기로 남을 수 있다 | `MembershipServiceImpl.submit` | 제출이 회원 행을 잠근 뒤에 탈퇴 여부를 다시 보지 않는다(주문·배송지는 다시 본다). 로그인 확인을 지난 직후에 탈퇴가 끝난 경우뿐이고, 관리자가 그 건을 반려하면 사진이 지워진다 | — |
 
 ---
 
@@ -608,6 +664,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | `PUT /api/addresses/{addressId}/default` | 기본 배송지로 지정 | 204 |
 
 - 고객만 부를 수 있다(다른 역할 403, 토큰 없으면 401). 없거나 남의 배송지는 똑같이 404 `NOT_FOUND` 다.
-- 필수: `label`(20자), `zonecode`(숫자 5자리), `roadAddress`(150자). 선택: `detail`(100자), `recipientName`(50자), `recipientPhone`(20자). 어긋나면 400 `INVALID_INPUT`. 도로명과 상세를 공백으로 이어도 주문 주소 255자에 들어간다.
+- 필수: `label`(20자), `zonecode`(숫자 5자리), `roadAddress`(150자). 선택: `detail`(100자). 어긋나면 400 `INVALID_INPUT`. 도로명과 상세를 공백으로 이어도 주문 주소 255자에 들어간다.
+- 글자 칸(`label`·`roadAddress`·`detail`)은 쇼퍼 화면까지 그대로 가므로 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 값이 있으면 보이는 글자가 하나는 있어야 한다(`@PlainText`). 주문과 소분 참여의 `address`·`requestNote` 도 같은 검사를 한다.
+- 받는 사람 이름·전화번호는 받지 않는다(2026-12-29 에 뺐다. 앱이 보낸 적이 없고 쇼퍼 화면에도 쓰이지 않았다). 옛 앱이 두 칸을 보내도 요청은 받고 값만 버린다. 운영 DB 의 컬럼은 새 서버를 배포한 **뒤에** `db-migration/2026-12-29_user_address_drop_recipient.sql` 로 지운다.
 - 추가·삭제·기본 지정은 회원 행을 잠그고 처리해서, 동시에 추가해도 10개를 넘지 않는다. 기본 배송지가 둘이 되는 것은 DB 도 막는다.
 - 운영 DB 에는 `db-migration/2026-12-22_user_address.sql` 을 먼저 실행한다(14장).

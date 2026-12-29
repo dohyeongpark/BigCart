@@ -22,7 +22,10 @@ docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 | 중지 (데이터 유지) | `docker compose stop` |
 
 - init 스크립트는 **볼륨이 비어 있을 때 한 번만** 실행된다. SQL을 고쳤다면 `down -v` 로 볼륨까지 지워야 반영된다.
+- 2026-12-29 에 `shopper_membership` 에 `valid_until`·`revoke_reason`·`revoked_at`·`revoked_by`·`revoke_effective_on` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-29_membership_renewal_revoke.sql` 을 실행한다. 컬럼이 없으면 쇼퍼 로그인과 회원권·새 주문 조회가 되지 않는다.
+- 2026-12-29 에 `user_address` 의 `recipient_name`·`recipient_phone` 컬럼을 없앴다. 그전에 만든 로컬 DB 에 컬럼이 남아 있어도 서버는 그대로 돈다(쓰지 않는다). 맞추려면 `server/db-migration/2026-12-29_user_address_drop_recipient.sql` 을 실행한다.
 - 2026-12-28 에 `users.token_version` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-28_user_token_version.sql` 을 실행한다. 컬럼이 없으면 로그인이 되지 않는다.
+- 2026-12-29 에 `users.withdrawn_at` 컬럼이 생겼다(회원 탈퇴). 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-29_users_withdrawn_at.sql` 을 실행한다. 컬럼이 없으면 로그인한 요청이 모두 실패한다.
 - 서버 접속 정보는 `application-local.properties` 에 있다. `local` 프로필로 실행하고, `.env` 의 값을 환경 변수로 넘긴다.
 - IntelliJ Database 탭에서 `localhost:3306` / DB `bigcart` / `.env` 의 계정으로 접속하면 테이블을 볼 수 있다.
 
@@ -101,6 +104,7 @@ erDiagram
         varchar role "CUSTOMER, SHOPPER, ADMIN"
         int stamp_count
         varchar fcm_token "NULL 허용"
+        datetime withdrawn_at "탈퇴한 시각, NULL 이면 탈퇴하지 않은 회원"
     }
 
     shopper_membership {
@@ -112,6 +116,11 @@ erDiagram
         datetime submitted_at
         datetime reviewed_at "NULL 허용"
         bigint reviewed_by FK "심사한 관리자"
+        date valid_until "승인이 유효한 마지막 날, NULL 허용"
+        varchar revoke_reason "승인 취소 사유, NULL 허용"
+        datetime revoked_at "NULL 허용"
+        bigint revoked_by FK "승인을 취소한 관리자"
+        date revoke_effective_on "승인 취소 효력일, NULL 허용"
     }
 
     user_address {
@@ -121,8 +130,6 @@ erDiagram
         char zonecode
         varchar road_address
         varchar detail
-        varchar recipient_name "NULL 허용"
-        varchar recipient_phone "NULL 허용"
         boolean is_default "회원당 하나만 TRUE"
     }
 
@@ -296,7 +303,7 @@ erDiagram
 | --- | --- | --- | --- |
 | `app_setting` | 수수료율·배송비·할증·카탈로그 버전 (코드에 고정하지 않는 값) | F06, A01 | 5 |
 | `users` | 고객·쇼퍼·관리자. 관리자는 시드가 아니라 서버가 뜰 때 설정으로 만든다 | F02~F05, F07 | 11 |
-| `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓고 **최신 행**으로 판정. 승인은 `reviewed_at` 날짜 + 1년까지 유효. 심사가 끝나면 사진 파일은 지우고 `card_image_url` 값만 남긴다 | M01 | 2 |
+| `shopper_membership` | 쇼퍼 회원권 사진 심사. 재제출하면 행을 새로 쌓는다. **가장 최근 승인 행**이 지금 회원권이고 **가장 최근 행**이 지금 심사다. 승인은 `valid_until` 까지 유효(비어 있는 옛 행은 `reviewed_at` 날짜 + 1년). 관리자가 승인을 취소하면 `revoke_*` 에 사유·시각·관리자·효력일을 넣고, 효력일 전에 되돌리면 다시 비운다. 심사가 끝나면 사진 파일은 지우고 `card_image_url` 값만 남긴다 | M01 | 2 |
 | `store` | 매장 2곳. 상품은 두 매장 공통 | F01, F16, S02 | 2 |
 | `product` | 상품 (두 매장 공통) | F01, F09, A01 | 415 |
 | `product_description` | 상품 설명. 코스트코 몰 설명에서 배송 안내를 뺀 글자. 설명이 있는 상품만 행이 있다 | F09 | 349 |
@@ -321,7 +328,7 @@ erDiagram
 | 컬럼 | 값 |
 | --- | --- |
 | `users.role` | `CUSTOMER`, `SHOPPER`, `ADMIN` |
-| `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED`. API 가 주는 `EXPIRED`(승인 뒤 1년이 지남)는 저장하지 않고 조회할 때 계산한다 |
+| `shopper_membership.status` | `PENDING`, `APPROVED`, `REJECTED`. API 가 주는 `EXPIRED`(유효 기간이 지남)와 `REVOKED`(승인 취소의 효력일이 됨)는 저장하지 않고 조회할 때 계산한다 |
 | `orders.status` | `PLACED` 접수 → `ASSIGNED` 배정 → `SHOPPING` 장보기 → `PAID` 결제 → `DELIVERING` 배송 → `COMPLETED` 수령, 또는 `CANCELED` |
 | `orders.cancel_reason` | `CUSTOMER` 고객 취소, `ALL_SOLD_OUT` 전 품목 품절 자동 취소. 소분 주문: `ROOM_LEFT` 방에서 나감, `ROOM_DELETED` 방장이 방을 지움, `ROOM_NOT_FILLED` 마감까지 안 참, `NO_SHOPPER` 배송일 낮 12시까지 수락 없음 |
 | `orders.delivery_time` | 고객이 고른 희망 배송 시간. 11:00~20:00 정각인지는 서버(`DeliverySchedule`)가 검사한다. 소분 주문은 시간을 정하지 않아 NULL |
@@ -366,6 +373,7 @@ erDiagram
 - **찜**: `PUT /api/wishlist/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 라서 이미 찜한 상품이면 아무것도 바꾸지 않는다(`created_at` 도 그대로). DB 는 푸드코트를 모르므로 없는 상품과 푸드코트 메뉴는 서버가 404 로 막는다.
 - **장바구니**: `PUT /api/cart/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE quantity = ?` 라서 이미 담은 상품이면 수량만 바꾼다(`created_at` 은 그대로). 푸드코트 메뉴는 찜과 같은 기준으로 404 다. 주문을 만들어도 서버는 장바구니를 비우지 않는다.
 - **배송지**: 회원당 10개 제한은 서버가 회원 행을 잠그고(`FOR UPDATE`) 센다. 첫 배송지는 기본이 되고, 기본 배송지를 지우면 남은 것 중 가장 먼저 추가한 것이 기본이 된다.
+- **회원 탈퇴**: `users` 행은 지우지 않는다(주문·후기·이력이 회원을 참조한다). 개인정보를 비우고 `withdrawn_at` 에 시각을 남긴다: 이메일은 `withdrawn-회원번호`(같은 이메일로 다시 가입할 수 있다), 이름은 "탈퇴한 회원", 휴대폰 번호는 빈 값, 닉네임·프로필 사진·FCM 토큰은 NULL. 그 회원의 배송지·장바구니·찜·알림 행은 지우고, 주문(주문에 복사된 주소 포함)·후기·Stamp 이력은 남긴다. 서버는 `withdrawn_at` 이 있는 회원을 없는 계정처럼 다룬다. 끝나지 않은 주문이나 방장으로 모집 중인 소분 방이 있으면 탈퇴를 받지 않는다.
 - **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
 
 ### 금액 규칙 (원 단위 정수)
