@@ -3,6 +3,7 @@ package com.bigcart.server.shopper.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestImages;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.sql.Connection;
@@ -125,7 +126,7 @@ class ShopperOrderLockIntegrationTest {
         actions.put("pay", () -> post(shopperId, order + "/pay"));
         actions.put("depart", () -> post(shopperId, order + "/depart"));
         actions.put("door-delivered", () -> mvc.post().uri(order + "/door-delivered").multipart()
-                .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3}))
+                .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", TestImages.jpeg()))
                 .header("X-User-Id", shopperId).header("X-User-Role", "SHOPPER").exchange());
         return actions;
     }

@@ -8,6 +8,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.bigcart.server.MySqlTestcontainersConfig;
 import com.bigcart.server.TestClock;
 import com.bigcart.server.TestClockConfig;
+import com.bigcart.server.TestImages;
 import com.bigcart.server.notification.fcm.FcmSender;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -698,7 +699,7 @@ class ShopperSplitRoomApiIntegrationTest {
     }
 
     private MvcTestResult doorDelivered(long shopperId, long orderId) {
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", TestImages.jpeg());
         return mvc.post().uri(order(orderId) + "/door-delivered").multipart().file(photo)
                 .header("X-User-Id", shopperId).header("X-User-Role", "SHOPPER").exchange();
     }

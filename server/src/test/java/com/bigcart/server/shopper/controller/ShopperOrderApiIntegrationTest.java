@@ -3,6 +3,7 @@ package com.bigcart.server.shopper.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestImages;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -248,7 +249,7 @@ class ShopperOrderApiIntegrationTest {
     void 사진이_아닌_파일은_문_앞_사진으로_받지_않고_사진은_형식에_맞는_확장자로_저장한다() {
         long delivering = insertOrder("DELIVERING", SHOPPER, 21990);
         MockMultipartFile text = new MockMultipartFile("photo", "door.jpg", "text/plain", new byte[] {1, 2, 3});
-        MockMultipartFile png = new MockMultipartFile("photo", "door.png", "image/png", new byte[] {1, 2, 3});
+        MockMultipartFile png = new MockMultipartFile("photo", "door.png", "image/png", TestImages.png());
 
         assertThat(upload(delivering, "/door-delivered", text))
                 .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
@@ -256,7 +257,7 @@ class ShopperOrderApiIntegrationTest {
                 .hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
 
         String photoUrl = jdbc.queryForObject("SELECT delivery_photo_url FROM orders WHERE id = ?", String.class, delivering);
-        assertThat(photoUrl).startsWith("/uploads/door/" + delivering + "-").endsWith(".png");
+        assertThat(photoUrl).startsWith("/uploads/door/" + delivering + "-").endsWith(".jpg");
         assertThat(uploadDir.resolve(photoUrl.substring("/uploads/".length()))).exists();
     }
 
@@ -424,7 +425,7 @@ class ShopperOrderApiIntegrationTest {
     }
 
     private MvcTestResult doorDelivered(long userId, long orderId) {
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", TestImages.jpeg());
         return mvc.post().uri("/api/shopper/orders/" + orderId + "/door-delivered").multipart().file(photo)
                 .header("X-User-Id", userId).header("X-User-Role", "SHOPPER").exchange();
     }

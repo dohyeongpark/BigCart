@@ -6,6 +6,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.bigcart.server.MySqlTestcontainersConfig;
 import com.bigcart.server.TestClock;
 import com.bigcart.server.TestClockConfig;
+import com.bigcart.server.TestImages;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -136,7 +137,7 @@ class SplitRoomFlowIntegrationTest {
 
     private void doorDelivered(long orderId) {
         assertThat(mvc.post().uri("/api/shopper/orders/" + orderId + "/door-delivered").multipart()
-                .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {1, 2, 3}))
+                .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", TestImages.jpeg()))
                 .header("X-User-Id", SHOPPER).header("X-User-Role", "SHOPPER")).hasStatus(HttpStatus.OK);
     }
 

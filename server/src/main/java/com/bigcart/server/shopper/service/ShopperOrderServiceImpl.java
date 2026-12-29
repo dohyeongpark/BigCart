@@ -4,6 +4,7 @@ import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.global.image.ImageReencoder;
 import com.bigcart.server.member.domain.NameMasker;
 import com.bigcart.server.membership.service.MembershipService;
 import com.bigcart.server.notification.domain.NotificationType;
@@ -53,10 +54,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -73,6 +78,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /** 업로드 파일을 내려주는 URL 접두어(시드의 /uploads/... 와 같은 형식). */
     private static final Logger log = LoggerFactory.getLogger(ShopperOrderServiceImpl.class);
     private static final String UPLOAD_URL_PREFIX = "/uploads/";
+    /** 문 앞 배달 사진을 저장할 때의 긴 변 상한(px). 쇼퍼 앱이 올리기 전에 줄이는 크기(UPLOAD_MAX_SIDE)와 같다. */
+    private static final int UPLOAD_PHOTO_MAX_SIDE = 1600;
 
     private final ShopperOrderMapper mapper;
     private final SplitRoomMapper splitRoomMapper;
@@ -82,10 +89,13 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private final RefundCalculator refundCalculator = new RefundCalculator();
     /** 업로드 파일을 둘 폴더. 운영 컨테이너는 작업 폴더가 /app 이라 기본값이 /app/uploads 볼륨이 된다. */
     private final Path uploadDir;
+    /** 사진을 연 뒤에 시작하는 트랜잭션({@link #doorDelivered}). 격리 수준은 이 클래스의 다른 동작과 같다. */
+    private final TransactionTemplate readCommitted;
 
     public ShopperOrderServiceImpl(ShopperOrderMapper mapper, SplitRoomMapper splitRoomMapper,
                                    MembershipService membershipService,
                                    NotificationService notificationService, StampService stampService,
+                                   PlatformTransactionManager transactionManager,
                                    @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.mapper = mapper;
         this.splitRoomMapper = splitRoomMapper;
@@ -93,6 +103,8 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         this.notificationService = notificationService;
         this.stampService = stampService;
         this.uploadDir = Path.of(uploadDir);
+        this.readCommitted = new TransactionTemplate(transactionManager);
+        this.readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     // ---- 조회 ----
@@ -334,15 +346,36 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         return detail(orderId);
     }
 
-    /** 문 앞 배달 완료: 사진을 업로드 폴더의 door 아래에 저장하고 경로를 orders.delivery_photo_url 에 남긴다. */
+    /**
+     * 문 앞 배달 완료: 사진을 업로드 폴더의 door 아래에 저장하고 경로를 orders.delivery_photo_url 에 남긴다.
+     *
+     * <p>사진을 여는 일은 이 서버에서 가장 무겁고 자리를 기다릴 수도 있다({@link ImageReencoder}). 그동안 DB 연결과
+     * 주문 잠금을 쥐고 있지 않도록 이 메서드는 트랜잭션 없이 시작해 사진을 먼저 열고, 그 뒤에 트랜잭션을 연다.
+     * 담당 쇼퍼인지와 주문 상태는 잠그지 않고 먼저 본다. 남의 주문이나 이미 끝난 주문에 사진을 보내 서버가 사진을
+     * 열게 하지 못한다. 잠근 뒤에 다시 확인한다.
+     *
+     * <p>먼저 하는 조회도 짧은 트랜잭션으로 감싼다. 트랜잭션 없는 메서드에서 매퍼를 바로 부르면 MyBatis 가 그 DB 연결을
+     * 메서드가 끝날 때까지 쥐고 있어서, 사진을 여는 동안에도 연결 하나를 차지한다.
+     */
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ShopperOrderDetailDto doorDelivered(AuthUser user, long orderId, MultipartFile photo) {
-        ShopperOrderRowDto order = lockOwnedOrder(user, orderId);
+        user.requireRole(Role.SHOPPER);
+        ShopperOrderRowDto opened = readCommitted.execute(tx -> loadOrder(orderId));
+        requireOwner(user, opened);
         if (photo == null || photo.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "배달 완료 사진이 필요해요.");
         }
+        transition(() -> OrderStateMachine.complete(status(opened)));
+        byte[] jpeg = toUploadJpeg(photo);
+        return readCommitted.execute(tx -> completeAtDoor(user, orderId, jpeg));
+    }
+
+    /** 주문을 잠그고 다시 확인한 뒤, 이미 JPEG 로 만든 사진을 저장하고 수령 완료로 바꾼다. 트랜잭션 안에서 부른다. */
+    private ShopperOrderDetailDto completeAtDoor(AuthUser user, long orderId, byte[] jpeg) {
+        ShopperOrderRowDto order = lockOwnedOrder(user, orderId);
         transition(() -> OrderStateMachine.complete(status(order)));
-        String photoUrl = saveUpload("door", orderId, photo);
+        String photoUrl = saveUpload("door", orderId, jpeg);
         if (mapper.markCompleted(orderId, photoUrl) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
@@ -512,25 +545,29 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     }
 
     /**
-     * 업로드 폴더의 folder 아래에 {주문id}-{uuid}.확장자 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다.
-     * 공개 주소로 내려가므로 사진(image/*)만 받고, 확장자는 형식에 맞춘다(회원권 사진과 같은 규칙).
-     * 트랜잭션이 롤백되면 방금 저장한 파일을 지운다.
+     * 올라온 사진을 읽어 JPEG 로 다시 만든다. 공개 주소로 내려가므로 올라온 바이트를 그대로 저장하지 않는다
+     * (요청의 Content-Type 은 믿지 않는다. 사진이 아니면 INVALID_INPUT, 촬영 위치 같은 EXIF 는 빠진다).
+     * 트랜잭션 밖에서 부른다.
      */
-    private String saveUpload(String folder, long orderId, MultipartFile file) {
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "사진 파일만 올릴 수 있어요.");
+    private static byte[] toUploadJpeg(MultipartFile file) {
+        try {
+            return ImageReencoder.toJpeg(file.getBytes(), UPLOAD_PHOTO_MAX_SIDE);
+        } catch (IOException e) {
+            throw new UncheckedIOException("올라온 사진을 읽지 못했습니다", e);
         }
+    }
+
+    /**
+     * 업로드 폴더의 folder 아래에 {주문id}-{uuid}.jpg 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다.
+     * jpeg 는 {@link #toUploadJpeg} 가 만든 바이트다. 트랜잭션이 롤백되면 방금 저장한 파일을 지운다.
+     */
+    private String saveUpload(String folder, long orderId, byte[] jpeg) {
         try {
             Path dir = uploadDir.resolve(folder);
             Files.createDirectories(dir);
-            String fileName = orderId + "-" + UUID.randomUUID() + switch (contentType) {
-                case "image/png" -> ".png";
-                case "image/webp" -> ".webp";
-                default -> ".jpg";
-            };
+            String fileName = orderId + "-" + UUID.randomUUID() + ImageReencoder.EXTENSION;
             Path saved = dir.resolve(fileName).toAbsolutePath();
-            file.transferTo(saved);
+            // 쓰다가 실패해 덜 써진 파일도 지워지도록 저장하기 전에 등록한다.
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
@@ -539,6 +576,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                     }
                 }
             });
+            Files.write(saved, jpeg);
             return UPLOAD_URL_PREFIX + folder + "/" + fileName;
         } catch (IOException e) {
             throw new UncheckedIOException("업로드 파일을 저장하지 못했습니다: " + folder, e);
