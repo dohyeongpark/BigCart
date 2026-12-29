@@ -97,7 +97,8 @@ public class AuthServiceImpl implements AuthService {
     public LoginResponseDto login(LoginRequestDto request, String clientIp) {
         MemberDto member = memberMapper.findByEmail(normalize(request.email()));
         // 이메일이 없는 경우와 비밀번호가 틀린 경우를 구분하지 않는다(가입 여부 노출 방지).
-        if (member == null) {
+        // 관리자 계정은 관리자 웹으로만 로그인한다. 앱 로그인에서는 없는 계정과 같게 답한다.
+        if (member == null || isAdmin(member)) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         // 비밀번호를 확인하기 전에 시도를 센다. 같은 주소에서 10분에 5번을 넘기면 TOO_MANY_REQUESTS.
@@ -133,7 +134,7 @@ public class AuthServiceImpl implements AuthService {
     public FindEmailResponseDto findEmail(FindEmailRequestDto request) {
         String phoneDigits = request.phone().replaceAll("[^0-9]", "");
         MemberDto member = memberMapper.findLatestByNameAndPhone(request.name().trim(), phoneDigits);
-        if (member == null) {
+        if (member == null || isAdmin(member)) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
         }
         return new FindEmailResponseDto(maskEmail(member.getEmail()), member.getCreatedAt().toLocalDate());
@@ -142,7 +143,8 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public PasswordResetCodeResponseDto sendPasswordResetCode(PasswordResetCodeRequestDto request) {
         MemberDto member = memberMapper.findByEmail(normalize(request.email()));
-        if (member == null || !member.getName().equals(request.name().trim())) {
+        // 관리자 계정은 이름이 "관리자"로 고정이라 이메일만 알면 맞힐 수 있다. 인증번호를 보내지 않고 없는 계정과 같게 답한다.
+        if (member == null || isAdmin(member) || !member.getName().equals(request.name().trim())) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
         }
         // 횟수는 회원 id 로 세고 메일은 가입할 때 저장한 주소로 보낸다. 요청에 온 글자를 쓰면 DB 가 같은 이메일로 보는
@@ -160,7 +162,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public PasswordResetVerifyResponseDto verifyPasswordResetCode(PasswordResetVerifyRequestDto request) {
         MemberDto member = memberMapper.findByEmail(normalize(request.email()));
-        if (member == null) {
+        if (member == null || isAdmin(member)) {
             // 인증번호를 받은 적이 없는 이메일과 같은 응답
             throw new BusinessException(ErrorCode.VERIFICATION_CODE_EXPIRED);
         }
@@ -191,6 +193,11 @@ public class AuthServiceImpl implements AuthService {
     private static boolean isNicknameKeyViolation(DuplicateKeyException e) {
         String message = e.getMostSpecificCause().getMessage();
         return message != null && message.endsWith("uk_users_nickname'");
+    }
+
+    /** 관리자 계정은 회원용 로그인·아이디 찾기·비밀번호 재설정에서 없는 계정으로 다룬다. */
+    private static boolean isAdmin(MemberDto member) {
+        return Role.ADMIN.name().equals(member.getRole());
     }
 
     private static String normalize(String email) {

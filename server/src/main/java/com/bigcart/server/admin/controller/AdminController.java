@@ -66,7 +66,9 @@ public class AdminController {
             adminId = null;
             error = e.getMessage();
         }
-        if (adminId == null) {
+        // 세션에 로그인 때의 토큰 버전을 같이 둔다. 그 뒤 비밀번호가 바뀌면 AdminSessionInterceptor 가 세션을 끊는다.
+        Integer tokenVersion = adminId == null ? null : adminAuthService.adminTokenVersion(adminId);
+        if (tokenVersion == null) {
             model.addAttribute("error", error);
             model.addAttribute("email", email);
             return "admin/login";
@@ -76,6 +78,7 @@ public class AdminController {
         request.changeSessionId();
         HttpSession session = request.getSession();
         session.setAttribute(AdminSessionInterceptor.ADMIN_ID, adminId);
+        session.setAttribute(AdminSessionInterceptor.ADMIN_TOKEN_VERSION, tokenVersion);
         session.setAttribute(AdminSessionInterceptor.CSRF_TOKEN, UUID.randomUUID().toString());
         return REDIRECT_LIST;
     }

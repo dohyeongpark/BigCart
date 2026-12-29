@@ -50,6 +50,12 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     }
 
     @Override
+    public Integer adminTokenVersion(long adminId) {
+        MemberDto member = memberMapper.findById(adminId);
+        return member != null && Role.ADMIN.name().equals(member.getRole()) ? member.getTokenVersion() : null;
+    }
+
+    @Override
     public void createAdminIfAbsent(String email, String password) {
         String normalized = normalize(email);
         MemberDto existing = memberMapper.findByEmail(normalized);
