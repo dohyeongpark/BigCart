@@ -51,6 +51,8 @@ fun NavGraphBuilder.shopperGraph(navController: NavController, onLogout: () -> U
             onOrder = { navController.navigate(Route.ShopperOrder(it)) },
             onLogout = onLogout,
             onNotifications = { navController.navigate(Route.Notifications(shopper = true)) { launchSingleTop = true } },
+            // 내 정보 수정·회원 탈퇴 화면은 고객 그래프(customerGraph)에 있고 같은 NavHost 라 경로만으로 연다.
+            onProfileEdit = { navController.navigate(Route.ProfileEdit) { launchSingleTop = true } },
             onSettlement = { navController.navigate(Route.ShopperSettlement) { launchSingleTop = true } },
             onCompleted = { navController.navigate(Route.ShopperCompletedDeliveries) { launchSingleTop = true } },
             // 만료 전 갱신, 취소 예정에 다시 제출. 내고 돌아오면 마이 탭이 상태를 다시 읽는다.

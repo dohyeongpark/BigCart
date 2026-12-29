@@ -287,4 +287,10 @@ public class OrderServiceImpl implements OrderService {
         return new OrderDeliveryDto(progress.shopperPercent(), progress.estimated(),
                 me.getShopperProfileImageUrl(), me.getCustomerProfileImageUrl(), remainingStopsBeforeMe);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasUnfinishedOrders(long userId) {
+        return mapper.existsUnfinishedOrder(userId);
+    }
 }

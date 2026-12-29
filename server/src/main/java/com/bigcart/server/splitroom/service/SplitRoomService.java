@@ -13,7 +13,7 @@ import com.bigcart.server.splitroom.dto.SplitRoomDto;
 import java.util.List;
 
 /**
- * 소분 구매 방. autoCancel 을 뺀 모든 메서드는 고객(CUSTOMER)만 부를 수 있다.
+ * 소분 구매 방. autoCancel 과 hasOpenRoomAsHost 를 뺀 모든 메서드는 고객(CUSTOMER)만 부를 수 있다.
  * 없는 방이면 NOT_FOUND, 모집이 끝난 방을 바꾸거나 금액을 물으면 SPLIT_ROOM_CLOSED.
  */
 public interface SplitRoomService {
@@ -60,4 +60,10 @@ public interface SplitRoomService {
      * SplitRoomAutoCancelScheduler 가 부른다. 여러 번 불러도 결과가 같다.
      */
     void autoCancel(long roomId);
+
+    /**
+     * 탈퇴 처리가 부른다. 이 회원이 방장인 방 중에 아직 모집 중(OPEN)인 것이 있는지. 역할을 확인하지 않는다.
+     * 방장은 참여하지 않고 방만 열어 둘 수 있어서 끝나지 않은 주문과 따로 본다.
+     */
+    boolean hasOpenRoomAsHost(long userId);
 }

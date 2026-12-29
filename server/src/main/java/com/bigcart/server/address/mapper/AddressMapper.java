@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface AddressMapper {
 
-    /** 같은 회원의 추가·삭제·기본 지정이 겹치지 않게 회원 행을 잠근다. */
+    /** 같은 회원의 추가·삭제·기본 지정이 겹치지 않게 회원 행을 잠근다. 없거나 탈퇴한 회원이면 null. */
     Long lockUser(@Param("userId") long userId);
 
     /** 기본 배송지가 먼저, 나머지는 추가한 순서. */
@@ -34,4 +34,7 @@ public interface AddressMapper {
     void clearDefault(@Param("userId") long userId);
 
     void setDefault(@Param("userId") long userId, @Param("id") long id);
+
+    /** 이 회원의 배송지를 모두 지운다(탈퇴). */
+    int deleteAllByUser(@Param("userId") long userId);
 }

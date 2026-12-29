@@ -182,4 +182,12 @@
                refund_amount = approved_amount, final_amount = 0, canceled_at = NOW()
          WHERE id = #{orderId} AND status = 'PLACED' AND shopper_id IS NULL
     </update>
+
+    <!-- 고객 쪽은 idx_orders_customer, 쇼퍼 쪽은 idx_orders_shopper 를 타도록 둘로 나눠 묻는다 -->
+    <select id="existsUnfinishedOrder" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM orders
+                        WHERE customer_id = #{userId} AND status NOT IN ('COMPLETED', 'CANCELED'))
+            OR EXISTS (SELECT 1 FROM orders
+                        WHERE shopper_id = #{userId} AND status NOT IN ('COMPLETED', 'CANCELED'))
+    </select>
 </mapper>

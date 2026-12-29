@@ -16,4 +16,7 @@ public interface CartMapper {
     void upsert(@Param("userId") long userId, @Param("productId") long productId, @Param("quantity") int quantity);
 
     void delete(@Param("userId") long userId, @Param("productId") long productId);
+
+    /** 이 회원의 장바구니를 비운다(탈퇴). */
+    int deleteAllByUser(@Param("userId") long userId);
 }

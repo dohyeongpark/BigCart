@@ -83,4 +83,7 @@ public interface SplitRoomMapper {
 
     /** 자동 취소를 확인할 방. 취소할지는 방을 잠근 뒤 SplitRoomSchedule 이 정한다. */
     List<Long> selectAutoCancelCandidates(@Param("now") LocalDateTime now);
+
+    /** 이 회원이 방장인 방 중 모집 중(OPEN)인 것이 있는지(탈퇴 전 확인). */
+    boolean existsOpenRoomByHost(@Param("hostId") long hostId);
 }

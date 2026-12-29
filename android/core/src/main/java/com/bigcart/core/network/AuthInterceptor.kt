@@ -39,8 +39,13 @@ class AuthInterceptor internal constructor(
     }
 
     companion object {
-        /** 로그인·가입·계정 찾기는 토큰 없이 부른다. 남은 토큰 때문에 401 이 세션 만료로 오해되지 않게 한다. */
+        /**
+         * 로그인·가입·계정 찾기는 토큰 없이 부른다. 남은 토큰 때문에 401 이 세션 만료로 오해되지 않게 한다.
+         * 로그아웃과 회원 탈퇴는 로그인한 회원의 요청이라 토큰을 붙인다.
+         */
         internal fun isAuthEndpoint(path: String): Boolean =
-            path.startsWith("/api/auth/") && !path.startsWith("/api/auth/logout")
+            path.startsWith("/api/auth/") && TOKEN_AUTH_PATHS.none { path.startsWith(it) }
+
+        private val TOKEN_AUTH_PATHS = listOf("/api/auth/logout", "/api/auth/withdraw")
     }
 }

@@ -40,6 +40,7 @@ CREATE TABLE users (
   fcm_token     VARCHAR(255) NULL,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  withdrawn_at  DATETIME     NULL COMMENT '탈퇴한 시각. NULL 이면 탈퇴하지 않은 회원. 탈퇴하면 행은 남기고 개인정보를 비운다(이메일은 withdrawn-회원번호, 이름은 탈퇴한 회원)',
   PRIMARY KEY (id),
   UNIQUE KEY uk_users_email (email),
   UNIQUE KEY uk_users_nickname (nickname),

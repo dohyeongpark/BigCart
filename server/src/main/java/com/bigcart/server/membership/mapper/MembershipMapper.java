@@ -38,7 +38,7 @@ public interface MembershipMapper {
     /** 심사 대기 행의 사진 저장 경로 전부. 사진 정리 작업이 남길 파일을 고를 때 쓴다. */
     List<String> selectPendingPhotoUrls();
 
-    /** 지금 유효한 회원권(쇼퍼마다 가장 최근 승인 행). 취소 예정인 것 먼저, 그다음 최근에 승인한 것부터. */
+    /** 지금 유효한 회원권(쇼퍼마다 가장 최근 승인 행, 탈퇴한 회원은 뺀다). 취소 예정인 것 먼저, 그다음 최근에 승인한 것부터. */
     List<MembershipRowDto> selectValidApprovals(@Param("offset") int offset, @Param("limit") int limit);
 
     MembershipRowDto selectById(@Param("id") long id);

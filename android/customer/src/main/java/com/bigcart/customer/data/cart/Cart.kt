@@ -93,6 +93,10 @@ interface CartDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissing(items: List<CartItemEntity>)
+
+    /** 회원 탈퇴: 그 회원의 사본을 아직 보내지 못한 것까지 모두 지운다. */
+    @Query("DELETE FROM cart_item WHERE memberId = :memberId")
+    suspend fun deleteAll(memberId: Long)
 }
 
 @Database(entities = [CartItemEntity::class], version = 3, exportSchema = false)
@@ -213,6 +217,15 @@ class CartRepository internal constructor(
 
     suspend fun remove(productId: Long) = setQuantity(productId, 0)
 
+    /**
+     * 회원 탈퇴: [member] 의 장바구니 사본을 아직 보내지 못한 것까지 이 기기에서 지운다(서버 쪽은 탈퇴하면서 서버가 지운다).
+     * 세션을 지운 뒤에 부른다. 그래야 돌고 있던 동기화가 지운 사본을 서버 목록으로 다시 채우지 않는다([sync]).
+     */
+    suspend fun deleteLocalCopy(member: Long) = withContext(NonCancellable) {
+        localWrite.withLock { dao.deleteAll(member) }
+        checked.update { it - member }
+    }
+
     /** 로컬에 쓰고 동기화를 부른다. 화면을 나가 취소돼도 시작한 쓰기는 끝까지 한다. 로그인하지 않았으면 아무 일도 하지 않는다. */
     private suspend fun write(block: suspend (memberId: Long) -> Unit) {
         val member = memberId.value ?: return
@@ -247,6 +260,8 @@ class CartRepository internal constructor(
         }
         val items = server.getCart(member).getOrElse { return }
         localWrite.withLock {
+            // 목록을 받는 사이에 로그아웃·탈퇴했으면 덮지 않는다(탈퇴하며 지운 사본이 다시 생기지 않게).
+            if (memberId.value != member) return
             dao.replaceClean(member, items.map { CartItemEntity(it.id, member, it.name, it.price, it.quantity, it.imageUrl) })
         }
     }

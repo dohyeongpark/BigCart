@@ -164,6 +164,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         room.setTitle(request.title() == null || request.title().isBlank() ? DEFAULT_TITLE : request.title().trim());
         room.setDeliveryDate(deliveryDate);
         room.setClosesAt(SplitRoomSchedule.closesAt(deliveryDate));
+        placer.requireActiveCustomer(user.id());
         mapper.insertRoom(room);
         products.forEach(product -> mapper.insertRoomProduct(room.getId(), product));
         notificationService.refreshSplitRooms(room.getId());
@@ -274,6 +275,12 @@ public class SplitRoomServiceImpl implements SplitRoomService {
             notificationService.refreshAvailableOrders(orders.getFirst().id());
         }
         notificationService.refreshSplitRooms(roomId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOpenRoomAsHost(long userId) {
+        return mapper.existsOpenRoomByHost(userId);
     }
 
     private static String autoCancelMessage(OrderCancelReason reason) {

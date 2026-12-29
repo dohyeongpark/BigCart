@@ -249,7 +249,8 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
     fun onAddressDetail(v: String) = _state.update { it.copy(addressDetail = v) }
 
     /**
-     * 닉네임 "중복 확인" 버튼. 글자 수(2~20자)는 앱에서 먼저 보고, 비속어·중복은 서버(GET /api/auth/nickname-check)가 판단한다.
+     * 닉네임 "중복 확인" 버튼. 글자 수(2~20자)와 쓸 수 없는 글자(줄바꿈, 보이지 않는 글자)는 앱에서 먼저 보고,
+     * 비속어·중복은 서버(GET /api/auth/nickname-check)가 판단한다.
      */
     fun checkNickname() {
         val nickname = _state.value.nickname.trim()
@@ -258,10 +259,14 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
             _state.update { it.copy(nicknameAvailable = null, nicknameError = NICKNAME_LENGTH_MESSAGE) }
             return
         }
+        if (NicknameRule.hasBlockedCharacter(nickname)) {
+            _state.update { it.copy(nicknameAvailable = null, nicknameError = NicknameRule.CHARACTER_MESSAGE) }
+            return
+        }
         viewModelScope.launch {
             repo.isNicknameAvailable(nickname)
                 .onSuccess { ok -> _state.update { it.copy(nicknameAvailable = ok, nicknameError = null) } }
-                .onFailure { e -> _state.update { it.copy(nicknameAvailable = null, nicknameError = e.nicknameMessage()) } }
+                .onFailure { e -> _state.update { it.copy(nicknameAvailable = null, nicknameError = e.nicknameMessage(nickname)) } }
         }
     }
 
@@ -318,9 +323,10 @@ class SignupViewModel @Inject constructor(private val repo: AuthRepository) : Vi
 
 internal const val NICKNAME_LENGTH_MESSAGE = "닉네임은 ${NicknameRule.MIN_LENGTH}~${NicknameRule.MAX_LENGTH}자로 입력해 주세요."
 
-/** 닉네임 확인 실패 문구. 글자 수 오류(INVALID_INPUT)는 닉네임 규칙 문구로 바꿔 보여 준다. */
-private fun Throwable.nicknameMessage(): String =
-    if ((this as? ApiException)?.code == ApiErrorCode.INVALID_INPUT) NICKNAME_LENGTH_MESSAGE else userMessage()
+/** [nickname] 확인·저장 실패 문구. 글자 수나 글자 종류 오류(INVALID_INPUT)는 닉네임 규칙 문구로 바꿔 보여 준다. */
+internal fun Throwable.nicknameMessage(nickname: String): String =
+    if ((this as? ApiException)?.code == ApiErrorCode.INVALID_INPUT) NicknameRule.invalidMessage(nickname, NICKNAME_LENGTH_MESSAGE)
+    else userMessage()
 
 /**
  * 주소 칸과 "주소 검색" 버튼 둘 다 우편번호 서비스 창을 연다.

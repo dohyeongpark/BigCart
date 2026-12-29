@@ -16,6 +16,7 @@ import com.bigcart.server.global.auth.LoginAttemptLimiter;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.member.domain.MemberName;
 import com.bigcart.server.member.domain.Nickname;
 import com.bigcart.server.member.dto.MemberDto;
 import com.bigcart.server.member.mapper.MemberMapper;
@@ -35,18 +36,20 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    private final FindEmailAttemptLimiter findEmailAttemptLimiter;
     private final PasswordResetStore passwordResetStore;
     private final VerificationCodeSender verificationCodeSender;
 
     public AuthServiceImpl(MemberMapper memberMapper, MembershipService membershipService,
                            PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
-                           LoginAttemptLimiter loginAttemptLimiter,
+                           LoginAttemptLimiter loginAttemptLimiter, FindEmailAttemptLimiter findEmailAttemptLimiter,
                            PasswordResetStore passwordResetStore, VerificationCodeSender verificationCodeSender) {
         this.memberMapper = memberMapper;
         this.membershipService = membershipService;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.findEmailAttemptLimiter = findEmailAttemptLimiter;
         this.passwordResetStore = passwordResetStore;
         this.verificationCodeSender = verificationCodeSender;
     }
@@ -60,6 +63,7 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "고객 또는 쇼퍼로만 가입할 수 있어요.");
         }
         String email = normalize(request.email());
+        String name = MemberName.parse(request.name());
         String nickname = Nickname.parseOptional(request.nickname());
         if (memberMapper.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
@@ -70,7 +74,7 @@ public class AuthServiceImpl implements AuthService {
         MemberDto member = new MemberDto();
         member.setEmail(email);
         member.setPasswordHash(encodePassword(request.password()));
-        member.setName(request.name().trim());
+        member.setName(name);
         member.setNickname(nickname);
         member.setPhone(request.phone().trim());
         member.setRole(role.name());
@@ -131,7 +135,9 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public FindEmailResponseDto findEmail(FindEmailRequestDto request) {
+    public FindEmailResponseDto findEmail(FindEmailRequestDto request, String clientIp) {
+        // 찾기 전에 센다. 이름·전화번호를 바꿔 가며 가입 여부와 가린 이메일을 알아내는 것을 막는다.
+        findEmailAttemptLimiter.acquire(clientIp);
         String phoneDigits = request.phone().replaceAll("[^0-9]", "");
         MemberDto member = memberMapper.findLatestByNameAndPhone(request.name().trim(), phoneDigits);
         if (member == null || isAdmin(member)) {
@@ -175,7 +181,10 @@ public class AuthServiceImpl implements AuthService {
         String passwordHash = encodePassword(request.newPassword());
         long memberId = passwordResetStore.consumeResetToken(request.resetToken());
         // 토큰 버전도 같이 올라가서, 전에 발급한 로그인 토큰은 모든 기기에서 더는 쓸 수 없다(SCRUM-78).
-        memberMapper.updatePasswordHash(memberId, passwordHash);
+        if (memberMapper.updatePasswordHash(memberId, passwordHash) == 0) {
+            // 재설정 토큰을 받은 뒤에 탈퇴한 회원. 없는 계정이므로 토큰이 없을 때와 같은 응답을 준다.
+            throw new BusinessException(ErrorCode.VERIFICATION_CODE_EXPIRED);
+        }
     }
 
     /** BCrypt 는 72바이트까지만 받는다. 한글은 3바이트라 24자까지다. */

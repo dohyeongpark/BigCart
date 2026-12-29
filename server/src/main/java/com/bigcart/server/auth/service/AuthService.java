@@ -30,7 +30,8 @@ public interface AuthService {
      */
     void logout(long userId, LogoutRequestDto request);
 
-    FindEmailResponseDto findEmail(FindEmailRequestDto request);
+    /** 같은 접속 주소(clientIp)에서 10분에 5번 넘게 찾으면 찾았든 못 찾았든 TOO_MANY_REQUESTS. */
+    FindEmailResponseDto findEmail(FindEmailRequestDto request, String clientIp);
 
     PasswordResetCodeResponseDto sendPasswordResetCode(PasswordResetCodeRequestDto request);
 

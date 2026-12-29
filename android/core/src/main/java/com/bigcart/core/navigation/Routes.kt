@@ -33,6 +33,10 @@ sealed interface Route {
     @Serializable data object MyPage : Route
     /** 닉네임 설정·변경(마이 탭). */
     @Serializable data object NicknameEdit : Route
+    /** 내 정보 수정(이름·휴대폰 번호). 고객과 쇼퍼의 마이 탭에서 같은 화면을 연다. */
+    @Serializable data object ProfileEdit : Route
+    /** 회원 탈퇴(비밀번호 확인). 내 정보 수정 화면에서 연다. 고객과 쇼퍼가 같이 쓴다. */
+    @Serializable data object Withdraw : Route
     /** 배달 완료 화면(받은 상품마다 상품평 버튼). 주문 상세의 배달 완료 안내에서 연다. */
     @Serializable data class DeliveryCompleted(val orderId: Long) : Route
     /**

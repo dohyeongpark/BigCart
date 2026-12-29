@@ -29,6 +29,16 @@ data class MemberDto(
         }
 }
 
+/**
+ * PUT /api/members/me 요청(서버 MemberUpdateRequestDto). 이름과 휴대폰 번호만 고친다(이메일은 고치지 않는다).
+ * 이름은 50자까지, 휴대폰 번호는 가입할 때와 같은 형식([PhoneRule])이다. 어기면 400 INVALID_INPUT.
+ */
+@Serializable
+data class MemberUpdateRequest(
+    val name: String,
+    val phone: String,
+)
+
 /** GET /api/notifications 한 줄. type 은 서버 notification.type(STATUS_CHANGED, ITEM_SOLD_OUT 등). */
 @Serializable
 data class NotificationDto(

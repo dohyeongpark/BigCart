@@ -191,4 +191,8 @@
                 AND EXISTS (SELECT 1 FROM orders o WHERE o.split_room_id = r.id AND o.status = 'PLACED'))
          ORDER BY r.id
     </select>
+
+    <select id="existsOpenRoomByHost" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM split_room WHERE host_id = #{hostId} AND status = 'OPEN')
+    </select>
 </mapper>

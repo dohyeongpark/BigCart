@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storefront
@@ -207,6 +208,8 @@ fun MyPageScreen(
     onWishlist: () -> Unit = {},
     /** "최근 주문" 카드 → 주문 상세. */
     onOrder: (Long) -> Unit = {},
+    /** "내 정보 수정"(이름·휴대폰 번호, 회원 탈퇴). */
+    onProfileEdit: () -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
@@ -230,6 +233,7 @@ fun MyPageScreen(
         onWishlist = onWishlist,
         onOrder = onOrder,
         onProfilePhoto = pickPhoto,
+        onProfileEdit = onProfileEdit,
     )
 }
 
@@ -250,6 +254,7 @@ fun MyPageContent(
     onOrder: (Long) -> Unit = {},
     /** 프로필 사진을 눌렀을 때. null 이면 누를 수 없다(미리보기·스냅샷). */
     onProfilePhoto: (() -> Unit)? = null,
+    onProfileEdit: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(BcColor.Background)) {
@@ -275,6 +280,7 @@ fun MyPageContent(
                     Column {
                         if (s.member != null) {
                             MenuRow(BcIcons.person, if (s.member.nickname == null) "닉네임 설정" else "닉네임 변경", onNickname)
+                            MenuRow(Icons.Outlined.ManageAccounts, "내 정보 수정", onProfileEdit)
                         }
                         MenuRow(Icons.Outlined.Notifications, "알림함", onNotifications)
                         MenuRow(Icons.Outlined.Storefront, "이용 매장 안내", { onSheet(MySheet.Stores) })

@@ -167,7 +167,15 @@ fun BigCartNavHost(
                 FindPasswordScreen(onBack = { nav.popBackStack() }, onDone = { nav.popBackStack(Route.Login, inclusive = false) })
             }
 
-            customerGraph(nav, onLoggedOut = { nav.resetTo(Route.Login) })
+            customerGraph(
+                nav,
+                onLoggedOut = { nav.resetTo(Route.Login) },
+                // 탈퇴 화면은 고객과 쇼퍼가 같이 쓴다. 세션과 장바구니 사본은 저장소가 이미 지웠다.
+                onWithdrawn = {
+                    StoreGeofence.removeAll(context) // 탈퇴한 쇼퍼의 매장 도착 알림이 남지 않게
+                    nav.resetTo(Route.Login)
+                },
+            )
 
             shopperGraph(nav, onLogout = logout)
         }

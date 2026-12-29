@@ -2,6 +2,7 @@ package com.bigcart.server.order.service;
 
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.member.service.MemberService;
 import com.bigcart.server.order.domain.DeliveryAvailability;
 import com.bigcart.server.order.domain.DeliveryRangeChecker;
 import com.bigcart.server.order.domain.OrderLine;
@@ -33,13 +34,25 @@ public class OrderPlacer {
     private final OrderMapper mapper;
     private final AppSettingMapper settingMapper;
     private final StampService stampService;
+    private final MemberService memberService;
     private final PriceCalculator priceCalculator = new PriceCalculator();
     private final DeliveryRangeChecker deliveryRangeChecker = new DeliveryRangeChecker();
 
-    public OrderPlacer(OrderMapper mapper, AppSettingMapper settingMapper, StampService stampService) {
+    public OrderPlacer(OrderMapper mapper, AppSettingMapper settingMapper, StampService stampService,
+                       MemberService memberService) {
         this.mapper = mapper;
         this.settingMapper = settingMapper;
         this.stampService = stampService;
+        this.memberService = memberService;
+    }
+
+    /**
+     * 주문이나 소분 방을 저장하기 직전에 부른다. 그사이 탈퇴한 고객이면 UNAUTHORIZED.
+     * 로그인 확인을 지난 요청이 탈퇴 처리와 겹쳐도 탈퇴한 회원의 주문·방이 생기지 않게 한다(MemberService.requireNotWithdrawn).
+     * 저장할 때 외래 키가 거는 것과 같은 회원 행 공유 잠금이라 잠그는 순서는 그대로다.
+     */
+    public void requireActiveCustomer(long customerId) {
+        memberService.requireNotWithdrawn(customerId);
     }
 
     public OrderStoreRowDto loadStore(long storeId) {
@@ -119,6 +132,7 @@ public class OrderPlacer {
 
         // 배달 완료(doorDelivered)처럼 상품, 고객 순서로 잠근다. 주문부터 저장하면 외래 키가 고객을 먼저 잠가 서로 기다리게 된다.
         mapper.lockProducts(order.lines().stream().map(OrderLine::productId).toList());
+        requireActiveCustomer(order.customerId());
         mapper.insertOrder(row);
 
         long orderId = row.getId();

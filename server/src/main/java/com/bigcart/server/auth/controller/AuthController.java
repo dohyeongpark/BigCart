@@ -12,7 +12,9 @@ import com.bigcart.server.auth.dto.PasswordResetRequestDto;
 import com.bigcart.server.auth.dto.PasswordResetVerifyRequestDto;
 import com.bigcart.server.auth.dto.PasswordResetVerifyResponseDto;
 import com.bigcart.server.auth.dto.SignupRequestDto;
+import com.bigcart.server.auth.dto.WithdrawRequestDto;
 import com.bigcart.server.auth.service.AuthService;
+import com.bigcart.server.auth.service.WithdrawalService;
 import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,20 +33,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Auth", description = "회원가입·로그인·아이디 찾기·비밀번호 재설정")
+@Tag(name = "Auth", description = "회원가입·로그인·아이디 찾기·비밀번호 재설정·회원 탈퇴")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final WithdrawalService withdrawalService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, WithdrawalService withdrawalService) {
         this.authService = authService;
+        this.withdrawalService = withdrawalService;
     }
 
     @Operation(summary = "회원가입",
             description = "이미 가입된 이메일이면 409 EMAIL_DUPLICATED, 다른 회원이 쓰는 닉네임이면 409 NICKNAME_DUPLICATED, "
-                    + "닉네임에 비속어가 있으면 400 NICKNAME_NOT_ALLOWED.")
+                    + "닉네임에 비속어가 있으면 400 NICKNAME_NOT_ALLOWED. "
+                    + "닉네임에 보이지 않는 글자·줄바꿈 같은 쓸 수 없는 글자가 있으면 400 INVALID_INPUT.")
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public void signup(@Valid @RequestBody SignupRequestDto request) {
@@ -58,7 +63,8 @@ public class AuthController {
     }
 
     @Operation(summary = "닉네임 확인(글자 수·비속어·중복)",
-            description = "가입이나 변경 전에 부른다. 앞뒤 공백을 뺀 2~20자가 아니면 400 INVALID_INPUT, "
+            description = "가입이나 변경 전에 부른다. 앞뒤 공백을 뺀 2~20자가 아니거나 쓸 수 없는 글자(보이지 않는 글자·제어 문자·줄바꿈·"
+                    + "글자 방향을 바꾸는 문자)가 있거나 보이는 글자가 없으면 400 INVALID_INPUT, "
                     + "비속어가 있으면 400 NICKNAME_NOT_ALLOWED, 이미 쓰는 닉네임이면 available 이 false.")
     @GetMapping("/nickname-check")
     public DuplicateCheckResponseDto checkNickname(@RequestParam String nickname) {
@@ -83,10 +89,12 @@ public class AuthController {
         authService.logout(user.id(), request);
     }
 
-    @Operation(summary = "아이디 찾기", description = "이름과 휴대폰 번호로 가린 이메일과 가입일을 준다. 없으면 404 MEMBER_NOT_FOUND.")
+    @Operation(summary = "아이디 찾기",
+            description = "이름과 휴대폰 번호로 가린 이메일과 가입일을 준다. 없으면 404 MEMBER_NOT_FOUND. "
+                    + "같은 접속 주소에서 10분에 5번 넘게 찾으면(찾았든 못 찾았든) 429 TOO_MANY_REQUESTS.")
     @PostMapping("/find-email")
-    public FindEmailResponseDto findEmail(@Valid @RequestBody FindEmailRequestDto request) {
-        return authService.findEmail(request);
+    public FindEmailResponseDto findEmail(@Valid @RequestBody FindEmailRequestDto request, HttpServletRequest httpRequest) {
+        return authService.findEmail(request, httpRequest.getRemoteAddr());
     }
 
     @Operation(summary = "비밀번호 재설정 인증번호 받기",
@@ -110,5 +118,17 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody PasswordResetRequestDto request) {
         authService.resetPassword(request);
+    }
+
+    @Operation(summary = "회원 탈퇴",
+            description = "로그인한 고객·쇼퍼가 비밀번호를 다시 넣어 탈퇴한다. 비밀번호가 틀리면 400 INVALID_PASSWORD, "
+                    + "같은 접속 주소에서 10분에 5번 넘게 틀리면 429 TOO_MANY_REQUESTS(로그인 시도와 함께 센다). "
+                    + "끝나지 않은 주문(고객의 주문, 쇼퍼가 맡은 주문)이나 방장으로 모집 중인 소분 방이 있으면 409 WITHDRAWAL_BLOCKED. "
+                    + "탈퇴하면 로그인 토큰을 더는 쓸 수 없고 같은 이메일로 다시 가입할 수 있다. 관리자 계정은 403 FORBIDDEN.")
+    @PostMapping("/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@LoginUser AuthUser user, @Valid @RequestBody WithdrawRequestDto request,
+                         HttpServletRequest httpRequest) {
+        withdrawalService.withdraw(user, request, httpRequest.getRemoteAddr());
     }
 }

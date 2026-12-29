@@ -30,6 +30,10 @@ public enum ErrorCode {
     INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않아요."),
     VERIFICATION_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많아요. 10분 뒤에 다시 시도해 주세요."),
+    // 로그인한 회원이 비밀번호를 다시 넣어 확인하는 자리(회원 탈퇴)에서 틀렸을 때.
+    // 401 이 아니다: 앱은 토큰을 붙인 요청의 401 을 로그인 만료로 보고 세션을 지운다.
+    INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "비밀번호가 맞지 않아요."),
+    WITHDRAWAL_BLOCKED(HttpStatus.CONFLICT, "끝나지 않은 주문이나 모집 중인 소분 방이 있어 탈퇴할 수 없어요."),
     // TODO: 앱 ApiErrorCode 에 ADDRESS_LIMIT_EXCEEDED 추가를 요청한다.
     ADDRESS_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "배송지는 10개까지 저장할 수 있어요."),
 

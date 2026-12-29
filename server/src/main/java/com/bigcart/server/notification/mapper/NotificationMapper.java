@@ -20,6 +20,9 @@ public interface NotificationMapper {
     /** 내 안 읽은 알림을 모두 지금 읽은 것으로 바꾼다. 이미 읽은 알림의 읽은 시각은 그대로 둔다. */
     void markAllRead(@Param("userId") long userId);
 
+    /** 이 회원의 알림을 모두 지운다(탈퇴). */
+    int deleteAllByUser(@Param("userId") long userId);
+
     /** 내 안 읽은 알림 수. */
     int countUnread(@Param("userId") long userId);
 

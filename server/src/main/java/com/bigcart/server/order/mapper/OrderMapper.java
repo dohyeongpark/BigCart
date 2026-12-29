@@ -73,4 +73,7 @@ public interface OrderMapper {
 
     /** 고객 취소: PLACED 이고 쇼퍼가 없을 때만 바뀐다. 전액 환불. */
     int cancelByCustomer(@Param("orderId") long orderId);
+
+    /** 이 회원이 고객이거나 담당 쇼퍼인 주문 중 수령 완료·취소가 아닌 것이 있는지(탈퇴 전 확인). */
+    boolean existsUnfinishedOrder(@Param("userId") long userId);
 }

@@ -32,6 +32,9 @@ enum class ApiErrorCode(val message: String) {
     VERIFICATION_CODE_EXPIRED("인증 시간이 지났어요. 인증번호를 다시 받아 주세요."),
     // 로그인을 5번 틀렸거나 인증번호를 여러 번 받았을 때(429). 둘 다 10분 뒤에 풀린다.
     TOO_MANY_REQUESTS("시도 횟수를 넘었어요. 10분 뒤에 다시 시도해 주세요."),
+    // 회원 탈퇴. 비밀번호가 틀리면 400 이다(401 이면 앱이 세션이 끝난 것으로 본다).
+    INVALID_PASSWORD("비밀번호가 맞지 않아요."),
+    WITHDRAWAL_BLOCKED("끝나지 않은 주문이나 모집 중인 소분 방이 있어 탈퇴할 수 없어요."),
     // 배송지
     ADDRESS_LIMIT_EXCEEDED("배송지는 10개까지 저장할 수 있어요. 쓰지 않는 배송지를 지워 주세요."),
     // 주문

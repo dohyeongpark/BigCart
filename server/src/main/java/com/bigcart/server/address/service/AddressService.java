@@ -27,4 +27,7 @@ public interface AddressService {
     void delete(AuthUser user, long addressId);
 
     void setDefault(AuthUser user, long addressId);
+
+    /** 탈퇴 처리가 부른다. 이 회원의 배송지를 모두 지운다. 역할을 확인하지 않는다. */
+    void deleteAllOnWithdrawal(long userId);
 }

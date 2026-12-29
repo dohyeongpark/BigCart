@@ -126,6 +126,7 @@ flowchart LR
     GroupBuy --> SmallCart --> SmallCheckout --> SplitOrder
     My --> OrderList --> OrderDetail
     My --> Wishlist & NicknameEdit & Notifications
+    My --> ProfileEdit --> Withdraw
     OrderDetail --> DeliveryCompleted --> ReviewEdit
     OrderList --> ReorderReview --> Cart
     Notifications --> OrderDetail
@@ -222,8 +223,8 @@ flowchart TD
 |---|---|
 | `ApiResult.kt` | `ApiErrorCode`(서버 `ErrorCode` 와 같은 이름 + `NETWORK`, `UNKNOWN`), `ApiException`, `apiCall {}`. 모르는 코드는 HTTP 상태로 대신 판단한다 |
 | `AuthInterceptor.kt` | 모든 요청에 `Authorization: Bearer {JWT}`. `TokenOwner` 가 붙은 요청(장바구니)은 지금 토큰이 그 회원 것일 때만 보낸다 |
-| `api/AuthApi.kt` | 가입·이메일 확인·닉네임 확인·로그인·로그아웃·아이디 찾기·비밀번호 재설정 |
-| `api/MemberApi.kt` | 내 정보·닉네임 변경·프로필 사진·FCM 토큰 등록·알림함(목록·모두 읽음·삭제) |
+| `api/AuthApi.kt` | 가입·이메일 확인·닉네임 확인·로그인·로그아웃·회원 탈퇴·아이디 찾기·비밀번호 재설정 |
+| `api/MemberApi.kt` | 내 정보·이름과 휴대폰 번호 수정·닉네임 변경·프로필 사진·FCM 토큰 등록·알림함(목록·모두 읽음·삭제) |
 | `api/ProductApi.kt` | 매장·상품 목록(페이지)·상품 상세 |
 | `api/ReviewApi.kt` | 후기 목록·쓰기·고치기·지우기 |
 | `api/CartApi.kt` | 내 장바구니 조회·수량 정하기·빼기 |
@@ -240,7 +241,7 @@ flowchart TD
 |---|---|
 | `di/NetworkModule.kt` | Json(ignoreUnknownKeys), OkHttp(인터셉터·로깅), Retrofit(baseUrl = BuildConfig), 각 Api 제공 |
 | `model/OrderStatus.kt` | `OrderStatus`(라벨 + 진행 단계 0~5), `ItemStatus` |
-| `navigation/Routes.kt` | `sealed interface Route` — Splash, Login, Signup, FindId, FindPassword, ShopperApply, ShopperSignup, ShopperPending, ShopperHome, CustomerHome, ProductList, ProductDetail, Cart, Checkout, OrderList, OrderDetail, MyPage, NicknameEdit, DeliveryCompleted, ReviewEdit, Notifications, AiShopping, ShopperOrder, ShopperReceipt, ShopperSettlement, ShopperCompletedDeliveries, ShopperMembership |
+| `navigation/Routes.kt` | `sealed interface Route` — Splash, Login, Signup, FindId, FindPassword, ShopperApply, ShopperSignup, ShopperPending, ShopperHome, CustomerHome, ProductList, ProductDetail, Cart, Checkout, OrderList, OrderDetail, MyPage, NicknameEdit, ProfileEdit, Withdraw, DeliveryCompleted, ReviewEdit, Notifications, AiShopping, ShopperOrder, ShopperReceipt, ShopperSettlement, ShopperCompletedDeliveries, ShopperMembership |
 | `fcm/FcmEvents.kt` | `FcmType`(주문 상태 변경·품목 상태 변경·공지·소분 방 변경), `FcmEvent`, `FcmEventBus`(SharedFlow) |
 | `fcm/BigCartMessagingService.kt` | FCM 수신 서비스. 새 토큰은 서버에 등록 |
 | `fcm/NotificationPushReceiver.kt` | 지금 로그인한 회원 앞으로 온 푸시만 받는다. 열린 화면에 알려 재조회하게 하고, 앱을 보고 있으면 배너, 아니면 시스템 팝업을 띄운다. 제목이 없는 메시지는 재조회만 한다 |
@@ -301,6 +302,7 @@ flowchart TD
 | `ui/groupbuy/SmallOrderScreens.kt`, `SplitOrderScreen.kt` | 소분 장바구니·주문서, 접수된 소분 주문 화면 |
 | `ui/notification/NotificationScreen.kt` | 알림함. 열면 모두 읽음, 알림마다 삭제, 주문 알림을 누르면 주문 상세 |
 | `ui/mypage/MyPageScreen.kt`, `NicknameEditScreen.kt` | 마이: 프로필 사진, 등급·Stamp, 주문내역, 찜, 알림함, 이용 매장, 로그아웃. 닉네임 변경 |
+| `ui/mypage/AccountScreens.kt` | 내 정보 수정(이름·휴대폰 번호)과 회원 탈퇴(비밀번호 확인 → 확인 창). 쇼퍼도 마이 탭에서 같은 화면을 연다. 탈퇴하면 세션과 장바구니 사본을 지우고 로그인 화면으로 간다 |
 | `ui/wishlist/WishlistScreen.kt` | 찜 내역(해제와 실행 취소) |
 | `ui/ai/AiShoppingRoute.kt` | `AiCartViewModel`: AI 후보를 회원의 장바구니에 담는다. ai 모듈의 `AiShoppingScreen`을 감쌈 |
 | `ui/common/Display.kt` | 표시 변환("누적 1,204개 주문", 상태 문구) |

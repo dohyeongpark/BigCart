@@ -16,6 +16,9 @@ public interface NotificationService {
     /** 내 안 읽은 알림을 모두 읽음으로 바꾼다. 앱이 알림함을 열 때 부른다. 여러 번 불러도 결과가 같다. */
     void markAllRead(long userId);
 
+    /** 탈퇴 처리가 부른다. 이 회원의 알림함을 비운다. */
+    void deleteAllOnWithdrawal(long userId);
+
     /**
      * 알림함에 저장하고, 트랜잭션이 커밋된 뒤 FCM 을 보낸다.
      * 롤백되면 보내지 않는다. FCM 실패는 1회 재시도하고 로그만 남긴다(요청은 실패시키지 않는다).

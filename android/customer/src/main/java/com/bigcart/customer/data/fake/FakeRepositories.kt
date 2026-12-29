@@ -28,6 +28,7 @@ import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.NicknameRule
+import com.bigcart.core.network.dto.PhoneRule
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.repository.AddressRepository
@@ -215,6 +216,15 @@ class FakeAuthRepository @Inject constructor(
     }
 
     override suspend fun logout(): Result<Unit> {
+        tokenStore.clear()
+        return Result.success(Unit)
+    }
+
+    /** 서버 흉내: 4자보다 짧으면 틀린 비밀번호, "주문중"이면 끝나지 않은 주문이 있는 회원. */
+    override suspend fun withdraw(password: String): Result<Unit> {
+        delay(FAKE_DELAY)
+        if (password.length < 4) return Result.failure(ApiException(ApiErrorCode.INVALID_PASSWORD))
+        if (password == "주문중") return Result.failure(ApiException(ApiErrorCode.WITHDRAWAL_BLOCKED))
         tokenStore.clear()
         return Result.success(Unit)
     }
@@ -470,10 +480,21 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
 
 @Singleton
 class FakeMemberRepository @Inject constructor() : MemberRepository {
+    private var name = "김민지"
+    private var phone = "010-1234-5678"
     private var nickname: String? = null
     private var profileImageUrl: String? = null
 
-    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", "김민지", "010-1234-5678", Role.CUSTOMER, stampCount = 1, nickname = nickname, grade = "WELCOME", profileImageUrl = profileImageUrl))
+    /** 서버 흉내: 휴대폰 번호 형식이 맞지 않으면 INVALID_INPUT. */
+    override suspend fun updateMe(name: String, phone: String): Result<MemberDto> {
+        delay(FAKE_DELAY)
+        if (name.isBlank() || !PhoneRule.isValid(phone)) return Result.failure(ApiException(ApiErrorCode.INVALID_INPUT))
+        this.name = name.trim()
+        this.phone = phone.trim()
+        return getMe()
+    }
+
+    override suspend fun getMe() = Result.success(MemberDto(1, "test@bigcart.com", name, phone, Role.CUSTOMER, stampCount = 1, nickname = nickname, grade = "WELCOME", profileImageUrl = profileImageUrl))
 
     /** 서버 흉내: 사진을 기기 임시 파일로 두고 그 주소를 돌려준다. */
     override suspend fun updateProfileImage(jpeg: ByteArray): Result<MemberDto> {

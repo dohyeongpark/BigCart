@@ -46,7 +46,15 @@ interface AuthRepository {
     suspend fun login(email: String, password: String, autoLogin: Boolean = true, expectedRole: Role? = null): Result<LoginResponse>
     suspend fun logout(): Result<Unit>
 
-    /** 아이디(이메일) 찾기. 서버가 가린 이메일과 가입일. */
+    /**
+     * POST /api/auth/withdraw. 회원 탈퇴. [password] 는 본인 확인용 지금 비밀번호다.
+     * 성공하면 이 기기의 세션과 그 회원의 장바구니 사본까지 지운다.
+     * 틀리면 INVALID_PASSWORD, 여러 번 틀리면 TOO_MANY_REQUESTS, 끝나지 않은 주문이나 모집 중인 소분 방이 있으면 WITHDRAWAL_BLOCKED.
+     * 기본 구현은 이 기능을 쓰지 않는 테스트용 가짜를 위한 것이다.
+     */
+    suspend fun withdraw(password: String): Result<Unit> = Result.failure(UnsupportedOperationException("withdraw"))
+
+    /** 아이디(이메일) 찾기. 서버가 가린 이메일과 가입일. 같은 접속 주소에서 여러 번 찾으면 TOO_MANY_REQUESTS. */
     suspend fun findEmail(name: String, phone: String): Result<FindEmailResponse>
     /** 비밀번호 재설정 인증번호 요청. 유효 시간(초)을 돌려준다. */
     suspend fun requestPasswordResetCode(email: String, name: String): Result<Int>
@@ -131,6 +139,12 @@ interface ReviewRepository {
 
 interface MemberRepository {
     suspend fun getMe(): Result<MemberDto>
+    /**
+     * PUT /api/members/me. 이름과 휴대폰 번호를 고치고 바뀐 내 정보를 돌려준다. 형식이 맞지 않으면 INVALID_INPUT.
+     * 기본 구현은 이 기능을 쓰지 않는 테스트용 가짜를 위한 것이다.
+     */
+    suspend fun updateMe(name: String, phone: String): Result<MemberDto> =
+        Result.failure(UnsupportedOperationException("updateMe"))
     /** PUT /api/members/me/nickname. 겹치면 NICKNAME_DUPLICATED, 비속어면 NICKNAME_NOT_ALLOWED. */
     suspend fun updateNickname(nickname: String): Result<Unit>
     /**

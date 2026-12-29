@@ -40,6 +40,7 @@ import com.bigcart.core.network.dto.NicknameRule
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.ui.auth.NICKNAME_LENGTH_MESSAGE
+import com.bigcart.customer.ui.auth.nicknameMessage
 import com.bigcart.customer.ui.auth.userMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,25 +87,25 @@ class NicknameEditViewModel @Inject constructor(
 
     fun onInput(v: String) = _state.update { it.copy(input = v, available = null, error = null) }
 
-    /** "중복 확인" 버튼. 글자 수만 앱에서 보고 비속어·중복은 서버가 판단한다. */
+    /** "중복 확인" 버튼. 글자 수와 쓸 수 없는 글자(줄바꿈, 보이지 않는 글자)만 앱에서 보고 비속어·중복은 서버가 판단한다. */
     fun check() {
         val s = _state.value
         val nickname = s.input.trim()
-        if (nickname.isEmpty() || s.sameAsCurrent || !validLength(nickname)) return
+        if (nickname.isEmpty() || s.sameAsCurrent || !valid(nickname)) return
         viewModelScope.launch {
             val result = auth.isNicknameAvailable(nickname)
             // 확인하는 사이에 글자를 바꿨으면 앞 결과는 버린다.
             if (_state.value.input.trim() != nickname) return@launch
             result
                 .onSuccess { ok -> _state.update { it.copy(available = ok, error = null) } }
-                .onFailure { e -> _state.update { it.copy(available = null, error = e.nicknameMessage()) } }
+                .onFailure { e -> _state.update { it.copy(available = null, error = e.nicknameMessage(nickname)) } }
         }
     }
 
     fun save() {
         val s = _state.value
         val nickname = s.input.trim()
-        if (s.saving || !validLength(nickname)) return
+        if (s.saving || !valid(nickname)) return
         if (!s.sameAsCurrent && s.available != true) {
             _state.update { it.copy(error = "닉네임 중복 확인을 해 주세요.") }; return
         }
@@ -116,21 +117,22 @@ class NicknameEditViewModel @Inject constructor(
                     // 확인 뒤에 다른 사람이 먼저 쓴 경우는 중복 안내로 보여 준다.
                     val duplicated = (e as? ApiException)?.code == ApiErrorCode.NICKNAME_DUPLICATED
                     _state.update {
-                        it.copy(saving = false, available = if (duplicated) false else null, error = if (duplicated) null else e.nicknameMessage())
+                        it.copy(saving = false, available = if (duplicated) false else null, error = if (duplicated) null else e.nicknameMessage(nickname))
                     }
                 }
         }
     }
 
-    private fun validLength(nickname: String): Boolean {
-        val ok = NicknameRule.isValidLength(nickname)
-        if (!ok) _state.update { it.copy(available = null, error = NICKNAME_LENGTH_MESSAGE) }
-        return ok
+    /** 앱이 먼저 보는 규칙(글자 수, 쓸 수 없는 글자). 어기면 안내를 띄우고 서버에 보내지 않는다. */
+    private fun valid(nickname: String): Boolean {
+        val message = when {
+            !NicknameRule.isValidLength(nickname) -> NICKNAME_LENGTH_MESSAGE
+            NicknameRule.hasBlockedCharacter(nickname) -> NicknameRule.CHARACTER_MESSAGE
+            else -> return true
+        }
+        _state.update { it.copy(available = null, error = message) }
+        return false
     }
-
-    /** 글자 수 오류(INVALID_INPUT)는 닉네임 규칙 문구로 바꾼다. */
-    private fun Throwable.nicknameMessage(): String =
-        if ((this as? ApiException)?.code == ApiErrorCode.INVALID_INPUT) NICKNAME_LENGTH_MESSAGE else userMessage()
 }
 
 /** 닉네임 설정·변경. 저장하면 마이 탭으로 돌아간다. */

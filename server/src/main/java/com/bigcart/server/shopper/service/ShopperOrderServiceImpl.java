@@ -6,6 +6,7 @@ import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
 import com.bigcart.server.global.image.ImageReencoder;
 import com.bigcart.server.member.domain.NameMasker;
+import com.bigcart.server.member.service.MemberService;
 import com.bigcart.server.membership.service.MembershipService;
 import com.bigcart.server.notification.domain.NotificationType;
 import com.bigcart.server.notification.service.NotificationService;
@@ -84,6 +85,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private final ShopperOrderMapper mapper;
     private final SplitRoomMapper splitRoomMapper;
     private final MembershipService membershipService;
+    private final MemberService memberService;
     private final NotificationService notificationService;
     private final StampService stampService;
     private final RefundCalculator refundCalculator = new RefundCalculator();
@@ -93,13 +95,14 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private final TransactionTemplate readCommitted;
 
     public ShopperOrderServiceImpl(ShopperOrderMapper mapper, SplitRoomMapper splitRoomMapper,
-                                   MembershipService membershipService,
+                                   MembershipService membershipService, MemberService memberService,
                                    NotificationService notificationService, StampService stampService,
                                    PlatformTransactionManager transactionManager,
                                    @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
         this.mapper = mapper;
         this.splitRoomMapper = splitRoomMapper;
         this.membershipService = membershipService;
+        this.memberService = memberService;
         this.notificationService = notificationService;
         this.stampService = stampService;
         this.uploadDir = Path.of(uploadDir);
@@ -166,7 +169,11 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     @Override
     public ShopperOrderDetailDto accept(AuthUser user, long orderId) {
         requireApprovedShopper(user);
-        for (ShopperOrderRowDto order : lockOrders(orderId)) {
+        List<ShopperOrderRowDto> orders = lockOrders(orderId);
+        // 로그인 확인을 지난 뒤에 탈퇴한 쇼퍼가 주문을 맡지 못하게 한다. 맡으면 그 주문을 진행할 사람이 없다.
+        // 배정할 때 외래 키가 거는 것과 같은 회원 행 공유 잠금이라 주문, 쇼퍼 순서는 그대로다.
+        memberService.requireNotWithdrawn(user.id());
+        for (ShopperOrderRowDto order : orders) {
             if (isRecruiting(order)) {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }

@@ -46,6 +46,8 @@ fun CustomerMainScreen(
     onNickname: () -> Unit,
     /** 마이 "찜 내역". */
     onWishlist: () -> Unit = {},
+    /** 마이 "내 정보 수정". */
+    onProfileEdit: () -> Unit = {},
     /** 소분 구매 수량 선택 → 장바구니 "소액 구매" 탭. */
     onSmallCart: () -> Unit = onCart,
     /** 접수된 소분 구매 방 → 배달 과정. */
@@ -147,6 +149,7 @@ fun CustomerMainScreen(
                     onCart = onCart,
                     onWishlist = onWishlist,
                     onOrder = onOrder,
+                    onProfileEdit = onProfileEdit,
                 )
             }
         }

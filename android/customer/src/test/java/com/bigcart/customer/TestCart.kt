@@ -100,4 +100,5 @@ internal class MemoryCartDao(initial: List<CartItemEntity> = emptyList()) : Cart
     }
     override suspend fun deleteClean(memberId: Long) { rows.value = rows.value.filterValues { it.memberId != memberId || it.dirty } }
     override suspend fun insertMissing(items: List<CartItemEntity>) { rows.value = items.associateBy { it.memberId to it.productId } + rows.value }
+    override suspend fun deleteAll(memberId: Long) { rows.value = rows.value.filterValues { it.memberId != memberId } }
 }

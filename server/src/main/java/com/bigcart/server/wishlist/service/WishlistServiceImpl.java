@@ -45,4 +45,9 @@ public class WishlistServiceImpl implements WishlistService {
         user.requireRole(Role.CUSTOMER);
         mapper.delete(user.id(), productId);
     }
+
+    @Override
+    public void deleteAllOnWithdrawal(long userId) {
+        mapper.deleteAllByUser(userId);
+    }
 }

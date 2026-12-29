@@ -12,6 +12,7 @@ import com.bigcart.core.network.dto.PasswordResetRequest
 import com.bigcart.core.network.dto.PasswordResetVerifyRequest
 import com.bigcart.core.network.dto.PasswordResetVerifyResponse
 import com.bigcart.core.network.dto.SignupRequest
+import com.bigcart.core.network.dto.WithdrawRequest
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -40,9 +41,17 @@ interface AuthApi {
     @POST("api/auth/logout")
     suspend fun logout(@Body body: LogoutRequest)
 
+    /**
+     * 회원 탈퇴(204). 로그인한 회원의 요청이라 토큰을 붙여 보낸다(AuthInterceptor).
+     * 비밀번호가 틀리면 400 INVALID_PASSWORD, 여러 번 틀리면 429 TOO_MANY_REQUESTS,
+     * 끝나지 않은 주문이나 모집 중인 소분 방이 있으면 409 WITHDRAWAL_BLOCKED.
+     */
+    @POST("api/auth/withdraw")
+    suspend fun withdraw(@Body body: WithdrawRequest)
+
     // ---- 아이디·비밀번호 찾기. 서버 Swagger 와 경로·필드 같음(2026-12-17). ----
 
-    /** 이름 + 휴대폰 번호로 가입 이메일 찾기. 서버가 가린 이메일을 준다. 없으면 MEMBER_NOT_FOUND. */
+    /** 이름 + 휴대폰 번호로 가입 이메일 찾기. 서버가 가린 이메일을 준다. 없으면 MEMBER_NOT_FOUND. 같은 접속 주소에서 10분에 5번 넘게 찾으면 429 TOO_MANY_REQUESTS. */
     @POST("api/auth/find-email")
     suspend fun findEmail(@Body body: FindEmailRequest): FindEmailResponse
 

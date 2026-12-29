@@ -68,6 +68,11 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    public void deleteAllOnWithdrawal(long userId) {
+        mapper.deleteAllByUser(userId);
+    }
+
+    @Override
     public void notify(long userId, NotificationType type, String title, String body, Long orderId) {
         NotificationDto row = new NotificationDto();
         row.setUserId(userId);

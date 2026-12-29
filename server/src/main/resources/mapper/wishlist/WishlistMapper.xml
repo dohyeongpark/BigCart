@@ -20,4 +20,8 @@
     <delete id="delete">
         DELETE FROM wishlist WHERE user_id = #{userId} AND product_id = #{productId}
     </delete>
+
+    <delete id="deleteAllByUser">
+        DELETE FROM wishlist WHERE user_id = #{userId}
+    </delete>
 </mapper>

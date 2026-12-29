@@ -21,6 +21,7 @@ import com.bigcart.core.network.dto.FcmTokenRequest
 import com.bigcart.core.network.dto.FindEmailRequest
 import com.bigcart.core.network.dto.LoginRequest
 import com.bigcart.core.network.dto.LogoutRequest
+import com.bigcart.core.network.dto.MemberUpdateRequest
 import com.bigcart.core.network.dto.NicknameRequest
 import com.bigcart.core.network.dto.PasswordResetCodeRequest
 import com.bigcart.core.network.dto.PasswordResetRequest
@@ -32,6 +33,8 @@ import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewUpdateRequest
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
+import com.bigcart.core.network.dto.WithdrawRequest
+import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.AddressRepository
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
@@ -42,6 +45,9 @@ import com.bigcart.customer.data.repository.ReviewRepository
 import com.bigcart.customer.data.repository.RoleMismatchException
 import com.bigcart.customer.data.repository.ServerCartRepository
 import com.bigcart.core.util.profileImagePart
+import dagger.Lazy
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** 실제 서버 구현. 서버(B)가 API 를 열면 RepositoryModule 바인딩을 여기로 바꾼다. */
@@ -51,6 +57,8 @@ class RemoteAuthRepository @Inject constructor(
     private val memberApi: MemberApi,
     private val tokenStore: TokenStore,
     private val notifier: AccountNotifier,
+    /** 탈퇴할 때만 쓴다. 그 전에는 만들지 않는다(만들어지면 로그인한 회원의 장바구니를 서버와 맞추기 시작한다). */
+    private val cart: Lazy<CartRepository>,
 ) : AuthRepository {
     override suspend fun signup(request: SignupRequest) = apiCall { api.signup(request) }
 
@@ -82,6 +90,18 @@ class RemoteAuthRepository @Inject constructor(
         val result = apiCall { api.logout(LogoutRequest(tokenStore.fcmToken())) }
         tokenStore.clear() // 서버 실패와 상관없이 로컬 세션은 지운다
         return result
+    }
+
+    /**
+     * 탈퇴에 성공하면 이 기기에 남은 그 회원의 것을 지운다: 세션(토큰·자동 로그인)과 장바구니 사본.
+     * 화면을 나가 취소돼도 보낸 요청과 그 뒤의 정리는 끝까지 한다.
+     */
+    override suspend fun withdraw(password: String): Result<Unit> = withContext(NonCancellable) {
+        val member = tokenStore.memberId.value
+        apiCall { api.withdraw(WithdrawRequest(password)) }.onSuccess {
+            tokenStore.clear() // 세션을 먼저 지워 장바구니 동기화가 지운 사본을 다시 채우지 않게 한다
+            if (member != null) cart.get().deleteLocalCopy(member)
+        }
     }
 
     // 아이디·비밀번호 찾기: 서버 Swagger 의 경로·필드와 같다(2026-12-17 대조).
@@ -152,6 +172,7 @@ class RemoteMemberRepository @Inject constructor(
     private val notifier: AccountNotifier,
 ) : MemberRepository {
     override suspend fun getMe() = apiCall { api.getMe() }
+    override suspend fun updateMe(name: String, phone: String) = apiCall { api.updateMe(MemberUpdateRequest(name, phone)) }
     override suspend fun updateNickname(nickname: String) = apiCall { api.updateNickname(NicknameRequest(nickname)) }
     override suspend fun updateProfileImage(jpeg: ByteArray) = apiCall { api.updateProfileImage(profileImagePart(jpeg)) }
     override suspend fun getNotifications() = apiCall { api.getNotifications() }

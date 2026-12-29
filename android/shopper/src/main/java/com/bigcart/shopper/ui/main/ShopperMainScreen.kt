@@ -52,6 +52,8 @@ data class ShopperMyActions(
     val onLogout: () -> Unit = {},
     val onNotificationSettings: () -> Unit = {},
     val onHelp: () -> Unit = {},
+    /** "내 정보 수정"(이름·휴대폰 번호, 회원 탈퇴). 고객 앱과 같은 화면을 연다. */
+    val onProfileEdit: () -> Unit = {},
     /** 프로필 사진을 눌렀을 때. null 이면 누를 수 없다(미리보기·스냅샷). */
     val onProfilePhoto: (() -> Unit)? = null,
     val photoUploading: Boolean = false,
@@ -72,6 +74,8 @@ fun ShopperMainScreen(
     onMembership: () -> Unit = {},
     vm: ShopperHomeViewModel = hiltViewModel(),
     splitVm: SplitDeliveryViewModel = hiltViewModel(),
+    /** 마이 탭 "내 정보 수정". */
+    onProfileEdit: () -> Unit = {},
     /** 다른 화면이 열어 달라고 한 탭(시안 12-21 ReceiptPaid [배달 준비 보기] → 배달 탭). 열고 나면 [onTabConsumed]. */
     requestedTab: ShopperTab? = null,
     onTabConsumed: () -> Unit = {},
@@ -118,6 +122,7 @@ fun ShopperMainScreen(
             if (SUPPORT_PHONE == null) Toast.makeText(context, "도움말과 고객센터 번호를 준비하고 있어요.", Toast.LENGTH_SHORT).show()
             else dial(context, SUPPORT_PHONE)
         },
+        onProfileEdit = onProfileEdit,
         onProfilePhoto = pickPhoto,
         photoUploading = photoUploading,
         onMembership = onMembership,

@@ -32,7 +32,10 @@ public class AddressServiceImpl implements AddressService {
     public AddressDto add(AuthUser user, AddressRequestDto request) {
         user.requireRole(Role.CUSTOMER);
         // 잠그지 않으면 동시에 온 추가 요청이 둘 다 개수 검사를 지나 10개를 넘을 수 있다.
-        mapper.lockUser(user.id());
+        if (mapper.lockUser(user.id()) == null) {
+            // 로그인 확인을 지난 뒤에 탈퇴한 회원. 탈퇴하면서 지운 배송지가 다시 생기지 않게 한다.
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
         int count = mapper.count(user.id());
         if (count >= MAX_ADDRESSES) {
             throw new BusinessException(ErrorCode.ADDRESS_LIMIT_EXCEEDED);
@@ -81,5 +84,10 @@ public class AddressServiceImpl implements AddressService {
     /** 남의 배송지 id 가 있는지 드러내지 않게 FORBIDDEN 과 나누지 않는다. */
     private static BusinessException notFound() {
         return new BusinessException(ErrorCode.NOT_FOUND, "배송지를 찾을 수 없어요.");
+    }
+
+    @Override
+    public void deleteAllOnWithdrawal(long userId) {
+        mapper.deleteAllByUser(userId);
     }
 }

@@ -19,6 +19,10 @@
         DELETE FROM notification WHERE id = #{id} AND user_id = #{userId}
     </delete>
 
+    <delete id="deleteAllByUser">
+        DELETE FROM notification WHERE user_id = #{userId}
+    </delete>
+
     <update id="markAllRead">
         UPDATE notification SET read_at = NOW() WHERE user_id = #{userId} AND read_at IS NULL
     </update>

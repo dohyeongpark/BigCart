@@ -17,6 +17,8 @@ public class MemberDto {
     private int stampCount;
     private String fcmToken;
     private LocalDateTime createdAt;
+    /** 탈퇴한 시각. 탈퇴하지 않았으면 null. */
+    private LocalDateTime withdrawnAt;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -42,4 +44,6 @@ public class MemberDto {
     public void setFcmToken(String fcmToken) { this.fcmToken = fcmToken; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public LocalDateTime getWithdrawnAt() { return withdrawnAt; }
+    public void setWithdrawnAt(LocalDateTime withdrawnAt) { this.withdrawnAt = withdrawnAt; }
 }

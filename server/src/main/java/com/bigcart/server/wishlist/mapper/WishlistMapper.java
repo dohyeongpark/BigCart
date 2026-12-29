@@ -16,4 +16,7 @@ public interface WishlistMapper {
     void insert(@Param("userId") long userId, @Param("productId") long productId);
 
     void delete(@Param("userId") long userId, @Param("productId") long productId);
+
+    /** 이 회원의 찜 목록을 비운다(탈퇴). */
+    int deleteAllByUser(@Param("userId") long userId);
 }

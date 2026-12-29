@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestImages;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -44,14 +45,14 @@ class ProfileImageApiIntegrationTest {
 
     @Test
     void 올린_사진은_내_정보에_보이고_로그인_없이_열리며_바꾸거나_지우면_옛_파일이_없어진다() throws Exception {
-        String first = uploadedUrl(upload(2, "image/jpeg", 1));
-        assertThat(first).matches("/uploads/profile/2-[0-9a-f-]{36}\\.jpg");
+        String first = uploadedUrl(upload(2, "image/jpeg", TestImages.jpeg()));
+        assertThat(first).matches("/uploads/profile/[0-9a-f-]{36}\\.jpg");
         assertThat(myProfileImageUrl(2)).isEqualTo(first);
-        assertThat(mvc.get().uri(first)).hasStatusOk().hasContentType("image/jpeg").body().containsExactly(1);
+        assertThat(mvc.get().uri(first)).hasStatusOk().hasContentType("image/jpeg");
 
-        String second = uploadedUrl(upload(2, "image/png", 2));
+        String second = uploadedUrl(upload(2, "image/png", TestImages.png()));
         assertThat(myProfileImageUrl(2)).isEqualTo(second);
-        assertThat(mvc.get().uri(second)).hasStatusOk().hasContentType("image/png").body().containsExactly(2);
+        assertThat(mvc.get().uri(second)).hasStatusOk().hasContentType("image/jpeg");
         assertThat(file(first)).doesNotExist();
 
         assertThat(delete(2)).hasStatus(HttpStatus.NO_CONTENT);
@@ -62,10 +63,10 @@ class ProfileImageApiIntegrationTest {
     }
 
     @Test
-    void JPG_PNG_WebP가_아니면_INVALID_INPUT이고_쓰던_사진은_그대로다() throws Exception {
-        String current = uploadedUrl(upload(3, "image/webp", 1));
+    void JPG_PNG가_아니면_INVALID_INPUT이고_쓰던_사진은_그대로다() throws Exception {
+        String current = uploadedUrl(upload(3, "image/jpeg", TestImages.jpeg()));
 
-        assertThat(upload(3, "image/svg+xml", 2))
+        assertThat(upload(3, "image/svg+xml", new byte[] {2}))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
 
@@ -75,7 +76,7 @@ class ProfileImageApiIntegrationTest {
 
     @Test
     void 후기_목록과_상품_상세는_작성자의_프로필_사진_주소를_주고_없으면_null이다() throws Exception {
-        String url = uploadedUrl(upload(101, "image/jpeg", 1));
+        String url = uploadedUrl(upload(101, "image/jpeg", TestImages.jpeg()));
 
         assertThat(mvc.get().uri("/api/products/124/reviews")).hasStatusOk().bodyJson().satisfies(json -> {
             json.assertThat().extractingPath("$.content[0].authorNickname").isEqualTo("정○○");
@@ -88,8 +89,8 @@ class ProfileImageApiIntegrationTest {
 
     // ---- 도우미 ----
 
-    private MvcTestResult upload(long userId, String contentType, int content) {
-        MockMultipartFile image = new MockMultipartFile("image", "me", contentType, new byte[] {(byte) content});
+    private MvcTestResult upload(long userId, String contentType, byte[] content) {
+        MockMultipartFile image = new MockMultipartFile("image", "me", contentType, content);
         return mvc.perform(MockMvcRequestBuilders
                 .multipart(HttpMethod.PUT, PROFILE_IMAGE).file(image).header("X-User-Id", userId));
     }

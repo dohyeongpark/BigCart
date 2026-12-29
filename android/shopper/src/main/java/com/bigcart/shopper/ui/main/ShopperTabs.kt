@@ -523,6 +523,8 @@ internal fun ShopperMyTab(
             SectionHeader("설정과 도움", Modifier.padding(top = BcSpace.sm.dp))
             BcCard(Modifier.fillMaxWidth()) {
                 Column {
+                    MenuRow(BcIcons.person, "내 정보 수정", actions.onProfileEdit)
+                    HorizontalDivider(color = BcColor.Line)
                     MenuRow(BcIcons.notifications, "알림 설정", actions.onNotificationSettings)
                     HorizontalDivider(color = BcColor.Line)
                     MenuRow(BcIcons.help, "도움말", actions.onHelp)

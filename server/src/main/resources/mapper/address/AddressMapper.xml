@@ -16,8 +16,9 @@
 
     <sql id="columns">id, label, zonecode, road_address, detail, is_default</sql>
 
+    <!-- 탈퇴한 회원이면 결과가 없다. 탈퇴 처리가 회원 행을 잠근 동안에는 기다렸다가 탈퇴한 뒤의 값을 본다 -->
     <select id="lockUser" resultType="long">
-        SELECT id FROM users WHERE id = #{userId} FOR UPDATE
+        SELECT id FROM users WHERE id = #{userId} AND withdrawn_at IS NULL FOR UPDATE
     </select>
 
     <select id="selectAll" resultMap="addressMap">
@@ -59,6 +60,10 @@
 
     <delete id="delete">
         DELETE FROM user_address WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteAllByUser">
+        DELETE FROM user_address WHERE user_id = #{userId}
     </delete>
 
     <update id="clearDefault">

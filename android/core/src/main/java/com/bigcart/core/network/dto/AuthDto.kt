@@ -26,12 +26,53 @@ data class EmailCheckResponse(
     val available: Boolean,
 )
 
-/** 닉네임 글자 수 규칙. 서버 member.domain.Nickname 과 같다(앞뒤 공백을 뺀 2~20자). 비속어·중복은 서버가 판단한다. */
+/**
+ * 닉네임 규칙 가운데 앱이 보내기 전에 먼저 보는 것. 서버 member.domain.Nickname 이 기준이다.
+ * 글자 수는 서버와 같고(앞뒤 공백을 뺀 2~20자), 쓸 수 없는 글자는 서버 규칙의 일부만 본다.
+ * 비속어·중복과 나머지 글자 규칙(이모지를 꾸미는 글자, 겹쳐 쌓은 결합 문자)은 서버가 판단한다.
+ */
 object NicknameRule {
     const val MIN_LENGTH = 2
     const val MAX_LENGTH = 20
+    /** 쓸 수 없는 글자가 있을 때의 안내. 서버가 거절할 때의 문구와 같다. */
+    const val CHARACTER_MESSAGE = "닉네임에 쓸 수 없는 글자가 있어요. 보이지 않는 글자나 줄바꿈은 빼 주세요."
+
+    private const val SPACE = 0x20
+    /** 이모지를 잇는 글자. 가족 이모지처럼 이모지 안에서는 쓸 수 있어 서버에 맡긴다. */
+    private const val ZERO_WIDTH_JOINER = 0x200D
+    /** 글자 종류로는 보이는 글자지만 화면에는 빈칸으로 나오는 글자(한글 채움 문자, 점자 빈칸). */
+    private val BLANK_LOOKING = setOf(0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0)
 
     fun isValidLength(nickname: String): Boolean = nickname.trim().length in MIN_LENGTH..MAX_LENGTH
+
+    /**
+     * 화면을 깨뜨리는 글자가 들어 있는지: 제어 문자·줄바꿈, 보이지 않는 글자, 글자 방향을 바꾸는 문자, 보통 빈칸이 아닌 빈칸.
+     * 여기서 걸리는 글자는 서버도 모두 거절한다. 걸리지 않아도 서버가 거절할 수 있다.
+     */
+    fun hasBlockedCharacter(nickname: String): Boolean {
+        val text = nickname.trim()
+        var i = 0
+        while (i < text.length) {
+            val codePoint = text.codePointAt(i)
+            i += Character.charCount(codePoint)
+            if (isBlocked(codePoint)) return true
+        }
+        return false
+    }
+
+    private fun isBlocked(codePoint: Int): Boolean = when (Character.getType(codePoint).toByte()) {
+        Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true
+        Character.FORMAT -> codePoint != ZERO_WIDTH_JOINER
+        Character.SPACE_SEPARATOR -> codePoint != SPACE
+        else -> codePoint in BLANK_LOOKING
+    }
+
+    /**
+     * 서버가 닉네임을 INVALID_INPUT 으로 거절했을 때 보여 줄 문구.
+     * 글자 수가 맞는데 거절됐으면 글자 때문이고, 아니면 화면이 쓰는 글자 수 안내([lengthMessage])다.
+     */
+    fun invalidMessage(nickname: String, lengthMessage: String): String =
+        if (isValidLength(nickname)) CHARACTER_MESSAGE else lengthMessage
 }
 
 /**
@@ -51,6 +92,15 @@ object PhoneRule {
 @Serializable
 data class NicknameRequest(
     val nickname: String,
+)
+
+/**
+ * POST /api/auth/withdraw 요청(서버 WithdrawRequestDto). 본인 확인용으로 지금 비밀번호를 다시 보낸다.
+ * 틀리면 400 INVALID_PASSWORD, 같은 접속 주소에서 10분에 5번 넘게 틀리면 429 TOO_MANY_REQUESTS.
+ */
+@Serializable
+data class WithdrawRequest(
+    val password: String,
 )
 
 @Serializable

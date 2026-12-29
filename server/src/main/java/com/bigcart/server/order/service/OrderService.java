@@ -10,7 +10,7 @@ import com.bigcart.server.order.dto.QuoteRequestDto;
 import com.bigcart.server.order.dto.QuoteResponseDto;
 import java.util.List;
 
-/** 고객 주문 API. 모든 메서드는 고객(CUSTOMER)만 부를 수 있다. */
+/** 고객 주문 API. hasUnfinishedOrders 를 뺀 모든 메서드는 고객(CUSTOMER)만 부를 수 있다. */
 public interface OrderService {
 
     /** 결제 예정 금액. 배송지가 반경 밖이어도 오류 대신 deliveryAvailable=false 와 사유를 준다. */
@@ -40,4 +40,10 @@ public interface OrderService {
 
     /** PLACED 인 일반 주문만 취소된다. 그 외의 상태와 소분 주문은 ORDER_NOT_CANCELABLE. */
     OrderDetailDto cancel(AuthUser user, long orderId);
+
+    /**
+     * 탈퇴 처리가 부른다. 이 회원이 고객으로 주문했거나(소분 주문 포함) 쇼퍼로 맡은 주문 중에
+     * 끝나지 않은 것(수령 완료·취소가 아닌 것)이 있는지. 역할을 확인하지 않는다.
+     */
+    boolean hasUnfinishedOrders(long userId);
 }

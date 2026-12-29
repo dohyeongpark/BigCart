@@ -117,7 +117,7 @@ class ShopperSignupViewModel @Inject constructor(
         }
     }
 
-    /** 글자 수는 앱에서 먼저 보고, 비속어·중복은 서버가 판단한다. */
+    /** 글자 수와 쓸 수 없는 글자(줄바꿈, 보이지 않는 글자)는 앱에서 먼저 보고, 비속어·중복은 서버가 판단한다. */
     fun checkNickname() {
         val form = _state.value.form
         val nickname = form.nickname.trim()
@@ -126,11 +126,20 @@ class ShopperSignupViewModel @Inject constructor(
             _state.update { it.copy(form = it.form.copy(nicknameCheck = FieldCheck.Invalid(NICKNAME_LENGTH_MESSAGE))) }
             return
         }
+        if (NicknameRule.hasBlockedCharacter(nickname)) {
+            _state.update { it.copy(form = it.form.copy(nicknameCheck = FieldCheck.Invalid(NicknameRule.CHARACTER_MESSAGE))) }
+            return
+        }
         _state.update { it.copy(form = it.form.copy(nicknameCheck = FieldCheck.Checking)) }
         viewModelScope.launch {
             val result = auth.isNicknameAvailable(nickname).fold(
                 onSuccess = { if (it) FieldCheck.Available else FieldCheck.Taken },
-                onFailure = { FieldCheck.Invalid(if (it.apiCode() == ApiErrorCode.INVALID_INPUT) NICKNAME_LENGTH_MESSAGE else it.userMessage()) },
+                onFailure = {
+                    FieldCheck.Invalid(
+                        if (it.apiCode() == ApiErrorCode.INVALID_INPUT) NicknameRule.invalidMessage(nickname, NICKNAME_LENGTH_MESSAGE)
+                        else it.userMessage(),
+                    )
+                },
             )
             _state.update { s -> if (s.form.nickname.trim() == nickname) s.copy(form = s.form.copy(nicknameCheck = result)) else s }
         }

@@ -83,11 +83,12 @@
         SELECT card_image_url FROM shopper_membership WHERE status = 'PENDING'
     </select>
 
-    <!-- 지금 유효한 회원권. 취소 예정인 것을 먼저, 그다음은 최근에 승인한 것부터. -->
+    <!-- 지금 유효한 회원권. 취소 예정인 것을 먼저, 그다음은 최근에 승인한 것부터. 탈퇴한 회원의 것은 기록으로만 남고 목록에는 내지 않는다. -->
     <select id="selectValidApprovals" resultType="com.bigcart.server.membership.dto.MembershipRowDto">
         SELECT * FROM (
             <include refid="membershipSelect"/>
              WHERE <include refid="isCurrentApproval"/>
+               AND u.withdrawn_at IS NULL
         ) current
          WHERE current.status = 'APPROVED'
          ORDER BY (current.revoke_effective_on IS NULL), current.id DESC

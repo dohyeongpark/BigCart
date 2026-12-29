@@ -17,6 +17,8 @@ import com.bigcart.customer.ui.groupbuy.SplitOrderScreen
 import com.bigcart.customer.ui.main.CustomerMainScreen
 import com.bigcart.customer.ui.mypage.MyPageScreen
 import com.bigcart.customer.ui.mypage.NicknameEditScreen
+import com.bigcart.customer.ui.mypage.ProfileEditScreen
+import com.bigcart.customer.ui.mypage.WithdrawScreen
 import com.bigcart.customer.ui.notification.CUSTOMER_EMPTY_MESSAGE
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.order.CheckoutScreen
@@ -34,11 +36,16 @@ import com.bigcart.customer.ui.wishlist.WishlistScreen
 /** CustomerHome 백스택 항목의 savedStateHandle 키: 열어 줄 하단 탭 이름(CustomerTab.name). */
 private const val REQUESTED_TAB = "requestedTab"
 
-fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () -> Unit) {
+/**
+ * @param onWithdrawn 회원 탈퇴가 끝났을 때(세션은 이미 지워져 있다). 쇼퍼도 이 그래프의 탈퇴 화면을 쓰므로
+ *   쇼퍼 쪽 정리가 필요한 app 이 따로 넘긴다. 넘기지 않으면 로그아웃했을 때와 같다.
+ */
+fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () -> Unit, onWithdrawn: () -> Unit = onLoggedOut) {
     val back: () -> Unit = { navController.popBackStack() }
     val toOrder: (Long) -> Unit = { navController.navigate(Route.OrderDetail(it)) }
     val toSplitOrder: (Long) -> Unit = { navController.navigate(GroupBuyRoute.SplitOrder(it)) { launchSingleTop = true } }
     val toNickname: () -> Unit = { navController.navigate(Route.NicknameEdit) { launchSingleTop = true } }
+    val toProfileEdit: () -> Unit = { navController.navigate(Route.ProfileEdit) { launchSingleTop = true } }
     val toCart: () -> Unit = { navController.navigate(Route.Cart) { launchSingleTop = true } }
     val toOrderList: () -> Unit = { navController.navigate(Route.OrderList) { launchSingleTop = true } }
     /** 메인(하단 탭)으로 돌아가 [tab] 을 연다. */
@@ -69,6 +76,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
             onNotifications = { navController.navigate(Route.Notifications()) },
             onLoggedOut = onLoggedOut,
             onNickname = toNickname,
+            onProfileEdit = toProfileEdit,
         )
     }
     /** 장바구니 소액 구매 [수량 변경]: 메인으로 돌아가 소분 구매 탭에서 그 방의 수량 선택을 연다. */
@@ -115,6 +123,11 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
     }
     composable<Route.ReviewEdit> { ReviewEditScreen(onBack = back) }
     composable<Route.NicknameEdit> { NicknameEditScreen(onBack = back) }
+    // 내 정보 수정·회원 탈퇴는 쇼퍼도 같은 화면을 쓴다(쇼퍼 마이 탭이 경로만으로 연다).
+    composable<Route.ProfileEdit> {
+        ProfileEditScreen(onBack = back, onWithdraw = { navController.navigate(Route.Withdraw) { launchSingleTop = true } })
+    }
+    composable<Route.Withdraw> { WithdrawScreen(onBack = back, onWithdrawn = onWithdrawn) }
     composable<Route.Notifications> { entry ->
         // 쇼퍼도 같은 알림함을 쓴다. 주문 알림을 누르면 로그인한 역할의 주문 화면으로 보낸다.
         val shopper = entry.toRoute<Route.Notifications>().shopper
@@ -138,7 +151,7 @@ fun NavGraphBuilder.customerGraph(navController: NavController, onLoggedOut: () 
         )
     }
     composable<Route.MyPage> {
-        MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications()) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart)
+        MyPageScreen(onLoggedOut = onLoggedOut, onNotifications = { navController.navigate(Route.Notifications()) }, onOrders = { navController.navigate(Route.OrderList) }, onNickname = toNickname, onCart = toCart, onProfileEdit = toProfileEdit)
     }
     composable<Route.AiShopping> { AiShoppingRoute(onBack = back, onGoCart = toCart) }
 

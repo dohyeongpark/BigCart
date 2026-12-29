@@ -15,4 +15,7 @@ public interface WishlistService {
 
     /** 찜하지 않았거나 없는 상품이어도 그대로 성공한다. */
     void remove(AuthUser user, long productId);
+
+    /** 탈퇴 처리가 부른다. 이 회원의 찜 목록을 비운다. 역할을 확인하지 않는다. */
+    void deleteAllOnWithdrawal(long userId);
 }
