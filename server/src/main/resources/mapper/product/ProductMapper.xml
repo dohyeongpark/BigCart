@@ -26,8 +26,10 @@
                     #{category}
                 </foreach>
             </if>
+            <!-- keyword 는 서비스가 % _ ! 앞에 ! 를 붙여 준 값이다(ProductSearchRule.escapeLike). ESCAPE 글자가 그것과 같아야 한다 -->
             <if test="keyword != null">
-                AND (name LIKE CONCAT('%', #{keyword}, '%') OR tags LIKE CONCAT('%', #{keyword}, '%'))
+                AND (name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+                     OR tags LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
             </if>
             <include refid="notExcluded"/>
         </where>

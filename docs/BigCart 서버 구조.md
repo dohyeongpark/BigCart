@@ -138,7 +138,7 @@ server/
 | `membership` | `MembershipServiceImpl`, `MembershipState`, `MembershipPhotoCleanupScheduler` | 쇼퍼 회원권 사진 제출·상태 조회(만료 전 갱신 포함), 승인·반려, 승인 취소와 되돌리기, 남은 사진 치우기 |
 | `admin` | `AdminController`, `AdminSessionInterceptor`, `AdminAccountInitializer` | 관리자 웹(로그인, 회원권 대기 목록·사진·승인·반려, 승인된 회원권 목록·승인 취소), 서버가 뜰 때 설정으로 관리자 계정 만들기 |
 | `store` | `StoreServiceImpl` | 매장 목록 |
-| `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
+| `product` | `ProductServiceImpl`, `domain/ProductSearchRule` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다. 검색어는 앞뒤 공백을 뗀 뒤 50자까지 받고 `%`·`_` 도 글자 그대로 찾는다(넘으면 `INVALID_INPUT`, `category` 는 30자까지) |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 버전마다 한 번만 만들어 메모리에 두고, 요청마다 DB 에서 버전만 읽어 같으면 둔 것을 준다. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryServiceImpl`, `ReviewSummaryGenerator`, `ReviewSummaryCallGuard`, `ChatCompletionsReviewSummaryClient` | 후기 쓰기·한 건 읽기·고치기·지우기와 쓰기·고치기 기한, A02 요약과 AI 호출 상한. 규칙은 `domain/` 의 `ReviewWindow`·`ReviewContent`·`ReviewSummaryRule`·`SummaryCircuitBreaker` |
 | `review.report` | `ReviewReportServiceImpl`, `ReviewReportReason`, `ReviewRemovalNotice` | 후기 신고(`POST /api/reviews/{reviewId}/reports`), 관리자 웹의 신고된 후기 목록·삭제·기각. 화면은 `admin` 의 `AdminReviewController` 가 그린다(10장) |
@@ -693,6 +693,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰과 토큰 버전, 인증 해석(`@LoginUser` 를 빠뜨린 경우, 개발용 헤더 경고 로그 포함), 오류 응답(`Accept` 헤더, multipart, 파라미터 제약) |
 | 단위 | `LoginAttemptLimiterTest`, `VerificationCodeSenderConfigTest`, `AdminAccountInitializerTest` | 로그인 시도 제한(10분에 5번, 주소·회원별), 메일 계정과 로그 설정에 따라 뜨는 인증번호 발송 구현, 서버가 뜰 때 관리자 계정을 만드는 조건 |
 | 단위 | `ChatCompletionsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기와 버전이 같은 동안 상품을 한 번만 읽는 것 |
+| 단위 | `ProductSearchRuleTest`, `PageResponseDtoTest` | 검색어 다듬기·길이 세기·LIKE 특수 문자 이스케이프, 페이지 응답의 `last`(페이지 번호가 int 최댓값이어도 넘치지 않는 것) |
 | 단위 | `ReviewWindowTest`, `ReviewContentTest`, `ReviewSummaryRuleTest`, `SummaryCircuitBreakerTest`, `PlainMultilineTextValidatorTest`, `ReviewSummaryServiceImplTest` | 후기 쓰기·고치기 기한의 경계(마지막 날 23:59, 다음 날 0시), 본문 줄 정리와 줄 수, 요약을 다시 만드는 때와 재시도 간격, 연속 실패 차단기, 여러 줄 글자 칸 검사, 요약 상태를 읽지 못해도 상품 상세가 답하는 것 |
 | 단위 | `ReviewReportReasonTest`, `ReviewRemovalNoticeTest` | 후기 신고 사유와 설명 검사(기타는 필수, 200자), 후기 삭제 알림 본문 길이 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
@@ -711,7 +712,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `CartLimitIntegrationTest`, `CartWishlistLockOrderIntegrationTest`, `CartWishlistWithdrawalIntegrationTest`, `OrderClearsCartIntegrationTest`, `WishlistVisibilityIntegrationTest` | 장바구니 100가지 상한과 견적·주문의 가짓수·금액 상한 코드, 배달 완료와 겹친 장바구니 담기·찜하기가 교착 없이 끝나는 것, 탈퇴와 겹친 담기·찜하기가 행을 남기지 않는 것, 주문한 상품만 장바구니에서 빠지는 것(거절된 주문·다시 보낸 주문·소분 주문은 그대로), 푸드코트로 바뀐 상품이 찜 목록에서 빠지는 것 |
 | 단위 | `PushQueuePolicyTest`, `NotificationRetentionTest`, `FcmErrorResponseTest`, `FcmDispatcherTest`, `HttpV1FcmSenderTest`, `NotificationCleanupSchedulerTest` | 푸시 대기열에 넣는 기준과 버리는 기준, 알림 보관 기간, FCM 오류 응답을 다시 보낼 것·거절·죽은 토큰으로 나누기, 발송기(다시 보내기, 버린 건수 세기, 서버가 내려갈 때), 가짜 FCM 서버로 본 타임아웃과 오류 응답, 나눠 지우기 |
 | 통합 | `TestMySqlCloneTest` | 컨텍스트가 받는 복제 DB 가 초기화 스크립트로 만든 원본과 같은 것(테이블 정의와 다음 번호, 모든 테이블의 행, 글자 집합), 복제본에 쓴 것이 원본과 다른 복제본에 보이지 않는 것. Spring 없이 MySQL 만 쓴다 |
-| 통합 | `CatalogSnapshotCacheIntegrationTest` | 버전이 같으면 상품이 바뀌어도 둔 스냅샷을 주고 버전이 오르거나 내리면 새로 만드는 것, 버전이 바뀌는 동안 동시에 받아도 버전과 내용이 맞는 것 |
+| 통합 | `CatalogSnapshotCacheIntegrationTest` | 버전이 같으면 상품이 바뀌어도 둔 스냅샷을 주고 버전이 오르거나 내리면 새로 만드는 것, 버전이 바뀌는 동안 동시에 받아도 버전과 내용이 맞는 것. 검색어(`%`·`_`·`\`·`'` 를 글자 그대로 찾기, 50자 경계)는 `ProductApiIntegrationTest` 에 있다 |
 | 통합 | `FcmBacklogIntegrationTest` | FCM 이 응답하지 않아 대기열이 찼을 때 주문 요청이 멈추지 않고 DB 연결을 쥐지 않는 것, 넘친 알림과 절반을 넘긴 뒤의 신호를 버리는 것 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
@@ -744,7 +745,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 |---|---|---|---|
 | 푸시는 서버 메모리의 대기열에만 있다 | `FcmDispatcher` | FCM 이 오래 느리거나 서버가 내려가면 대기열에서 버린 푸시는 다시 보내지 않는다(알림함에는 남는다). 버린 건수는 1분마다 로그에 찍힌다 | — |
 | 푸시 토큰 칸이 255자다 | `users.fcm_token` | 그보다 긴 토큰은 등록할 수 없다(400). FCM 문서는 토큰 길이를 정해 두지 않았다. 토큰을 기기 단위 표로 옮길 때 함께 본다 | — |
-| 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
+| 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 쇼퍼 위치, 비밀번호 재설정 인증번호, 로그인 시도 횟수를 서버 메모리에 둔다 | `ShopperLocationServiceImpl`, `PasswordResetStore`, `LoginAttemptLimiter` | 서버를 여러 대로 늘리면 서로 못 본다. 서버를 다시 켜면 횟수가 지워진다 | — |
 | 로그인 시도 제한이 회원과 접속 주소 한 쌍 단위다 | `LoginAttemptLimiter` | 주소를 바꿔 가며 시도하면 주소마다 5번씩 더 해 볼 수 있다 | — |
 | 회원 탈퇴와 같은 순간에 들어온 회원권 제출이 심사 대기로 남을 수 있다 | `MembershipServiceImpl.submit` | 제출이 회원 행을 잠근 뒤에 탈퇴 여부를 다시 보지 않는다(주문·배송지는 다시 본다). 로그인 확인을 지난 직후에 탈퇴가 끝난 경우뿐이고, 관리자가 그 건을 반려하면 사진이 지워진다 | — |

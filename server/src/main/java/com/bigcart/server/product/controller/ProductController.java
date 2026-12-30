@@ -33,7 +33,7 @@ public class ProductController {
             @RequestParam(required = false) Long storeId,
             @Parameter(description = "앱 상위 탭(예: 채소·과일) 또는 하위 카테고리(예: 과일) 이름")
             @RequestParam(required = false) String category,
-            @Parameter(description = "상품명·태그 검색어")
+            @Parameter(description = "상품명·태그 검색어. 앞뒤 공백을 뗀 뒤 50자까지. 글자 그대로 찾는다(% 와 _ 도 보통 글자)")
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {

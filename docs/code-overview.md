@@ -233,7 +233,7 @@ flowchart TD
 | `api/SplitRoomApi.kt` | 소분 방: 나눌 상품·목록·상세·만들기·삭제·견적·참여·수량 수정·나가기 |
 | `api/CatalogApi.kt` | A01 카탈로그(304 구분 위해 `Response`로 감쌈) |
 | `api/ShopperApi.kt` | 쇼퍼 주문 목록·상세·정산, 동작 API(수락·도착·담음·품절·영수증 숫자·결제·출발·문 앞 배달), 위치 보내기, 회원권 제출·조회 |
-| `dto/` | API 마다 요청·응답 DTO(`AuthDto`, `MemberDto`, `ProductDto`, `CartDto`, `AddressDto`, `OrderDto`, `SplitRoomDto`, `CatalogDto`, `ShopperDto`). 입력 규칙(`NicknameRule`, `ReviewRule`, `CartRule`)도 여기 있다 |
+| `dto/` | API 마다 요청·응답 DTO(`AuthDto`, `MemberDto`, `ProductDto`, `CartDto`, `AddressDto`, `OrderDto`, `SplitRoomDto`, `CatalogDto`, `ShopperDto`). 입력 규칙(`NicknameRule`, `ReviewRule`, `CartRule`, `ProductSearchRule`)도 여기 있다 |
 
 ### 6.4 그 밖
 
@@ -289,7 +289,7 @@ flowchart TD
 | `ui/auth/PostcodeSearchDialog.kt` | 우편번호 검색 |
 | `ui/store/` | 매장 선택 화면. 카카오 지도(`StoreMap`, `StaticMap`)를 확대·축소하고 끌어서 옮긴다. 키가 없으면 약도 |
 | `ui/home/HomeScreen.kt` | 홈: 매장 상단바, 검색창, AI 배너, 카테고리, 인기 상품, 장바구니 바 |
-| `ui/home/ProductSearchScreen.kt` | 상품 검색과 최근 검색어(메모리) |
+| `ui/home/ProductSearchScreen.kt` | 상품 검색과 최근 검색어(메모리). 검색어는 50자까지(`ProductSearchRule`, 서버 한도와 같다) |
 | `ui/category/CategoryScreen.kt`, `ProductSort.kt` | 상품 둘러보기: 카테고리 칩, 정렬, 목록·격자 보기 |
 | `ui/product/ProductDetailScreen.kt`, `ProductImages.kt` | 상품 상세: 사진, 가격, 평점, AI 후기 3줄 요약 카드(A02 결과 표시만), 후기 목록(정렬, 4줄을 넘는 후기는 줄이고 "더 보기"), 찜, 담기 |
 | `ui/product/ReviewReport.kt` | 상품평 신고: 후기 행의 점 세 개 메뉴(`ReportableReviewRow`), 사유 선택 창(`ReviewReportDialog`), 창 상태(`ReviewReportUi`). 보내기는 `ProductDetailViewModel.submitReport` |
@@ -449,6 +449,7 @@ flowchart LR
 | core | `fcm/FcmEventTest` | 푸시가 지금 로그인한 회원 앞으로 온 것인지 |
 | core | `network/` 아래 `ApiContractTest`, `CartApiTest`, `AddressApiTest`, `SplitRoomApiTest`, `ShopperLocationApiTest`, `ShopperSettlementApiTest`, `ReviewApiTest` | 서버 응답 모양과 DTO 가 맞는지 |
 | core | `network/ReviewRuleTest` | 후기 본문 정리(탭·보이지 않는 글자 거르기, 빈 줄 줄이기, 줄 수)와 기한 날짜 문구 |
+| core | `network/ProductSearchRuleTest` | 상품 검색어를 50자까지만 남기는 것(이모지 한가운데에서 자르지 않기) |
 | ai | `harness/` 아래 `InputGuardTest`, `ConstraintExtractorTest`, `OutputValidatorTest`, `ModelOutputParserTest`, `ModelTextGuardTest`, `ProductRetrieverTest`, `KoreanTextTest`, `ShoppingPlannerTest`, `RuleBasedRecommenderTest`, `ShoppingAgentTest` | 하네스 단계별 순수 로직 |
 | ai | `AllergyGuardTest`, `AllergyDialogueTest`, `AvoidedGoodsTest`, `AskBackTest`, `CheaperTest`, `IntentChatTest`, `ConversationScenarioTest`, `FlexibleRequestTest`, `RecommendRequestTest`, `ModelSelectionTest` | 알레르기·제외·되묻기·"더 저렴하게"·이어지는 대화 |
 | ai | `EvalRequestsTest`(+ `resources/eval_requests_v1.txt` 고정 요청 20개) | 프롬프트를 바꿀 때 결과 기록 |
@@ -457,7 +458,7 @@ flowchart LR
 | customer | `CheckoutViewModelTest`, `CheckoutAddressTest`, `CheckoutCalendarTest`, `DeliveryTimeTest`, `FakeQuoteFeeTest` | 주문서, 배송지, 배송 날짜·시간 |
 | customer | `OrderDetailPollingTest`, `DeliveryCompletedTest`, `PastOrderFeaturesTest`, `ItemBadgeTest` | 10초 재조회, 배달 완료, 재주문·후기 버튼, 후기 쓰기·고치기 기한(버튼 숨김, 고치기 기한이 지난 글은 삭제만) |
 | customer | `GroupBuyCreateTest`, `GroupBuyRefreshTest`, `RemoteGroupBuyRepositoryTest`, `RoomFilterTest`, `SplitOrderTest` | 소분 구매 |
-| customer | `AuthFlowViewModelTest`, `MyPageViewModelTest`, `NotificationViewModelTest`, `HomeUnreadDotTest`, `AiCartViewModelTest` | 로그인·가입, 마이, 알림, AI 후보 담기 |
+| customer | `AuthFlowViewModelTest`, `MyPageViewModelTest`, `NotificationViewModelTest`, `HomeUnreadDotTest`, `HomeSearchKeywordTest`, `AiCartViewModelTest` | 로그인·가입, 마이, 알림, 홈 검색어 길이 한도, AI 후보 담기 |
 | customer | `StoreSelectTest`, `ProductSortTest`, `CategoryTabStateTest`, `RecentSearchesTest`, `ProductDetailReviewsTest`, `ReviewReportTest`, `ProductImagesTest` | 매장 선택, 정렬, 검색, 상품 상세, 상품평 신고 |
 | customer | `CustomerScreenshotTest` 외 스냅샷 테스트 6개 | 고객 화면 스냅샷 |
 | shopper | `ShopperActionsTest`, `ShopperTabsTest`, `SplitDeliveryTest` | 쇼퍼 버튼 동작, 탭, 소분 배달 |

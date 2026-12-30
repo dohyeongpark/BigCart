@@ -26,6 +26,21 @@ data class ProductDto(
     val orderCount: Int = 0,
 )
 
+/** 상품 검색어 규칙. 서버 ProductSearchRule.MAX_KEYWORD_LENGTH 와 같다(넘으면 GET /api/products 가 INVALID_INPUT). */
+object ProductSearchRule {
+    const val MAX_KEYWORD = 50
+
+    /**
+     * 검색 칸에 적은 글자를 한도까지만 남긴다. 서버는 앞뒤 공백을 떼고 글자 수(이모지도 한 글자)로 세므로 여기서 자른 값은 늘 한도 안이다.
+     * 자른 자리가 이모지 한가운데면 반쪽만 남지 않게 그 글자를 뺀다.
+     */
+    fun clean(typed: String): String {
+        if (typed.length <= MAX_KEYWORD) return typed
+        val cut = typed.take(MAX_KEYWORD)
+        return if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut
+    }
+}
+
 @Serializable
 data class ProductDetailDto(
     val id: Long,

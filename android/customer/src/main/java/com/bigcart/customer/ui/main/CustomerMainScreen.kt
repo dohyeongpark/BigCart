@@ -22,6 +22,7 @@ import com.bigcart.core.designsystem.BottomNavScaffold
 import com.bigcart.core.designsystem.CustomerBottomNavigation
 import com.bigcart.core.designsystem.CustomerTab
 import com.bigcart.core.designsystem.ProductVisual
+import com.bigcart.core.network.dto.ProductSearchRule
 import com.bigcart.customer.ui.ai.AiShoppingRoute
 import com.bigcart.customer.ui.category.CategoryScreen
 import com.bigcart.customer.ui.groupbuy.GroupBuyTab
@@ -118,7 +119,7 @@ fun CustomerMainScreen(
                 CustomerTab.Category -> tabStates.SaveableStateProvider(CustomerTab.Category.name) {
                     CategoryScreen(
                         initialCategory = category, onProduct = onProduct, onCart = onCart,
-                        query = searchQuery, onQueryChange = { searchQuery = it },
+                        query = searchQuery, onQueryChange = { searchQuery = ProductSearchRule.clean(it) },
                         onCategoryChange = { category = it },
                     )
                 }

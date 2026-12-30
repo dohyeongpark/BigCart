@@ -18,7 +18,8 @@ public interface ProductMapper {
      * 상품 목록 한 페이지. 누적 주문 수 내림차순(같으면 id 순)이라 첫 페이지가 곧 인기 상품이다.
      *
      * @param categories 이 카테고리 중 하나인 상품만. null 이면 전체
-     * @param keyword    상품명 또는 태그에 들어 있는 글자. null 이면 전체
+     * @param keyword    상품명 또는 태그에 들어 있는 글자. null 이면 전체.
+     *                   LIKE 패턴에 그대로 들어가므로 ProductSearchRule.escapeLike 를 거친 값을 넘긴다
      */
     List<ProductDto> selectPage(@Param("categories") List<String> categories,
                                 @Param("excludedCategories") List<String> excludedCategories,

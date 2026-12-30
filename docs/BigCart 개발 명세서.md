@@ -259,7 +259,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 인증 | `POST /api/auth/logout`(본문 `fcmToken`: 서버에 저장된 푸시 토큰이 이 값과 같을 때만 지운다) | 로그인 | F05 |
 | 인증 | `POST /api/auth/withdraw`(회원 탈퇴. 본문 `password`, 성공하면 204) | 로그인 | — |
 | 회원 | `GET /api/members/me`, `PUT /api/members/me`(이름·휴대폰 번호 수정. 본문 `name`, `phone`), `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`, JPG·PNG 2MB 까지), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token`(본문 `token`: 255자까지, 빈칸·제어 문자가 없는 ASCII 글자) | 로그인 | F07, F14, F17 |
-| 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
+| 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category` 30자까지, `keyword`, `page`, `size` 1~100. `keyword` 는 앞뒤 공백을 뗀 뒤 50자까지이고 상품명·태그에서 글자 그대로 찾는다. 넘으면 `INVALID_INPUT`), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
 | 카탈로그 | `GET /api/catalog?version=` (최신이면 304. 서버는 스냅샷을 버전마다 한 번만 만들어 두므로 상품 데이터를 바꾸면 버전도 올린다) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
 | 후기 | `POST /api/products/{productId}/reviews`, `GET /api/reviews/{reviewId}`(내가 쓴 한 건. `editableUntil`·`editable` 포함), `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (한 건 읽기·고치기·지우기는 작성자만. 쓰기 기한은 `GET /api/orders/{orderId}` 품목의 `reviewableUntil`·`reviewable`) | 고객 | F10, F12, F13 |

@@ -55,6 +55,7 @@ import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.network.dto.ProductDto
+import com.bigcart.core.network.dto.ProductSearchRule
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.CartSummary
 import com.bigcart.customer.data.StoreSelection
@@ -128,7 +129,8 @@ class HomeViewModel @Inject constructor(
         load()
     }
 
-    fun onQuery(q: String) = _state.update { it.copy(query = q) }
+    /** 검색어는 서버 한도(50자)까지만 받는다. 넘겨 보내면 상품 목록이 INVALID_INPUT 으로 거절된다. */
+    fun onQuery(q: String) = _state.update { it.copy(query = ProductSearchRule.clean(q)) }
 
     fun load() = viewModelScope.launch {
         _state.update { it.copy(products = UiState.Loading) }

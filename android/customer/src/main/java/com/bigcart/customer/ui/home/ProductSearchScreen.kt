@@ -42,6 +42,7 @@ import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.DetailTopAppBar
+import com.bigcart.core.network.dto.ProductSearchRule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,7 +121,7 @@ fun ProductSearchContent(
         ) {
             BcSearchBar(
                 query = query,
-                onQueryChange = { query = it },
+                onQueryChange = { query = ProductSearchRule.clean(it) },
                 onSearch = { if (query.isNotBlank()) onSearch(query.trim()) },
                 placeholder = "상품 이름을 검색해 보세요",
             )

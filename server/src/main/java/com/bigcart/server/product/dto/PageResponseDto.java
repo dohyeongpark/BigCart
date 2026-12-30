@@ -15,7 +15,8 @@ public record PageResponseDto<T>(
         long totalElements,
         boolean last) {
 
+    /** last 는 이 페이지까지의 개수가 전체 개수 이상인지다. page 가 int 최댓값이어도 넘치지 않게 long 으로 바꾼 뒤 더한다. */
     public static <T> PageResponseDto<T> of(List<T> content, int page, int size, long totalElements) {
-        return new PageResponseDto<>(content, page, size, totalElements, (long) (page + 1) * size >= totalElements);
+        return new PageResponseDto<>(content, page, size, totalElements, ((long) page + 1) * size >= totalElements);
     }
 }

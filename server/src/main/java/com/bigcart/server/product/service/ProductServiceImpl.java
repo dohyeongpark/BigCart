@@ -2,6 +2,7 @@ package com.bigcart.server.product.service;
 
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.product.domain.ProductSearchRule;
 import com.bigcart.server.product.dto.PageResponseDto;
 import com.bigcart.server.product.dto.ProductDetailDto;
 import com.bigcart.server.product.dto.ProductDto;
@@ -56,11 +57,11 @@ public class ProductServiceImpl implements ProductService {
     public PageResponseDto<ProductListItemDto> getProducts(String category, String keyword, int page, int size) {
         validatePage(page, size);
         List<String> categories = resolveCategories(category);
-        String trimmedKeyword = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        String likeKeyword = toLikeKeyword(keyword);
 
-        long total = productMapper.count(categories, EXCLUDED_CATEGORIES, trimmedKeyword);
+        long total = productMapper.count(categories, EXCLUDED_CATEGORIES, likeKeyword);
         List<ProductListItemDto> content = productMapper
-                .selectPage(categories, EXCLUDED_CATEGORIES, trimmedKeyword, (long) page * size, size).stream()
+                .selectPage(categories, EXCLUDED_CATEGORIES, likeKeyword, (long) page * size, size).stream()
                 .map(ProductListItemDto::from)
                 .toList();
         return PageResponseDto.of(content, page, size, total);
@@ -102,13 +103,33 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
-    /** 상위 탭이면 묶인 하위 카테고리 전체, 아니면 하위 카테고리 이름 하나. 비어 있으면 null(전체). */
+    /**
+     * 상위 탭이면 묶인 하위 카테고리 전체, 아니면 하위 카테고리 이름 하나. 비어 있으면 null(전체).
+     * 컬럼 길이보다 긴 이름은 INVALID_INPUT.
+     */
     static List<String> resolveCategories(String category) {
-        if (category == null || category.isBlank()) {
+        String name = ProductSearchRule.normalize(category);
+        if (name == null) {
             return null;
         }
-        String name = category.trim();
+        if (ProductSearchRule.isLongerThan(name, ProductSearchRule.MAX_CATEGORY_LENGTH)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "category 는 " + ProductSearchRule.MAX_CATEGORY_LENGTH + "자까지 보낼 수 있어요.");
+        }
         return CATEGORY_TABS.getOrDefault(name, List.of(name));
+    }
+
+    /**
+     * 매퍼의 LIKE 조건에 넣을 검색어. 앞뒤 공백을 떼고 LIKE 특수 문자를 글자 그대로 찾게 바꾼다. 비어 있으면 null(전체).
+     * 다듬은 검색어가 한도보다 길면 INVALID_INPUT.
+     */
+    static String toLikeKeyword(String keyword) {
+        String trimmed = ProductSearchRule.normalize(keyword);
+        if (ProductSearchRule.isLongerThan(trimmed, ProductSearchRule.MAX_KEYWORD_LENGTH)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "검색어는 " + ProductSearchRule.MAX_KEYWORD_LENGTH + "자까지 입력할 수 있어요.");
+        }
+        return ProductSearchRule.escapeLike(trimmed);
     }
 
     /** "100g당 1,139원", 기준이 "개"면 "개당 749원". 단위 가격을 모르면 null. */
