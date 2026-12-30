@@ -33,9 +33,10 @@ public class CatalogController {
     public ResponseEntity<CatalogDto> getCatalog(
             @Parameter(description = "앱 로컬 캐시의 카탈로그 버전. 처음이면 생략")
             @RequestParam(required = false) Long version) {
-        if (version != null && version == catalogService.getCurrentVersion()) {
+        CatalogDto snapshot = catalogService.getSnapshot();
+        if (version != null && version == snapshot.version()) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build();
         }
-        return ResponseEntity.ok(catalogService.getSnapshot());
+        return ResponseEntity.ok(snapshot);
     }
 }

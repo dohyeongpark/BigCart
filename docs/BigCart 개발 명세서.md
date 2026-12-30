@@ -260,7 +260,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 인증 | `POST /api/auth/withdraw`(회원 탈퇴. 본문 `password`, 성공하면 204) | 로그인 | — |
 | 회원 | `GET /api/members/me`, `PUT /api/members/me`(이름·휴대폰 번호 수정. 본문 `name`, `phone`), `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`, JPG·PNG 2MB 까지), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token`(본문 `token`: 255자까지, 빈칸·제어 문자가 없는 ASCII 글자) | 로그인 | F07, F14, F17 |
 | 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
-| 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
+| 카탈로그 | `GET /api/catalog?version=` (최신이면 304. 서버는 스냅샷을 버전마다 한 번만 만들어 두므로 상품 데이터를 바꾸면 버전도 올린다) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
 | 후기 | `POST /api/products/{productId}/reviews`, `GET /api/reviews/{reviewId}`(내가 쓴 한 건. `editableUntil`·`editable` 포함), `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (한 건 읽기·고치기·지우기는 작성자만. 쓰기 기한은 `GET /api/orders/{orderId}` 품목의 `reviewableUntil`·`reviewable`) | 고객 | F10, F12, F13 |
 | 후기 신고 | `POST /api/reviews/{reviewId}/reports`(`reason` = `SPAM`·`ABUSE`·`PRIVACY`·`IRRELEVANT`·`FALSE_INFO`·`OTHER`, `detail` 한 줄 200자까지, `OTHER` 는 필수. 성공하면 204) | 로그인 | — |

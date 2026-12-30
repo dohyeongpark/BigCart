@@ -427,7 +427,7 @@ erDiagram
 - **장바구니**: `PUT /api/cart/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE quantity = ?` 라서 이미 담은 상품이면 수량만 바꾼다(`created_at` 은 그대로). 푸드코트 메뉴는 찜과 같은 기준으로 404 다. 주문을 만들어도 서버는 장바구니를 비우지 않는다.
 - **배송지**: 회원당 10개 제한은 서버가 회원 행을 잠그고(`FOR UPDATE`) 센다. 첫 배송지는 기본이 되고, 기본 배송지를 지우면 남은 것 중 가장 먼저 추가한 것이 기본이 된다.
 - **회원 탈퇴**: `users` 행은 지우지 않는다(주문·후기·이력이 회원을 참조한다). 개인정보를 비우고 `withdrawn_at` 에 시각을 남긴다: 이메일은 `withdrawn-회원번호`(같은 이메일로 다시 가입할 수 있다), 이름은 "탈퇴한 회원", 휴대폰 번호는 빈 값, 닉네임·프로필 사진·FCM 토큰은 NULL. 그 회원의 배송지·장바구니·찜·알림 행은 지우고, 주문(주문에 복사된 주소 포함)·후기·Stamp 이력은 남긴다. 서버는 `withdrawn_at` 이 있는 회원을 없는 계정처럼 다룬다. 끝나지 않은 주문이나 방장으로 모집 중인 소분 방이 있으면 탈퇴를 받지 않는다.
-- **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다.
+- **카탈로그 버전**: 상품 데이터를 바꾸면 `app_setting.catalog_version` 을 올린다. 앱은 이 값으로 `GET /api/catalog?version=` 을 호출한다. 서버도 이 값으로 판단한다: 카탈로그 스냅샷을 버전마다 한 번만 만들어 메모리에 두고, 버전이 같은 동안에는 상품 표를 다시 읽지 않는다. 운영 DB 의 상품을 SQL 로 고치고 버전을 올리지 않으면 서버를 다시 띄울 때까지 옛 내용이 나가므로, 상품을 바꾸는 SQL 에는 `UPDATE app_setting SET setting_value = CAST(setting_value AS UNSIGNED) + 1 WHERE setting_key = 'catalog_version'` 을 같이 넣는다. 값을 내려도(DB 를 되돌린 경우) 서버는 같지 않으면 새로 만든다.
 
 ### 금액 규칙 (원 단위 정수)
 
