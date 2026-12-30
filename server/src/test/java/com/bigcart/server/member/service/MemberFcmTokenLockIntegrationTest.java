@@ -3,6 +3,7 @@ package com.bigcart.server.member.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestDatabase;
 import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.member.mapper.MemberMapper;
@@ -19,11 +20,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * FCM 토큰 등록이 다른 회원의 행을 잠가 두지 않는지 확인한다 (실제 MySQL).
@@ -56,7 +55,7 @@ class MemberFcmTokenLockIntegrationTest {
     DataSource dataSource;
 
     @Autowired
-    MySQLContainer mysql;
+    TestDatabase database;
 
     /** id 순서대로: 토큰이 다른 회원, 이 폰을 쓰던 앞 계정, 지금 이 폰에서 로그인한 계정. */
     record Members(long bystander, long previousOwner, long current) {
@@ -113,7 +112,7 @@ class MemberFcmTokenLockIntegrationTest {
 
     /** 잠금을 기다리는 트랜잭션이 생길 때까지 기다린다. */
     private void awaitLockWait() throws InterruptedException {
-        JdbcTemplate root = new JdbcTemplate(new DriverManagerDataSource(mysql.getJdbcUrl(), "root", mysql.getPassword()));
+        JdbcTemplate root = new JdbcTemplate(database.rootDataSource());
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (root.queryForObject("SELECT COUNT(*) FROM performance_schema.data_lock_waits", Integer.class) == 0) {
             if (System.nanoTime() > deadline) {
@@ -125,7 +124,7 @@ class MemberFcmTokenLockIntegrationTest {
 
     /** 다른 요청이 이 회원의 행을 잠글 수 있는지. 2초 기다려도 못 잠그면 false. 풀에 돌려주지 않는 연결을 써서 설정이 남지 않는다. */
     private boolean canLock(long userId) throws SQLException {
-        DataSource single = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
+        DataSource single = database.newDataSource();
         try (Connection probe = single.getConnection(); Statement statement = probe.createStatement()) {
             probe.setAutoCommit(false);
             statement.execute("SET SESSION innodb_lock_wait_timeout = 2");

@@ -55,6 +55,8 @@ class DoorPhotoIntegrationTest {
     @Test
     void Content_Type_만_사진인_파일은_받지_않고_주문도_그대로_둔다() throws Exception {
         long order = insertDeliveringOrder();
+        // 같은 클래스의 다른 테스트가 먼저 돌아 사진을 저장했을 수 있으므로, 시작할 때의 파일 수와 비교한다.
+        long filesBefore = savedFiles();
         byte[] html = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8);
         byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(StandardCharsets.UTF_8);
 
@@ -68,7 +70,7 @@ class DoorPhotoIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, order)).isEqualTo("DELIVERING");
         assertThat(jdbc.queryForObject("SELECT delivery_photo_url FROM orders WHERE id = ?", String.class, order)).isNull();
-        assertThat(savedFiles()).isZero();
+        assertThat(savedFiles()).isEqualTo(filesBefore);
     }
 
     @Test

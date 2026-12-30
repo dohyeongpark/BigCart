@@ -31,7 +31,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - Spring Security 필터 체인 없이 `AuthUser` 인자 해석기(`@LoginUser`)로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 70개(로그인 필요 57개) + 관리자 웹 14개, 테이블 23개, 매퍼 XML 16개, Java 약 15,000줄, 테스트 클래스 93개(2026-12-30 에 합친 코드에서 다시 셌다).
+- **규모**: 앱 API 70개(로그인 필요 57개) + 관리자 웹 14개, 테이블 23개, 매퍼 XML 16개, Java 약 15,000줄, 테스트 클래스 94개(2026-12-30 에 합친 코드에서 다시 셌다).
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -681,7 +681,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 테스트 JVM 에 한 번 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다(아래 "테스트 DB"). 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초). 같은 날 테스트 DB 를 컨텍스트마다 컨테이너로 띄우던 것을 컨테이너 하나의 복제 DB 로 바꾼 뒤 94개 클래스 909개 모두 통과(로컬 Mac, 1분 10초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -708,12 +708,18 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `MembershipRenewalRevokeIntegrationTest`, `WithdrawalApiIntegrationTest`, `WithdrawalMembershipIntegrationTest`, `MemberUpdateApiIntegrationTest`, `FindEmailLimitIntegrationTest`, `MemberFcmTokenLockIntegrationTest` | 회원권 갱신(만료일 이어 가기)과 승인 취소(대비 기간, 효력, 되돌리기), 회원 탈퇴(지워지는 것과 남는 것, 막히는 경우, 탈퇴와 겹친 주문), 탈퇴하는 쇼퍼의 심사 대기 건 닫기와 승인 목록에서 빠지는 것, 이름·휴대폰 번호 수정, 아이디 찾기 횟수 제한, FCM 토큰 등록이 다른 회원의 행을 잠그지 않는 것 |
 | 통합 | `CartLimitIntegrationTest`, `CartWishlistLockOrderIntegrationTest`, `CartWishlistWithdrawalIntegrationTest`, `OrderClearsCartIntegrationTest`, `WishlistVisibilityIntegrationTest` | 장바구니 100가지 상한과 견적·주문의 가짓수·금액 상한 코드, 배달 완료와 겹친 장바구니 담기·찜하기가 교착 없이 끝나는 것, 탈퇴와 겹친 담기·찜하기가 행을 남기지 않는 것, 주문한 상품만 장바구니에서 빠지는 것(거절된 주문·다시 보낸 주문·소분 주문은 그대로), 푸드코트로 바뀐 상품이 찜 목록에서 빠지는 것 |
 | 단위 | `PushQueuePolicyTest`, `NotificationRetentionTest`, `FcmErrorResponseTest`, `FcmDispatcherTest`, `HttpV1FcmSenderTest`, `NotificationCleanupSchedulerTest` | 푸시 대기열에 넣는 기준과 버리는 기준, 알림 보관 기간, FCM 오류 응답을 다시 보낼 것·거절·죽은 토큰으로 나누기, 발송기(다시 보내기, 버린 건수 세기, 서버가 내려갈 때), 가짜 FCM 서버로 본 타임아웃과 오류 응답, 나눠 지우기 |
+| 통합 | `TestMySqlCloneTest` | 컨텍스트가 받는 복제 DB 가 초기화 스크립트로 만든 원본과 같은 것(테이블 정의와 다음 번호, 모든 테이블의 행, 글자 집합), 복제본에 쓴 것이 원본과 다른 복제본에 보이지 않는 것. Spring 없이 MySQL 만 쓴다 |
 | 통합 | `FcmBacklogIntegrationTest` | FCM 이 응답하지 않아 대기열이 찼을 때 주문 요청이 멈추지 않고 DB 연결을 쥐지 않는 것, 넘친 알림과 절반을 넘긴 뒤의 신호를 버리는 것 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다. PC 의 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트에서 뺀다.
 - 통합 테스트의 로그인 사용자는 개발용 헤더(`X-User-Id`, `X-User-Role`)로 넣는다.
 - 날짜에 따라 결과가 바뀌는 테스트는 `TestClockConfig` 로 시계를 2026-12-22(화) 10시에 멈춘다.
+- **테스트 DB**: MySQL 컨테이너는 테스트 JVM 에 하나만 뜬다(`TestMySql`). 뜰 때 스키마와 시드로 원본 DB `bigcart` 를 만들고 `mysqldump` 로 한 번 떠 둔다. 통합 테스트의 Spring 컨텍스트는 `MySqlTestcontainersConfig` 를 `@Import` 하면 그 파일로 만든 새 DB(`bigcart_t1`, `bigcart_t2` …)를 하나씩 받고, 컨텍스트가 닫히면 그 DB 는 지워진다. 테스트 클래스 대부분이 자기 컨텍스트를 쓰므로 전처럼 방금 시드한 DB 에서 시작하고 다른 클래스가 바꾼 데이터를 보지 않는다. 2026-12-30 까지는 컨텍스트마다 컨테이너를 새로 띄워서(약 50번) 테스트 시간의 80% 가 거기에 들었다.
+  - 풀을 거치지 않는 연결이나 root 연결이 필요한 테스트는 `TestDatabase` 빈을 주입받는다(`newDataSource()`, `rootDataSource()`). 원본 DB `bigcart` 에는 연결하지 않는다.
+  - 컨텍스트 캐시는 1개다(`src/test/resources/spring.properties`). 그래서 테스트가 도는 동안 MySQL 에 붙어 있는 컨텍스트는 하나뿐이고, 잠금 대기를 서버 전체에서 세는 테스트(`performance_schema.data_lock_waits` 등)가 여기에 기댄다. 캐시를 늘리거나 테스트를 병렬로 돌리려면 이 테스트들을 먼저 고쳐야 한다.
+  - MySQL 데이터 폴더는 메모리(tmpfs)에 둔다. 테스트 한 번에 300MB 쯤 쓴다.
+  - 설정이 같은 클래스가 이어서 돌면 컨텍스트와 DB 를 함께 쓴다(전에도 그랬다). 클래스 안의 테스트끼리도 DB 를 함께 쓰므로, 테스트는 자기가 만든 행만 보고 판단한다.
 
 ---
 

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestDatabase;
 import com.bigcart.server.TestImages;
 import com.bigcart.server.auth.service.VerificationCodeSender;
 import com.jayway.jsonpath.JsonPath;
@@ -33,7 +34,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -41,7 +41,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * 회원 탈퇴 API 통합 테스트 (실제 MySQL, 임시 업로드 폴더).
@@ -79,7 +78,7 @@ class WithdrawalApiIntegrationTest {
     DataSource dataSource;
 
     @Autowired
-    MySQLContainer mysql;
+    TestDatabase database;
 
     /** 메일 대신 인증번호를 가로챈다. */
     @MockitoBean
@@ -504,7 +503,7 @@ class WithdrawalApiIntegrationTest {
 
     /** 잠금을 기다리는 트랜잭션이 생길 때까지 기다린다. */
     private void awaitLockWait() throws InterruptedException {
-        JdbcTemplate root = new JdbcTemplate(new DriverManagerDataSource(mysql.getJdbcUrl(), "root", mysql.getPassword()));
+        JdbcTemplate root = new JdbcTemplate(database.rootDataSource());
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (root.queryForObject("SELECT COUNT(*) FROM performance_schema.data_lock_waits", Integer.class) == 0) {
             if (System.nanoTime() > deadline) {

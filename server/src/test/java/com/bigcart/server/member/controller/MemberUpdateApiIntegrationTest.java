@@ -44,7 +44,8 @@ class MemberUpdateApiIntegrationTest {
 
     @Test
     void 이름과_휴대폰_번호를_고치면_바뀐_내_정보를_돌려주고_아이디_찾기도_새_값으로_찾는다() {
-        long member = insertMember("update-me@bigcart.test", "CUSTOMER");
+        // 같은 클래스의 다른 테스트가 만든 회원(이름·번호가 기본값)과 겹치지 않게, 이 회원만의 옛 이름·번호를 쓴다.
+        long member = insertMember("update-me@bigcart.test", "CUSTOMER", "예전이름", "010-9090-1212");
 
         assertThat(updateMe(member, "CUSTOMER", "{\"name\":\"  새이름 \",\"phone\":\"010-2222-3333\"}"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
@@ -59,7 +60,7 @@ class MemberUpdateApiIntegrationTest {
 
         assertThat(findEmail("새이름", "01022223333"))
                 .hasStatusOk().bodyJson().extractingPath("$.maskedEmail").isEqualTo("up***@bigcart.test");
-        assertThat(findEmail("고치기전", "01011112222"))
+        assertThat(findEmail("예전이름", "01090901212"))
                 .hasStatus(HttpStatus.NOT_FOUND).bodyJson().extractingPath("$.code").isEqualTo("MEMBER_NOT_FOUND");
     }
 
@@ -147,11 +148,15 @@ class MemberUpdateApiIntegrationTest {
     }
 
     private long insertMember(String email, String role) {
+        return insertMember(email, role, "고치기전", "010-1111-2222");
+    }
+
+    private long insertMember(String email, String role, String name, String phone) {
         return new SimpleJdbcInsert(jdbc).withTableName("users")
                 .usingColumns("email", "password_hash", "name", "phone", "role")
                 .usingGeneratedKeyColumns("id")
-                .executeAndReturnKey(Map.of("email", email, "password_hash", "x", "name", "고치기전",
-                        "phone", "010-1111-2222", "role", role))
+                .executeAndReturnKey(Map.of("email", email, "password_hash", "x", "name", name,
+                        "phone", phone, "role", role))
                 .longValue();
     }
 }

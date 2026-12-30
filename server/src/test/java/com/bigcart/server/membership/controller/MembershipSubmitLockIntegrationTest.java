@@ -3,6 +3,7 @@ package com.bigcart.server.membership.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bigcart.server.MySqlTestcontainersConfig;
+import com.bigcart.server.TestDatabase;
 import com.bigcart.server.TestImages;
 import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
@@ -13,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -39,7 +39,6 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * 회원권 제출이 사진을 여는 동안 DB 트랜잭션과 회원 행 잠금을 쥐지 않는지 보는 통합 테스트 (실제 MySQL).
@@ -69,7 +68,7 @@ class MembershipSubmitLockIntegrationTest {
     PlatformTransactionManager transactionManager;
 
     @Autowired
-    MySQLContainer mysql;
+    TestDatabase database;
 
     @Autowired
     DataSource dataSource;
@@ -168,7 +167,7 @@ class MembershipSubmitLockIntegrationTest {
 
     /** 행 잠금을 기다리는 트랜잭션이 count 개가 될 때까지 기다린다. 테스트 계정으로는 볼 수 없어 root 로 본다. */
     private void awaitLockWaiters(int count) throws SQLException, InterruptedException {
-        try (Connection root = DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysql.getPassword());
+        try (Connection root = database.rootDataSource().getConnection();
                 Statement statement = root.createStatement()) {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             int waiting = 0;

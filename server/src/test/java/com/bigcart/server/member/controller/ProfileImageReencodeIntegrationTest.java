@@ -143,6 +143,8 @@ class ProfileImageReencodeIntegrationTest {
     @Test
     void 사진을_여는_동안에는_DB_연결도_회원_행_잠금도_쥐고_있지_않다() throws Exception {
         HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        // 풀은 첫 연결 때 만들어진다. 이 테스트가 클래스에서 가장 먼저 돌아도 풀 상태를 읽을 수 있게 한 번 쓴다.
+        jdbc.queryForObject("SELECT 1", Integer.class);
         CompletableFuture<MvcTestResult> uploading;
         // 사진을 여는 자리를 모두 차지해, 올린 사진이 "여는 중" 단계에서 멈춰 있게 한다
         try (ImageDecodeSlots.Held held = ImageDecodeSlots.occupyAll()) {

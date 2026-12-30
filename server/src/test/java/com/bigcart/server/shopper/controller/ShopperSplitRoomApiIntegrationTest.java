@@ -8,6 +8,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.bigcart.server.MySqlTestcontainersConfig;
 import com.bigcart.server.TestClock;
 import com.bigcart.server.TestClockConfig;
+import com.bigcart.server.TestDatabase;
 import com.bigcart.server.TestImages;
 import com.bigcart.server.notification.fcm.FcmSender;
 import java.math.BigDecimal;
@@ -35,7 +36,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -43,7 +43,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * 쇼퍼가 소분 방의 주문을 한꺼번에 처리하는 흐름의 통합 테스트 (실제 MySQL).
@@ -80,7 +79,7 @@ class ShopperSplitRoomApiIntegrationTest {
     TransactionTemplate tx;
 
     @Autowired
-    MySQLContainer mysql;
+    TestDatabase database;
 
     @MockitoBean
     FcmSender fcmSender;
@@ -670,8 +669,7 @@ class ShopperSplitRoomApiIntegrationTest {
     @SafeVarargs
     private List<MvcTestResult> sendWhileLocked(String table, long id, Callable<MvcTestResult>... requests)
             throws Exception {
-        JdbcTemplate root = new JdbcTemplate(
-                new DriverManagerDataSource(mysql.getJdbcUrl(), "root", mysql.getPassword()));
+        JdbcTemplate root = new JdbcTemplate(database.rootDataSource());
         List<Future<MvcTestResult>> sent = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(requests.length)) {
             tx.executeWithoutResult(status -> {
