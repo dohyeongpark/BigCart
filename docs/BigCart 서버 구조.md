@@ -45,7 +45,7 @@ server/
 ├─ src/main/resources/
 │  ├─ mapper/            MyBatis XML (기능별 폴더)
 │  ├─ db/                01_schema.sql (스키마. 빈 DB 를 처음 만들 때만 실행)
-│  ├─ templates/admin/   login.html, memberships.html, memberships-approved.html
+│  ├─ templates/admin/   login.html, memberships.html, memberships-approved.html, review-reports.html
 │  └─ nickname/          닉네임 금지어·허용어 목록
 ├─ db-seed/              02_seed_base ~ 06_seed_product_detail (시드. 로컬·테스트 DB 에만 자동으로 들어가고 jar 에는 없다)
 ├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
@@ -89,6 +89,7 @@ server/
 | `bigcart.membership.max-pending` | `500` | 전체 회원권 심사 대기 건수 상한. 차 있으면 새 사진을 받지 않는다(503 `MEMBERSHIP_REVIEW_BUSY`) |
 | `bigcart.membership.renewal-window-days` | `30` | 만료 며칠 전부터 갱신 사진을 받는지 |
 | `bigcart.membership.revoke-grace-days` | `7` | 관리자가 승인을 취소한 날부터 며칠 동안 그대로 주문을 받게 둘지. 효력은 그다음 날 생긴다 |
+| `bigcart.review.report-daily-limit` | `10` | 한 회원이 최근 24시간 동안 할 수 있는 후기 신고 수. 넘으면 429 `REVIEW_REPORT_LIMIT_EXCEEDED` |
 | `bigcart.ai.api-key` / `model` / `url` / `timeout` | `AI_API_KEY` / `AI_MODEL`(비우면 `gpt-5.4-nano`) / `AI_API_URL`(비우면 OpenAI 주소) / 10초 | 키가 비면 A02 요약을 만들지 않는다. OpenAI 호환 Chat Completions 주소면 바꿔 쓸 수 있다 |
 | `bigcart.ai.daily-call-limit` | `1000` | 하루(한국 날짜)에 AI API 를 부르는 횟수 상한. 재시도도 센다. 차면 다음 날까지 요약을 만들지 않는다. 0 이면 부르지 않는다(9장) |
 | `bigcart.ai.breaker-failures` / `breaker-pause` | `5` / `PT30M` | 요약 생성이 이만큼 연달아 실패하면 이 시간 동안 모든 상품의 생성을 멈춘다. 서버 메모리에만 있어 서버가 다시 뜨면 풀린다 |
@@ -135,6 +136,7 @@ server/
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryServiceImpl`, `ReviewSummaryGenerator`, `ReviewSummaryCallGuard`, `ChatCompletionsReviewSummaryClient` | 후기 쓰기·한 건 읽기·고치기·지우기와 쓰기·고치기 기한, A02 요약과 AI 호출 상한. 규칙은 `domain/` 의 `ReviewWindow`·`ReviewContent`·`ReviewSummaryRule`·`SummaryCircuitBreaker` |
+| `review.report` | `ReviewReportServiceImpl`, `ReviewReportReason`, `ReviewRemovalNotice` | 후기 신고(`POST /api/reviews/{reviewId}/reports`), 관리자 웹의 신고된 후기 목록·삭제·기각. 화면은 `admin` 의 `AdminReviewController` 가 그린다(10장) |
 | `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간, 상태 전이·금액·환불·배달 거리 규칙. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다. `domain/DeliveryProgress` 는 배송 중인 쇼퍼가 매장에서 내 문 앞까지 몇 % 왔는지 계산한다 |
 | `splitroom` | `SplitRoomServiceImpl`, `SplitRoomAutoCancelScheduler`, `domain` 아래 규칙 클래스 | 소분 방 만들기·목록·상세·삭제, 참여·수량 수정·나가기, 1분마다 자동 취소 |
 | `shopper` | `ShopperOrderServiceImpl`, `ShopperLocationServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명. 배송 중인 쇼퍼가 보낸 마지막 위치를 서버 메모리에 보관 |
@@ -171,13 +173,14 @@ server/
 - **가장 많이 기대는 곳**: `product` 와 `member` (각 5곳). 상품이 있는지와 이름·가격은 `cart`·`wishlist`·`review`·`order`·`catalog` 가 확인함. 회원 테이블은 `auth`·`admin` 이 직접 읽음. 이름 가리는 규칙은 `shopper`·`product`·`order` 가 빌림
 - **서로 주고받는 쌍 4개**: `membership` ↔ `notification` (4·23). `order` ↔ `notification` (5·25). `order` ↔ `shopper` (11·24). `product` ↔ `review` (12·18)
 - **그림과 달라진 곳 (2026-12-29)**: 그림은 12-28 기준이라 다음이 없다. ① 회원 탈퇴가 더한 `auth` → `order`·`splitroom`·`address`·`cart`·`wishlist`·`notification` 여섯 방향(32~37번). 그래서 도움을 가장 많이 받는 곳은 이제 `auth` 다(`member`·`membership` 까지 8곳). ② `shopper → member`(28)와 `order → member`(31)는 그림에 회색 점선이지만 이제 일도 맡긴다(탈퇴한 회원인지 확인). ③ 1·2·4·14번은 방향은 같고 하는 일이 늘었다. ④ `global` 에 `image`(`membership`·`shopper`·`member` 가 올라온 사진을 다시 만들 때 쓴다), `validation`(`address`·`order`·`splitroom` 의 글자 검사), `web`(모든 요청의 본문 상한, `/uploads/**` 와 `admin` 의 응답 헤더)이 생겼다
+- **그림과 달라진 곳 (2026-12-30)**: 후기 신고가 더한 `admin` → `review`(38번)와 `review` → `notification`(39번)이 그림에 없다. 그래서 `notification` 에 알림을 맡기는 곳은 `review` 까지 5곳이다.
 - **주황 선 11개**: "다른 기능은 그 기능에 부탁한다"는 4장 규칙과 다른 곳. `setting` 은 부탁할 창구가 없어 `order`·`catalog` 가 설정 테이블을 직접 읽음. `member`·`product` 는 창구가 있지만 `auth`·`admin` 과 `cart`·`catalog`·`wishlist`·`review` 가 테이블을 직접 읽음
 
 **코드를 고칠 때 알아 둘 점**
 
 - `cart`·`wishlist`·`review`·`order` 는 "푸드코트 메뉴는 뺀다"는 기준(`EXCLUDED_CATEGORIES`)을 `ProductService` 인터페이스가 아니라 구현 클래스 `ProductServiceImpl` 에서 가져온다.
 - `ReviewMapper.xml` 은 후기 목록을 읽을 때 `ProductMapper` 에 정의된 `reviewMap` 을 쓴다. Java 코드의 import 에는 나타나지 않는다.
-- 회원 테이블(`users`)은 `member` 밖의 SQL 도 직접 읽거나 쓴다: `order`·`shopper`·`product`·`review`·`membership`(이름·전화번호 JOIN), `notification`(푸시 토큰), `stamp`(Stamp 개수 읽기·더하기), `address`·`membership`(회원 행 잠금). `users` 의 컬럼을 바꾸면 이 매퍼 XML 도 함께 본다.
+- 회원 테이블(`users`)은 `member` 밖의 SQL 도 직접 읽거나 쓴다: `order`·`shopper`·`product`·`review`·`membership`(이름·전화번호 JOIN), `notification`(푸시 토큰), `stamp`(Stamp 개수 읽기·더하기), `address`·`membership`·`review`(회원 행 잠금. `review` 는 신고자의 행을 잠그고 하루 신고 수를 센다). `users` 의 컬럼을 바꾸면 이 매퍼 XML 도 함께 본다.
 - 각 화살표의 import 문은 위 페이지에서 번호를 누른 뒤 "코드에서 확인하기"를 펴면 볼 수 있다.
 
 **기능을 부탁한다 (12개)** — 상대에게 일을 맡기고 결과만 받는다. 상대가 그 일을 어떻게 하는지는 몰라도 된다.
@@ -213,6 +216,13 @@ server/
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
 | 38 | `order` → `review` | 받은 품목에 후기를 언제까지 쓸 수 있는지 물어본다 | 고객이 수령 완료한 주문의 상세를 볼 때. | 배달을 완료한 시각(완료 시각이 없는 옛 주문은 주문한 시각). | 후기를 쓸 수 있는 마지막 날과 지금 기한 안인지. 주문 상세는 이 값을 받은 품목마다 `reviewableUntil`·`reviewable` 로 싣는다(이미 후기를 쓴 품목은 `reviewable` 이 false 다). |
+
+**후기 신고가 부탁한다 (2개, 2026-12-30 추가, 그림에는 없다)** — 관리자 웹은 신고된 후기를 `review` 의 `ReviewReportService` 에 맡기고, `review` 는 지운 사실을 `notification` 에 맡긴다.
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 38 | `admin` → `review` | 관리자 웹이 신고된 후기의 목록과 삭제·기각을 맡긴다 | 관리자가 "신고된 후기" 화면을 열 때, 후기를 지우거나 신고를 기각할 때. | 몇 쪽인지. 지우거나 기각할 때는 어느 후기인지, 누가 처리하는지(관리자), 지울 때는 삭제 사유. | 처리되지 않은 신고가 있는 후기 목록(20건씩: 신고 수, 사유별 수, 최근 설명, 글, 작성자 표시 이름, 상품)과 전체 건수. 지우기는 `review` 가 상품의 평점·후기 수를 다시 계산하고 기록(`review_removal`)과 알림까지 끝낸다. 이미 지워진 후기면 "후기를 찾을 수 없어요". |
+| 39 | `review` → `notification` | 관리자가 후기를 지우면 작성자에게 알려 달라고 맡긴다 | 관리자가 신고된 후기를 지웠을 때. 작성자가 탈퇴한 회원이면 맡기지 않는다. | 알릴 회원(작성자), 제목("작성하신 후기가 삭제됐어요"), 본문(상품 이름과 삭제 사유). | 돌려받는 것은 없다. 알림함에 저장되고 커밋 뒤에 푸시가 나간다(알림 종류 `REVIEW_REMOVED`, 주문 번호 없음). |
 
 **상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
 
@@ -467,6 +477,8 @@ flowchart LR
 - 쓰기·고치기 기한(`ReviewWindow`): 배달 완료일(`orders.completed_at` 의 날짜, 한국 시간)부터 쓰기는 `bigcart.review.write-window-days`(30)일째 날의 끝까지, 고치기는 `edit-window-days`(90)일째 날의 끝까지다. 12월 1일에 받았으면 12월 31일 23:59 까지 쓸 수 있다. 지우기는 기한이 없다. 지나면 409 `REVIEW_WRITE_EXPIRED`·`REVIEW_EDIT_EXPIRED`. 완료 시각이 없는 옛 주문은 `orders.created_at`, 주문 품목이 없는 시드 후기는 `review.created_at` 을 기준으로 삼는다.
 - 기한은 서버가 내려 준다. 주문 상세의 받은 품목에 `reviewableUntil`·`reviewable`(`OrderServiceImpl` 이 `ReviewService.writeWindow` 에 묻는다, 4장 38번), `GET /api/reviews/{reviewId}`(작성자만) 응답에 `editableUntil`·`editable`.
 - 본문 검사: `@PlainMultilineText`(4장 `global/validation`)를 통과하면 `ReviewContent.normalize` 가 `\r\n` 을 `\n` 으로 바꾸고, 줄 끝 공백과 앞뒤 빈 줄을 지우고, 이어진 빈 줄을 하나로 줄인다. 그러고도 20줄을 넘으면 400 `INVALID_INPUT` 이다.
+- 후기 신고(`review/report`): 로그인한 회원이면 역할과 상관없이 신고할 수 있다. 사유 6가지(`ReviewReportReason`)에 한 줄 설명(200자까지, 기타는 필수). 검사 순서는 설명 → 후기가 있는지(404) → 내 글인지(`REVIEW_REPORT_OWN`) → 신고자 회원 행 잠금(탈퇴한 회원이면 401) → 이미 신고했는지(`REVIEW_ALREADY_REPORTED`) → 최근 24시간 신고 수(`REVIEW_REPORT_LIMIT_EXCEEDED`). 회원 행을 잠그고 `READ_COMMITTED` 트랜잭션에서 세므로(기본 격리 수준이면 잠금을 기다린 뒤에도 그사이 커밋된 내 신고가 보이지 않는다) 동시에 보내도 상한을 넘지 않고, 같은 글을 동시에 두 번 보내면 `uk_review_report_once` 가 하나를 막는다. 신고해도 글은 그대로이고, 응답과 후기 목록에는 신고 수나 신고자가 나가지 않는다.
+- 관리자가 신고된 후기를 지울 때(`ReviewService.deleteByAdmin`)는 작성자가 지울 때와 같이 `product` 행, `review` 행 순서로 잠그고 평점 평균과 후기 수를 다시 계산한다. 그 글의 신고는 외래 키(`ON DELETE CASCADE`)로 함께 지워진다. 삭제·평점 다시 계산·요약 다시 만들기 표시(`change_seq`)는 작성자 삭제와 같은 `ReviewServiceImpl.removeReview` 를 탄다.
 
 ---
 
@@ -508,6 +520,7 @@ sequenceDiagram
 - 회원권 사진: `GET /admin/memberships/{id}/photo` 로만 내려준다. `card_image_url` 의 저장 경로를 회원권 폴더 바로 아래 파일로 바꿔 읽고, 심사가 끝나 지워졌으면 404. 컨트롤러 매핑과 인터셉터는 같은 방식으로 주소를 해석해서, 주소를 `//`·`/./` 로 바꿔 써도 세션 검사를 건너뛰지 못한다(SCRUM-67).
 - 화면: 승인 대기 목록(`/admin/memberships`, 20건씩, 먼저 낸 것부터, 전체 대기 건수 표시) → 사진 확인 → 승인 또는 반려(사유 1~200자). 반려 알림 본문은 사유에 22자를 붙이므로 `notification.body`(255자) 안에 들어가게 200자로 막는다(SCRUM-68).
 - 화면: 승인된 회원권 목록(`/admin/memberships/approved`, 20건씩, 지금 유효한 것만, 취소 예정인 것 먼저) → 승인 취소(사유 1~200자) 또는 취소 되돌리기. 승인 취소 알림 본문은 사유에 효력일까지 53자를 붙인다.
+- 화면: 신고된 후기 목록(`/admin/reviews/reports`, 20건씩, 신고가 많은 순, 전체 건수 표시) → 삭제(사유 한 줄 1~200자) 또는 신고 기각. 회원권 화면과 같은 세션·CSRF 검사를 받는다(`AdminReviewController` 도 `/admin/**` 아래다). 후기 글·신고 설명·작성자 이름·상품 이름은 `th:text` 로만 넣어 HTML 로 해석되지 않는다. 신고한 회원은 화면에 나오지 않는다. 삭제 알림 본문은 "상품 이름 후기 · 사유: …" 이고 `notification.body`(255자)에 들어가게 상품 이름을 줄인다(`ReviewRemovalNotice`). 지운 글과 사유는 `review_removal` 에 남는다.
 - 세션 쿠키는 `HttpOnly`·`Secure`·`SameSite=Lax` 이고, 세션 id 를 주소(`;jsessionid=`)로 넘기지 않는다. http 로 띄우는 `local` 프로필만 `Secure` 를 끈다(SCRUM-73).
 - Spring Security 없이 세션과 인터셉터로만 막는다.
 
@@ -585,7 +598,7 @@ MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, �
 테이블은 19개다. 테이블마다 하는 일은 `docs/BigCart DB 설계.md` 3장에 있다.
 
 - **처음 만들 때**: 스키마 `src/main/resources/db/01_schema.sql`, 그다음 시드 `db-seed/` 의 `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. 로컬 MySQL(`compose.yaml`, 볼륨이 비어 있을 때 한 번)과 테스트(Testcontainers)는 스키마와 시드를 모두 넣는다. 운영(`compose.prod.yaml`)은 스키마만 넣는다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 jar 와 운영 DB 초기화에서 뺐다. 운영에 필요한 설정값·매장·상품은 `db-seed/` 파일을 손으로 실행해 넣는다(`docs/BigCart 서버 배포.md`). 관리자 계정은 시드에 없다(10장).
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 24개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db-seed/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`, `2026-12-28_user_token_version`(배포하기 전에 실행. 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다), `2026-12-28_order_client_key`(배포하기 전에 실행. 없으면 새 서버에서 주문 저장이 실패한다)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 25개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db-seed/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`, `2026-12-28_user_token_version`(배포하기 전에 실행. 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다), `2026-12-28_order_client_key`(배포하기 전에 실행. 없으면 새 서버에서 주문 저장이 실패한다), `2026-12-30_review_report`(배포하기 전에 실행. 없으면 새 서버에서 후기 신고와 관리자 삭제가 실패한다)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -633,10 +646,12 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 단위 | `LoginAttemptLimiterTest`, `VerificationCodeSenderConfigTest`, `AdminAccountInitializerTest` | 로그인 시도 제한(10분에 5번, 주소·회원별), 메일 계정과 로그 설정에 따라 뜨는 인증번호 발송 구현, 서버가 뜰 때 관리자 계정을 만드는 조건 |
 | 단위 | `ChatCompletionsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
 | 단위 | `ReviewWindowTest`, `ReviewContentTest`, `ReviewSummaryRuleTest`, `SummaryCircuitBreakerTest`, `PlainMultilineTextValidatorTest`, `ReviewSummaryServiceImplTest` | 후기 쓰기·고치기 기한의 경계(마지막 날 23:59, 다음 날 0시), 본문 줄 정리와 줄 수, 요약을 다시 만드는 때와 재시도 간격, 연속 실패 차단기, 여러 줄 글자 칸 검사, 요약 상태를 읽지 못해도 상품 상세가 답하는 것 |
+| 단위 | `ReviewReportReasonTest`, `ReviewRemovalNoticeTest` | 후기 신고 사유와 설명 검사(기타는 필수, 200자), 후기 삭제 알림 본문 길이 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `ShopperCustomerInfoApiIntegrationTest`, `ShopperOrderLockIntegrationTest`, `ShopperOrderListPagingIntegrationTest` | 쇼퍼에게 주는 고객 정보(수락 전·진행 중·완료·취소, 소분 방의 배송지별), 담당이 아닌 쇼퍼의 동작이 잠긴 주문·방을 기다리지 않고 403 으로 끝나는 것, 쇼퍼 주문 목록 나눠 읽기(`size`·`afterId`·`beforeId`, 진행 중인 주문이 첫 응답에 모두 있는 것) |
 | 통합 | `SplitRoomLockIntegrationTest`, `SplitRoomListPagingIntegrationTest`, `SplitRoomRequestCheckApiIntegrationTest` | 방장도 참여자도 아닌 고객의 삭제·나가기·수량 수정이 잠긴 방을 기다리지 않고 끝나는 것(자격이 있으면 기다렸다가 처리), 방 목록 나눠 읽기(`size`·`afterStatus`·`afterId`, 내 방이 첫 응답에 모두 있는 것, 읽는 사이 방이 다 차도 건너뛰지 않는 것), 참여할 때 본 금액 비교(`ORDER_AMOUNT_CHANGED`)와 품목 개수 상한 |
+| 통합 | `ReviewReportApiIntegrationTest`, `ReviewReportAdminIntegrationTest` | 후기 신고(같은 글 한 번만, 내 글 금지, 하루 상한, 동시에 보낸 신고), 관리자 웹의 신고된 후기 목록·삭제·기각(평점 다시 계산, 삭제 기록과 작성자 알림, 탈퇴한 회원의 글, CSRF·세션 없는 요청 거절, 글이 HTML 로 해석되지 않는 것) |
 | 통합 | `SwaggerDisabledIntegrationTest`, `SwaggerLocalIntegrationTest` | 기본 설정에서 Swagger 화면과 `/v3/api-docs` 가 404 이고 API 는 그대로인 것, 두 설정을 켜면 열리는 것과 `application-local.properties` 가 켜 두는 것 |
 | 통합 | `OrderDeliveryProgressApiIntegrationTest` | 쇼퍼 위치 받기(배송 중에만 기억, 잘못된 좌표·고객 거절)와 주문 상세의 배달 현황(일반 주문, 소분 주문에서 먼저 들를 남은 배송지 수와 다른 고객 정보가 없는 것, 취소된 주문 제외, 다른 상태에서는 null) |
 | 통합 | `AdminSessionCookieIntegrationTest` | 실제 Tomcat 에 관리자 로그인을 보내 세션 쿠키 속성과 이동 주소, `X-Forwarded-For` 의 접속 주소마다 세는 로그인 시도 제한, 서버가 뜰 때 설정으로 만든 관리자 계정 확인 |

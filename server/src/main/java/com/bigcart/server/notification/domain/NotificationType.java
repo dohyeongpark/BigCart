@@ -10,7 +10,9 @@ public enum NotificationType {
     ITEM_SOLD_OUT("ITEM_STATUS_CHANGED"),
     AUTO_CANCELED("ORDER_STATUS_CHANGED"),
     STORE_ARRIVED("ORDER_STATUS_CHANGED"),
-    MEMBERSHIP_RESULT("NOTICE");
+    MEMBERSHIP_RESULT("NOTICE"),
+    /** 관리자가 신고된 후기를 지웠을 때 작성자에게 보낸다. */
+    REVIEW_REMOVED("NOTICE");
 
     private final String fcmType;
 

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bigcart.server.review.report.mapper.ReviewReportMapper">
+
+    <!-- record 는 생성자 인자 순서대로 채운다 -->
+    <resultMap id="reportedMap" type="com.bigcart.server.review.report.dto.ReportedReviewRowDto">
+        <constructor>
+            <idArg column="review_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="product_name" javaType="String"/>
+            <arg column="author_id" javaType="_long"/>
+            <arg column="author_nickname" javaType="String"/>
+            <arg column="author_name" javaType="String"/>
+            <arg column="author_withdrawn" javaType="_boolean"/>
+            <arg column="rating" javaType="_int"/>
+            <arg column="content" javaType="String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="open_count" javaType="_int"/>
+            <arg column="first_reported_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="reasonCountMap" type="com.bigcart.server.review.report.dto.ReviewReportReasonCountRowDto">
+        <constructor>
+            <arg column="review_id" javaType="_long"/>
+            <arg column="reason" javaType="com.bigcart.server.review.report.domain.ReviewReportReason"/>
+            <arg column="cnt" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="detailMap" type="com.bigcart.server.review.report.dto.ReviewReportDetailRowDto">
+        <constructor>
+            <arg column="review_id" javaType="_long"/>
+            <arg column="reason" javaType="com.bigcart.server.review.report.domain.ReviewReportReason"/>
+            <arg column="detail" javaType="String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="reviewColumns">
+        r.id AS review_id, r.product_id, p.name AS product_name, r.user_id AS author_id,
+        u.nickname AS author_nickname, u.name AS author_name, u.withdrawn_at IS NOT NULL AS author_withdrawn,
+        r.rating, r.content, r.created_at
+    </sql>
+
+    <select id="selectReviewAuthorId" resultType="java.lang.Long">
+        SELECT user_id FROM review WHERE id = #{reviewId}
+    </select>
+
+    <select id="lockReporter" resultType="java.lang.Long">
+        SELECT id FROM users WHERE id = #{userId} AND withdrawn_at IS NULL FOR UPDATE
+    </select>
+
+    <select id="existsByReviewAndReporter" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM review_report WHERE review_id = #{reviewId} AND reporter_id = #{reporterId})
+    </select>
+
+    <select id="countRecentByReporter" resultType="int">
+        SELECT COUNT(*) FROM review_report
+         WHERE reporter_id = #{reporterId} AND created_at &gt; NOW() - INTERVAL #{hours} HOUR
+    </select>
+
+    <insert id="insert">
+        INSERT INTO review_report (review_id, reporter_id, reason, detail)
+        VALUES (#{reviewId}, #{reporterId}, #{reason}, #{detail})
+    </insert>
+
+    <select id="selectReported" resultMap="reportedMap">
+        SELECT <include refid="reviewColumns"/>, o.open_count, o.first_reported_at
+          FROM (SELECT review_id, COUNT(*) AS open_count, MIN(created_at) AS first_reported_at
+                  FROM review_report
+                 WHERE status = 'OPEN'
+                 GROUP BY review_id) o
+          JOIN review r ON r.id = o.review_id
+          JOIN product p ON p.id = r.product_id
+          JOIN users u ON u.id = r.user_id
+         ORDER BY o.open_count DESC, o.first_reported_at, r.id
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countReported" resultType="int">
+        SELECT COUNT(DISTINCT review_id) FROM review_report WHERE status = 'OPEN'
+    </select>
+
+    <select id="selectReportTarget" resultMap="reportedMap">
+        SELECT <include refid="reviewColumns"/>,
+               (SELECT COUNT(*) FROM review_report rr WHERE rr.review_id = r.id AND rr.status = 'OPEN') AS open_count,
+               (SELECT MIN(rr.created_at) FROM review_report rr
+                 WHERE rr.review_id = r.id AND rr.status = 'OPEN') AS first_reported_at
+          FROM review r
+          JOIN product p ON p.id = r.product_id
+          JOIN users u ON u.id = r.user_id
+         WHERE r.id = #{reviewId}
+    </select>
+
+    <select id="selectReasonCounts" resultMap="reasonCountMap">
+        SELECT review_id, reason, COUNT(*) AS cnt
+          FROM review_report
+         WHERE status = 'OPEN' AND review_id IN
+        <foreach collection="reviewIds" item="reviewId" open="(" separator="," close=")">#{reviewId}</foreach>
+         GROUP BY review_id, reason
+         ORDER BY review_id, cnt DESC, reason
+    </select>
+
+    <select id="selectRecentDetails" resultMap="detailMap">
+        SELECT review_id, reason, detail, created_at
+          FROM (SELECT review_id, reason, detail, created_at, id,
+                       ROW_NUMBER() OVER (PARTITION BY review_id ORDER BY created_at DESC, id DESC) AS rn
+                  FROM review_report
+                 WHERE status = 'OPEN' AND detail IS NOT NULL AND review_id IN
+        <foreach collection="reviewIds" item="reviewId" open="(" separator="," close=")">#{reviewId}</foreach>
+               ) recent
+         WHERE rn &lt;= #{perReview}
+         ORDER BY review_id, created_at DESC, id DESC
+    </select>
+
+    <update id="dismissOpen">
+        UPDATE review_report
+           SET status = 'DISMISSED', resolved_at = NOW(), resolved_by = #{adminId}
+         WHERE review_id = #{reviewId} AND status = 'OPEN'
+    </update>
+
+    <insert id="insertRemoval">
+        INSERT INTO review_removal (review_id, product_id, user_id, rating, content, review_created_at,
+                                    report_count, reason, removed_by)
+        VALUES (#{reviewId}, #{productId}, #{userId}, #{rating}, #{content}, #{reviewCreatedAt},
+                #{reportCount}, #{reason}, #{removedBy})
+    </insert>
+</mapper>

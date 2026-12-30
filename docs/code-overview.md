@@ -226,7 +226,7 @@ flowchart TD
 | `api/AuthApi.kt` | 가입·이메일 확인·닉네임 확인·로그인·로그아웃·회원 탈퇴·아이디 찾기·비밀번호 재설정 |
 | `api/MemberApi.kt` | 내 정보·이름과 휴대폰 번호 수정·닉네임 변경·프로필 사진·FCM 토큰 등록·알림함(목록·모두 읽음·삭제) |
 | `api/ProductApi.kt` | 매장·상품 목록(페이지)·상품 상세 |
-| `api/ReviewApi.kt` | 후기 목록·쓰기·내 후기 한 건 읽기(고칠 수 있는 기한 포함)·고치기·지우기 |
+| `api/ReviewApi.kt` | 후기 목록·쓰기·내 후기 한 건 읽기(고칠 수 있는 기한 포함)·고치기·지우기·신고 |
 | `api/CartApi.kt` | 내 장바구니 조회·수량 정하기·빼기 |
 | `api/AddressApi.kt` | 내 배송지 조회·추가·수정·삭제·기본 지정 |
 | `api/OrderApi.kt` | 견적(quote)·주문 생성·내 주문·주문 상세·취소 |
@@ -291,6 +291,7 @@ flowchart TD
 | `ui/home/ProductSearchScreen.kt` | 상품 검색과 최근 검색어(메모리) |
 | `ui/category/CategoryScreen.kt`, `ProductSort.kt` | 상품 둘러보기: 카테고리 칩, 정렬, 목록·격자 보기 |
 | `ui/product/ProductDetailScreen.kt`, `ProductImages.kt` | 상품 상세: 사진, 가격, 평점, AI 후기 3줄 요약 카드(A02 결과 표시만), 후기 목록(정렬, 4줄을 넘는 후기는 줄이고 "더 보기"), 찜, 담기 |
+| `ui/product/ReviewReport.kt` | 상품평 신고: 후기 행의 점 세 개 메뉴(`ReportableReviewRow`), 사유 선택 창(`ReviewReportDialog`), 창 상태(`ReviewReportUi`). 보내기는 `ProductDetailViewModel.submitReport` |
 | `ui/review/ReviewEditScreen.kt` | 후기 쓰기·고치기. 서버가 준 쓰기·고치기 기한을 알려 주고, 고치기 기한이 지난 글은 읽기와 삭제만 된다. 본문은 1,000자·20줄까지이고 보내기 전에 `ReviewRule` 로 줄을 정리한다 |
 | `ui/cart/CartScreen.kt` | 장바구니: 수량 변경·삭제·선택, 합계는 서버 견적 값 |
 | `ui/order/CheckoutScreen.kt`, `AddressPicker.kt` | 주문서: 배송지 고르기·추가·삭제·기본 지정, 견적, 주문 생성. 20km 밖이면 사유 표시 + 결제 버튼 비활성 |
@@ -413,7 +414,7 @@ flowchart LR
 
 ## 10. API 목록
 
-앱 Retrofit 인터페이스(`core/network/api`)가 부르는 API 는 61개다. 경로와 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장 표와 같다.
+앱 Retrofit 인터페이스(`core/network/api`)가 부르는 API 는 62개다. 경로와 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장 표와 같다.
 
 | 구분 | 인터페이스 | 개수 |
 |---|---|---|
@@ -456,7 +457,7 @@ flowchart LR
 | customer | `OrderDetailPollingTest`, `DeliveryCompletedTest`, `PastOrderFeaturesTest`, `ItemBadgeTest` | 10초 재조회, 배달 완료, 재주문·후기 버튼, 후기 쓰기·고치기 기한(버튼 숨김, 고치기 기한이 지난 글은 삭제만) |
 | customer | `GroupBuyCreateTest`, `GroupBuyRefreshTest`, `RemoteGroupBuyRepositoryTest`, `RoomFilterTest`, `SplitOrderTest` | 소분 구매 |
 | customer | `AuthFlowViewModelTest`, `MyPageViewModelTest`, `NotificationViewModelTest`, `HomeUnreadDotTest`, `AiCartViewModelTest` | 로그인·가입, 마이, 알림, AI 후보 담기 |
-| customer | `StoreSelectTest`, `ProductSortTest`, `CategoryTabStateTest`, `RecentSearchesTest`, `ProductDetailReviewsTest`, `ProductImagesTest` | 매장 선택, 정렬, 검색, 상품 상세 |
+| customer | `StoreSelectTest`, `ProductSortTest`, `CategoryTabStateTest`, `RecentSearchesTest`, `ProductDetailReviewsTest`, `ReviewReportTest`, `ProductImagesTest` | 매장 선택, 정렬, 검색, 상품 상세, 상품평 신고 |
 | customer | `CustomerScreenshotTest` 외 스냅샷 테스트 6개 | 고객 화면 스냅샷 |
 | shopper | `ShopperActionsTest`, `ShopperTabsTest`, `SplitDeliveryTest` | 쇼퍼 버튼 동작, 탭, 소분 배달 |
 | shopper | `ReceiptParserTest`, `ReceiptMatcherTest`, `TiltedReceiptTest` | 영수증 읽기와 대조 |

@@ -4,6 +4,7 @@ import com.bigcart.core.network.dto.MyReviewDto
 import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ReviewCreateRequest
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewReportRequest
 import com.bigcart.core.network.dto.ReviewUpdateRequest
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -37,4 +38,11 @@ interface ReviewApi {
 
     @DELETE("api/reviews/{reviewId}")
     suspend fun deleteReview(@Path("reviewId") reviewId: Long)
+
+    /**
+     * 상품평 신고(서버 ReviewReportController). 응답 본문은 없다.
+     * 내 글이면 REVIEW_REPORT_OWN, 이미 신고했으면 REVIEW_ALREADY_REPORTED, 하루 상한을 넘으면 REVIEW_REPORT_LIMIT_EXCEEDED.
+     */
+    @POST("api/reviews/{reviewId}/reports")
+    suspend fun reportReview(@Path("reviewId") reviewId: Long, @Body body: ReviewReportRequest)
 }

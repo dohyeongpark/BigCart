@@ -57,6 +57,11 @@ enum class ApiErrorCode(val message: String) {
     REVIEW_WRITE_EXPIRED("후기를 쓸 수 있는 기간이 지났어요."),
     REVIEW_EDIT_EXPIRED("후기를 고칠 수 있는 기간이 지났어요. 지우기는 할 수 있어요."),
     REVIEW_ALREADY_WRITTEN("이미 후기를 쓴 상품이에요."),
+    // 후기 신고
+    REVIEW_ALREADY_REPORTED("이미 신고한 상품평이에요."),
+    REVIEW_REPORT_OWN("내가 쓴 상품평은 신고할 수 없어요."),
+    // 한 사람이 24시간 동안 할 수 있는 신고 수를 넘었을 때(429). 횟수는 서버 설정값이다.
+    REVIEW_REPORT_LIMIT_EXCEEDED("신고를 너무 많이 했어요. 내일 다시 시도해 주세요."),
     // 앱 전용(서버 응답이 없거나 알 수 없는 경우)
     NETWORK("네트워크 연결을 확인해 주세요."),
     UNKNOWN("잠시 후 다시 시도해 주세요.");

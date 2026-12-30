@@ -29,6 +29,8 @@ import com.bigcart.core.network.dto.PasswordResetVerifyRequest
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.ReviewCreateRequest
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewReportReason
+import com.bigcart.core.network.dto.ReviewReportRequest
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewUpdateRequest
 import com.bigcart.core.network.dto.Role
@@ -157,6 +159,8 @@ class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : R
     override suspend fun updateReview(reviewId: Long, rating: Int, content: String) =
         apiCall { api.updateReview(reviewId, ReviewUpdateRequest(rating, content)) }
     override suspend fun deleteReview(reviewId: Long) = apiCall { api.deleteReview(reviewId) }
+    override suspend fun reportReview(reviewId: Long, reason: ReviewReportReason, detail: String?) =
+        apiCall { api.reportReview(reviewId, ReviewReportRequest(reason.name, detail)) }
 }
 
 class RemoteMemberRepository @Inject constructor(

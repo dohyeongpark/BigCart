@@ -7,6 +7,7 @@ import com.bigcart.server.review.client.ReviewSummaryClient;
 import com.bigcart.server.review.client.ReviewSummaryException;
 import com.bigcart.server.review.dto.GeneratedSummaryDto;
 import com.bigcart.server.review.dto.ReviewInputDto;
+import com.bigcart.server.review.report.service.ReviewReportService;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -96,6 +97,9 @@ class ReviewSummaryIntegrationTest {
 
     @Autowired
     ReviewSummaryCallGuard guard;
+
+    @Autowired
+    ReviewReportService reportService;
 
     @BeforeEach
     void 차단기와_오늘_호출_수를_처음으로_돌린다() {
@@ -245,6 +249,36 @@ class ReviewSummaryIntegrationTest {
         });
         assertThat(generator.generateNow(productId)).isFalse();
         assertThat(fakeClient.calls.get() - before).isEqualTo(1);
+    }
+
+    @Test
+    void 관리자가_후기를_지워도_요약을_다시_만든다() {
+        long productId = insertProductWithReviews(6, "신선해요");
+        assertThat(generator.generateNow(productId)).isTrue();
+        makeSummaryOld(productId);
+        int before = fakeClient.calls.get();
+        long reviewId = jdbc.queryForObject("SELECT MIN(id) FROM review WHERE product_id = ?", Long.class, productId);
+        long adminId = new SimpleJdbcInsert(jdbc).withTableName("users")
+                .usingColumns("email", "password_hash", "name", "phone", "role")
+                .usingGeneratedKeyColumns("id")
+                .executeAndReturnKey(Map.of("email", "admin-" + System.nanoTime() + "@bigcart.test",
+                        "password_hash", "x", "name", "관리자", "phone", "010-0000-9999", "role", "ADMIN"))
+                .longValue();
+
+        assertThat(reportService.remove(reviewId, adminId, "광고 글이에요")).isTrue();
+
+        // 작성자가 지울 때와 같이 평점·후기 수가 다시 계산되고 다시 만들라는 표시가 남는다
+        assertThat(jdbc.queryForObject("SELECT review_count FROM product WHERE id = ?", Integer.class, productId))
+                .isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT change_seq FROM review_summary_state WHERE product_id = ?",
+                Long.class, productId)).isEqualTo(1);
+        assertThat(generator.generateNow(productId)).isTrue();
+        assertThat(fakeClient.calls.get() - before).isEqualTo(1);
+        assertThat(mvc.get().uri("/api/products/" + productId))
+                .hasStatusOk().bodyJson().extractingPath("$.reviewSummary.analyzedCount").isEqualTo(5);
+        // 반영했으므로 더 만들지 않는다
+        makeSummaryOld(productId);
+        assertThat(generator.generateNow(productId)).isFalse();
     }
 
     @Test

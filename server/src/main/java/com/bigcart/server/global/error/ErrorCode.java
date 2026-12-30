@@ -63,7 +63,12 @@ public enum ErrorCode {
     REVIEW_WRITE_EXPIRED(HttpStatus.CONFLICT, "후기를 쓸 수 있는 기간이 지났어요."),
     REVIEW_EDIT_EXPIRED(HttpStatus.CONFLICT, "후기를 고칠 수 있는 기간이 지났어요. 지우기는 할 수 있어요."),
     // TODO: 앱에 REVIEW_ALREADY_WRITTEN 이 아직 없다. 앱 ApiErrorCode 에 추가를 요청한다.
-    REVIEW_ALREADY_WRITTEN(HttpStatus.CONFLICT, "이미 후기를 쓴 상품이에요.");
+    REVIEW_ALREADY_WRITTEN(HttpStatus.CONFLICT, "이미 후기를 쓴 상품이에요."),
+
+    // 후기 신고
+    REVIEW_ALREADY_REPORTED(HttpStatus.CONFLICT, "이미 신고한 후기예요."),
+    REVIEW_REPORT_OWN(HttpStatus.BAD_REQUEST, "내가 쓴 후기는 신고할 수 없어요."),
+    REVIEW_REPORT_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "신고를 너무 많이 했어요. 내일 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

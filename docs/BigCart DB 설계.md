@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 19개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 21개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -42,7 +42,7 @@ docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 
 ## 2. ERD
 
-테이블 19개다. `PK` 기본키, `FK` 외래키, `UK` 유니크. `created_at`·`updated_at` 은 대부분 뺐다.
+테이블 21개다. `PK` 기본키, `FK` 외래키, `UK` 유니크. `created_at`·`updated_at` 은 대부분 뺐다.
 
 ```mermaid
 %%{init: {'layout': 'elk'}}%%
@@ -79,6 +79,9 @@ erDiagram
     users ||--o{ review : "작성"
     product ||--o{ review : "대상 상품"
     order_item |o--o| review : "구매 인증"
+    review ||--o{ review_report : "신고 (글을 지우면 함께 삭제)"
+    users ||--o{ review_report : "신고자"
+    users ||--o{ review_removal : "지운 글의 작성자"
 
     %% Stamp, 알림
     users ||--o{ stamp_history : "적립"
@@ -276,6 +279,30 @@ erDiagram
         int call_count "그날 AI API 호출 수"
     }
 
+    review_report {
+        bigint id PK
+        bigint review_id FK
+        bigint reporter_id FK "review_id 와 묶어 UK"
+        varchar reason
+        varchar detail "NULL 허용, 200자"
+        varchar status "OPEN, DISMISSED"
+        datetime resolved_at "NULL 허용"
+        bigint resolved_by FK "기각한 관리자"
+    }
+
+    review_removal {
+        bigint id PK
+        bigint review_id UK "지운 글 번호 (FK 아님)"
+        bigint product_id FK
+        bigint user_id FK "작성자"
+        tinyint rating
+        varchar content
+        int report_count "지울 때 열려 있던 신고 수"
+        varchar reason "삭제 사유"
+        bigint removed_by FK "지운 관리자"
+        datetime removed_at
+    }
+
     stamp_history {
         bigint id PK
         bigint user_id FK
@@ -332,6 +359,8 @@ erDiagram
 | `review_summary` | AI 후기 요약 캐시 | A02 | 0 (서버가 생성) |
 | `review_summary_state` | 상품별 요약 상태: 후기가 고쳐지거나 지워진 횟수(`change_seq`)와 요약이 반영한 값(`summarized_seq`), 연속 실패 수와 다시 해 볼 시각. 행이 없으면 모두 0 으로 본다 | A02 | 0 (서버가 생성) |
 | `review_summary_daily_call` | 날짜별 AI API 호출 수. 하루 상한을 서버가 다시 떠도 이어서 센다 | A02 | 0 (서버가 생성) |
+| `review_report` | 후기 신고. 한 사람이 같은 글을 한 번만 신고한다(`review_id`·`reporter_id` UNIQUE). 글이 지워지면 함께 지워진다(`ON DELETE CASCADE`). 관리자가 기각하면 `status` 가 `DISMISSED` 가 되고 행은 남는다 | 상품평 신고 | 0 |
+| `review_removal` | 관리자가 지운 후기의 기록: 지운 글의 별점·내용·작성 시각, 그때 열려 있던 신고 수, 삭제 사유, 지운 관리자. `review` 행이 없어진 뒤에도 남도록 `review_id` 는 외래키가 아니다. `TODO:` 보관 기간은 정해지지 않았다 | 상품평 신고 | 0 |
 | `stamp_history` | Stamp 적립 이력 | F14 | 2 |
 | `notification` | 알림함 | F17 | 4 |
 | `wishlist` | 고객이 찜한 상품. 고객 한 명이 상품 하나를 한 번만 찜한다(기본키). 찜한 순서는 `created_at` | — | 0 |
@@ -351,7 +380,9 @@ erDiagram
 | `orders.delivery_time` | 고객이 고른 희망 배송 시간. 11:00~20:00 정각인지는 서버(`DeliverySchedule`)가 검사한다. 소분 주문은 시간을 정하지 않아 NULL |
 | `split_room.status` | `OPEN` 모집 중, `FULL` 다 참(배송이 끝나도 그대로), `CANCELED` 닫힘(삭제, 안 참, 쇼퍼 없음, 품절) |
 | `order_item.status` | `PENDING` 대기, `PICKED` 담음, `SOLD_OUT` 품절 |
-| `notification.type` | `STATUS_CHANGED`, `ITEM_PICKED`, `ITEM_SOLD_OUT`, `AUTO_CANCELED`, `STORE_ARRIVED`, `MEMBERSHIP_RESULT` |
+| `notification.type` | `STATUS_CHANGED`, `ITEM_PICKED`, `ITEM_SOLD_OUT`, `AUTO_CANCELED`, `STORE_ARRIVED`, `MEMBERSHIP_RESULT`, `REVIEW_REMOVED`(관리자가 후기를 지움) |
+| `review_report.reason` | `SPAM` 광고·도배, `ABUSE` 욕설·비방, `PRIVACY` 개인정보 노출, `IRRELEVANT` 상품과 관계없는 내용, `FALSE_INFO` 사실과 다른 내용, `OTHER` 기타(설명 필수) |
+| `review_report.status` | `OPEN` 처리 전, `DISMISSED` 기각. 글을 지우면 신고 행도 지워져 "삭제됨" 값은 없다 |
 | `product.zone` | `상온`, `냉장`, `냉동` (쇼퍼 화면의 구역 묶음) |
 
 값을 추가하려면 `01_schema.sql` 의 `CHECK` 제약과 서버 enum을 같이 고친다.
@@ -372,6 +403,8 @@ erDiagram
 | 같은 주문 품목에 후기 두 번 | `review.order_item_id` UNIQUE (시드 후기의 NULL은 여러 개 허용) |
 | 주문 품목 없는 일반 후기 | `ck_review_source` (`is_seed = TRUE` 일 때만 NULL 허용) |
 | 별점 1~5 밖 | `ck_review_rating` |
+| 같은 후기를 한 사람이 두 번 신고 | `review_report (review_id, reporter_id)` UNIQUE |
+| 정해진 값이 아닌 신고 사유·상태 | `ck_review_report_reason`, `ck_review_report_status` |
 | 같은 상품을 두 번 찜 | `wishlist` 기본키 `(user_id, product_id)` |
 | 한 고객의 장바구니에 같은 상품이 두 줄 | `cart_item` 기본키 `(user_id, product_id)` |
 | 장바구니 수량 1~999 밖 | `ck_cart_item_qty` |
@@ -386,6 +419,7 @@ erDiagram
 - **상태 전이 순서**: DB는 값만 검사하고 순서는 검사하지 않는다. 전이할 때마다 `order_status_history` 에 한 행을 쌓는다.
 - **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (일반 주문 `COMPLETED` 때 `PICKED` 수량만. 소분 주문은 낱개라서 넣지 않는다), `users.stamp_count` (Stamp 적립 때).
+- **후기 신고**: 내 글 신고 금지와 최근 24시간 10건 상한은 서버가 검사한다. 상한은 신고자의 `users` 행을 `FOR UPDATE` 로 잠그고 `review_report.created_at` 으로 세므로 동시에 보내도 넘지 않는다(트랜잭션은 `READ_COMMITTED` 로 연다). 관리자가 글을 지울 때는 작성자가 지울 때와 같이 `product` 행, `review` 행 순서로 잠그고 평점 평균과 후기 수를 다시 계산한 뒤 `review_removal` 에 한 줄 남긴다.
 - **알림 읽음**: `notification.read_at` 이 NULL 이면 안 읽음이다. `POST /api/notifications/read-all` 이 `WHERE user_id = ? AND read_at IS NULL` 로 본인의 안 읽은 알림에만 시각을 채운다.
 - **찜**: `PUT /api/wishlist/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 라서 이미 찜한 상품이면 아무것도 바꾸지 않는다(`created_at` 도 그대로). DB 는 푸드코트를 모르므로 없는 상품과 푸드코트 메뉴는 서버가 404 로 막는다.
 - **장바구니**: `PUT /api/cart/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE quantity = ?` 라서 이미 담은 상품이면 수량만 바꾼다(`created_at` 은 그대로). 푸드코트 메뉴는 찜과 같은 기준으로 404 다. 주문을 만들어도 서버는 장바구니를 비우지 않는다.
@@ -587,7 +621,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `src/main/resources/db/01_schema.sql` | 테이블 19개 (제출용 DDL) | 직접 수정. 운영 DB 에 적용할 `db-migration/날짜_내용.sql` 도 함께 만든다 |
+| `src/main/resources/db/01_schema.sql` | 테이블 21개 (제출용 DDL) | 직접 수정. 운영 DB 에 적용할 `db-migration/날짜_내용.sql` 도 함께 만든다 |
 | `db-seed/02_seed_base.sql` | 설정값, 매장, 시연 계정(관리자 계정은 없다) | 직접 수정 |
 | `db-seed/03_seed_product.sql` | 상품 415개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `db-seed/04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |

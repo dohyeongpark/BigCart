@@ -98,4 +98,12 @@
            SET p.review_count = r.cnt, p.rating_avg = r.avg_rating
          WHERE p.id = #{productId}
     </update>
+
+    <!-- 후기 행만 잠근다(OF r). rowSelect 가 주문 품목·주문과 JOIN 하므로 OF 를 빼면 주문 행까지 잠겨
+         쇼퍼 동작(주문 → 상품 순서로 잠근다)과 순서가 반대가 된다. 이 조회는 상품 행을 잠근 뒤에 부른다 -->
+    <select id="lockById" resultMap="rowMap">
+        <include refid="rowSelect"/>
+         WHERE r.id = #{reviewId}
+           FOR UPDATE OF r
+    </select>
 </mapper>

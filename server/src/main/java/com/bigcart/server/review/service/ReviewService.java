@@ -6,6 +6,7 @@ import com.bigcart.server.product.dto.ProductReviewDto;
 import com.bigcart.server.review.domain.ReviewSort;
 import com.bigcart.server.review.dto.ReviewCreateRequestDto;
 import com.bigcart.server.review.dto.ReviewDto;
+import com.bigcart.server.review.dto.ReviewRowDto;
 import com.bigcart.server.review.dto.ReviewUpdateRequestDto;
 import com.bigcart.server.review.dto.ReviewWriteWindowDto;
 import java.time.LocalDateTime;
@@ -41,4 +42,11 @@ public interface ReviewService {
 
     /** 없으면 NOT_FOUND, 남의 후기면 FORBIDDEN. */
     void delete(AuthUser user, long reviewId);
+
+    /**
+     * 관리자 웹: 누가 쓴 후기든 지우고(탈퇴한 회원의 후기, 시드 후기 포함) 상품 평점·후기 수를 다시 계산한다.
+     * 작성자 삭제와 같은 순서로 잠근다. 지운 후기를 지우기 직전의 값으로 돌려주고, 이미 없으면 null.
+     * 사유를 남기고 작성자에게 알리는 일은 부르는 쪽(ReviewReportService.remove)이 같은 트랜잭션에서 한다.
+     */
+    ReviewRowDto deleteByAdmin(long reviewId);
 }

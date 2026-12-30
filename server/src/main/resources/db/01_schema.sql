@@ -346,7 +346,8 @@ CREATE TABLE notification (
   CONSTRAINT fk_notification_user  FOREIGN KEY (user_id)  REFERENCES users (id),
   CONSTRAINT fk_notification_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
   CONSTRAINT ck_notification_type CHECK (type IN
-    ('STATUS_CHANGED', 'ITEM_PICKED', 'ITEM_SOLD_OUT', 'AUTO_CANCELED', 'STORE_ARRIVED', 'MEMBERSHIP_RESULT'))
+    ('STATUS_CHANGED', 'ITEM_PICKED', 'ITEM_SOLD_OUT', 'AUTO_CANCELED', 'STORE_ARRIVED', 'MEMBERSHIP_RESULT',
+     'REVIEW_REMOVED'))
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -420,4 +421,56 @@ CREATE TABLE user_address (
   KEY idx_user_address_user (user_id),
   UNIQUE KEY uk_user_address_default ((IF(is_default, user_id, NULL))),
   CONSTRAINT fk_user_address_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 19. 후기 신고. 한 회원이 같은 후기를 한 번만 신고한다(uk_review_report_once).
+--     신고해도 후기는 그대로 보이고, 관리자가 보고 후기를 지우거나 신고를 기각(DISMISSED)한다.
+--     후기가 지워지면(작성자 삭제, 관리자 삭제) 그 후기의 신고도 함께 지워진다.
+--     reporter_id 는 관리자 화면에도 내보내지 않는다. 하루 신고 수 상한을 세는 데만 쓴다.
+-- ---------------------------------------------------------------------
+CREATE TABLE review_report (
+  id          BIGINT       NOT NULL AUTO_INCREMENT,
+  review_id   BIGINT       NOT NULL,
+  reporter_id BIGINT       NOT NULL COMMENT '신고한 회원 users.id',
+  reason      VARCHAR(20)  NOT NULL,
+  detail      VARCHAR(200) NULL COMMENT '신고한 사람이 적은 한 줄 설명. 사유가 OTHER 면 꼭 있다',
+  status      VARCHAR(20)  NOT NULL DEFAULT 'OPEN',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resolved_at DATETIME     NULL COMMENT '관리자가 기각한 시각',
+  resolved_by BIGINT       NULL COMMENT '기각한 관리자 users.id',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_review_report_once (review_id, reporter_id),
+  KEY idx_review_report_reporter (reporter_id, created_at),
+  KEY idx_review_report_status (status, review_id),
+  CONSTRAINT fk_review_report_review   FOREIGN KEY (review_id)   REFERENCES review (id) ON DELETE CASCADE,
+  CONSTRAINT fk_review_report_reporter FOREIGN KEY (reporter_id) REFERENCES users (id),
+  CONSTRAINT fk_review_report_resolver FOREIGN KEY (resolved_by) REFERENCES users (id),
+  CONSTRAINT ck_review_report_reason CHECK (reason IN
+    ('SPAM', 'ABUSE', 'PRIVACY', 'IRRELEVANT', 'FALSE_INFO', 'OTHER')),
+  CONSTRAINT ck_review_report_status CHECK (status IN ('OPEN', 'DISMISSED'))
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 20. 관리자가 지운 후기 기록. review 행은 지워지므로 그때의 글·별점과 삭제 사유를 여기에 남긴다.
+--     review_id 는 지워진 후기의 번호라 외래 키를 걸지 않는다.
+-- ---------------------------------------------------------------------
+CREATE TABLE review_removal (
+  id                BIGINT        NOT NULL AUTO_INCREMENT,
+  review_id         BIGINT        NOT NULL COMMENT '지워진 후기의 번호',
+  product_id        BIGINT        NOT NULL,
+  user_id           BIGINT        NOT NULL COMMENT '후기 작성자 users.id',
+  rating            TINYINT       NOT NULL,
+  content           VARCHAR(1000) NOT NULL COMMENT '지울 때의 후기 글',
+  review_created_at DATETIME      NOT NULL,
+  report_count      INT           NOT NULL COMMENT '지울 때 처리하지 않은 신고 수',
+  reason            VARCHAR(200)  NOT NULL COMMENT '삭제 사유. 작성자 알림에도 들어간다',
+  removed_by        BIGINT        NOT NULL COMMENT '지운 관리자 users.id',
+  removed_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_review_removal_review (review_id),
+  KEY idx_review_removal_user (user_id),
+  CONSTRAINT fk_review_removal_product FOREIGN KEY (product_id) REFERENCES product (id),
+  CONSTRAINT fk_review_removal_user    FOREIGN KEY (user_id)    REFERENCES users (id),
+  CONSTRAINT fk_review_removal_admin   FOREIGN KEY (removed_by) REFERENCES users (id)
 ) ENGINE=InnoDB;

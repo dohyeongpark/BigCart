@@ -72,8 +72,11 @@ import com.bigcart.core.designsystem.ProductVisual
 import com.bigcart.core.designsystem.UiState
 import com.bigcart.core.designsystem.toWon
 import com.bigcart.core.navigation.Route
+import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewReportReason
 import com.bigcart.core.network.dto.ReviewRule
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
@@ -222,6 +225,47 @@ class ProductDetailViewModel @Inject constructor(
         messages.tryEmit("장바구니에 담았어요")
     }
 
+    // ---- 상품평 신고 ----
+
+    private val _report = MutableStateFlow<ReviewReportUi?>(null)
+    /** 신고 창의 상태. null 이면 닫혀 있다. */
+    val report = _report.asStateFlow()
+
+    fun openReport(review: ReviewDto) { _report.value = ReviewReportUi(review) }
+
+    /** 보내는 중에는 닫지 않는다(결과 문구를 놓치지 않게). */
+    fun closeReport() = _report.update { if (it?.sending == true) it else null }
+
+    fun pickReportReason(reason: ReviewReportReason) = _report.update { it?.copy(reason = reason, error = null) }
+
+    fun editReportDetail(text: String) = _report.update { it?.copy(detail = reportDetailInput(text), error = null) }
+
+    fun submitReport() {
+        val ui = _report.value ?: return
+        val reason = ui.reason ?: return
+        if (!ui.canSubmit) return
+        _report.value = ui.copy(sending = true, error = null)
+        viewModelScope.launch {
+            reviewRepo.reportReview(ui.review.id, reason, ui.detailToSend)
+                .onSuccess {
+                    _report.value = null
+                    messages.tryEmit(REPORT_DONE_MESSAGE)
+                }
+                .onFailure { e ->
+                    val code = (e as? ApiException)?.code
+                    val closing = reportClosingMessage(code)
+                    if (closing == null) {
+                        _report.update { it?.copy(sending = false, error = e.message ?: "신고하지 못했어요. 잠시 후 다시 시도해 주세요.") }
+                    } else {
+                        _report.value = null
+                        messages.tryEmit(closing)
+                        // 그사이 지워진 글이면 목록에서도 빼도록 다시 읽는다.
+                        if (code == ApiErrorCode.NOT_FOUND) loadReviews(_reviews.value.sort, reset = true)
+                    }
+                }
+        }
+    }
+
     private companion object {
         const val SUMMARY_RETRIES = 4
         const val SUMMARY_RETRY_MS = 3_000L
@@ -236,6 +280,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
     val gaveUp by vm.summaryGaveUp.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val liked by vm.liked.collectAsStateWithLifecycle()
+    val report by vm.report.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
 
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
@@ -269,7 +314,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                         Spacer(Modifier.height(BcSpace.md.dp))
                         ReviewSummaryCard(summaryUi(p, gaveUp), onRetry = vm::retrySummary)
                         Spacer(Modifier.height(BcSpace.lg.dp))
-                        ReviewSection(p, reviews, vm::changeSort, vm::loadMoreReviews, vm::retryReviews, vm.forShopper)
+                        ReviewSection(p, reviews, vm::changeSort, vm::loadMoreReviews, vm::retryReviews, vm.forShopper, vm::openReport)
                         // 상품평 쓰기·수정은 받은 품목만 되므로 주문 상세에서 연다(ui/review).
                     }
                     // 아래 버튼 줄이 없으면 마지막 후기가 시스템 내비게이션 바에 가리지 않게 띄운다.
@@ -294,6 +339,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
             }
         }
     }
+    ReviewReportDialog(report, vm::pickReportReason, vm::editReportDetail, vm::closeReport, vm::submitReport)
 }
 
 /** 별점 평균과 후기 수. 후기가 없으면 "아직 후기 없음". */
@@ -367,7 +413,7 @@ private fun SummaryLine(label: String, text: String, color: Color) {
     }
 }
 
-/** 상품평 목록: 제목·정렬 칩·후기 행·더 보기. 서버 목록을 못 읽으면 상품 상세의 최신 후기로 대신 보여 준다. */
+/** 상품평 목록: 제목·정렬 칩·후기 행(신고 메뉴)·더 보기. 서버 목록을 못 읽으면 상품 상세의 최신 후기로 대신 보여 준다. */
 @Composable
 private fun ReviewSection(
     p: ProductDetailDto,
@@ -376,6 +422,7 @@ private fun ReviewSection(
     onMore: () -> Unit,
     onRetry: () -> Unit,
     forShopper: Boolean = false,
+    onReport: (ReviewDto) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
         Text("상품평 ${p.reviewCount}", style = BcType.body15Medium, color = BcColor.Text)
@@ -387,7 +434,7 @@ private fun ReviewSection(
         val items = r.items.ifEmpty { if (r.error != null) p.reviews else emptyList() }
         items.forEachIndexed { i, review ->
             if (i > 0) HorizontalDivider(color = BcColor.Line)
-            ReviewRow(review)
+            ReportableReviewRow({ onReport(review) }) { ReviewRow(review) }
         }
         when {
             r.loading -> Box(Modifier.fillMaxWidth().padding(BcSpace.md.dp), contentAlignment = Alignment.Center) {

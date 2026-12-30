@@ -179,4 +179,22 @@ public class ReviewServiceImpl implements ReviewService {
         }
         return review;
     }
+
+    @Override
+    public ReviewRowDto deleteByAdmin(long reviewId) {
+        ReviewRowDto found = mapper.selectById(reviewId);
+        if (found == null) {
+            return null;
+        }
+        // 작성자 삭제와 같은 순서: 상품 행, 그다음 후기 행.
+        mapper.lockProduct(found.productId());
+        // 잠그기 전에 읽은 값은 그사이 작성자가 고치거나 지웠을 수 있다. 잠그고 지금 값을 다시 읽는다.
+        ReviewRowDto review = mapper.lockById(reviewId);
+        if (review == null) {
+            return null;
+        }
+        // 삭제·평점 다시 계산·요약 다시 만들기 표시는 작성자 삭제와 같은 길로 한다(상품 행은 위에서 이미 잠갔다).
+        removeReview(reviewId, review.productId());
+        return review;
+    }
 }

@@ -48,4 +48,10 @@ public interface ReviewMapper {
 
     /** product.rating_avg·review_count 를 지금 남은 후기로 다시 계산한다. 몇 번 실행해도 결과가 같다. */
     void recomputeProductStats(@Param("productId") long productId);
+
+    /**
+     * 관리자 삭제가 쓴다. 후기 행을 잠그고 지금 저장된 값을 읽는다(없으면 null). 상품 행을 잠근 뒤에 부른다.
+     * 같은 트랜잭션에서 selectById 를 이미 불렀어도 잠금 읽기라 그 뒤에 커밋된 수정·삭제가 보인다.
+     */
+    ReviewRowDto lockById(@Param("reviewId") long reviewId);
 }

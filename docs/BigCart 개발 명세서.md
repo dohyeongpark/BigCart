@@ -55,6 +55,7 @@
 | F07 | 내 정보 | 회원 정보, 등급·Stamp, 최근 주문 |
 | F08 | 주문 상세 | 상태, 품목별 진행, 금액 내역 |
 | F10~F13 | 상품평 | 수령 완료한 품목에 별점·후기를 쓰고 고치고 지운다. 쓰기는 배달 완료일부터 30일, 고치기는 90일까지이고 지우기는 기한이 없다 |
+| — | 상품평 신고 | 로그인한 회원이 상품평을 신고하고, 관리자 웹에서 신고된 상품평을 지우거나 신고를 기각한다 (2026-12-30 추가) |
 | F14 | Stamp 등급 | 수령 완료 1건마다 Stamp 1개, 등급별 수수료 할인 |
 | F15 | API 문서 | Swagger |
 | F16 | 위치 판정 | 매장 거리 표시, 직선 20km 이내만 배송 |
@@ -195,6 +196,17 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 - [배송 출발]로 `DELIVERING`, 문 앞 사진과 함께 [배달 완료]로 `COMPLETED` 가 된다.
 - 배송 중에는 쇼퍼 앱이 10초마다 위치를 서버로 보낸다. 서버는 메모리에만 두고 DB 에 저장하지 않는다.
 
+### 상품평 신고
+
+- 로그인한 회원(고객·쇼퍼)은 상품 상세의 상품평 행에 있는 메뉴에서 그 글을 신고한다. 사유는 `SPAM` 광고·도배, `ABUSE` 욕설·비방, `PRIVACY` 개인정보 노출, `IRRELEVANT` 상품과 관계없는 내용, `FALSE_INFO` 사실과 다른 내용, `OTHER` 기타 중 하나를 고르고, 설명은 한 줄 200자까지 적을 수 있다(기타는 설명을 꼭 적는다).
+- 같은 글은 한 사람이 한 번만 신고할 수 있고(`REVIEW_ALREADY_REPORTED`), 내가 쓴 글은 신고할 수 없다(`REVIEW_REPORT_OWN`). 한 사람이 최근 24시간 동안 할 수 있는 신고는 10건이다(`REVIEW_REPORT_LIMIT_EXCEEDED`, 설정값 `bigcart.review.report-daily-limit`).
+- 신고해도 글은 그대로 보인다. 몇 번 신고됐는지는 관리자 웹에서만 보이고, 누가 신고했는지는 관리자 웹에도 나오지 않는다.
+- 관리자 웹의 "신고된 후기"(`/admin/reviews/reports`)는 처리되지 않은 신고가 있는 글을 신고가 많은 순으로 20건씩 보여 준다(신고 수, 사유별 수, 최근 설명 5개, 글 내용, 작성자 표시 이름, 상품). 관리자는 글을 지우거나 신고를 기각한다.
+  - 지우려면 사유(한 줄 1~200자)를 적는다. 상품의 평점 평균과 후기 수를 다시 계산하고, 지운 글과 사유를 `review_removal` 에 남기고, 작성자에게 "작성하신 후기가 삭제됐어요" 알림(본문에 상품 이름과 사유)을 보낸다. 탈퇴한 회원의 글도 지울 수 있고 그때는 알림을 보내지 않는다.
+  - 기각하면 그 글의 처리되지 않은 신고가 모두 닫히고 목록에서 빠진다. 글은 그대로 보인다. 기각된 신고를 한 사람은 그 글을 다시 신고할 수 없고, 다른 사람이 새로 신고하면 목록에 다시 나온다.
+- 작성자가 글을 스스로 지우면 그 글의 신고도 함께 지워진다.
+- `TODO:` 지운 글 기록(`review_removal`)의 보관 기간은 정해지지 않았다.
+
 ## 6. 주문 상태 흐름
 
 ```
@@ -216,13 +228,13 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 ## 8. 데이터 모델 (MySQL)
 
-테이블은 19개다. 테이블 목록과 ERD, 코드 값은 [BigCart DB 설계](<BigCart DB 설계.md>)에, 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 에 있다.
+테이블은 21개다. 테이블 목록과 ERD, 코드 값은 [BigCart DB 설계](<BigCart DB 설계.md>)에, 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 에 있다.
 
 - 회원: `users`, `shopper_membership`, `user_address`
 - 매장·상품: `store`, `product`, `product_description`, `product_notice`
 - 주문: `orders`, `order_item`, `order_status_history`
 - 소분 구매: `split_room`, `split_room_product`
-- 후기: `review`, `review_summary`, `review_summary_state`, `review_summary_daily_call`
+- 후기: `review`, `review_summary`, `review_summary_state`, `review_summary_daily_call`, `review_report`(신고), `review_removal`(관리자가 지운 글 기록)
 - 그 밖: `stamp_history`, `notification`, `wishlist`, `cart_item`, `app_setting`
 
 기기(Room)에는 `catalog_cache`(상품 스냅샷)와 `cart_item`(장바구니 사본)을 둔다.
@@ -244,6 +256,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
 | 후기 | `POST /api/products/{productId}/reviews`, `GET /api/reviews/{reviewId}`(내가 쓴 한 건. `editableUntil`·`editable` 포함), `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (한 건 읽기·고치기·지우기는 작성자만. 쓰기 기한은 `GET /api/orders/{orderId}` 품목의 `reviewableUntil`·`reviewable`) | 고객 | F10, F12, F13 |
+| 후기 신고 | `POST /api/reviews/{reviewId}/reports`(`reason` = `SPAM`·`ABUSE`·`PRIVACY`·`IRRELEVANT`·`FALSE_INFO`·`OTHER`, `detail` 한 줄 200자까지, `OTHER` 는 필수. 성공하면 204) | 로그인 | — |
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`(선택 `expectedAmount`, `clientOrderKey`), `GET /api/orders`(`size` 기본 50·최대 100, `beforeId`), `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
 | 소분 구매 | `GET /api/split-rooms/products`, `GET /api/split-rooms`(`size` 기본 50·최대 100, `afterStatus`·`afterId`. 내 방은 첫 응답에 모두, 그 밖의 방만 나눠 준다), `POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`(선택 `expectedAmount`), `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (본인 알림만) | 로그인 | F17 |
@@ -255,6 +268,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 쇼퍼 동작 | `POST /api/shopper/orders/{orderId}/` + `accept`(승인 필요), `arrive`, `items/{orderItemId}/pick`, `items/{orderItemId}/sold-out`, `receipt`(JSON), `pay`, `depart`, `door-delivered`(multipart) | 쇼퍼 | S01~S04, O01~O03, A03 |
 | 쇼퍼 위치 | `POST /api/shopper/location` (배송 중에만 기억, 응답 `{delivering}`) | 쇼퍼 | O01 |
 | 관리자 웹 | `GET /admin`, `GET·POST /admin/login`, `POST /admin/logout`, `GET /admin/memberships`(`page`, 20건씩), `GET /admin/memberships/{id}/photo`, `POST /admin/memberships/{id}/approve`, `POST /admin/memberships/{id}/reject`, `GET /admin/memberships/approved`(`page`, 20건씩), `POST /admin/memberships/{id}/revoke`, `POST /admin/memberships/{id}/revoke/undo` | 관리자 세션 | M01 |
+| 관리자 웹 | `GET /admin/reviews/reports`(`page`, 20건씩), `POST /admin/reviews/{reviewId}/delete`(`reason` 한 줄 1~200자), `POST /admin/reviews/{reviewId}/dismiss` | 관리자 세션 | — |
 
 쇼퍼 조회·동작 응답의 고객 전화번호(`customerPhone`)·요청 사항(`requestNote`)·전체 주소는 담당 쇼퍼가 맡아 일하는 동안(`ASSIGNED`~`DELIVERING`)에만 준다. 수락 전과 수령 완료·취소 뒤에는 전화번호와 요청 사항은 null, 주소는 동네까지만 준다. 소분 방의 배송지(`splitRoom.orders`)는 주문마다 따로 판단하고, 주소를 동네까지만 줄 때는 매장 거리(`distanceFromStoreM`)도 null 이다.
 
@@ -299,6 +313,9 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | REVIEW_WRITE_EXPIRED | 409 | 후기를 쓸 수 있는 기간(배달 완료일부터 30일)이 지남 |
 | REVIEW_EDIT_EXPIRED | 409 | 후기를 고칠 수 있는 기간(배달 완료일부터 90일)이 지남. 지우기는 된다 |
 | REVIEW_ALREADY_WRITTEN | 409 | 이미 후기를 쓴 품목 |
+| REVIEW_ALREADY_REPORTED | 409 | 이미 신고한 후기 |
+| REVIEW_REPORT_OWN | 400 | 내가 쓴 후기를 신고 |
+| REVIEW_REPORT_LIMIT_EXCEEDED | 429 | 최근 24시간 동안 할 수 있는 신고 수(10건)를 넘음 |
 
 ## 10. 비기능 요구사항
 

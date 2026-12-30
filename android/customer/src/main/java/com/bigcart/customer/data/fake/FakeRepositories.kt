@@ -22,6 +22,7 @@ import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewReportReason
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
 import com.bigcart.core.network.dto.QuoteRequest
@@ -478,6 +479,16 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
         delay(FAKE_DELAY)
         return if (reviews.remove(reviewId) != null) Result.success(Unit) else Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
     }
+
+    /** 서버처럼 같은 상품평은 한 번만 신고된다. 내가 쓴 상품평(이 가짜가 기억하는 것)은 신고할 수 없다. */
+    override suspend fun reportReview(reviewId: Long, reason: ReviewReportReason, detail: String?): Result<Unit> {
+        delay(FAKE_DELAY)
+        if (reviewId in reviews) return Result.failure(ApiException(ApiErrorCode.REVIEW_REPORT_OWN))
+        if (!reported.add(reviewId)) return Result.failure(ApiException(ApiErrorCode.REVIEW_ALREADY_REPORTED))
+        return Result.success(Unit)
+    }
+
+    private val reported = mutableSetOf<Long>()
 }
 
 @Singleton

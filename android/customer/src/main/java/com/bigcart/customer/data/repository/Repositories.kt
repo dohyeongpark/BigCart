@@ -18,6 +18,7 @@ import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.QuoteRequest
 import com.bigcart.core.network.dto.QuoteResponse
 import com.bigcart.core.network.dto.ReviewDto
+import com.bigcart.core.network.dto.ReviewReportReason
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
@@ -137,6 +138,12 @@ interface ReviewRepository {
     suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String): Result<Unit>
     suspend fun updateReview(reviewId: Long, rating: Int, content: String): Result<Unit>
     suspend fun deleteReview(reviewId: Long): Result<Unit>
+    /**
+     * 상품평 신고(POST /api/reviews/{reviewId}/reports). 신고해도 글은 그대로 보이고 관리자가 확인한다.
+     * 기본 구현은 이 기능을 쓰지 않는 테스트용 가짜를 위한 것이다.
+     */
+    suspend fun reportReview(reviewId: Long, reason: ReviewReportReason, detail: String?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("reportReview"))
 }
 
 interface MemberRepository {

@@ -26,6 +26,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 /**
  * 관리자 웹 (M01): 로그인 · 회원권 승인 대기 목록 · 사진 보기 · 승인 · 반려(사유) · 승인된 회원권 목록 · 승인 취소(사유)와 되돌리기.
  * /admin/login 외의 경로는 AdminSessionInterceptor 가 관리자 세션을 확인한 뒤에만 들어온다.
+ * 신고된 후기 화면은 AdminReviewController 에 있다.
  */
 @Controller
 @RequestMapping("/admin")
