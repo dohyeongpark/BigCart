@@ -31,7 +31,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - Spring Security 필터 체인 없이 `AuthUser` 인자 해석기(`@LoginUser`)로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 66개(로그인 필요 53개) + 관리자 웹 8개, 테이블 19개, 매퍼 XML 15개, Java 약 10,100줄, 테스트 클래스 49개.
+- **규모**: 앱 API 70개(로그인 필요 57개) + 관리자 웹 14개, 테이블 23개, 매퍼 XML 16개, Java 약 15,000줄, 테스트 클래스 93개(2026-12-30 에 합친 코드에서 다시 셌다).
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -128,7 +128,7 @@ server/
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role`, `LoginAttemptLimiter`, `TokenVersionReader` | JWT 발급·검증(토큰 버전 포함), `AuthUser` 파라미터에 로그인 사용자 주입, 역할 검사, 로그인 시도 제한 |
 | `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`, `/uploads/profile`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
-| `global/error` | `ErrorCode`(36개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
+| `global/error` | `ErrorCode`(41개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `global/image` | `ImageReencoder` | 올라온 사진(JPEG·PNG)을 디코드해 JPEG 로 다시 만든다. EXIF 방향을 반영하고 EXIF 는 뺀다(13장) |
 | `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote`, 소분 방 제목에 붙는다 |
 | `global/validation` | `@PlainMultilineText`, `PlainMultilineTextValidator` | 줄바꿈을 쓸 수 있는 글자 칸 검사: 줄바꿈(`\n`, `\r\n`)만 받고 탭 같은 제어 문자와 방향 문자·보이지 않는 서식 문자는 받지 않는다(이모지 사이의 결합자는 받는다). 보이는 글자가 하나는 있어야 한다. 후기 본문에 붙는다(9장) |
@@ -154,7 +154,7 @@ server/
 
 ### 4.1 패키지 관계도
 
-기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 31개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 2026-12-29 에 회원 탈퇴가 더한 6개(아래 32~37번)와 2026-12-30 에 더한 3개(38~40번)는 표에만 있고 그림에는 없다.
+기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 31개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 2026-12-29 에 회원 탈퇴가 더한 6개(아래 32~37번)와 2026-12-30 에 더한 8개(38~45번)는 표에만 있고 그림에는 없다.
 
 ![BigCart 서버 패키지 관계도: 기능 패키지 17개와 그 사이에서 주고받는 일 31가지](server-package-deps.svg)
 
@@ -176,9 +176,9 @@ server/
 - **등급도 같이 씀**: `order`·`splitroom` 은 금액 계산에 쓸 고객 등급을 `stamp` 에 물어봄. `shopper` 는 배달 완료 때 Stamp 적립을 맡김
 - **도움을 가장 많이 받는 곳**: `shopper` 와 `order` (각 6곳). 쇼퍼 동작 하나가 주문 상태·환불·알림·Stamp·소분 방을 함께 바꿈. 주문 하나에 상품·설정값·등급·알림·쇼퍼 위치가 필요함
 - **가장 많이 기대는 곳**: `product` 와 `member` (각 5곳). 상품이 있는지와 이름·가격은 `cart`·`wishlist`·`review`·`order`·`catalog` 가 확인함. 회원 테이블은 `auth`·`admin` 이 직접 읽음. 이름 가리는 규칙은 `shopper`·`product`·`order` 가 빌림
-- **서로 주고받는 쌍 4개**: `membership` ↔ `notification` (4·23). `order` ↔ `notification` (5·25). `order` ↔ `shopper` (11·24). `product` ↔ `review` (12·18)
+- **서로 주고받는 쌍 5개**: `membership` ↔ `notification` (4·23). `order` ↔ `notification` (5·25). `order` ↔ `shopper` (11·24). `product` ↔ `review` (12·18). `order` ↔ `review` (38·26, 2026-12-30 에 생겼고 그림에는 없다)
 - **그림과 달라진 곳 (2026-12-29)**: 그림은 12-28 기준이라 다음이 없다. ① 회원 탈퇴가 더한 `auth` → `order`·`splitroom`·`address`·`cart`·`wishlist`·`notification` 여섯 방향(32~37번). 그래서 도움을 가장 많이 받는 곳은 이제 `auth` 다(`member`·`membership` 까지 8곳). ② `shopper → member`(28)와 `order → member`(31)는 그림에 회색 점선이지만 이제 일도 맡긴다(탈퇴한 회원인지 확인). ③ 1·2·4·14번은 방향은 같고 하는 일이 늘었다. ④ `global` 에 `image`(`membership`·`shopper`·`member` 가 올라온 사진을 다시 만들 때 쓴다), `validation`(`address`·`order`·`splitroom` 의 글자 검사), `web`(모든 요청의 본문 상한, `/uploads/**` 와 `admin` 의 응답 헤더)이 생겼다
-- **그림과 달라진 곳 (2026-12-30)**: 후기 신고가 더한 `admin` → `review`(38번)와 `review` → `notification`(39번)이 그림에 없다. 그래서 `notification` 에 알림을 맡기는 곳은 `review` 까지 5곳이다.
+- **그림과 달라진 곳 (2026-12-30)**: 후기·장바구니·찜·알림 보강이 더한 여덟 방향(38~45번)이 그림에 없다. ① `order` → `review`(38), `order` → `cart`(41): `order` 가 도움을 받는 곳이 8곳이 돼 `auth` 와 같다. ② `admin` → `review`(39), `review` → `notification`(40): `notification` 에 알림을 맡기는 곳은 `review` 까지 5곳이다(탈퇴 때 알림함을 지워 달라고 맡기는 `auth` 까지 치면 6곳). ③ `cart`·`wishlist`·`notification` → `member`(42·43·44), `review` → `member`(45): 가장 많이 기대는 곳은 이제 `member` 다(9곳)
 - **주황 선 11개**: "다른 기능은 그 기능에 부탁한다"는 4장 규칙과 다른 곳. `setting` 은 부탁할 창구가 없어 `order`·`catalog` 가 설정 테이블을 직접 읽음. `member`·`product` 는 창구가 있지만 `auth`·`admin` 과 `cart`·`catalog`·`wishlist`·`review` 가 테이블을 직접 읽음
 
 **코드를 고칠 때 알아 둘 점**
@@ -226,22 +226,28 @@ server/
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
-| 38 | `admin` → `review` | 관리자 웹이 신고된 후기의 목록과 삭제·기각을 맡긴다 | 관리자가 "신고된 후기" 화면을 열 때, 후기를 지우거나 신고를 기각할 때. | 몇 쪽인지. 지우거나 기각할 때는 어느 후기인지, 누가 처리하는지(관리자), 지울 때는 삭제 사유. | 처리되지 않은 신고가 있는 후기 목록(20건씩: 신고 수, 사유별 수, 최근 설명, 글, 작성자 표시 이름, 상품)과 전체 건수. 지우기는 `review` 가 상품의 평점·후기 수를 다시 계산하고 기록(`review_removal`)과 알림까지 끝낸다. 이미 지워진 후기면 "후기를 찾을 수 없어요". |
-| 39 | `review` → `notification` | 관리자가 후기를 지우면 작성자에게 알려 달라고 맡긴다 | 관리자가 신고된 후기를 지웠을 때. 작성자가 탈퇴한 회원이면 맡기지 않는다. | 알릴 회원(작성자), 제목("작성하신 후기가 삭제됐어요"), 본문(상품 이름과 삭제 사유). | 돌려받는 것은 없다. 알림함에 저장되고 커밋 뒤에 푸시가 나간다(알림 종류 `REVIEW_REMOVED`, 주문 번호 없음). |
+| 39 | `admin` → `review` | 관리자 웹이 신고된 후기의 목록과 삭제·기각을 맡긴다 | 관리자가 "신고된 후기" 화면을 열 때, 후기를 지우거나 신고를 기각할 때. | 몇 쪽인지. 지우거나 기각할 때는 어느 후기인지, 누가 처리하는지(관리자), 지울 때는 삭제 사유. | 처리되지 않은 신고가 있는 후기 목록(20건씩: 신고 수, 사유별 수, 최근 설명, 글, 작성자 표시 이름, 상품)과 전체 건수. 지우기는 `review` 가 상품의 평점·후기 수를 다시 계산하고 기록(`review_removal`)과 알림까지 끝낸다. 이미 지워진 후기면 "후기를 찾을 수 없어요". |
+| 40 | `review` → `notification` | 관리자가 후기를 지우면 작성자에게 알려 달라고 맡긴다 | 관리자가 신고된 후기를 지웠을 때. 작성자가 탈퇴한 회원이면 맡기지 않는다. | 알릴 회원(작성자), 제목("작성하신 후기가 삭제됐어요"), 본문(상품 이름과 삭제 사유). | 돌려받는 것은 없다. 알림함에 저장되고 커밋 뒤에 푸시가 나간다(알림 종류 `REVIEW_REMOVED`, 주문 번호 없음). |
 
-**2차 검토 수정이 더한 것 (3개, 2026-12-30 추가, 그림에는 없다)** — 셋 다 상대의 서비스 인터페이스에 맡긴다.
+**장바구니·찜이 더한 것 (3개, 2026-12-30 추가, 그림에는 없다)** — 셋 다 상대의 서비스 인터페이스에 맡긴다.
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
-| 38 | `order` → `cart` | 주문한 상품을 그 고객의 장바구니에서 빼 달라고 맡긴다 | 고객이 일반 주문을 해서 주문이 저장됐을 때(같은 트랜잭션). 소분 구매 주문과, 같은 `clientOrderKey` 로 다시 온 요청은 맡기지 않는다. | 고객이 누구인지, 주문한 상품 번호들. | 돌려받는 것은 없다(`CartService.removeOrdered`). 장바구니에 없는 상품은 그냥 지나간다. 한 번에 주문할 수 있는 가짓수(100)도 `cart` 가 정한 값(`CartService.MAX_KINDS`)을 쓴다. |
-| 39 | `cart` → `member` | 장바구니에 담는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 담거나 수량을 바꿀 때, 저장하기 직전. | 고객이 누구인지. | 탈퇴했으면 401 로 거절한다(`MemberService.requireNotWithdrawn`). 회원 행을 공유 잠금으로 읽으므로, 탈퇴가 먼저 끝났으면 거절되고 담기가 먼저면 탈퇴가 그 행까지 지운다. |
-| 40 | `wishlist` → `member` | 찜하는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 찜할 때, 저장하기 직전. | 고객이 누구인지. | 39번과 같다. |
+| 41 | `order` → `cart` | 주문한 상품을 그 고객의 장바구니에서 빼 달라고 맡긴다 | 고객이 일반 주문을 해서 주문이 저장됐을 때(같은 트랜잭션). 소분 구매 주문과, 같은 `clientOrderKey` 로 다시 온 요청은 맡기지 않는다. | 고객이 누구인지, 주문한 상품 번호들. | 돌려받는 것은 없다(`CartService.removeOrdered`). 장바구니에 없는 상품은 그냥 지나간다. 한 번에 주문할 수 있는 가짓수(100)도 `cart` 가 정한 값(`CartService.MAX_KINDS`)을 쓴다. |
+| 42 | `cart` → `member` | 장바구니에 담는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 담거나 수량을 바꿀 때, 저장하기 직전. | 고객이 누구인지. | 탈퇴했으면 401 로 거절한다(`MemberService.requireNotWithdrawn`). 회원 행을 공유 잠금으로 읽으므로, 탈퇴가 먼저 끝났으면 거절되고 담기가 먼저면 탈퇴가 그 행까지 지운다. |
+| 43 | `wishlist` → `member` | 찜하는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 찜할 때, 저장하기 직전. | 고객이 누구인지. | 42번과 같다. |
 
 **알림이 부탁한다 (1개, 2026-12-30 추가, 그림에는 없다)**
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
-| 38 | `notification` → `member` | 더는 쓸 수 없는 푸시 토큰을 지워 달라고 맡긴다 | FCM 이 그 토큰은 등록이 풀렸다거나 토큰이 아니라고 답했을 때(8장). | 어느 회원인지와 보낼 때 쓴 토큰. | 돌려받는 것은 없다. 회원의 토큰이 지금도 그 값일 때만 지운다(그사이 새 토큰을 등록했으면 그대로 둔다). |
+| 44 | `notification` → `member` | 더는 쓸 수 없는 푸시 토큰을 지워 달라고 맡긴다 | FCM 이 그 토큰은 등록이 풀렸다거나 토큰이 아니라고 답했을 때(8장). | 어느 회원인지와 보낼 때 쓴 토큰. | 돌려받는 것은 없다. 회원의 토큰이 지금도 그 값일 때만 지운다(그사이 새 토큰을 등록했으면 그대로 둔다). |
+
+**후기 신고가 규칙을 빌린다 (1개, 2026-12-30 추가, 그림에는 없다)**
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 45 | `review` → `member` | 관리자 웹의 신고된 후기 목록에 작성자 이름을 가려서 보여 준다 | 관리자가 "신고된 후기" 화면을 열 때. | 작성자의 닉네임과 실명. | 보여 줘도 되는 이름(`NameMasker.displayName`). 쇼퍼에게 고객 이름을 보여 줄 때(28번)와 같은 규칙이다. |
 
 **상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
 
@@ -292,7 +298,7 @@ flowchart LR
 
 ### 5.1 인증
 
-- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(53개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다. 해석기는 애너테이션이 아니라 `AuthUser` 타입을 보고 채운다. `@LoginUser` 를 빠뜨려도 Spring 이 요청 파라미터(`?id=1&role=ADMIN`)로 `AuthUser` 를 만들어 주는 일이 없다.
+- `@LoginUser AuthUser user` 파라미터가 있는 API 만 로그인이 필요하다(57개). 매장·상품·카탈로그·후기 목록과 로그인 전 인증 API 는 열려 있다. 해석기는 애너테이션이 아니라 `AuthUser` 타입을 보고 채운다. `@LoginUser` 를 빠뜨려도 Spring 이 요청 파라미터(`?id=1&role=ADMIN`)로 `AuthUser` 를 만들어 주는 일이 없다.
 - `LoginUserArgumentResolver` 순서
   1. `Authorization: Bearer {JWT}` 가 있으면 서명과 만료를 검사하고 `sub`(사용자 id), `role`, `ver`(토큰 버전)를 꺼낸다. `ver` 가 그 회원의 `users.token_version` 과 다르거나 회원이 없거나 탈퇴했으면(`users.withdrawn_at`) 401 이다(요청마다 회원 한 줄을 읽는다).
   2. 토큰이 없고 `bigcart.auth.dev-header-enabled=true` 면 `X-User-Id`·`X-User-Role` 헤더를 읽는다. 이 설정이 켜져 있으면 서버가 뜰 때 경고 로그를 남긴다.
@@ -328,7 +334,7 @@ flowchart LR
 
 오류 본문은 요청의 `Accept` 헤더와 상관없이 항상 JSON 이다(`Accept: text/html` 로 불러도 401·404·500 이 같은 모양으로 나간다).
 
-오류 코드 전체(36개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
+오류 코드 전체(41개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
 
 ---
 
@@ -635,10 +641,10 @@ sequenceDiagram
 
 MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, 설명과 ERD 는 `docs/BigCart DB 설계.md`.
 
-테이블은 19개다. 테이블마다 하는 일은 `docs/BigCart DB 설계.md` 3장에 있다.
+테이블은 23개다. 테이블마다 하는 일은 `docs/BigCart DB 설계.md` 3장에 있다.
 
 - **처음 만들 때**: 스키마 `src/main/resources/db/01_schema.sql`, 그다음 시드 `db-seed/` 의 `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. 로컬 MySQL(`compose.yaml`, 볼륨이 비어 있을 때 한 번)과 테스트(Testcontainers)는 스키마와 시드를 모두 넣는다. 운영(`compose.prod.yaml`)은 스키마만 넣는다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 jar 와 운영 DB 초기화에서 뺐다. 운영에 필요한 설정값·매장·상품은 `db-seed/` 파일을 손으로 실행해 넣는다(`docs/BigCart 서버 배포.md`). 관리자 계정은 시드에 없다(10장).
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 25개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db-seed/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`, `2026-12-28_user_token_version`(배포하기 전에 실행. 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다), `2026-12-28_order_client_key`(배포하기 전에 실행. 없으면 새 서버에서 주문 저장이 실패한다), `2026-12-30_review_report`(배포하기 전에 실행. 없으면 새 서버에서 후기 신고와 관리자 삭제가 실패한다)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 30개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db-seed/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`, `2026-12-28_user_token_version`(배포하기 전에 실행. 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다), `2026-12-28_order_client_key`(배포하기 전에 실행. 없으면 새 서버에서 주문 저장이 실패한다), `2026-12-29_membership_renewal_revoke`(배포하기 전에 실행), `2026-12-29_users_withdrawn_at`(배포하기 전에 실행), `2026-12-29_user_address_drop_recipient`(새 서버가 뜬 뒤에 실행), `2026-12-30_review_summary_state`(배포하기 전에 실행. 없으면 새 서버에서 후기 고치기·지우기가 실패한다), `2026-12-30_review_report`(배포하기 전에 실행. 없으면 새 서버에서 후기 신고와 관리자 삭제가 실패한다), `2026-12-30_notification_created_index`(배포하기 전에 실행. 없어도 서버는 돌고 새벽의 알림 삭제가 느릴 뿐이다)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -669,13 +675,13 @@ master push (server/ 변경) ─▶ GitHub Actions: test-server (GitHub 러너�
 
 Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드는 Swagger 를 본다. `local` 프로필로 띄운 로컬 서버에서만 열리고, 운영 서버에서는 꺼져 있어 404 다.
 
-앱 API 66개와 관리자 웹 8개의 경로, 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장의 표에 있다.
+앱 API 70개와 관리자 웹 14개의 경로, 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장의 표에 있다.
 
 ---
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다. 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|

@@ -415,14 +415,14 @@ flowchart LR
 
 ## 10. API 목록
 
-앱 Retrofit 인터페이스(`core/network/api`)가 부르는 API 는 62개다. 경로와 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장 표와 같다.
+앱 Retrofit 인터페이스(`core/network/api`)가 부르는 API 는 65개다. 경로와 필요한 로그인은 `docs/BigCart 개발 명세서.md` 9장 표와 같다.
 
 | 구분 | 인터페이스 | 개수 |
 |---|---|---|
-| 인증 | `AuthApi` | 9 |
-| 회원·알림 | `MemberApi` | 7 |
+| 인증 | `AuthApi` | 10 |
+| 회원·알림 | `MemberApi` | 8 |
 | 매장·상품 | `ProductApi` | 3 |
-| 후기 | `ReviewApi` | 5 |
+| 후기 | `ReviewApi` | 6 |
 | 장바구니 | `CartApi` | 3 |
 | 배송지 | `AddressApi` | 5 |
 | 주문 | `OrderApi` | 5 |

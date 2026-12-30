@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 21개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 23개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -42,7 +42,7 @@ docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 
 ## 2. ERD
 
-테이블 21개다. `PK` 기본키, `FK` 외래키, `UK` 유니크. `created_at`·`updated_at` 은 대부분 뺐다.
+테이블 23개다. `PK` 기본키, `FK` 외래키, `UK` 유니크. `created_at`·`updated_at` 은 대부분 뺐다.
 
 ```mermaid
 %%{init: {'layout': 'elk'}}%%
@@ -538,7 +538,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | 2 | COMPLETED | 58970 | 5900 | 3500 | 68370 | 16990 | 51380 | |
 | 3 | CANCELED | 20990 | 2100 | 3500 | 26590 | 26590 | 0 | CUSTOMER |
 
-- #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남). 후기 쓰기 기한은 완료일(2026-11-28)부터 30일이라 2026-12-28 까지다. `TODO:` 그 뒤에 이 시연을 하려면 `orders.completed_at` 을 최근 날짜로 바꾸거나 `bigcart.review.write-window-days` 를 늘려야 한다. 어느 쪽으로 할지 정해지지 않았다.
+- #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남). 시드 주문 #1 은 쓰기 기한(2026-12-28, 완료일 2026-11-28 부터 30일)이 지나 후기를 새로 쓸 수 없다.
 - #2: 계란이 품절돼 16,990원을 환불했다 (아래 품목 표).
 - #3: 쇼퍼 배정 전에 고객이 취소해 전액 환불했다. `shopper_id` 는 NULL이다.
 
@@ -623,7 +623,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 | 파일 | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `src/main/resources/db/01_schema.sql` | 테이블 21개 (제출용 DDL) | 직접 수정. 운영 DB 에 적용할 `db-migration/날짜_내용.sql` 도 함께 만든다 |
+| `src/main/resources/db/01_schema.sql` | 테이블 23개 (제출용 DDL) | 직접 수정. 운영 DB 에 적용할 `db-migration/날짜_내용.sql` 도 함께 만든다 |
 | `db-seed/02_seed_base.sql` | 설정값, 매장, 시연 계정(관리자 계정은 없다) | 직접 수정 |
 | `db-seed/03_seed_product.sql` | 상품 415개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `db-seed/04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
