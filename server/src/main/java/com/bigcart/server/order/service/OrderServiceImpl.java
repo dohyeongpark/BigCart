@@ -1,5 +1,6 @@
 package com.bigcart.server.order.service;
 
+import com.bigcart.server.cart.service.CartService;
 import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
@@ -68,17 +69,20 @@ public class OrderServiceImpl implements OrderService {
     private final StampService stampService;
     private final ShopperLocationService shopperLocationService;
     private final ReviewService reviewService;
+    private final CartService cartService;
     private final Clock clock;
 
     public OrderServiceImpl(OrderMapper mapper, OrderPlacer placer,
                             NotificationService notificationService, StampService stampService,
-                            ShopperLocationService shopperLocationService, ReviewService reviewService, Clock clock) {
+                            ShopperLocationService shopperLocationService, ReviewService reviewService,
+                            CartService cartService, Clock clock) {
         this.mapper = mapper;
         this.placer = placer;
         this.notificationService = notificationService;
         this.stampService = stampService;
         this.shopperLocationService = shopperLocationService;
         this.reviewService = reviewService;
+        this.cartService = cartService;
         this.clock = clock;
     }
 
@@ -140,6 +144,10 @@ public class OrderServiceImpl implements OrderService {
             }
             return new CreateOrderResponseDto(existing);
         }
+        // 일반 주문은 앱이 장바구니에서 만든다. 주문한 상품을 같은 트랜잭션에서 장바구니에서 빼서, 앱이 따로 지우지 못해도
+        // (주문 직후 앱 삭제, 다른 기기) 주문한 상품이 장바구니에 남지 않게 한다. 소분 주문은 장바구니를 거치지 않아 빼지 않는다.
+        // 잠금은 place 가 잡은 상품 → 회원 다음에 장바구니 행이라 장바구니 담기(CartServiceImpl.setQuantity)와 순서가 같다.
+        cartService.removeOrdered(user.id(), lines.stream().map(OrderLine::productId).collect(Collectors.toSet()));
         notificationService.notifyOrderStatus(orderId, OrderStatus.PLACED);
         notificationService.notifyNewOrder(orderId, store.getName(), lines.size());
         return new CreateOrderResponseDto(orderId);
@@ -215,8 +223,13 @@ public class OrderServiceImpl implements OrderService {
     /**
      * 요청 품목을 DB 상품 값으로 채운다. 클라이언트가 보낸 가격·이름은 쓰지 않는다.
      * 없는 상품이나 주문할 수 없는 카테고리(푸드코트)가 하나라도 있으면 INVALID_INPUT.
+     * 품목이 장바구니 가짓수 상한(CartService.MAX_KINDS)보다 많으면 상품을 읽지 않고 ORDER_ITEM_LIMIT_EXCEEDED.
      */
     private List<OrderLine> loadLines(List<OrderItemRequestDto> items) {
+        if (items.size() > CartService.MAX_KINDS) {
+            throw new BusinessException(ErrorCode.ORDER_ITEM_LIMIT_EXCEEDED,
+                    "한 번에 주문할 수 있는 상품은 " + CartService.MAX_KINDS + "가지까지예요.");
+        }
         Set<Long> ids = items.stream().map(OrderItemRequestDto::productId).collect(Collectors.toSet());
         Map<Long, ProductDto> products = mapper
                 .selectOrderableProducts(ids, ProductServiceImpl.EXCLUDED_CATEGORIES).stream()

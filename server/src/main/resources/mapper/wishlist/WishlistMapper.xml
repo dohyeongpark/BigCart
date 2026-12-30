@@ -8,6 +8,10 @@
           FROM wishlist w
           JOIN product p ON p.id = w.product_id
          WHERE w.user_id = #{userId}
+        <if test="excludedCategories != null and !excludedCategories.isEmpty()">
+           AND p.category NOT IN
+            <foreach collection="excludedCategories" item="excluded" open="(" separator="," close=")">#{excluded}</foreach>
+        </if>
          ORDER BY w.created_at DESC, w.product_id DESC
     </select>
 

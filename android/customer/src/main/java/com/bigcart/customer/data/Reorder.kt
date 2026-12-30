@@ -4,15 +4,18 @@ import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.OrderItemRequest
 import com.bigcart.core.network.dto.QuoteRequest
+import com.bigcart.customer.data.cart.CART_FULL_MESSAGE
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import javax.inject.Inject
 
-/** 재주문 결과. [unavailable] 은 지금은 팔지 않아 담지 못한 상품 수. */
-data class ReorderResult(val added: Int, val unavailable: Int) {
+/** 재주문 결과. [unavailable] 은 지금은 팔지 않아 담지 못한 상품 수, [full] 은 장바구니가 가득 차 담지 못한 상품 수. */
+data class ReorderResult(val added: Int, val unavailable: Int, val full: Int = 0) {
     val message: String
         get() = when {
+            full > 0 && added == 0 -> CART_FULL_MESSAGE
+            full > 0 -> "상품 ${added}개를 담았어요. $CART_FULL_MESSAGE"
             added == 0 -> "지금은 살 수 없는 상품이라 담지 못했어요"
             unavailable > 0 -> "상품 ${added}개를 담았어요. ${unavailable}개는 지금 살 수 없어요"
             else -> "상품 ${added}개를 장바구니에 담았어요"
@@ -39,8 +42,8 @@ class Reorder @Inject constructor(
             }
             product?.let { it to item.quantity }
         }
-        found.forEach { (p, quantity) -> cart.add(p.id, p.name, p.price, quantity) }
-        return Result.success(ReorderResult(found.size, unavailable))
+        val added = found.count { (p, quantity) -> cart.add(p.id, p.name, p.price, quantity) }
+        return Result.success(ReorderResult(added, unavailable, full = found.size - added))
     }
 }
 
@@ -97,9 +100,8 @@ class ReorderReview @Inject constructor(
 
     /** 확인한 상품을 담는다. 이미 담긴 상품은 수량만 늘어난다. */
     suspend fun add(preview: ReorderPreview): ReorderResult {
-        preview.availableLines.forEach { l ->
-            cart.add(l.productId, l.name, l.currentPrice ?: return@forEach, l.quantity, imageUrl = l.imageUrl)
-        }
-        return ReorderResult(preview.availableLines.size, preview.soldOutCount)
+        val lines = preview.availableLines
+        val added = lines.count { l -> cart.add(l.productId, l.name, l.currentPrice ?: return@count false, l.quantity, imageUrl = l.imageUrl) }
+        return ReorderResult(added, preview.soldOutCount, full = lines.size - added)
     }
 }

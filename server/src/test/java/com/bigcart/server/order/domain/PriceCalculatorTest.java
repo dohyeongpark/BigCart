@@ -54,13 +54,25 @@ class PriceCalculatorTest {
     }
 
     @Test
-    void 상품_금액이_천만_원을_넘으면_INVALID_INPUT_이다() {
+    void 상품_금액이_천만_원을_넘으면_ORDER_AMOUNT_LIMIT_EXCEEDED_이고_문구에_한도가_있다() {
         // 131,900원 × 999개 × 17줄 = 약 22억 원. 전에는 int 가 넘쳐 500 이었다
         List<PriceItem> items = Collections.nCopies(17, new PriceItem(131900, 999));
 
         assertThatThrownBy(() -> calculator.quote(items, BigDecimal.ZERO, 기본설정(false)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_AMOUNT_LIMIT_EXCEEDED);
+                    assertThat(e.getMessage()).contains("1,000만 원");
+                });
+    }
+
+    @Test
+    void 상품_금액이_딱_천만_원이면_받고_1원이라도_넘으면_거절한다() {
+        assertThat(calculator.quote(List.of(new PriceItem(10_000_000, 1)), BigDecimal.ZERO, 기본설정(false)).itemAmount())
+                .isEqualTo(10_000_000);
+        assertThatThrownBy(() -> calculator.quote(
+                List.of(new PriceItem(10_000_000, 1), new PriceItem(1, 1)), BigDecimal.ZERO, 기본설정(false)))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_AMOUNT_LIMIT_EXCEEDED));
     }
 
     @Test

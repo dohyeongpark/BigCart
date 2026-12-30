@@ -265,8 +265,8 @@ flowchart TD
 | `data/repository/Repositories.kt` | `AuthRepository`, `ProductRepository`, `ServerCartRepository`, `AddressRepository`, `OrderRepository`, `ReviewRepository`, `MemberRepository` 인터페이스 |
 | `data/remote/RemoteRepositories.kt` | Retrofit 구현 7개 |
 | `data/fake/FakeRepositories.kt`, `FakeServiceFee.kt` | `FakeData`(가상 매장·상품·주문)와 Fake 구현 7개. 미리보기·스냅샷·테스트용 |
-| `data/cart/Cart.kt` | 회원별 장바구니. Room `cart_item`(못 보낸 변경은 `dirty`), `CartRepository` 는 폰에 먼저 쓰고 뒤에서 서버 `api/cart` 와 맞춘다 |
-| `data/CartQuote.kt` | 장바구니가 바뀔 때마다 서버 견적을 받아 금액 표시 |
+| `data/cart/Cart.kt` | 회원별 장바구니. Room `cart_item`(못 보낸 변경은 `dirty`), `CartRepository` 는 폰에 먼저 쓰고 뒤에서 서버 `api/cart` 와 맞춘다. 새 상품은 100가지(`CartRule.MAX_KINDS`)까지 담고, 주문은 `placeOrder` 로 보내 성공하면 주문한 상품을 사본에서 바로 지운다(서버가 자기 장바구니에서 뺀다) |
+| `data/CartQuote.kt` | 장바구니가 바뀔 때마다 서버 견적을 받아 금액 표시. 견적이 실패하면 사유(`CartSummary.error`)를 주고, 주문 한도를 넘었으면 주문 버튼을 막는다(`orderBlocked`) |
 | `data/groupbuy/GroupBuy.kt` | 소분 구매 모델과 `GroupBuyRepository` |
 | `data/remote/RemoteGroupBuyRepository.kt`, `data/fake/FakeGroupBuyRepository.kt` | 소분 구매 실제·가짜 구현 |
 | `data/Reorder.kt` | 재주문: 지난 주문 품목을 장바구니에 다시 담기, 지금 팔지 않는 상품 수 알림 |

@@ -123,7 +123,7 @@ server/
 |---|---|---|
 | `global/auth` | `JwtProvider`, `LoginUserArgumentResolver`, `AuthUser`, `Role`, `LoginAttemptLimiter`, `TokenVersionReader` | JWT 발급·검증(토큰 버전 포함), `AuthUser` 파라미터에 로그인 사용자 주입, 역할 검사, 로그인 시도 제한 |
 | `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`, `/uploads/profile`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
-| `global/error` | `ErrorCode`(33개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
+| `global/error` | `ErrorCode`(36개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `global/image` | `ImageReencoder` | 올라온 사진(JPEG·PNG)을 디코드해 JPEG 로 다시 만든다. EXIF 방향을 반영하고 EXIF 는 뺀다(13장) |
 | `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote` 에 붙는다 |
 | `global/validation` | `@PlainMultilineText`, `PlainMultilineTextValidator` | 줄바꿈을 쓸 수 있는 글자 칸 검사: 줄바꿈(`\n`, `\r\n`)만 받고 탭 같은 제어 문자와 방향 문자·보이지 않는 서식 문자는 받지 않는다(이모지 사이의 결합자는 받는다). 보이는 글자가 하나는 있어야 한다. 후기 본문에 붙는다(9장) |
@@ -142,14 +142,14 @@ server/
 | `shopper` | `ShopperOrderServiceImpl`, `ShopperLocationServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명. 배송 중인 쇼퍼가 보낸 마지막 위치를 서버 메모리에 보관 |
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
 | `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
-| `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없다 |
-| `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기 |
+| `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없고 목록에도 나오지 않는다 |
+| `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기(최대 100가지), 주문한 상품 빼기 |
 | `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱 주문서의 "배송지 변경"이 쓴다(수정 API 는 아직 안 씀) |
 | `setting` | `AppSettingMapper`, `SettingKey` | `app_setting` 키-값(수수료율, 배송비, 할증, 카탈로그 버전) |
 
 ### 4.1 패키지 관계도
 
-기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 31개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 2026-12-29 에 회원 탈퇴가 더한 6개(아래 32~37번)는 표에만 있고 그림에는 없다.
+기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 31개는 2026-12-28 에 코드에서 찾았고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 2026-12-29 에 회원 탈퇴가 더한 6개(아래 32~37번)와 2026-12-30 에 더한 3개(38~40번)는 표에만 있고 그림에는 없다.
 
 ![BigCart 서버 패키지 관계도: 기능 패키지 17개와 그 사이에서 주고받는 일 31가지](server-package-deps.svg)
 
@@ -224,15 +224,23 @@ server/
 | 38 | `admin` → `review` | 관리자 웹이 신고된 후기의 목록과 삭제·기각을 맡긴다 | 관리자가 "신고된 후기" 화면을 열 때, 후기를 지우거나 신고를 기각할 때. | 몇 쪽인지. 지우거나 기각할 때는 어느 후기인지, 누가 처리하는지(관리자), 지울 때는 삭제 사유. | 처리되지 않은 신고가 있는 후기 목록(20건씩: 신고 수, 사유별 수, 최근 설명, 글, 작성자 표시 이름, 상품)과 전체 건수. 지우기는 `review` 가 상품의 평점·후기 수를 다시 계산하고 기록(`review_removal`)과 알림까지 끝낸다. 이미 지워진 후기면 "후기를 찾을 수 없어요". |
 | 39 | `review` → `notification` | 관리자가 후기를 지우면 작성자에게 알려 달라고 맡긴다 | 관리자가 신고된 후기를 지웠을 때. 작성자가 탈퇴한 회원이면 맡기지 않는다. | 알릴 회원(작성자), 제목("작성하신 후기가 삭제됐어요"), 본문(상품 이름과 삭제 사유). | 돌려받는 것은 없다. 알림함에 저장되고 커밋 뒤에 푸시가 나간다(알림 종류 `REVIEW_REMOVED`, 주문 번호 없음). |
 
+**2차 검토 수정이 더한 것 (3개, 2026-12-30 추가, 그림에는 없다)** — 셋 다 상대의 서비스 인터페이스에 맡긴다.
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 38 | `order` → `cart` | 주문한 상품을 그 고객의 장바구니에서 빼 달라고 맡긴다 | 고객이 일반 주문을 해서 주문이 저장됐을 때(같은 트랜잭션). 소분 구매 주문과, 같은 `clientOrderKey` 로 다시 온 요청은 맡기지 않는다. | 고객이 누구인지, 주문한 상품 번호들. | 돌려받는 것은 없다(`CartService.removeOrdered`). 장바구니에 없는 상품은 그냥 지나간다. 한 번에 주문할 수 있는 가짓수(100)도 `cart` 가 정한 값(`CartService.MAX_KINDS`)을 쓴다. |
+| 39 | `cart` → `member` | 장바구니에 담는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 담거나 수량을 바꿀 때, 저장하기 직전. | 고객이 누구인지. | 탈퇴했으면 401 로 거절한다(`MemberService.requireNotWithdrawn`). 회원 행을 공유 잠금으로 읽으므로, 탈퇴가 먼저 끝났으면 거절되고 담기가 먼저면 탈퇴가 그 행까지 지운다. |
+| 40 | `wishlist` → `member` | 찜하는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 찜할 때, 저장하기 직전. | 고객이 누구인지. | 39번과 같다. |
+
 **상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
 | 13 | `admin` → `member` | 관리자 로그인에서 회원 정보를 직접 찾아본다 | 관리자가 관리자 웹에 로그인할 때. | 입력한 이메일. | 그 이메일의 회원 정보. `admin` 이 비밀번호가 맞는지와 관리자 역할인지를 직접 확인한다. |
 | 14 | `auth` → `member` | 가입, 로그인, 계정 찾기에서 회원 정보를 직접 읽고 쓴다 | 회원 가입, 이메일·닉네임 중복 확인, 로그인, 로그아웃, 이메일 찾기, 비밀번호 재설정, 회원 탈퇴. | 이메일, 닉네임, 이름과 전화번호, 새 비밀번호 같은 입력값. | 가입 때는 같은 이메일·닉네임이 이미 있는지 확인한 뒤 새 회원을 저장한다. 로그인 때는 이메일로 회원을 찾아 비밀번호를 확인한다. 로그아웃 때는 그 회원의 푸시 주소를 지워 알림이 더 가지 않게 한다. 이메일 찾기는 이름과 전화번호로 회원을 찾고, 비밀번호 재설정은 새 비밀번호를 저장한다. 회원 탈퇴는 회원 행을 잠그고 개인정보를 비운 뒤 프로필 사진 파일을 지워 달라고 맡긴다(`ProfileImageStorage`). 가입 때 이름 형식은 `member` 의 규칙(`MemberName`)으로 검사한다. |
-| 15 | `cart` → `product` | 장바구니에 담기 전에 그 상품이 실제로 있는지 확인한다 | 고객이 상품을 장바구니에 담거나 수량을 바꿀 때. | 상품 번호. | 상품이 있는지. 없는 상품이거나 푸드코트 메뉴면 "상품을 찾을 수 없어요"로 거절한다. |
+| 15 | `cart` → `product` | 장바구니에 담기 전에 그 상품이 실제로 있는지 확인한다 | 고객이 상품을 장바구니에 담거나 수량을 바꿀 때. | 상품 번호. | 상품이 있는지. 없는 상품이거나 푸드코트 메뉴면 "상품을 찾을 수 없어요"로 거절한다. 확인하면서 상품 행을 공유 잠금으로 읽어(`ProductMapper.lockVisibleForShare`) 잠그는 순서를 주문 저장과 같게 한다(12장). |
 | 16 | `catalog` → `product` | AI 장보기가 쓸 전체 상품 목록을 가져온다 | 앱이 AI 장보기용 상품 목록(카탈로그)을 받아 갈 때. | 건네는 것은 없다. 전체 상품을 달라고 한다. | 푸드코트를 뺀 모든 상품의 정보. `catalog` 가 이것을 AI 장보기가 쓰기 좋은 모양으로 바꿔 앱에 내려 준다. |
-| 17 | `wishlist` → `product` | 찜하기 전에 상품이 있는지 확인하고, 찜 목록을 상품 목록과 같은 모양으로 돌려준다 | 고객이 상품을 찜할 때, 내 찜 목록을 볼 때. | 상품 번호. | 찜할 때는 상품이 있는지 확인한다(없거나 푸드코트 메뉴면 거절). 찜 목록은 상품 목록 화면과 똑같은 항목(이름, 가격, 사진 등)으로 돌려준다. |
+| 17 | `wishlist` → `product` | 찜하기 전에 상품이 있는지 확인하고, 찜 목록을 상품 목록과 같은 모양으로 돌려준다 | 고객이 상품을 찜할 때, 내 찜 목록을 볼 때. | 상품 번호. | 찜할 때는 상품이 있는지 확인한다(없거나 푸드코트 메뉴면 거절). 확인하면서 상품 행을 공유 잠금으로 읽는다(15번과 같다). 찜 목록은 상품 목록 화면과 똑같은 항목(이름, 가격, 사진 등)으로 돌려준다. |
 | 18 | `review` → `product` | 후기 목록을 보여 줄 때 상품이 있는지 확인하고, 상품 쪽이 정한 모양으로 돌려준다 | 고객이 상품의 후기 목록을 볼 때. | 상품 번호와 몇 번째 페이지인지. | 상품이 있는지 확인한다(없거나 푸드코트 메뉴면 "상품을 찾을 수 없어요"). 후기 한 건, 페이지 묶음, AI 요약의 응답 모양은 `product` 가 정해 둔 것을 쓴다. |
 | 19 | `catalog` → `setting` | 상품 목록(카탈로그)의 버전 번호를 읽고 올린다 | 앱이 카탈로그를 요청할 때, 그리고 매일 새벽 4시. | 건네는 것은 없다. | 지금 버전 번호. 새벽 4시에는 그동안 수령 완료된 주문이 있었으면 버전을 하나 올린다. |
 | 20 | `order` → `setting` | 금액 계산에 쓰는 요금 설정을 읽는다 | 예상 금액을 낼 때, 주문할 때. | 건네는 것은 없다. | 대행 수수료율, 배송비, 할증 배송비, 할증을 적용하는지. |
@@ -288,7 +296,7 @@ flowchart LR
   - 지우는 일은 `READ_COMMITTED` 트랜잭션 하나다. 회원 행을 `FOR UPDATE` 로 잠근 뒤 위 확인을 다시 하고(잠금을 기다리는 동안 들어온 주문을 본다), 배송지·장바구니·찜·알림을 지우고(각 기능의 `deleteAllOnWithdrawal`), 회원 행의 개인정보를 비운다: 이메일은 `withdrawn-회원번호`(같은 이메일로 다시 가입할 수 있다), 이름은 "탈퇴한 회원", 휴대폰 번호는 빈 값, 비밀번호 해시는 맞을 수 없는 값, 닉네임·프로필 사진(파일은 커밋 뒤 삭제)·FCM 토큰은 NULL, `token_version` + 1, `withdrawn_at` = 지금.
   - 주문·후기·Stamp 이력은 `users` 를 참조하므로 회원 행은 지우지 않는다. 주문 기록(주문에 복사된 주소 포함)과 후기는 남고 이름 자리에 "탈퇴한 회원"이 나간다(`NameMasker.displayName`). `TODO:` 주문 기록의 보관 기간은 정해지지 않았다.
   - 탈퇴한 회원은 로그인·아이디 찾기·비밀번호 재설정에서 없는 계정과 같다(`MemberMapper` 의 조회가 `withdrawn_at IS NULL` 을 건다). "탈퇴한 회원"은 가입·내 정보 수정의 이름으로 쓸 수 없다(`MemberName`).
-  - 로그인 확인을 지난 직후에 탈퇴한 회원의 요청이 주문·소분 방·배송지를 새로 만들지 못하게, 주문 저장(`OrderPlacer`)·방 만들기·주문 수락·배송지 추가는 저장하기 전에 회원 행을 잠그며 탈퇴 여부를 다시 본다(`MemberService.requireNotWithdrawn`, 탈퇴했으면 401).
+  - 로그인 확인을 지난 직후에 탈퇴한 회원의 요청이 주문·소분 방·배송지를 새로 만들지 못하게, 주문 저장(`OrderPlacer`)·방 만들기·주문 수락·배송지 추가·장바구니 담기·찜하기는 저장하기 전에 회원 행을 잠그며 탈퇴 여부를 다시 본다(`MemberService.requireNotWithdrawn`, 탈퇴했으면 401).
 - 로그아웃은 본문의 `fcmToken` 이 `users.fcm_token` 과 같을 때만 그 토큰을 지운다. 같은 계정으로 나중에 로그인한 다른 기기의 푸시는 끊기지 않는다. 본문은 있는데 `fcmToken` 이 없으면(푸시 토큰이 없는 기기) 아무것도 지우지 않고, 본문을 보내지 않는 옛 앱은 전처럼 그냥 지운다.
 - 로그인 응답은 `accessToken`, `role`, `approved`. 승인 전 쇼퍼도 로그인은 되고, 앱이 `approved=false` 를 보고 "인증 대기 중" 화면을 띄운다.
 - 관리자 웹은 JWT 가 아니라 서버 세션을 쓴다(10장).
@@ -309,7 +317,7 @@ flowchart LR
 
 오류 본문은 요청의 `Accept` 헤더와 상관없이 항상 JSON 이다(`Accept: text/html` 로 불러도 401·404·500 이 같은 모양으로 나간다).
 
-오류 코드 전체(33개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
+오류 코드 전체(36개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
 
 ---
 
@@ -333,7 +341,8 @@ stateDiagram-v2
 - 품목 상태: `PENDING → PICKED` 또는 `PENDING → SOLD_OUT`. 한 번 처리한 품목은 되돌릴 수 없고, 대체 상품은 없다.
 - 고객 취소는 `PLACED` 에서만 된다.
 - 배달 가능 거리: 매장에서 배송지까지 직선(하버사인) 거리가 `store.delivery_radius_km`(20km) 이하. 넘으면 견적은 `deliveryAvailable=false` 와 사유를 주고, 주문은 `OUT_OF_DELIVERY_RANGE` 로 거부한다.
-- 한 번에 품목 100줄, 상품 금액 1,000만 원까지 받는다. 넘으면 견적·주문 모두 `INVALID_INPUT`(400)이다.
+- 한 번에 품목 100가지(`CartService.MAX_KINDS`), 상품 금액 1,000만 원(`PriceCalculator.MAX_ITEM_AMOUNT`)까지 받는다. 넘으면 견적·주문 모두 `ORDER_ITEM_LIMIT_EXCEEDED`·`ORDER_AMOUNT_LIMIT_EXCEEDED`(둘 다 400)이고, `message` 에 한도 숫자를 넣어 준다. 앱은 이 두 코드와 `CART_FULL` 일 때만 서버 문구를 그대로 보여 준다(앱에 한도 숫자를 따로 두지 않으려는 것이다). 400 으로 둔 것은 옛 앱이 모르는 코드를 HTTP 상태로 풀이하기 때문이다(400 은 입력 오류로 본다). 금액 상한은 소분 구매의 금액 계산도 같은 `PriceCalculator` 를 쓰므로 같은 코드가 나간다.
+- 일반 주문이 저장되면 같은 트랜잭션에서 주문한 상품을 그 고객의 장바구니에서 뺀다(`OrderServiceImpl.createOrder` 가 `CartService.removeOrdered` 를 부른다). 담긴 수량과 주문 수량이 달라도 뺀다. 주문이 거절되면 장바구니는 그대로다. 소분 구매 주문(`SplitRoomServiceImpl` 이 `OrderPlacer` 를 바로 부른다)과 같은 `clientOrderKey` 로 다시 온 요청은 빼지 않는다.
 - 고객이 본 금액 확인: 주문 요청에 `expectedAmount`(견적의 `totalAmount`)가 있으면 `OrderPlacer.place` 가 계산한 승인 금액과 비교하고, 다르면 저장하지 않고 `ORDER_AMOUNT_CHANGED`(409)다. 견적과 주문 사이에 상품 가격, `app_setting`, 등급이 바뀐 경우다. 없으면 비교하지 않는다(옛 앱). 소분 참여(`POST /api/split-rooms/{roomId}/orders`)도 `expectedAmount` 를 받아 `NewOrderDto` 로 넘기므로 같은 비교를 한다. 소분 수량 수정은 주문에 저장된 비율과 배달비로 다시 계산해서 수량이 같으면 금액 확인과 금액이 같으므로 비교하지 않는다.
 - 같은 주문 다시 보내기: 주문 요청의 `clientOrderKey`(64자 이하)를 `orders.client_order_key` 에 남기고 `(customer_id, client_order_key)` 를 UNIQUE 로 둔다. 같은 고객이 같은 키로 다시 보내면 다른 검사 없이 처음 만든 주문 번호를 돌려주고 알림도 다시 보내지 않는다. 같은 키의 요청 둘이 동시에 와서 나중 것이 UNIQUE 에 걸리면(`DuplicateKeyException`) 잠금 읽기(`FOR SHARE`)로 먼저 저장된 주문을 찾아 돌려준다. 키가 없으면 매번 새 주문이다.
 - 주문 목록(`GET /api/orders`)은 `created_at DESC, id DESC` 로 `size` 건(기본 50, 최대 100)을 준다. `beforeId` 가 있으면 그 주문의 `(created_at, id)` 보다 뒤에 오는 것만 준다. 주문 번호만 비교하지 않는 것은 시드·시연 주문처럼 번호 순서와 주문 시각 순서가 다른 주문이 있어서다. `beforeId` 가 내 주문이 아니면 빈 목록이다.
@@ -532,13 +541,14 @@ sequenceDiagram
 
 | API | 하는 일 | 응답 |
 |---|---|---|
-| `GET /api/wishlist` | 내 찜 상품을 가장 최근에 찜한 순으로 준다. 모양은 상품 목록의 상품 한 개(`ProductListItemDto`)와 같다. 상품 수가 상한이라 페이지는 없다 | 200, 없으면 `[]` |
+| `GET /api/wishlist` | 내 찜 상품을 가장 최근에 찜한 순으로 준다. 모양은 상품 목록의 상품 한 개(`ProductListItemDto`)와 같다. 상품 수가 상한이라 페이지는 없다. 찜한 뒤 푸드코트 메뉴가 된 상품은 빼고 준다(찜 행은 남아 있어 분류가 돌아오면 다시 나온다) | 200, 없으면 `[]` |
 | `PUT /api/wishlist/{productId}` | 찜한다. 이미 찜한 상품이면 아무것도 바꾸지 않는다(찜한 시각도 그대로라 목록 순서가 안 바뀐다) | 204. 없는 상품과 푸드코트 메뉴는 404 `NOT_FOUND` |
 | `DELETE /api/wishlist/{productId}` | 찜을 푼다. 찜하지 않은 상품이나 없는 상품이어도 같다 | 204 |
 
 - 세 API 모두 고객만 부를 수 있다. 쇼퍼와 관리자는 403 `FORBIDDEN`, 토큰이 없으면 401 `UNAUTHORIZED` 다.
 - PUT 과 DELETE 는 몇 번 불러도 같은 상태가 된다. 하트를 빠르게 두 번 누르거나 네트워크 재시도가 겹쳐도 상태가 뒤집히지 않도록 토글 API 는 두지 않았다. PUT 은 이미 찜했는지 먼저 조회하지 않고 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 한 문장으로 처리해서, 같은 요청이 동시에 와도 중복 행이 생기지 않는다.
-- 없는 상품과 푸드코트 메뉴를 막는 기준은 상품 상세와 같다(`ProductServiceImpl.EXCLUDED_CATEGORIES`). DB 는 푸드코트를 모르므로 서버가 막는다.
+- 없는 상품과 푸드코트 메뉴를 막는 기준은 상품 상세와 같다(`ProductServiceImpl.EXCLUDED_CATEGORIES`). DB 는 푸드코트를 모르므로 서버가 막는다. 목록 조회도 같은 기준으로 거른다.
+- PUT 은 상품 행(공유 잠금) → 회원 행(`MemberService.requireNotWithdrawn`) → 찜 행 순서로 읽고 쓴다. 이유와 순서는 장바구니와 같다(12장).
 - 상품 목록·상세 응답에는 찜 여부(`wished`)를 넣지 않았다. 두 API 는 로그인 없이 열려 있어서, 넣으려면 선택적 인증을 새로 만들어야 한다. 앱은 `GET /api/wishlist` 로 받은 상품 id 로 하트를 칠한다.
 - A01 카탈로그와 관계가 없다. 찜은 `catalog_version` 을 올리지 않는다.
 - 운영 DB 에는 `db-migration/2026-12-21_wishlist.sql` 을 먼저 실행한다(14장).
@@ -549,19 +559,21 @@ sequenceDiagram
 
 고객별 장바구니다. 테이블은 `cart_item` 하나이고 기본키는 `(user_id, product_id)`, 시드 행은 없다. 상품 이름과 가격은 저장하지 않고 조회할 때 `product` 에서 읽으므로 항상 지금 가격이 나온다. 상품은 두 매장 공통이라 매장도 저장하지 않는다. 담은 시각 `created_at` 은 밀리초까지 저장하고, 같은 밀리초면 `product_id` 가 작은 상품이 먼저다.
 
-앱은 이 장바구니의 회원별 사본을 폰(Room)에 두고 화면에 보여 준다. 바꾼 상품은 폰에 먼저 저장한 뒤 PUT 이나 DELETE 로 하나씩 보내고, 다 보내면 GET 으로 받은 목록으로 사본을 맞춘다. 못 보낸 변경은 폰에 남겨 두었다가 다음에 다시 보낸다. 앱은 PUT 이 400 이나 404 면 그 변경을 버리고 서버 목록을 따른다.
+앱은 이 장바구니의 회원별 사본을 폰(Room)에 두고 화면에 보여 준다. 바꾼 상품은 폰에 먼저 저장한 뒤 PUT 이나 DELETE 로 하나씩 보내고, 다 보내면 GET 으로 받은 목록으로 사본을 맞춘다. 못 보낸 변경은 폰에 남겨 두었다가 다음에 다시 보낸다. 앱은 PUT 이 400 이나 404 면 그 변경을 버리고 서버 목록을 따른다(`CART_FULL` 도 400 이라 옛 앱도 같다). 보낼 때는 뺀 것부터 보낸다.
 
 | API | 하는 일 | 응답 |
 |---|---|---|
 | `GET /api/cart` | 내가 담은 상품을 먼저 담은 순으로 준다. 상품 목록의 상품 한 개(`ProductListItemDto`)와 같은 필드에 `quantity` 를 더한 모양(`CartItemDto`)이다. 페이지는 없다 | 200, 없으면 `[]` |
-| `PUT /api/cart/{productId}` | 본문 `{"quantity": n}` 의 값으로 수량을 정한다. 더하는 것이 아니다. 담지 않은 상품이면 담고, 이미 담은 상품이면 수량만 바꾼다(담은 시각은 그대로라 목록 순서가 안 바뀐다) | 204. 수량이 없거나 1~999 밖이면 400 `INVALID_INPUT`, 없는 상품과 푸드코트 메뉴는 404 `NOT_FOUND` |
+| `PUT /api/cart/{productId}` | 본문 `{"quantity": n}` 의 값으로 수량을 정한다. 더하는 것이 아니다. 담지 않은 상품이면 담고, 이미 담은 상품이면 수량만 바꾼다(담은 시각은 그대로라 목록 순서가 안 바뀐다) | 204. 수량이 없거나 1~999 밖이면 400 `INVALID_INPUT`, 없는 상품과 푸드코트 메뉴는 404 `NOT_FOUND`, 이미 100가지가 담겨 있는데 새 상품이면 400 `CART_FULL` |
 | `DELETE /api/cart/{productId}` | 뺀다. 담지 않은 상품이나 없는 상품이어도 같다 | 204 |
 
 - 세 API 모두 고객만 부를 수 있다. 쇼퍼와 관리자는 403 `FORBIDDEN`, 토큰이 없으면 401 `UNAUTHORIZED` 다. 누구의 장바구니인지는 토큰으로만 정하고, 회원 id 를 요청으로 받지 않는다.
 - PUT 이 최종 수량을 받으므로 같은 요청을 다시 보내도 수량이 늘지 않는다. `INSERT … ON DUPLICATE KEY UPDATE` 한 문장이라 같은 요청이 동시에 와도 중복 행이 생기지 않는다.
 - 수량 범위는 주문 품목(`OrderItemRequestDto`)과 같다. 없는 상품과 푸드코트 메뉴를 막는 기준은 찜 목록과 같다(11장).
 - 합계는 주지 않는다. 금액은 `POST /api/orders/quote` 가 맡는다(6장).
-- 주문을 만들어도 서버는 장바구니를 비우지 않는다. 주문은 요청에 담긴 품목만 본다.
+- 상품은 100가지(`CartService.MAX_KINDS`)까지 담긴다. 가득 차면 새 상품만 `CART_FULL` 로 거절하고, 담긴 상품의 수량 바꾸기와 빼기는 된다. 이 값은 한 번에 주문할 수 있는 가짓수와 같다(6장). 상한이 생기기 전에 100가지 넘게 담은 장바구니는 그대로 읽히고 줄일 수 있다. 가짓수는 행을 잠그지 않고 세므로, 같은 고객의 새 상품 요청 여럿이 동시에 오면 100 을 조금 넘을 수 있다(견적과 주문이 다시 막는다). 금액은 가격이 바뀔 수 있어 여기서 막지 않는다.
+- PUT 은 상품 행(공유 잠금, `ProductMapper.lockVisibleForShare`) → 회원 행(`MemberService.requireNotWithdrawn`, 탈퇴했으면 401) → 장바구니 행 순서로 읽고 쓴다. 주문 저장(`OrderPlacer`: 상품 → 회원)과 같은 순서이고, 배달 완료(주문 → 상품 주문 수 → 회원 Stamp)와도 상품 → 회원 방향이 같다. 전에는 FK 검사가 회원 행을 먼저, 상품 행을 나중에 잠가서 배달 완료와 서로 기다리다 한쪽이 교착으로 실패할 수 있었다.
+- 일반 주문이 저장되면 주문한 상품이 장바구니에서 빠진다(`removeOrdered`, 6장). 앱은 주문이 성공하면 기기 사본에서 그 상품을 바로 지우고, 서버에는 지우라고 보내지 않는다.
 - 운영 DB 에는 `db-migration/2026-12-22_cart_item.sql` 을 먼저 실행한다(14장).
 
 ---
@@ -660,6 +672,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `RequestBodyLimitIntegrationTest`, `AddressInputIntegrationTest`, `AdminAccountIsolationIntegrationTest` | 실제 Tomcat 으로 본문 상한·로그인 확인 뒤에 읽는 multipart·응답 헤더, 배송지·주문·소분 참여의 글자 검사와 받는 사람 칸이 빠진 것, 관리자 세션을 요청마다 다시 확인하는 것과 앱 인증이 관리자 계정을 없는 계정처럼 답하는 것 |
 | 통합 | `DoorPhotoIntegrationTest`, `DoorPhotoBeforeTransactionIntegrationTest`, `ProfileImageReencodeIntegrationTest`, `MembershipSubmitLimitIntegrationTest`, `MembershipSubmitLockIntegrationTest` | 문 앞 사진·프로필 사진·회원권 사진을 JPEG 로 다시 만들어 저장하는 것, 사진이 아닌 파일 거절, 사진을 여는 동안 DB 연결과 행 잠금을 쥐지 않는 것, 회원권 심사 대기 상한과 관리자 대기 목록 나누기, 롤백 뒤 파일이 남지 않는 것과 남은 사진 정리 |
 | 통합 | `MembershipRenewalRevokeIntegrationTest`, `WithdrawalApiIntegrationTest`, `WithdrawalMembershipIntegrationTest`, `MemberUpdateApiIntegrationTest`, `FindEmailLimitIntegrationTest`, `MemberFcmTokenLockIntegrationTest` | 회원권 갱신(만료일 이어 가기)과 승인 취소(대비 기간, 효력, 되돌리기), 회원 탈퇴(지워지는 것과 남는 것, 막히는 경우, 탈퇴와 겹친 주문), 탈퇴하는 쇼퍼의 심사 대기 건 닫기와 승인 목록에서 빠지는 것, 이름·휴대폰 번호 수정, 아이디 찾기 횟수 제한, FCM 토큰 등록이 다른 회원의 행을 잠그지 않는 것 |
+| 통합 | `CartLimitIntegrationTest`, `CartWishlistLockOrderIntegrationTest`, `CartWishlistWithdrawalIntegrationTest`, `OrderClearsCartIntegrationTest`, `WishlistVisibilityIntegrationTest` | 장바구니 100가지 상한과 견적·주문의 가짓수·금액 상한 코드, 배달 완료와 겹친 장바구니 담기·찜하기가 교착 없이 끝나는 것, 탈퇴와 겹친 담기·찜하기가 행을 남기지 않는 것, 주문한 상품만 장바구니에서 빠지는 것(거절된 주문·다시 보낸 주문·소분 주문은 그대로), 푸드코트로 바뀐 상품이 찜 목록에서 빠지는 것 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다. PC 의 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트에서 뺀다.

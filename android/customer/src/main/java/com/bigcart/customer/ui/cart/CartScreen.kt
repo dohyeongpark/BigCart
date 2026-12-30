@@ -373,7 +373,10 @@ private fun CartBottomBar(s: CartUiState, expanded: Boolean, onToggleExpand: () 
             }
             val amount = when {
                 !hasSelection -> 0.toWon()
-                else -> s.summary.amount?.toWon() ?: "계산 중…"
+                s.summary.amount != null -> s.summary.amount.toWon()
+                // 견적을 받지 못했다. 이유는 아래 줄에 보여 준다.
+                s.summary.error != null -> "—"
+                else -> "계산 중…"
             }
             Text(amount, style = BcType.title20, color = if (hasSelection) BcColor.Text else BcColor.Sub)
             if (hasSelection) {
@@ -384,10 +387,12 @@ private fun CartBottomBar(s: CartUiState, expanded: Boolean, onToggleExpand: () 
                 )
             }
         }
+        if (hasSelection) s.summary.error?.let { Text(it, style = BcType.caption12, color = BcColor.ErrorText) }
         Spacer(Modifier.height(BcSpace.md.dp))
         BcButton(
             if (hasSelection) "${s.selectedCount}개 상품 주문하기" else "상품을 선택해 주세요",
-            onCheckout, Modifier.fillMaxWidth(), enabled = hasSelection,
+            // 한도를 넘은 동안에는 주문서로 넘기지 않는다(주문서의 견적도 같은 이유로 거절된다).
+            onCheckout, Modifier.fillMaxWidth(), enabled = hasSelection && !s.summary.orderBlocked,
         )
     }
 }
@@ -400,9 +405,12 @@ private val previewItems = listOf(
 )
 
 @Composable
-private fun CartPreview(selected: Set<Long>, amount: Int?, expanded: Boolean = false, items: List<CartItemEntity> = previewItems) = BigCartTheme {
+private fun CartPreview(
+    selected: Set<Long>, amount: Int?, expanded: Boolean = false, items: List<CartItemEntity> = previewItems,
+    error: String? = null, orderBlocked: Boolean = false,
+) = BigCartTheme {
     CartContent(
-        CartUiState("코스트코 대구점", items, selected, CartSummary(selected.size, amount)),
+        CartUiState("코스트코 대구점", items, selected, CartSummary(selected.size, amount, error = error, orderBlocked = orderBlocked)),
         {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, initiallyExpanded = expanded,
     )
 }
@@ -426,3 +434,15 @@ private fun CartExpandedPreview() = CartPreview(setOf(1L, 2L, 3L, 4L), 34_440, e
 @Preview(showBackground = true, heightDp = 800)
 @Composable
 private fun CartEmptyPreview() = CartPreview(emptySet(), null, items = emptyList())
+
+/** 한도를 넘어 견적이 거절됐다: 금액 대신 이유를 보여 주고 주문 버튼을 막는다. 문구는 서버가 준 것이다. */
+@Preview(showBackground = true, heightDp = 800)
+@Composable
+private fun CartOverLimitPreview() = CartPreview(
+    setOf(1L, 2L, 3L, 4L), null, error = "한 번에 주문할 수 있는 상품 금액은 1,000만 원까지예요.", orderBlocked = true,
+)
+
+/** 연결이 끊겨 견적을 받지 못했다: 이유를 보여 주고 주문 버튼은 그대로 둔다(주문서에서 다시 받는다). */
+@Preview(showBackground = true, heightDp = 800)
+@Composable
+private fun CartQuoteFailedPreview() = CartPreview(setOf(2L), null, error = "네트워크 연결을 확인해 주세요.")

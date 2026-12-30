@@ -70,9 +70,17 @@ interface CartDao {
     @Query("SELECT * FROM cart_item WHERE memberId = :memberId AND productId = :productId AND quantity > 0")
     suspend fun find(memberId: Long, productId: Long): CartItemEntity?
 
+    /** 담은 상품 가짓수. 지웠지만 아직 보내지 못한 행(수량 0)은 세지 않는다. */
+    @Query("SELECT COUNT(*) FROM cart_item WHERE memberId = :memberId AND quantity > 0")
+    suspend fun countKinds(memberId: Long): Int
+
     /** 서버에 보낼 행. 지운 상품(수량 0)도 나온다. */
     @Query("SELECT * FROM cart_item WHERE memberId = :memberId AND dirty = 1")
     suspend fun getDirty(memberId: Long): List<CartItemEntity>
+
+    /** 이 상품의 아직 보내지 못한 행. 없거나 이미 보냈으면 null. */
+    @Query("SELECT * FROM cart_item WHERE memberId = :memberId AND productId = :productId AND dirty = 1")
+    suspend fun findDirty(memberId: Long, productId: Long): CartItemEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CartItemEntity)
@@ -93,6 +101,10 @@ interface CartDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissing(items: List<CartItemEntity>)
+
+    /** 주문한 상품을 사본에서 뺀다. 아직 보내지 못한 변경이 있어도 함께 버린다(서버가 주문하면서 장바구니에서 뺐다). */
+    @Query("DELETE FROM cart_item WHERE memberId = :memberId AND productId IN (:productIds)")
+    suspend fun deleteProducts(memberId: Long, productIds: List<Long>)
 
     /** 회원 탈퇴: 그 회원의 사본을 아직 보내지 못한 것까지 모두 지운다. */
     @Query("DELETE FROM cart_item WHERE memberId = :memberId")
@@ -125,11 +137,14 @@ object CustomerDatabaseModule {
     fun provideCartDao(db: CustomerDatabase): CartDao = db.cartDao()
 }
 
+/** 장바구니가 가득 차 새 상품을 담지 못했을 때 화면에 보여 주는 안내. */
+val CART_FULL_MESSAGE = "장바구니에는 상품을 ${CartRule.MAX_KINDS}가지까지 담을 수 있어요."
+
 /**
  * 지금 로그인한 회원의 장바구니. 화면은 로컬만 읽고 쓰고, 서버와 맞추는 일은 [scope] 에서 뒤따라 한다.
  * 그래서 화면은 네트워크를 기다리지 않고, 화면을 나가도 동기화는 이어진다.
  *
- * 동기화는 회원이 정해질 때, 로컬이 바뀔 때, 장바구니 화면을 열 때([requestSync]) 한다.
+ * 동기화는 회원이 정해질 때, 로컬이 바뀔 때, 장바구니 화면을 열 때([requestSync]), 주문을 보낸 뒤([placeOrder]) 한다.
  * 연결이 끊겨 못 보낸 것은 dirty 로 남아 다음 동기화 때 나간다. 스스로 다시 시도하지는 않는다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -158,6 +173,12 @@ class CartRepository internal constructor(
 
     /** 로컬을 읽고 고쳐 쓰는 일이 겹쳐 수량을 잃지 않게 한 번에 하나만 한다. 서버 목록을 덮는 일도 같은 줄에 세운다. */
     private val localWrite = Mutex()
+
+    /**
+     * 서버로 가는 장바구니 요청(못 보낸 변경 하나, 목록 받기)과 주문([placeOrder])을 한 번에 하나만 보낸다.
+     * 주문이 서버에 닿은 뒤에 옛 변경이 도착하면 서버가 주문하면서 뺀 상품이 장바구니에 다시 들어간다.
+     */
+    private val serverCalls = Mutex()
 
     /** 밀린 요청은 하나로 합친다. 받는 쪽이 하나라 동기화는 한 번에 하나만 돈다. */
     private val syncRequests = Channel<Unit>(Channel.CONFLATED)
@@ -196,17 +217,51 @@ class CartRepository internal constructor(
         return if (ids.isEmpty()) all else all.filter { it.productId in ids }
     }
 
-    /** 주문이 끝난 상품([getForOrder] 로 받아 주문한 것)만 장바구니에서 지운다. 주문하는 사이에 들어온 상품은 남는다. */
-    suspend fun removeOrdered(ordered: List<CartItemEntity>) = write { ordered.forEach { changeQuantity(it.memberId, it.productId) { 0 } } }
+    /**
+     * [ordered]([getForOrder] 로 받은 상품)의 주문을 [send] 로 보내고, 성공하면 그 상품을 기기 사본에서 바로 뺀다.
+     * 서버가 주문을 저장하면서 서버 장바구니에서도 빼므로 지우라고 따로 보내지 않는다. 그 상품의 아직 보내지 못한 변경도 버린다.
+     * 주문하는 사이에 들어온 다른 상품은 남는다. 주문이 실패하면 장바구니는 그대로다.
+     * 보내는 동안 장바구니 동기화는 서버에 닿지 않고 기다린다([serverCalls]).
+     */
+    suspend fun <T> placeOrder(ordered: List<CartItemEntity>, send: suspend () -> Result<T>): Result<T> {
+        val result = serverCalls.withLock {
+            val sent = send()
+            // 주문이 저장됐으면 화면을 나가 취소돼도 사본은 끝까지 맞춘다.
+            if (sent.isSuccess) withContext(NonCancellable) { localWrite.withLock { forgetOrdered(ordered) } }
+            sent
+        }
+        // 서버 목록을 받아 맞춘다(다른 기기에서 바꾼 것, 서버가 뺀 것).
+        requestSync()
+        return result
+    }
+
+    private suspend fun forgetOrdered(ordered: List<CartItemEntity>) {
+        ordered.groupBy({ it.memberId }, { it.productId }).forEach { (member, ids) ->
+            dao.deleteProducts(member, ids)
+            checked.update { it + (member to it[member].orEmpty() - ids.toSet()) }
+        }
+    }
 
     /** 체크한 상품을 지운다("선택 삭제"). */
     suspend fun removeSelected() = write { member ->
         checked.value[member].orEmpty().forEach { id -> changeQuantity(member, id) { 0 } }
     }
 
-    suspend fun add(productId: Long, name: String, price: Int, quantity: Int = 1, imageUrl: String? = null) = write { member ->
-        val existing = dao.find(member, productId)
-        save(CartItemEntity(productId, member, name, price, (existing?.quantity ?: 0) + quantity, imageUrl ?: existing?.imageUrl))
+    /**
+     * 담는다. 이미 담긴 상품이면 수량을 더한다.
+     * @return 담지 못했으면 false: 이미 [CartRule.MAX_KINDS] 가지가 담겨 있는데 새 상품이다([CART_FULL_MESSAGE] 로 알린다).
+     */
+    suspend fun add(productId: Long, name: String, price: Int, quantity: Int = 1, imageUrl: String? = null): Boolean {
+        var added = true
+        write { member ->
+            val existing = dao.find(member, productId)
+            if (existing == null && dao.countKinds(member) >= CartRule.MAX_KINDS) {
+                added = false
+                return@write
+            }
+            save(CartItemEntity(productId, member, name, price, (existing?.quantity ?: 0) + quantity, imageUrl ?: existing?.imageUrl))
+        }
+        return added
     }
 
     /** 0 이하면 지운다. 담지 않은 상품이면 아무 일도 하지 않는다. */
@@ -251,23 +306,34 @@ class CartRepository internal constructor(
      * 쇼퍼로 로그인했을 때는 서버가 FORBIDDEN 을 줘서 여기서 끝난다.
      */
     private suspend fun sync(member: Long) {
-        for (item in dao.getDirty(member)) {
-            val sent = if (item.quantity == 0) server.remove(member, item.productId) else server.setQuantity(member, item.productId, item.quantity)
+        // 지운 것부터 보낸다. 가득 찬 장바구니에서 하나를 빼고 새 상품을 담았을 때 서버가 새 상품을 CART_FULL 로 거절하지 않게 한다.
+        for (item in dao.getDirty(member).sortedBy { it.quantity != 0 }) {
+            val sent = serverCalls.withLock {
+                // 차례를 기다리는 사이 주문이 끝나 이 상품이 빠졌거나 수량이 또 바뀌었으면 옛 값을 보내지 않는다.
+                // 바뀐 값은 그 변경이 부른 다음 동기화가 보낸다.
+                if (dao.findDirty(member, item.productId)?.quantity != item.quantity) return@withLock null
+                if (item.quantity == 0) server.remove(member, item.productId) else server.setQuantity(member, item.productId, item.quantity)
+            } ?: continue
             val refused = (sent.exceptionOrNull() as? ApiException)?.code in REFUSED
             if (sent.isFailure && !refused) return
             // 서버가 받지 않는 상품도 더 보내지 않는다. 바로 아래에서 받은 목록에 없으니 장바구니에서 빠진다.
             dao.markClean(member, item.productId, item.quantity)
         }
-        val items = server.getCart(member).getOrElse { return }
-        localWrite.withLock {
-            // 목록을 받는 사이에 로그아웃·탈퇴했으면 덮지 않는다(탈퇴하며 지운 사본이 다시 생기지 않게).
-            if (memberId.value != member) return
-            dao.replaceClean(member, items.map { CartItemEntity(it.id, member, it.name, it.price, it.quantity, it.imageUrl) })
+        serverCalls.withLock {
+            val items = server.getCart(member).getOrElse { return }
+            localWrite.withLock {
+                // 목록을 받는 사이에 로그아웃·탈퇴했으면 덮지 않는다(탈퇴하며 지운 사본이 다시 생기지 않게).
+                if (memberId.value != member) return
+                dao.replaceClean(member, items.map { CartItemEntity(it.id, member, it.name, it.price, it.quantity, it.imageUrl) })
+            }
         }
     }
 
     private companion object {
-        /** 다시 보내도 결과가 같은 거절. 나머지 실패(연결·서버 오류)는 다시 보낼 수 있다. */
-        val REFUSED = setOf(ApiErrorCode.NOT_FOUND, ApiErrorCode.INVALID_INPUT)
+        /**
+         * 다시 보내도 결과가 같은 거절. 나머지 실패(연결·서버 오류)는 다시 보낼 수 있다.
+         * CART_FULL 은 다른 기기에서 먼저 가득 채운 경우다(이 기기는 [add] 가 미리 막는다).
+         */
+        val REFUSED = setOf(ApiErrorCode.NOT_FOUND, ApiErrorCode.INVALID_INPUT, ApiErrorCode.CART_FULL)
     }
 }

@@ -45,6 +45,12 @@ public enum ErrorCode {
     //  그전까지 앱은 409 를 UNKNOWN("잠시 후 다시 시도해 주세요.")으로 보여 준다.
     DELIVERY_SLOT_CLOSED(HttpStatus.CONFLICT, "고른 배송 시간을 더는 쓸 수 없어요. 다른 시간을 골라 주세요."),
     ORDER_AMOUNT_CHANGED(HttpStatus.CONFLICT, "상품 가격이나 배송비가 바뀌었어요. 금액을 다시 확인해 주세요."),
+    // 한 번에 주문할 수 있는 한도를 넘은 견적·주문, 가득 찬 장바구니. 던지는 쪽이 한도 숫자를 넣은 문구를 함께 준다
+    // (CartService.MAX_KINDS, PriceCalculator.MAX_ITEM_AMOUNT). 400 인 이유: 이 코드를 모르는 옛 앱은 400 을
+    // INVALID_INPUT 으로 보고 장바구니의 그 변경을 버린다. 다른 상태 코드면 옛 앱의 장바구니 동기화가 거기서 멈춘다.
+    ORDER_ITEM_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "한 번에 주문할 수 있는 상품 가짓수를 넘었어요."),
+    ORDER_AMOUNT_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "한 번에 주문할 수 있는 상품 금액을 넘었어요."),
+    CART_FULL(HttpStatus.BAD_REQUEST, "장바구니에 더 담을 수 없어요."),
 
     // 소분 구매
     SPLIT_ROOM_CLOSED(HttpStatus.CONFLICT, "모집이 끝난 방이에요."),

@@ -1,6 +1,10 @@
 package com.bigcart.customer
 
 import com.bigcart.core.network.ApiErrorCode
+import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.CartRule
+import com.bigcart.customer.data.cart.CartDao
+import com.bigcart.customer.data.cart.CartItemEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +16,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -268,16 +273,120 @@ class CartSyncTest {
 
     // ---------- 주문 ----------
 
-    @Test fun `주문하는 사이 들어온 상품은 남고 주문한 상품만 서버에서도 빠진다`() = runTest {
+    /** 주문을 보낸다. 서버는 주문을 저장하면서 주문한 상품을 장바구니에서 뺀다. */
+    private suspend fun CartDevice.order(ordered: List<CartItemEntity>, to: CartServer = server) =
+        cart.placeOrder(ordered) { to.order(ordered.first().memberId, ordered.map { it.productId }) }
+
+    @Test fun `주문하는 사이 들어온 상품은 남고 주문한 상품은 지우라고 보내지 않아도 기기와 서버에서 빠진다`() = runTest {
         server.carts[A] = mapOf(1L to 1, 2L to 1)
         val phone = device(A); advanceUntilIdle()
         val ordered = phone.cart.getForOrder()
         server.carts[A] = server.carts.getValue(A) + (3L to 1)
         phone.cart.requestSync(); advanceUntilIdle()
+        server.requests.clear()
 
-        phone.cart.removeOrdered(ordered); advanceUntilIdle()
+        assertTrue(phone.order(ordered).isSuccess)
+        // 서버 목록을 받기 전에 기기 사본에서 바로 빠진다
+        assertEquals(mapOf(3L to 1), phone.cart.quantities())
+        advanceUntilIdle()
         assertEquals(mapOf(3L to 1), phone.cart.quantities())
         assertEquals(mapOf(3L to 1), server.carts[A])
+        assertEquals(listOf("ORDER $A/1,2", "GET $A"), server.requests)
+    }
+
+    @Test fun `주문한 상품의 못 보낸 변경은 주문 뒤에 서버로 가지 않고 다른 상품의 변경은 간다`() = runTest {
+        server.carts[A] = mapOf(1L to 1, 2L to 1)
+        val phone = device(A); advanceUntilIdle()
+        server.down = ApiErrorCode.NETWORK
+        phone.cart.setQuantity(1, 5); phone.add(3); advanceUntilIdle()
+        server.down = null
+        val ordered = phone.cart.getForOrder().filter { it.productId == 1L }
+        server.requests.clear()
+
+        assertTrue(phone.order(ordered).isSuccess); advanceUntilIdle()
+        assertEquals(mapOf(2L to 1, 3L to 1), phone.cart.quantities())
+        assertEquals(mapOf(2L to 1, 3L to 1), server.carts[A])
+        assertEquals(listOf("ORDER $A/1", "PUT $A/3=1", "GET $A"), server.requests)
+    }
+
+    @Test fun `주문이 실패하면 장바구니는 기기와 서버 모두 그대로다`() = runTest {
+        server.carts[A] = mapOf(1L to 1, 2L to 1)
+        val phone = device(A); advanceUntilIdle()
+        phone.cart.setSelected(setOf(1L))
+        val ordered = phone.cart.getForOrder()
+
+        val failed = phone.cart.placeOrder(ordered) { Result.failure<Long>(ApiException(ApiErrorCode.ORDER_AMOUNT_CHANGED)) }
+        advanceUntilIdle()
+        assertTrue(failed.isFailure)
+        assertEquals(mapOf(1L to 1, 2L to 1), phone.cart.quantities())
+        assertEquals(mapOf(1L to 1, 2L to 1), server.carts[A])
+        assertEquals(setOf(1L), phone.cart.selected.first())
+    }
+
+    /** 주문 뒤에 도착한 옛 수량이 서버 장바구니에 주문한 상품을 다시 넣으면 안 된다. */
+    @Test fun `수량을 고쳐 보내는 도중 어느 순간에 주문해도 주문한 상품이 장바구니에 되살아나지 않는다`() {
+        for (orderAt in 0L..40L) runTest {
+            val at = "$orderAt ms 에 주문"
+            val server = CartServer().apply { latencyMs = 5; carts[A] = mapOf(1L to 1, 2L to 2) }
+            val phone = device(A, to = server); advanceUntilIdle()
+            val ordered = phone.cart.getForOrder().filter { it.productId == 1L }
+            phone.cart.setQuantity(1, 7); phone.cart.setQuantity(2, 3)
+            advanceTimeBy(orderAt)
+
+            val order = launch { assertTrue(at, phone.order(ordered, server).isSuccess) }
+            advanceUntilIdle(); order.join()
+            assertEquals(at, mapOf(2L to 3), phone.cart.quantities())
+            assertEquals(at, mapOf(2L to 3), server.carts[A])
+        }
+    }
+
+    // ---------- 가짓수 상한 ----------
+
+    @Test fun `가득 찬 장바구니에는 새 상품이 담기지 않고 담긴 상품의 수량은 늘어난다`() = runTest {
+        server.carts[A] = (1L..CartRule.MAX_KINDS).associateWith { 1 }
+        val phone = device(A); advanceUntilIdle()
+        server.requests.clear()
+
+        assertFalse(phone.add(999))
+        assertTrue(phone.add(1))
+        advanceUntilIdle()
+        assertEquals(CartRule.MAX_KINDS, phone.cart.quantities().size)
+        assertEquals(2, phone.cart.quantities()[1L])
+        // 담기지 않은 상품은 서버로도 가지 않는다
+        assertEquals(listOf("PUT $A/1=2"), server.requests.filter { it.startsWith("PUT") })
+    }
+
+    @Test fun `가득 찬 장바구니에서 하나를 빼고 새 상품을 담으면 어느 쪽이 먼저 저장됐든 서버에도 담긴다`() {
+        for (reversed in listOf(false, true)) runTest {
+            val server = CartServer().apply { carts[A] = (1L..CartRule.MAX_KINDS).associateWith { 1 } }
+            val memory = MemoryCartDao()
+            // Room 은 보낼 행의 순서를 정해 주지 않는다. 새 상품이 먼저 나와도 빼기부터 보내야 서버가 받는다.
+            val dao = if (!reversed) memory else object : CartDao by memory {
+                override suspend fun getDirty(memberId: Long) = memory.getDirty(memberId).reversed()
+            }
+            val phone = CartDevice(server, CoroutineScope(StandardTestDispatcher(testScheduler)), A, dao); advanceUntilIdle()
+            server.down = ApiErrorCode.NETWORK
+            phone.cart.remove(2); assertTrue(phone.add(999)); advanceUntilIdle()
+            server.down = null
+            phone.cart.requestSync(); advanceUntilIdle()
+
+            val expected = (1L..CartRule.MAX_KINDS).associateWith { 1 } - 2L + (999L to 1)
+            assertEquals("순서 뒤집음=$reversed", expected, server.carts[A])
+            assertEquals("순서 뒤집음=$reversed", expected, phone.cart.quantities())
+        }
+    }
+
+    @Test fun `다른 기기가 먼저 가득 채워 서버가 거절한 상품은 장바구니에서 빠지고 다시 보내지 않는다`() = runTest {
+        server.carts[A] = (1L until CartRule.MAX_KINDS).associateWith { 1 }
+        val phone = device(A); advanceUntilIdle()
+        server.carts[A] = server.carts.getValue(A) + (500L to 1)
+
+        assertTrue(phone.add(999)); advanceUntilIdle()
+        assertEquals(server.carts[A], phone.cart.quantities())
+        assertTrue(999L !in server.carts.getValue(A))
+        server.requests.clear()
+        phone.cart.requestSync(); advanceUntilIdle()
+        assertEquals(listOf("GET $A"), server.requests)
     }
 
     @Test fun `체크한 상품이 다른 기기에서 빠지면 고르지 않은 상품으로 대신 채우지 않는다`() = runTest {

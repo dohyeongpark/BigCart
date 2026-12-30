@@ -43,6 +43,11 @@ enum class ApiErrorCode(val message: String) {
     INVALID_STATUS("지금 상태에서는 할 수 없어요. 화면을 새로 고쳐 주세요."),
     DELIVERY_SLOT_CLOSED("고른 배송 시간을 더는 쓸 수 없어요. 다른 시간을 골라 주세요."),
     ORDER_AMOUNT_CHANGED("상품 가격이나 배송비가 바뀌었어요. 금액을 다시 확인해 주세요."),
+    // 한 번에 주문할 수 있는 한도(가짓수·상품 금액)를 넘은 견적·주문과 가득 찬 장바구니(모두 400).
+    // 한도가 얼마인지는 서버 문구에 들어 있어 화면에는 그 문구를 보여 준다([ApiException.displayMessage]).
+    ORDER_ITEM_LIMIT_EXCEEDED("한 번에 주문할 수 있는 상품 가짓수를 넘었어요."),
+    ORDER_AMOUNT_LIMIT_EXCEEDED("한 번에 주문할 수 있는 상품 금액을 넘었어요."),
+    CART_FULL("장바구니에 더 담을 수 없어요."),
     // 소분 구매
     SPLIT_ROOM_CLOSED("모집이 끝난 방이에요."),
     SPLIT_QUANTITY_EXCEEDED("남은 수량보다 많이 골랐어요. 수량을 다시 골라 주세요."),
@@ -65,6 +70,9 @@ enum class ApiErrorCode(val message: String) {
     // 앱 전용(서버 응답이 없거나 알 수 없는 경우)
     NETWORK("네트워크 연결을 확인해 주세요."),
     UNKNOWN("잠시 후 다시 시도해 주세요.");
+
+    /** 한 번에 주문할 수 있는 한도를 넘었다. 상품을 줄이기 전에는 같은 주문을 다시 보내도 거절된다. */
+    val isOrderLimit: Boolean get() = this == ORDER_ITEM_LIMIT_EXCEEDED || this == ORDER_AMOUNT_LIMIT_EXCEEDED
 
     companion object {
         /** 서버 code 문자열 → enum. 모르는 코드면 null. */
@@ -94,7 +102,14 @@ class ApiException(
     cause: Throwable? = null,
     val serverMessage: String? = null,
     val httpStatus: Int? = null,
-) : Exception(code.message, cause)
+) : Exception(code.message, cause) {
+    /**
+     * 화면에 보여 줄 문구. 한도 오류(주문 한도, 가득 찬 장바구니)는 한도 숫자가 든 서버 문구를 쓴다.
+     * 한도는 서버가 정하므로 앱 문구에는 숫자를 두지 않는다. 나머지 코드는 앱 문구([message])다.
+     */
+    val displayMessage: String
+        get() = serverMessage?.takeIf { (code.isOrderLimit || code == ApiErrorCode.CART_FULL) && it.isNotBlank() } ?: code.message
+}
 
 private val errorJson = Json { ignoreUnknownKeys = true }
 

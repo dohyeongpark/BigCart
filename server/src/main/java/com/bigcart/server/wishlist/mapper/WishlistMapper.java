@@ -9,8 +9,9 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface WishlistMapper {
 
-    /** 회원이 찜한 상품, 최근에 찜한 것부터. */
-    List<ProductDto> selectProducts(@Param("userId") long userId);
+    /** 회원이 찜한 상품, 최근에 찜한 것부터. 찜한 뒤에 빼는 카테고리로 바뀐 상품은 나오지 않는다(행은 남는다). */
+    List<ProductDto> selectProducts(@Param("userId") long userId,
+                                    @Param("excludedCategories") List<String> excludedCategories);
 
     /** 이미 찜했으면 아무것도 바꾸지 않는다(찜한 시각도 그대로). */
     void insert(@Param("userId") long userId, @Param("productId") long productId);

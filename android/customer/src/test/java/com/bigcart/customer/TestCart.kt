@@ -3,6 +3,7 @@ package com.bigcart.customer
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.CartItemDto
+import com.bigcart.core.network.dto.CartRule
 import com.bigcart.customer.data.cart.CartDao
 import com.bigcart.customer.data.cart.CartItemEntity
 import com.bigcart.customer.data.cart.CartRepository
@@ -47,6 +48,19 @@ internal class CartServer {
     /** 요청이 서버까지, 응답이 휴대폰까지 가는 데 각각 걸리는 시간. */
     var latencyMs = 0L
 
+    /**
+     * 주문 저장(POST /api/orders). 서버 OrderServiceImpl 처럼 주문한 상품을 그 회원의 장바구니에서 뺀다.
+     * 요청은 "ORDER 회원/상품,상품" 으로 남는다.
+     */
+    suspend fun order(memberId: Long, productIds: Collection<Long>): Result<Long> {
+        if (latencyMs > 0) delay(latencyMs)
+        down?.let { return Result.failure(ApiException(it)) }
+        requests += "ORDER $memberId/${productIds.sorted().joinToString(",")}"
+        carts[memberId] = carts[memberId].orEmpty() - productIds.toSet()
+        if (latencyMs > 0) delay(latencyMs)
+        return if (loseResponses) Result.failure(ApiException(ApiErrorCode.NETWORK)) else Result.success(1L)
+    }
+
     /** [loggedIn] 휴대폰에서 부르는 서버. 앱의 AuthInterceptor 처럼, 지금 로그인한 회원의 요청이 아니면 보내지 않는다. */
     fun connect(loggedIn: StateFlow<Long?>): ServerCartRepository = object : ServerCartRepository {
         override suspend fun getCart(memberId: Long) = call(memberId, "GET $memberId") {
@@ -57,6 +71,7 @@ internal class CartServer {
             when {
                 quantity !in 1..999 -> failure(ApiErrorCode.INVALID_INPUT)
                 productId in refused -> failure(refused.getValue(productId))
+                productId !in carts[memberId].orEmpty() && carts[memberId].orEmpty().size >= CartRule.MAX_KINDS -> failure(ApiErrorCode.CART_FULL)
                 else -> Result.success(Unit).also { carts[memberId] = carts[memberId].orEmpty() + (productId to quantity) }
             }
         }
@@ -92,7 +107,12 @@ internal class MemoryCartDao(initial: List<CartItemEntity> = emptyList()) : Cart
     /** 읽은 뒤 한 번 쉰다. Room 처럼 읽기와 쓰기 사이에 다른 코루틴이 끼어들 수 있게. */
     override suspend fun find(memberId: Long, productId: Long) =
         rows.value[memberId to productId]?.takeIf { it.quantity > 0 }.also { yield() }
+    override suspend fun countKinds(memberId: Long) = rows.value.visible(memberId).size
     override suspend fun getDirty(memberId: Long) = rows.value.values.filter { it.memberId == memberId && it.dirty }
+    override suspend fun findDirty(memberId: Long, productId: Long) = rows.value[memberId to productId]?.takeIf { it.dirty }
+    override suspend fun deleteProducts(memberId: Long, productIds: List<Long>) {
+        rows.value = rows.value.filterKeys { (member, product) -> member != memberId || product !in productIds }
+    }
     override suspend fun upsert(item: CartItemEntity) { rows.value += (item.memberId to item.productId) to item }
     override suspend fun markClean(memberId: Long, productId: Long, quantity: Int) {
         val row = rows.value[memberId to productId] ?: return

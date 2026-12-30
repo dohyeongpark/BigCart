@@ -58,6 +58,7 @@ import com.bigcart.core.network.dto.ProductDto
 import com.bigcart.core.network.dto.StoreDto
 import com.bigcart.customer.data.CartSummary
 import com.bigcart.customer.data.StoreSelection
+import com.bigcart.customer.data.cart.CART_FULL_MESSAGE
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.quoted
 import com.bigcart.customer.data.repository.MemberRepository
@@ -139,8 +140,8 @@ class HomeViewModel @Inject constructor(
     }
 
     fun add(p: ProductDto) = viewModelScope.launch {
-        cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
-        messages.tryEmit("${p.name}을(를) 담았어요")
+        val added = cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
+        messages.tryEmit(if (added) "${p.name}을(를) 담았어요" else CART_FULL_MESSAGE)
     }
 }
 

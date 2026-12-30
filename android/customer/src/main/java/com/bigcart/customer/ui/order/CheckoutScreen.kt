@@ -312,7 +312,7 @@ class CheckoutViewModel @Inject constructor(
     private suspend fun quoteWithoutAddress() {
         orders.quote(QuoteRequest(storeSelection.storeId.value, _state.value.items.toRequest()))
             .onSuccess { q -> _state.update { it.copy(quote = q, error = null) } }
-            .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
+            .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.displayMessage ?: "견적을 불러오지 못했어요.") } }
     }
 
     /** 좌표를 넣은 견적. 실패하면 null 을 돌려주고 오류를 띄운다. */
@@ -322,7 +322,7 @@ class CheckoutViewModel @Inject constructor(
             ?.let { distanceMeters(LatLng(it.latitude, it.longitude), point) }
         return orders.quote(QuoteRequest(storeId, _state.value.items.toRequest(), address, point.latitude, point.longitude))
             .onSuccess { q -> _state.update { it.copy(quote = q, storeDistanceM = distance) } }
-            .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.code?.message ?: "견적을 불러오지 못했어요.") } }
+            .onFailure { e -> _state.update { it.copy(error = (e as? ApiException)?.displayMessage ?: "견적을 불러오지 못했어요.") } }
             .getOrNull()
     }
 
@@ -351,20 +351,19 @@ class CheckoutViewModel @Inject constructor(
                 _state.update { it.copy(loading = false) }
                 return@launch
             }
-            orders.createOrder(
-                CreateOrderRequest(
-                    storeId = storeSelection.storeId.value, items = s.items.toRequest(),
-                    address = address, latitude = point.latitude, longitude = point.longitude,
-                    requestNote = s.requestNote.trim().ifEmpty { null },
-                    // 서버는 둘 다 있거나 둘 다 없어야 받는다. LocalTime.toString() 은 "14:00" 이다.
-                    deliveryDate = s.deliveryDate?.toString(), deliveryTime = s.deliveryTime?.toString(),
-                    // 버튼을 누를 때 화면에 보이던 금액. 방금 받은 견적과 다르면 서버가 ORDER_AMOUNT_CHANGED 로 거절한다.
-                    expectedAmount = s.quote?.totalAmount ?: quote.totalAmount,
-                    clientOrderKey = orderKey,
-                ),
-            ).onSuccess { id ->
+            // 주문이 저장되면 주문한 상품이 기기 장바구니에서 바로 빠진다(서버 장바구니에서는 서버가 뺀다).
+            val request = CreateOrderRequest(
+                storeId = storeSelection.storeId.value, items = s.items.toRequest(),
+                address = address, latitude = point.latitude, longitude = point.longitude,
+                requestNote = s.requestNote.trim().ifEmpty { null },
+                // 서버는 둘 다 있거나 둘 다 없어야 받는다. LocalTime.toString() 은 "14:00" 이다.
+                deliveryDate = s.deliveryDate?.toString(), deliveryTime = s.deliveryTime?.toString(),
+                // 버튼을 누를 때 화면에 보이던 금액. 방금 받은 견적과 다르면 서버가 ORDER_AMOUNT_CHANGED 로 거절한다.
+                expectedAmount = s.quote?.totalAmount ?: quote.totalAmount,
+                clientOrderKey = orderKey,
+            )
+            cart.placeOrder(s.items) { orders.createOrder(request) }.onSuccess { id ->
                 orderKey = UUID.randomUUID().toString()
-                cart.removeOrdered(s.items)
                 _state.update { it.copy(loading = false, createdOrderId = id, placedTotal = quote.totalAmount, placedDate = it.deliveryDate) }
             }.onFailure { e ->
                 val code = (e as? ApiException)?.code
@@ -372,7 +371,7 @@ class CheckoutViewModel @Inject constructor(
                 if (code == ApiErrorCode.ORDER_AMOUNT_CHANGED) quoteFor(address, point)
                 _state.update {
                     it.copy(
-                        loading = false, error = code?.message ?: "주문에 실패했어요.",
+                        loading = false, error = (e as? ApiException)?.displayMessage ?: "주문에 실패했어요.",
                         // 서버가 더는 쓸 수 없다고 한 시간은 선택을 풀어 다시 고르게 한다.
                         deliveryTime = if (code == ApiErrorCode.DELIVERY_SLOT_CLOSED) null else it.deliveryTime,
                     )

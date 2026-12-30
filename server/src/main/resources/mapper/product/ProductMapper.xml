@@ -87,6 +87,14 @@
         <include refid="notExcluded"/>
     </select>
 
+    <select id="lockVisibleForShare" resultType="java.lang.Long">
+        SELECT id
+          FROM product
+         WHERE id = #{productId}
+        <include refid="notExcluded"/>
+           FOR SHARE
+    </select>
+
     <select id="selectRecentReviews" resultMap="reviewMap">
         SELECT r.id, u.nickname AS author_nickname, u.name AS author_name,
                u.profile_image_url AS author_profile_image_url, r.rating, r.content, r.created_at

@@ -14,6 +14,7 @@ import com.bigcart.ai.ui.AiShoppingScreen
 import com.bigcart.ai.ui.CartLine
 import com.bigcart.ai.ui.CartUi
 import com.bigcart.customer.data.StoreSelection
+import com.bigcart.customer.data.cart.CART_FULL_MESSAGE
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.quoted
 import com.bigcart.customer.data.repository.OrderRepository
@@ -74,9 +75,18 @@ class AiCartViewModel @Inject constructor(
     fun addAll(list: List<Candidate>) = viewModelScope.launch {
         if (list.isEmpty()) return@launch
         runCatching {
-            list.forEach { c -> cart.add(c.productId, c.name, c.unitPrice, c.quantity, imageUrl = c.imageUrl) }
+            list.count { c -> cart.add(c.productId, c.name, c.unitPrice, c.quantity, imageUrl = c.imageUrl) }
         }
-            .onSuccess { messages.tryEmit("${list.size}개를 장바구니에 담았어요") }
+            .onSuccess { added ->
+                // 장바구니가 가득 차면 새 상품은 담기지 않는다(이미 담긴 상품의 수량은 늘어난다).
+                messages.tryEmit(
+                    when (added) {
+                        list.size -> "${list.size}개를 장바구니에 담았어요"
+                        0 -> CART_FULL_MESSAGE
+                        else -> "${added}개를 담았어요. $CART_FULL_MESSAGE"
+                    },
+                )
+            }
             .onFailure { messages.tryEmit("장바구니에 담지 못했어요.") }
     }
 }

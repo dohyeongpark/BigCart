@@ -80,6 +80,28 @@ class CartDaoTest(private val name: String) {
             assertEquals(listOf(7L), dao.getDirty(B).map { it.productId })
         }
 
+    @Test fun `가짓수는 지운 상품과 다른 회원의 상품을 세지 않는다`() =
+        test(row(A, 1, 1), row(A, 2, 3, dirty = true), row(A, 3, 0, dirty = true), row(B, 4, 1)) { dao ->
+            assertEquals(2, dao.countKinds(A))
+            assertEquals(1, dao.countKinds(B))
+            assertEquals(0, dao.countKinds(3))
+        }
+
+    @Test fun `못 보낸 행만 하나씩 찾는다`() = test(row(A, 1, 1), row(A, 2, 3, dirty = true), row(A, 3, 0, dirty = true), row(B, 1, 1, dirty = true)) { dao ->
+        assertNull(dao.findDirty(A, 1))
+        assertEquals(3, dao.findDirty(A, 2)?.quantity)
+        assertEquals(0, dao.findDirty(A, 3)?.quantity)
+        assertNull(dao.findDirty(A, 9))
+    }
+
+    @Test fun `주문한 상품은 못 보낸 변경까지 지워지고 다른 상품과 다른 회원의 행은 남는다`() =
+        test(row(A, 1, 1), row(A, 2, 3, dirty = true), row(A, 3, 0, dirty = true), row(A, 4, 1), row(B, 1, 9)) { dao ->
+            dao.deleteProducts(A, listOf(1, 2, 3, 99))
+            assertEquals(listOf(row(A, 4, 1)), dao.getAll(A))
+            assertEquals(emptyList<CartItemEntity>(), dao.getDirty(A))
+            assertEquals(listOf(row(B, 1, 9)), dao.getAll(B))
+        }
+
     @Test fun `서버 목록을 덮어도 못 보낸 변경과 다른 회원의 행은 남는다`() =
         test(row(A, 1, 1), row(A, 2, 2, dirty = true), row(A, 3, 0, dirty = true), row(B, 1, 9)) { dao ->
             dao.replaceClean(A, listOf(row(A, 2, 5), row(A, 3, 5), row(A, 4, 5)))

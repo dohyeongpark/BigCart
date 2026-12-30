@@ -23,7 +23,9 @@ import com.bigcart.core.network.dto.ReviewDto
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.SignupRequest
 import com.bigcart.core.network.dto.StoreDto
+import com.bigcart.core.network.dto.CartRule
 import com.bigcart.customer.data.Reorder
+import com.bigcart.customer.data.cart.CART_FULL_MESSAGE
 import com.bigcart.customer.data.ReorderResult
 import com.bigcart.customer.data.repository.AuthRepository
 import com.bigcart.customer.data.repository.MemberRepository
@@ -88,6 +90,16 @@ class PastOrderFeaturesTest {
         val r = reorder(listOf(item(1, 1), item(2, 1)), mapOf(2L to ApiErrorCode.NETWORK))(7)
         assertTrue(r.isFailure)
         assertTrue(cart.quantities().isEmpty())
+    }
+
+    @Test fun `장바구니가 가득 차면 새 상품은 담지 않고 이미 있는 상품의 수량만 늘린 뒤 알려 준다`() = runTest(dispatcher) {
+        (1L..CartRule.MAX_KINDS).forEach { cart.add(it, "지금 이름$it", 2_000, 1) }
+        val r = reorder(listOf(item(1, 2), item(900, 1), item(901, 1)))(7).getOrThrow()
+        assertEquals(ReorderResult(added = 1, unavailable = 0, full = 2), r)
+        assertEquals("상품 1개를 담았어요. $CART_FULL_MESSAGE", r.message)
+        assertEquals(CartRule.MAX_KINDS, cart.quantities().size)
+        assertEquals(3, cart.quantities()[1L])
+        assertEquals(CART_FULL_MESSAGE, ReorderResult(added = 0, unavailable = 1, full = 2).message)
     }
 
     // ---------- 상품평 ----------

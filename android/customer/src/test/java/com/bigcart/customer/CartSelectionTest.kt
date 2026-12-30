@@ -35,7 +35,7 @@ class CartSelectionTest {
 
     @Test fun `주문이 끝나면 체크한 상품만 빠지고 나머지는 남는다`() = runTest {
         repo.setSelected(setOf(1L, 2L))
-        repo.removeOrdered(repo.getForOrder())
+        assertTrue(repo.placeOrder(repo.getForOrder()) { Result.success(Unit) }.isSuccess)
         assertEquals(setOf(3L), repo.quantities().keys)
         assertTrue(repo.selected.first().isEmpty())
     }

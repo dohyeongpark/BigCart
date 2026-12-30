@@ -155,6 +155,9 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 ### 장바구니·주문
 
 - 장바구니는 회원별로 서버(`/api/cart`)에 저장하고, 앱은 기기(Room)에 사본을 둔다. 연결이 안 되면 기기에 남겼다가 다시 보낸다.
+- 장바구니에는 상품을 100가지까지 담을 수 있다. 가득 차면 새 상품은 담기지 않고(`CART_FULL`) 담긴 상품의 수량 바꾸기와 빼기는 된다.
+- 한 번에 주문할 수 있는 것은 상품 100가지, 상품 금액 1,000만 원까지다. 넘으면 견적과 주문이 `ORDER_ITEM_LIMIT_EXCEEDED`·`ORDER_AMOUNT_LIMIT_EXCEEDED` 로 거절되고, 응답 문구에 한도가 들어 있다. 앱은 장바구니와 주문서에 그 문구를 보여 주고 장바구니의 주문 버튼을 막는다. 금액은 가격이 바뀔 수 있어 장바구니에 담을 때는 막지 않는다.
+- 주문이 저장되면 서버가 주문한 상품을 그 고객의 장바구니에서 뺀다(같은 트랜잭션). 소분 구매 주문은 장바구니를 거치지 않으므로 빼지 않는다.
 - 배송지는 회원별로 최대 10개다(`/api/addresses`). 배송지 이름·도로명 주소·상세 주소와 주문의 주소·요청 사항에는 줄바꿈이나 보이지 않는 글자를 쓸 수 없다(400 `INVALID_INPUT`). 받는 사람 이름·전화번호는 받지 않는다.
 - 수령은 문 앞 배송 하나다. 배송지가 매장에서 직선 20km 이내일 때만 주문할 수 있다(`OUT_OF_DELIVERY_RANGE`).
 - 품절은 대체 상품 없이 주문에서 빼고 환불한다. 품목은 대기에서 담음·품절로 한 번만 처리한다.
@@ -302,6 +305,9 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | INVALID_STATUS | 409 | 허용되지 않는 상태 전이 |
 | DELIVERY_SLOT_CLOSED | 409 | 3시간이 안 남은 배송 시간 |
 | ORDER_AMOUNT_CHANGED | 409 | 고객이 본 금액(`expectedAmount`)과 서버가 계산한 금액이 다름 |
+| ORDER_ITEM_LIMIT_EXCEEDED | 400 | 견적·주문의 품목이 100가지를 넘음. `message` 에 한도가 들어 있다 |
+| ORDER_AMOUNT_LIMIT_EXCEEDED | 400 | 견적·주문(소분 구매 포함)의 상품 금액이 1,000만 원을 넘음. `message` 에 한도가 들어 있다 |
+| CART_FULL | 400 | 장바구니에 이미 100가지가 담겨 있는데 새 상품을 담음 |
 | SPLIT_ROOM_CLOSED | 409 | 모집이 끝난 소분 방 |
 | SPLIT_QUANTITY_EXCEEDED | 409 | 소분 방에 남은 수량보다 많이 고름 |
 | SPLIT_ALREADY_JOINED | 409 | 이미 참여한 소분 방 |

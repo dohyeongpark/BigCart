@@ -20,7 +20,13 @@ data class CartItemDto(
 @Serializable
 data class CartQuantityRequest(val quantity: Int)
 
-/** 장바구니 규칙. 서버 CartQuantityRequestDto 와 같다(수량 1~999). */
+/** 장바구니 규칙. 서버 CartQuantityRequestDto(수량 1~999), CartService.MAX_KINDS(가짓수)와 같다. */
 object CartRule {
     const val MAX_QUANTITY = 999
+
+    /**
+     * 담을 수 있는 상품 가짓수. 기기에서 먼저 막아 담자마자 알려 주려고 둔다(연결이 없어도 담을 수 있어서 서버에 물어볼 수 없다).
+     * 서버 값이 달라지면 서버가 이긴다: 넘는 상품은 PUT 이 CART_FULL 로 거절되고 다음 동기화에서 빠진다.
+     */
+    const val MAX_KINDS = 100
 }

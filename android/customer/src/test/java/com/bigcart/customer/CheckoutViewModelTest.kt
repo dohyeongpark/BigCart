@@ -242,17 +242,17 @@ class CheckoutViewModelTest {
     @Test fun `주문서를 연 뒤 다른 기기에서 담은 상품은 주문하지도 지우지도 않는다`() = runTest(dispatcher) {
         val server = CartServer().apply { carts[1] = mapOf(5L to 1) }
         val phone = CartDevice(server, CoroutineScope(dispatcher), loggedIn = 1)
-        suspend fun addOnOtherPhone(productId: Long) {
+        fun addOnOtherPhone(productId: Long) {
             server.carts[1] = server.carts.getValue(1) + (productId to 2)
-            phone.cart.requestSync()
-            delay(1_000)
-            assertTrue(productId in phone.cart.quantities())
         }
-        val orders = RecordingOrders(onCreate = { addOnOtherPhone(7) })
+        // 주문을 보내는 사이 다른 기기가 7 을 담는다. 서버는 주문을 저장하면서 주문한 상품(5)만 장바구니에서 뺀다.
+        val orders = RecordingOrders(onCreate = { addOnOtherPhone(7); server.order(1, listOf(5L)) })
         advanceUntilIdle()
         val vm = CheckoutViewModel(phone.cart, orders, StoreSelection(), { daegu }, Stores(), Addresses())
         advanceUntilIdle()
         addOnOtherPhone(6)
+        phone.cart.requestSync(); advanceUntilIdle()
+        assertTrue(6L in phone.cart.quantities())
         vm.setAddress("대구 북구 검단로 97"); vm.placeOrder(); advanceUntilIdle()
 
         assertEquals(77L, vm.state.value.createdOrderId)

@@ -35,6 +35,13 @@ public interface ProductMapper {
     ProductDto selectById(@Param("productId") long productId,
                           @Param("excludedCategories") List<String> excludedCategories);
 
+    /**
+     * 상품 행을 공유 잠금으로 읽는다. 빼는 카테고리의 상품이거나 없는 상품이면 null.
+     * 장바구니·찜에 행을 넣기 전에 불러 잠금 순서를 주문 저장·배달 완료와 같은 상품 → 회원으로 맞춘다.
+     */
+    Long lockVisibleForShare(@Param("productId") long productId,
+                             @Param("excludedCategories") List<String> excludedCategories);
+
     /** 최신 후기 limit 개. 작성자 닉네임과 실명을 같이 읽는다 (표시 이름은 ProductReviewRowDto.toDto 가 고른다). */
     List<ProductReviewRowDto> selectRecentReviews(@Param("productId") long productId, @Param("limit") int limit);
 

@@ -14,6 +14,7 @@ import java.util.List;
  * 주문 생성 요청. 앱 CreateOrderRequest 와 같은 모양이다.
  * 문 앞 배송만 있으므로 주소·위도·경도는 필수다. receiveType·lockerId 는 무시한다. TODO: 앱에서 필드를 지우면 제거
  *
+ * @param items        CartService.MAX_KINDS 가지까지. 넘으면 서비스가 ORDER_ITEM_LIMIT_EXCEEDED 로 답한다
  * @param address      쇼퍼 화면에 그대로 보인다. 줄바꿈·보이지 않는 글자는 받지 않는다({@link PlainText}). requestNote 도 같다
  * @param requestNote  고객 요청 사항 (orders.request_note)
  * @param deliveryDate 배송 날짜(yyyy-MM-dd). deliveryTime 과 둘 다 보내거나 둘 다 뺀다. TODO: 앱이 보내기 시작하면 둘 다 필수로 바꾼다
@@ -26,7 +27,7 @@ import java.util.List;
 public record CreateOrderRequestDto(
         @NotNull Long storeId,
         String receiveType,
-        @NotEmpty @Size(max = 100) List<@NotNull @Valid OrderItemRequestDto> items,
+        @NotEmpty List<@NotNull @Valid OrderItemRequestDto> items,
         @NotBlank @Size(max = 255) @PlainText String address,
         @NotNull Double latitude,
         @NotNull Double longitude,

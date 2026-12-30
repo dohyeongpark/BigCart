@@ -24,6 +24,14 @@
          ORDER BY c.created_at, c.product_id
     </select>
 
+    <select id="exists" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM cart_item WHERE user_id = #{userId} AND product_id = #{productId})
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM cart_item WHERE user_id = #{userId}
+    </select>
+
     <!-- created_at 은 바꾸지 않아서 수량을 바꿔도 목록 순서가 그대로다 -->
     <insert id="upsert">
         INSERT INTO cart_item (user_id, product_id, quantity) VALUES (#{userId}, #{productId}, #{quantity})
@@ -32,6 +40,13 @@
 
     <delete id="delete">
         DELETE FROM cart_item WHERE user_id = #{userId} AND product_id = #{productId}
+    </delete>
+
+    <delete id="deleteByProducts">
+        DELETE FROM cart_item
+         WHERE user_id = #{userId}
+           AND product_id IN
+        <foreach collection="productIds" item="productId" open="(" separator="," close=")">#{productId}</foreach>
     </delete>
 
     <delete id="deleteAllByUser">

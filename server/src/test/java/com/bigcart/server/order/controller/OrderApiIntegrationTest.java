@@ -238,14 +238,14 @@ class OrderApiIntegrationTest {
     }
 
     @Test
-    void 품목이_101개면_400_INVALID_INPUT이다() {
+    void 품목이_101개면_400_ORDER_ITEM_LIMIT_EXCEEDED이다() {
         String items = IntStream.range(0, 101).mapToObj(i -> "{\"productId\":124,\"quantity\":1}")
                 .collect(Collectors.joining(",", "\"items\":[", "]"));
         String body = "{\"storeId\":1," + items + "," + NEAR + "}";
         for (String uri : List.of("/api/orders/quote", "/api/orders")) {
             assertThat(postJson(CUSTOMER, uri, body))
                     .hasStatus(HttpStatus.BAD_REQUEST)
-                    .bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+                    .bodyJson().extractingPath("$.code").isEqualTo("ORDER_ITEM_LIMIT_EXCEEDED");
         }
     }
 

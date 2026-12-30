@@ -80,6 +80,7 @@ import com.bigcart.core.network.dto.ReviewReportReason
 import com.bigcart.core.network.dto.ReviewRule
 import com.bigcart.core.network.dto.ReviewSort
 import com.bigcart.core.network.dto.ReviewSummaryDto
+import com.bigcart.customer.data.cart.CART_FULL_MESSAGE
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
@@ -221,8 +222,8 @@ class ProductDetailViewModel @Inject constructor(
 
     fun addToCart() = viewModelScope.launch {
         val p = (state.value as? UiState.Success)?.data ?: return@launch
-        cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
-        messages.tryEmit("장바구니에 담았어요")
+        val added = cart.add(p.id, p.name, p.price, imageUrl = p.imageUrl)
+        messages.tryEmit(if (added) "장바구니에 담았어요" else CART_FULL_MESSAGE)
     }
 
     // ---- 상품평 신고 ----

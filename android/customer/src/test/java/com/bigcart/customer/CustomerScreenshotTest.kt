@@ -451,6 +451,21 @@ class CustomerScreenshotTest {
             {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, initiallyExpanded = true,
         )
     }
+    @Test fun cart_overLimit() = shot("cart_overLimit") {
+        CartContent(
+            CartUiState(
+                "코스트코 대구점", sampleCart, setOf(2L, 3L, 7L),
+                CartSummary(4, null, error = "한 번에 주문할 수 있는 상품 금액은 1,000만 원까지예요.", orderBlocked = true),
+            ),
+            {}, {}, {}, {}, {}, {}, {}, { _, _ -> },
+        )
+    }
+    @Test fun cart_quoteFailed() = shot("cart_quoteFailed") {
+        CartContent(
+            CartUiState("코스트코 대구점", sampleCart, setOf(2L, 3L, 7L), CartSummary(4, null, error = "네트워크 연결을 확인해 주세요.")),
+            {}, {}, {}, {}, {}, {}, {}, { _, _ -> },
+        )
+    }
     @Test fun cart_empty() = shot("cart_empty") { CartScreen({}, {}, {}, CartViewModel(cartRepo(emptyList()), Orders(), StoreSelection(), Products())) }
 
     @Test fun checkout() = shot("checkout") { CheckoutScreen({}, {}, vm = CheckoutViewModel(cartRepo(), Orders(), StoreSelection(), { null }, Products(), Addresses())) }

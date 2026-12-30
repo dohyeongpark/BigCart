@@ -5,6 +5,7 @@ import com.bigcart.server.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -33,7 +34,7 @@ public class PriceCalculator {
      * @param discountRate 등급별 수수료 할인율 (0 이상 1 이하, 지금은 0)
      * @param settings     주문 시점 금액 설정값
      * @throws IllegalArgumentException 품목이 없거나 할인율이 범위를 벗어날 때
-     * @throws BusinessException        상품 금액이 MAX_ITEM_AMOUNT 를 넘을 때 (INVALID_INPUT)
+     * @throws BusinessException        상품 금액이 MAX_ITEM_AMOUNT 를 넘을 때 (ORDER_AMOUNT_LIMIT_EXCEEDED)
      */
     public PriceQuote quote(List<PriceItem> items, BigDecimal discountRate, PriceSettings settings) {
         Objects.requireNonNull(items, "items");
@@ -55,14 +56,16 @@ public class PriceCalculator {
                 settings.feeRate(), discountRate, settings.surchargeOn());
     }
 
-    /** 상품 금액 = Σ(단가 × 수량). long 으로 더해 상한을 넘으면 INVALID_INPUT. */
+    /** 상품 금액 = Σ(단가 × 수량). long 으로 더해 상한을 넘으면 ORDER_AMOUNT_LIMIT_EXCEEDED(문구에 상한을 넣는다). */
     static int itemAmount(List<PriceItem> items) {
         long sum = 0;
         for (PriceItem item : items) {
             sum += (long) item.unitPrice() * item.quantity();
         }
         if (sum > MAX_ITEM_AMOUNT) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "한 번에 주문할 수 있는 상품 금액은 1,000만 원까지예요.");
+            // 서버의 기본 로캘과 상관없이 "1,000" 으로 쓴다.
+            throw new BusinessException(ErrorCode.ORDER_AMOUNT_LIMIT_EXCEEDED, String.format(
+                    Locale.KOREA, "한 번에 주문할 수 있는 상품 금액은 %,d만 원까지예요.", MAX_ITEM_AMOUNT / 10_000));
         }
         return (int) sum;
     }

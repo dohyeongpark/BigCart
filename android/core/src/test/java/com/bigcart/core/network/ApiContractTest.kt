@@ -81,6 +81,31 @@ class ApiContractTest {
         assertEquals(ApiErrorCode.INTERNAL_ERROR, parseApiError(503, null).code)
     }
 
+    // 한도 숫자(100가지, 1,000만 원)는 서버가 정한다. 앱 문구에는 숫자가 없고 화면에는 서버 문구를 보여 준다.
+    @Test fun `limit errors show the server message and other errors keep the app message`() {
+        val kinds = parseApiError(400, """{"code":"ORDER_ITEM_LIMIT_EXCEEDED","message":"한 번에 주문할 수 있는 상품은 100가지까지예요."}""")
+        assertEquals(ApiErrorCode.ORDER_ITEM_LIMIT_EXCEEDED, kinds.code)
+        assertTrue(kinds.code.isOrderLimit)
+        assertEquals("한 번에 주문할 수 있는 상품은 100가지까지예요.", kinds.displayMessage)
+
+        val amount = parseApiError(400, """{"code":"ORDER_AMOUNT_LIMIT_EXCEEDED","message":"한 번에 주문할 수 있는 상품 금액은 1,000만 원까지예요."}""")
+        assertTrue(amount.code.isOrderLimit)
+        assertEquals("한 번에 주문할 수 있는 상품 금액은 1,000만 원까지예요.", amount.displayMessage)
+
+        val full = parseApiError(400, """{"code":"CART_FULL","message":"장바구니에는 상품을 100가지까지 담을 수 있어요."}""")
+        assertEquals(ApiErrorCode.CART_FULL, full.code)
+        assertFalse(full.code.isOrderLimit)
+        assertEquals("장바구니에는 상품을 100가지까지 담을 수 있어요.", full.displayMessage)
+
+        // 서버 문구가 없으면 숫자 없는 앱 문구
+        assertEquals(ApiErrorCode.ORDER_ITEM_LIMIT_EXCEEDED.message, parseApiError(400, """{"code":"ORDER_ITEM_LIMIT_EXCEEDED"}""").displayMessage)
+        // 다른 코드는 서버 문구(필드명이 섞인다)를 쓰지 않는다
+        val invalid = parseApiError(400, """{"code":"INVALID_INPUT","message":"items: must not be empty"}""")
+        assertEquals(ApiErrorCode.INVALID_INPUT.message, invalid.displayMessage)
+        // 이 코드를 모르는 옛 앱처럼 code 가 없으면 400 은 INVALID_INPUT 이다
+        assertEquals(ApiErrorCode.INVALID_INPUT, parseApiError(400, null).code)
+    }
+
     @Test fun `every server ErrorCode name exists in app enum`() {
         // 서버 global.error.ErrorCode 의 이름 목록. 서버에 코드가 늘면 여기와 ApiErrorCode 에 같이 추가한다.
         val server = listOf(
@@ -91,7 +116,7 @@ class ApiContractTest {
             "INVALID_PASSWORD", "WITHDRAWAL_BLOCKED",
             "ADDRESS_LIMIT_EXCEEDED",
             "ORDER_NOT_CANCELABLE", "OUT_OF_DELIVERY_RANGE", "INVALID_STATUS", "DELIVERY_SLOT_CLOSED",
-            "ORDER_AMOUNT_CHANGED",
+            "ORDER_AMOUNT_CHANGED", "ORDER_ITEM_LIMIT_EXCEEDED", "ORDER_AMOUNT_LIMIT_EXCEEDED", "CART_FULL",
             "ORDER_ALREADY_ASSIGNED", "NOT_AT_STORE", "ITEMS_PENDING", "RECEIPT_MISMATCH",
             "REVIEW_ALREADY_WRITTEN",
         )
