@@ -249,6 +249,7 @@ flowchart TD
 | `fcm/NotificationChannels.kt` | 화면 위로 뜨는 주문 알림 채널 |
 | `fcm/PushBroadcast.kt` | 푸시를 앱 안 broadcast 로 전달 |
 | `util/NameMasker.kt` | 이름 가리기("박도형" → "박○○") |
+| `util/PlainTextRule.kt` | 한 줄 글자 칸에 줄바꿈·보이지 않는 글자가 없는지(서버 `@PlainText` 와 같은 규칙). 소분 방 제목을 보내기 전에 본다 |
 | `util/Jwt.kt` | JWT 의 회원 id 읽기(기기 안 데이터를 회원별로 나누는 열쇠) |
 | `util/DeliveryLabel.kt`, `util/DeliveryMarkers.kt` | 배송 날짜·시간 문구, 배달 현황 막대의 아이콘 위치 |
 | `util/ExternalApps.kt` | 전화 앱, 지도 앱 열기 |
@@ -444,7 +445,7 @@ flowchart LR
 | 모듈 | 테스트 | 내용 |
 |---|---|---|
 | app | `AuthBackedShopperSignupRepositoryTest` | 쇼퍼 가입용 인증 어댑터 |
-| core | `util/` 아래 `NameMaskerTest`, `JwtTest`, `DeliveryLabelTest`, `DeliveryMarkersTest`, `ProfileImageTest` | 이름 가리기, 회원 id 읽기, 배송 문구, 막대 위치 |
+| core | `util/` 아래 `NameMaskerTest`, `PlainTextRuleTest`, `JwtTest`, `DeliveryLabelTest`, `DeliveryMarkersTest`, `ProfileImageTest` | 이름 가리기, 한 줄 글자 칸 규칙, 회원 id 읽기, 배송 문구, 막대 위치 |
 | core | `fcm/FcmEventTest` | 푸시가 지금 로그인한 회원 앞으로 온 것인지 |
 | core | `network/` 아래 `ApiContractTest`, `CartApiTest`, `AddressApiTest`, `SplitRoomApiTest`, `ShopperLocationApiTest`, `ShopperSettlementApiTest`, `ReviewApiTest` | 서버 응답 모양과 DTO 가 맞는지 |
 | core | `network/ReviewRuleTest` | 후기 본문 정리(탭·보이지 않는 글자 거르기, 빈 줄 줄이기, 줄 수)와 기한 날짜 문구 |

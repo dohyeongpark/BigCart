@@ -86,6 +86,11 @@ server/
 | `bigcart.request.max-body-size` | `64KB` | 사진 올리기를 뺀 요청의 본문 상한. 넘으면 본문을 읽지 않고 400 `INVALID_INPUT`(5.2) |
 | `server.tomcat.max-http-form-post-size` | `64KB` | 폼(관리자 웹)으로 받는 값의 상한. 위 상한과 맞춘다 |
 | `bigcart.fcm.credentials-path` | 환경 변수 `BIGCART_FCM_CREDENTIALS` | Firebase 서비스 계정 키 경로. 비면 FCM 대신 로그만 남긴다 |
+| `bigcart.fcm.connect-timeout` / `read-timeout` | `PT3S` / `PT10S` | FCM 호출의 연결·응답 타임아웃. 응답 10초는 FCM 문서의 "보내기 요청 타임아웃은 10초 이상"을 따랐다. 넘기면 연결 오류로 보고 한 번 다시 보낸다(8장) |
+| `bigcart.fcm.queue-capacity` | `1000` | 발송을 기다리는 푸시 수의 상한. 차면 새 푸시를 버리고, 절반을 넘으면 제목 없는 신호부터 버린다 |
+| `bigcart.fcm.max-queue-wait` / `retry-delay` | `PT1M` / `PT10S` | 이보다 오래 기다린 푸시는 보내지 않고 버린다 / 다시 보내기 전에 기다리는 시간 |
+| `bigcart.fcm.shutdown-wait` / `stats-interval` | `PT15S` / `PT1M` | 서버가 내려갈 때 남은 푸시를 보내려고 기다리는 시간(`compose.prod.yaml` 의 `stop_grace_period` 30초보다 짧아야 한다) / 버린 건수·실패를 모아 로그로 찍는 간격 |
+| `bigcart.notification.retention-days` | `90` | 알림함에 두는 날 수. 지난 알림은 매일 새벽 4시 45분에 지운다 |
 | `bigcart.membership.max-pending` | `500` | 전체 회원권 심사 대기 건수 상한. 차 있으면 새 사진을 받지 않는다(503 `MEMBERSHIP_REVIEW_BUSY`) |
 | `bigcart.membership.renewal-window-days` | `30` | 만료 며칠 전부터 갱신 사진을 받는지 |
 | `bigcart.membership.revoke-grace-days` | `7` | 관리자가 승인을 취소한 날부터 며칠 동안 그대로 주문을 받게 둘지. 효력은 그다음 날 생긴다 |
@@ -125,7 +130,7 @@ server/
 | `global/config` | `WebMvcConfig`, `PasswordConfig`, `OpenApiConfig`, `ClockConfig` | 인자 해석기 등록, 공개 업로드(`/uploads/door`, `/uploads/profile`) 제공, BCrypt, Swagger, 배송 마감을 판단하는 시계(한국 시각) |
 | `global/error` | `ErrorCode`(36개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `global/image` | `ImageReencoder` | 올라온 사진(JPEG·PNG)을 디코드해 JPEG 로 다시 만든다. EXIF 방향을 반영하고 EXIF 는 뺀다(13장) |
-| `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote` 에 붙는다 |
+| `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote`, 소분 방 제목에 붙는다 |
 | `global/validation` | `@PlainMultilineText`, `PlainMultilineTextValidator` | 줄바꿈을 쓸 수 있는 글자 칸 검사: 줄바꿈(`\n`, `\r\n`)만 받고 탭 같은 제어 문자와 방향 문자·보이지 않는 서식 문자는 받지 않는다(이모지 사이의 결합자는 받는다). 보이는 글자가 하나는 있어야 한다. 후기 본문에 붙는다(9장) |
 | `global/web` | `RequestBodyLimitFilter`, `ResponseHeaderInterceptor` | 요청 본문 크기 상한(5.2), `/uploads/**` 와 `/admin/**` 응답 헤더(`X-Content-Type-Options: nosniff`, 관리자 웹은 `Cache-Control: no-store` 도) |
 | `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender`, `FindEmailAttemptLimiter`, `WithdrawalServiceImpl` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기(접속 주소마다 10분에 5번), 비밀번호 재설정(인증번호 3분·회원당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관. 메일을 보내지 못한 요청은 횟수에 세지 않는다), 회원 탈퇴(5.1). 비밀번호는 UTF-8 72바이트 이하 |
@@ -141,7 +146,7 @@ server/
 | `splitroom` | `SplitRoomServiceImpl`, `SplitRoomAutoCancelScheduler`, `domain` 아래 규칙 클래스 | 소분 방 만들기·목록·상세·삭제, 참여·수량 수정·나가기, 1분마다 자동 취소 |
 | `shopper` | `ShopperOrderServiceImpl`, `ShopperLocationServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명. 배송 중인 쇼퍼가 보낸 마지막 위치를 서버 메모리에 보관 |
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
-| `notification` | `NotificationServiceImpl`, `fcm/HttpV1FcmSender` | 알림함 저장, 커밋 뒤 FCM 발송 |
+| `notification` | `NotificationServiceImpl`, `fcm/FcmDispatcher`, `fcm/HttpV1FcmSender`, `NotificationCleanupScheduler` | 알림함 저장, 커밋 뒤 FCM 발송(대기열·다시 보내기·죽은 토큰 정리), 오래된 알림 삭제 |
 | `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없고 목록에도 나오지 않는다 |
 | `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기(최대 100가지), 주문한 상품 빼기 |
 | `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱 주문서의 "배송지 변경"이 쓴다(수정 API 는 아직 안 씀) |
@@ -193,7 +198,7 @@ server/
 | 4 | `membership` → `notification` | 회원권 심사 결과와 승인 취소를 쇼퍼에게 알려 달라고 맡긴다 | 관리자가 회원권을 승인하거나 반려했을 때(만료 전 갱신 포함), 승인을 취소하거나 취소를 되돌렸을 때. | 알릴 쇼퍼, 제목("회원권 인증이 승인됐어요" 또는 "반려됐어요", 갱신이면 "회원권 갱신이 승인됐어요" 또는 "반려됐어요", "회원권 승인이 취소될 예정이에요", "회원권 승인 취소가 철회됐어요"), 본문(반려면 사유와 "사진을 다시 제출해 주세요", 승인 취소면 사유와 언제부터 새 주문을 받을 수 없는지). | 돌려받는 것은 없다. `notification` 이 알림함에 저장하고, 처리가 확정된 뒤에 푸시를 보낸다. |
 | 5 | `order` → `notification` | 주문이 접수되거나 취소되면 고객과 쇼퍼들에게 알려 달라고 맡긴다 | 고객이 주문했을 때, 고객이 주문을 취소했을 때. | 주문 번호와 새 상태. 새 주문이면 매장 이름과 상품 수도 건넨다. | 돌려받는 것은 없다. `notification` 이 고객에게 "주문이 접수됐어요"나 "주문이 취소됐어요"를 보내고, 승인된 쇼퍼 모두에게 "새 주문이 들어왔어요"를 보낸다. 취소된 주문은 쇼퍼 화면의 새 주문 목록에서 빠지게 신호를 보낸다. |
 | 6 | `shopper` → `notification` | 쇼퍼가 한 단계 진행할 때마다 고객에게 알려 달라고 맡긴다 | 주문 수락, 매장 도착, 상품 담기, 품절 처리, 결제, 배송 출발, 문 앞 배달 완료. | 주문 번호와 바뀐 상태. 품절이면 어떤 상품이 품절됐고 얼마를 환불하는지도 건넨다. | 돌려받는 것은 없다. 고객은 단계마다 알림을 받는다("쇼퍼가 배정됐어요"부터 "배달이 완료됐어요"까지). 상품을 하나 담을 때는 알림함이 쌓이지 않게 화면만 새로 고친다. 모든 상품이 품절이면 "주문이 취소됐어요 · 전액 환불"을 보낸다. |
-| 7 | `splitroom` → `notification` | 소분 방이 바뀌면 화면을 새로 고치게 하고, 방이 차거나 취소되면 알려 달라고 맡긴다 | 방을 만들거나 지울 때, 누가 참여하거나 수량을 바꾸거나 나갈 때, 수량이 다 모였을 때, 자동 취소될 때. | 어느 방인지, 누구에게 무슨 말을 알릴지. | 돌려받는 것은 없다. 방이 바뀌면 모든 고객 화면의 방 목록이 새로 고쳐진다(알림은 뜨지 않는다). 수량이 다 모이면 참여자에게 "소분 방이 다 찼어요"를, 쇼퍼들에게 새 주문 알림을 보낸다. |
+| 7 | `splitroom` → `notification` | 소분 방이 바뀌면 그 방에 있는 고객의 화면을 새로 고치게 하고, 방이 차거나 취소되면 알려 달라고 맡긴다 | 누가 참여하거나 수량을 바꾸거나 나갈 때, 수량이 다 모였을 때, 자동 취소될 때. 방을 만들거나 지울 때는 맡기지 않는다(그 방에 다른 고객이 없다). | 어느 방인지, 그 방의 누구에게 신호를 보낼지(방장과 참여자 가운데 바꾼 본인과 같은 일로 알림을 받는 사람을 뺀 고객), 누구에게 무슨 말을 알릴지. | 돌려받는 것은 없다. 신호를 받은 고객 화면의 방 목록이 새로 고쳐진다(알림은 뜨지 않는다). 방에 없는 고객은 앱의 10초 갱신으로 본다. 수량이 다 모이면 참여자에게 "소분 방이 다 찼어요"를, 쇼퍼들에게 새 주문 알림을 보낸다. |
 | 8 | `order` → `stamp` | 금액을 계산하기 전에 고객의 등급을 물어본다 | 고객이 주문서에서 예상 금액을 볼 때, 주문할 때. | 고객이 누구인지. | 고객의 지금 등급. 등급마다 대행 수수료 할인율이 정해져 있다(WELCOME 0%, SILVER 10%, GOLD 20%, VIP 30%). |
 | 9 | `shopper` → `stamp` | 배달이 끝나면 고객에게 Stamp 를 하나 쌓아 달라고 맡긴다 | 쇼퍼가 문 앞 사진을 올려 배달을 완료했을 때. | 어느 고객의 어느 주문인지. | 돌려받는 것은 없다. 고객의 Stamp 가 하나 늘고, 개수에 따라 등급이 올라간다. |
 | 10 | `splitroom` → `stamp` | 소분 주문의 예상 금액을 낼 때 고객의 등급을 물어본다 | 고객이 아직 참여하지 않은 방의 예상 금액을 볼 때. | 고객이 누구인지. | 고객의 지금 등급(수수료 할인율). |
@@ -231,6 +236,12 @@ server/
 | 38 | `order` → `cart` | 주문한 상품을 그 고객의 장바구니에서 빼 달라고 맡긴다 | 고객이 일반 주문을 해서 주문이 저장됐을 때(같은 트랜잭션). 소분 구매 주문과, 같은 `clientOrderKey` 로 다시 온 요청은 맡기지 않는다. | 고객이 누구인지, 주문한 상품 번호들. | 돌려받는 것은 없다(`CartService.removeOrdered`). 장바구니에 없는 상품은 그냥 지나간다. 한 번에 주문할 수 있는 가짓수(100)도 `cart` 가 정한 값(`CartService.MAX_KINDS`)을 쓴다. |
 | 39 | `cart` → `member` | 장바구니에 담는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 담거나 수량을 바꿀 때, 저장하기 직전. | 고객이 누구인지. | 탈퇴했으면 401 로 거절한다(`MemberService.requireNotWithdrawn`). 회원 행을 공유 잠금으로 읽으므로, 탈퇴가 먼저 끝났으면 거절되고 담기가 먼저면 탈퇴가 그 행까지 지운다. |
 | 40 | `wishlist` → `member` | 찜하는 고객이 탈퇴한 회원이 아닌지 확인한다 | 고객이 상품을 찜할 때, 저장하기 직전. | 고객이 누구인지. | 39번과 같다. |
+
+**알림이 부탁한다 (1개, 2026-12-30 추가, 그림에는 없다)**
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 38 | `notification` → `member` | 더는 쓸 수 없는 푸시 토큰을 지워 달라고 맡긴다 | FCM 이 그 토큰은 등록이 풀렸다거나 토큰이 아니라고 답했을 때(8장). | 어느 회원인지와 보낼 때 쓴 토큰. | 돌려받는 것은 없다. 회원의 토큰이 지금도 그 값일 때만 지운다(그사이 새 토큰을 등록했으면 그대로 둔다). |
 
 **상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
 
@@ -427,21 +438,38 @@ sequenceDiagram
     participant S as 서비스 (트랜잭션 안)
     participant N as NotificationServiceImpl
     participant DB as MySQL
-    participant E as fcmExecutor (2스레드, 큐 200)
+    participant E as FcmDispatcher (2스레드, 대기열 1,000)
     participant F as FCM HTTP v1
     S->>N: notify(userId, type, 제목, 본문, orderId)
     N->>DB: INSERT notification (같은 트랜잭션)
     N->>N: afterCommit 에 발송 등록
     Note over S,DB: 커밋. 롤백되면 여기서 끝나고 FCM 은 나가지 않는다
-    N->>E: 발송 작업 (큐가 차면 요청 스레드가 직접 보낸다)
-    E->>F: data 메시지 (type, orderId, title, body, userId, unreadCount), priority high
-    F-->>E: 실패하면 한 번 더 보낸다
+    N->>E: 발송 작업 (대기열이 차면 버린다. 요청 스레드는 보내지도 기다리지도 않는다)
+    E->>F: data 메시지 (type, orderId, title, body, userId, unreadCount), 알림은 priority high
+    F-->>E: 5xx·연결 오류면 10초 뒤 한 번 더 보낸다. 4xx 는 다시 보내지 않는다
 ```
 
 - 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼는 회원권 심사 결과(알림함 + FCM)와 새 주문(FCM 만)을 받는다.
 - 새 주문(`notifyNewOrder`)은 회원권 승인이 유효하고 FCM 토큰이 있는 쇼퍼 모두에게 간다. 소분 주문은 만들 때가 아니라 방이 다 찰 때 한 번 간다. 수락·고객 취소·자동 취소로 주문이 목록에서 빠지면 같은 쇼퍼들에게 제목 없는 FCM 을 보내 목록만 다시 불러오게 한다(`refreshAvailableOrders`).
-- 소분 방이 바뀌면(만들기·참여·수량 수정·나가기·삭제·자동 취소, 품절로 주문이 하나라도 취소될 때) FCM 토큰이 있는 고객 모두에게 제목 없는 FCM(`type: SPLIT_ROOM_CHANGED`, `roomId`)을 보내 방 목록과 방 상세를 다시 불러오게 한다(`refreshSplitRooms`). 알림함에는 남기지 않는다. 방이 한 번 바뀔 때 로그인한 고객 기기 수만큼 보내므로 계정이 적은 테스트 서버에 맞춘 방식이다.
-- FCM 우선순위는 두 가지다. 알림을 띄우는 메시지는 `FcmSender.send`(high), 알림을 띄우지 않는 소분 방 신호는 `FcmSender.sendSilent`(normal)로 보낸다. 알림 없는 메시지를 high 로 계속 보내면 FCM 이 그 기기의 우선순위를 낮추기 때문이다. 담음·수락 대기 목록 갱신은 제목이 없지만 아직 `send` 를 쓴다(`TODO:` 실제 FCM 으로 확인한 뒤 `sendSilent` 로 옮길지 정한다).
+- 소분 방이 바뀌면 **그 방에 있는 고객**(방장과, 취소되지 않은 주문이 있는 참여자)에게만 제목 없는 FCM(`type: SPLIT_ROOM_CHANGED`, `roomId`)을 보내 방 목록과 방 상세를 다시 불러오게 한다(`refreshSplitRooms(roomId, memberIds)`). 알림함에는 남기지 않는다. 누구에게 보낼지는 `splitroom` 이 정한다(`SplitRoomMapper.selectMemberIds`): 바꾼 본인(앱이 응답으로 화면을 고친다)과 같은 일로 제목 있는 알림을 받는 고객("소분 방이 다 찼어요", "주문이 취소됐어요". 앱은 알림을 받아도 방 목록을 다시 받는다)은 뺀다.
+
+  | 바뀐 일 | 신호를 받는 고객 |
+  |---|---|
+  | 방 만들기, 방 삭제(참여자가 없을 때만 된다) | 없음. 그 방에 다른 고객이 없다 |
+  | 참여, 수량 수정 | 방장과 다른 참여자. 이 일로 방이 다 차면 참여자는 알림을 받으므로 참여하지 않은 방장만 |
+  | 수량 수정인데 수량이 그대로 | 없음. 저장도 하지 않는다 |
+  | 나가기 | 방장과 남은 참여자. 나간 고객은 본인이라 빠진다 |
+  | 자동 취소(모집 마감, 쇼퍼 없음) | 참여자는 취소 알림을 받으므로 참여하지 않은 방장만 |
+  | 쇼퍼의 품절 처리로 주문이 하나라도 취소 | 방장과 주문이 남은 참여자. 취소된 고객은 취소 알림을 받는다 |
+
+  방에 없는 고객은 신호를 받지 않고, 소분 구매 탭의 10초 갱신으로 바뀐 목록을 본다.
+- FCM 우선순위는 두 가지다. 알림을 띄우는 메시지는 `FcmSender.send`(high), 알림을 띄우지 않는 소분 방 신호와 수락 대기 목록 갱신(`refreshAvailableOrders`)은 `FcmSender.sendSilent`(normal)로 보낸다. 알림 없는 메시지를 high 로 계속 보내면 FCM 이 그 기기의 우선순위를 낮추기 때문이다. 쇼퍼 앱은 우선순위와 상관없이 받은 신호로 목록을 다시 받고, 늦게 와도 화면을 다시 열거나 당겨서 새로 고치면 된다. 담음(`refreshOrder`)은 제목이 없지만 아직 `send` 를 쓴다(`TODO:` 고객이 주문 상세를 보고 있을 때 늦지 않는지 실제 FCM 으로 확인한 뒤 `sendSilent` 로 옮길지 정한다).
+- **발송 대기열(`FcmDispatcher`)**: 커밋 뒤 푸시를 대기열에 넣기만 하고 요청 스레드는 바로 돌아간다. 발송 스레드는 2개, 대기열은 1,000건(`bigcart.fcm.queue-capacity`)이다. 넣을지는 `PushQueuePolicy` 가 정한다: 제목 없는 신호는 대기열이 절반 이하일 때만, 알림은 가득 찰 때까지 받는다. 못 넣은 푸시는 버린다(요청 스레드가 대신 보내지 않는다). 대기열에서 1분(`max-queue-wait`)을 넘긴 푸시도 보내지 않고 버린다. 버려도 알림함 행은 남아 있어 앱이 화면을 열면 보인다.
+- **타임아웃과 다시 보내기**: FCM 호출은 연결 3초, 응답 10초(`connect-timeout`·`read-timeout`)를 넘기면 끊는다. 5xx 와 연결 오류(타임아웃 포함)만 10초(`retry-delay`) 뒤에 한 번 다시 보내고, 4xx 는 다시 보내지 않는다(FCM 문서: 400·401·403·404 는 다시 보내지 않는다. 429 도 여기서는 다시 보내지 않는다). 다시 보낼 때도 대기 시간 1분을 넘겼으면 버린다. 액세스 토큰을 받는 호출은 Google 인증 라이브러리의 기본 타임아웃(20초)을 쓴다.
+- **죽은 토큰 정리**: FCM 이 404 `UNREGISTERED` 로 답하면 그 토큰을 지운다. 400 `INVALID_ARGUMENT` 는 요청 내용이 틀려도 오는 답이라, FCM 문서의 "토큰이 올바르지 않다"는 예시와 모양이 같을 때만(FCM 오류 상세가 있고, 잘못된 필드 목록은 없고, 문구가 같을 때) 지운다(`FcmErrorResponse`). 지울 때는 `MemberService.clearFcmTokenIfSame` 으로 회원의 토큰이 보낼 때 쓴 값과 같을 때만 지워서, 그사이 새로 등록한 토큰은 건드리지 않는다. 오류 응답의 모양은 Firebase 공식 문서(2026-12-30 확인)를 따랐고 실제 FCM 으로는 확인하지 못했다.
+- **발송 로그**: 실패마다 찍지 않고 1분(`stats-interval`)마다 한 줄로 모아 찍는다(다시 보낼 실패, 거절, 지운 토큰, 종류(알림·신호)와 사유(대기열 참·오래 기다림·서버 종료)별로 버린 건수). 보내기만 성공한 구간은 찍지 않는다. 이 요약에는 토큰과 본문이 들어가지 않는다.
+- **서버가 내려갈 때**: 새 푸시를 받지 않고, 대기 중인 푸시를 15초(`shutdown-wait`)까지 보낸 뒤 남은 것은 버리고 건수를 로그에 남긴다. 다시 보내려고 기다리던 푸시는 바로 버린다. `compose.prod.yaml` 은 컨테이너를 멈출 때 30초를 기다린다(`stop_grace_period`).
+- **오래된 알림 삭제**: `NotificationCleanupScheduler` 가 매일 새벽 4시 45분(서울)에 만든 지 90일(`bigcart.notification.retention-days`)이 넘은 알림을 1,000건씩 나눠 지운다(한 번에 한 트랜잭션, 하룻밤에 최대 1,000번). `notification.created_at` 인덱스(`idx_notification_created`)를 쓴다. 회원별 개수 상한은 두지 않는다.
 - FCM 은 데이터 메시지만 보낸다. `type` 은 `ORDER_STATUS_CHANGED`, `ITEM_STATUS_CHANGED`, `NOTICE` 중 하나이고, 앱은 열려 있는 주문 화면을 다시 조회한다.
 - 모든 FCM 에 받는 회원 번호 `userId` 를 넣는다. 로그아웃이나 토큰 등록이 서버에 닿지 못하면 앞 계정의 푸시가 계속 오는데, 앱은 지금 로그인한 회원 것이 아니면 버린다.
 - 알림함에 저장하는 FCM 에는 그 알림까지 센 안 읽은 알림 수 `unreadCount` 를 넣는다. 고객 앱이 앱 아이콘 숫자로 쓴다. 새 주문과 화면 갱신용 FCM 에는 없다.
@@ -449,7 +477,7 @@ sequenceDiagram
 - 알림함 조회(`GET /api/notifications`)는 최근 50건. `read` 는 `notification.read_at` 이 있으면 `true` 다.
 - 모두 읽음(`POST /api/notifications/read-all`)은 앱이 알림함을 열 때 부른다. `UPDATE notification SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL` 한 문장이라 본인 알림만 바뀌고, 이미 읽은 알림의 시각은 그대로다. 여러 번 불러도 결과가 같다(204).
 - 알림 삭제(`DELETE /api/notifications/{notificationId}`)는 본인 알림만 지운다. `WHERE id = ? AND user_id = ?` 조건으로 한 번에 지워 주인까지 확인하고, 지운 행이 없으면 없는 알림과 남의 알림을 나누지 않고 404 `NOT_FOUND` 로 답한다.
-- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고, 그 기기에서 로그아웃할 때 지운다(5.1). 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 이 트랜잭션은 `READ_COMMITTED` 로 연다. `fcm_token` 에 인덱스가 없어 기본 격리 수준에서는 토큰이 같은 행을 찾느라 읽은 모든 회원 행이 커밋까지 잠기는데, `READ_COMMITTED` 에서는 실제로 바꾼 행만 잠긴다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
+- 토큰은 `PUT /api/members/me/fcm-token` 으로 등록하고, 그 기기에서 로그아웃할 때 지운다(5.1). 토큰은 255자까지, 빈칸과 제어 문자가 없는 ASCII 글자만 받는다(400 `INVALID_INPUT`. FCM 문서가 토큰의 글자와 길이를 정해 두지 않아 넉넉히 잡았다). 등록할 때 같은 토큰을 가진 다른 회원의 토큰은 같은 트랜잭션에서 비운다. 그래서 한 폰에는 마지막으로 등록한 계정의 알림만 간다. 이 트랜잭션은 `READ_COMMITTED` 로 연다. `fcm_token` 에 인덱스가 없어 기본 격리 수준에서는 토큰이 같은 행을 찾느라 읽은 모든 회원 행이 커밋까지 잠기는데, `READ_COMMITTED` 에서는 실제로 바꾼 행만 잠긴다. 키 파일이 없으면 `LogOnlyFcmSender` 가 로그만 남긴다.
 
 ---
 
@@ -673,6 +701,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `DoorPhotoIntegrationTest`, `DoorPhotoBeforeTransactionIntegrationTest`, `ProfileImageReencodeIntegrationTest`, `MembershipSubmitLimitIntegrationTest`, `MembershipSubmitLockIntegrationTest` | 문 앞 사진·프로필 사진·회원권 사진을 JPEG 로 다시 만들어 저장하는 것, 사진이 아닌 파일 거절, 사진을 여는 동안 DB 연결과 행 잠금을 쥐지 않는 것, 회원권 심사 대기 상한과 관리자 대기 목록 나누기, 롤백 뒤 파일이 남지 않는 것과 남은 사진 정리 |
 | 통합 | `MembershipRenewalRevokeIntegrationTest`, `WithdrawalApiIntegrationTest`, `WithdrawalMembershipIntegrationTest`, `MemberUpdateApiIntegrationTest`, `FindEmailLimitIntegrationTest`, `MemberFcmTokenLockIntegrationTest` | 회원권 갱신(만료일 이어 가기)과 승인 취소(대비 기간, 효력, 되돌리기), 회원 탈퇴(지워지는 것과 남는 것, 막히는 경우, 탈퇴와 겹친 주문), 탈퇴하는 쇼퍼의 심사 대기 건 닫기와 승인 목록에서 빠지는 것, 이름·휴대폰 번호 수정, 아이디 찾기 횟수 제한, FCM 토큰 등록이 다른 회원의 행을 잠그지 않는 것 |
 | 통합 | `CartLimitIntegrationTest`, `CartWishlistLockOrderIntegrationTest`, `CartWishlistWithdrawalIntegrationTest`, `OrderClearsCartIntegrationTest`, `WishlistVisibilityIntegrationTest` | 장바구니 100가지 상한과 견적·주문의 가짓수·금액 상한 코드, 배달 완료와 겹친 장바구니 담기·찜하기가 교착 없이 끝나는 것, 탈퇴와 겹친 담기·찜하기가 행을 남기지 않는 것, 주문한 상품만 장바구니에서 빠지는 것(거절된 주문·다시 보낸 주문·소분 주문은 그대로), 푸드코트로 바뀐 상품이 찜 목록에서 빠지는 것 |
+| 단위 | `PushQueuePolicyTest`, `NotificationRetentionTest`, `FcmErrorResponseTest`, `FcmDispatcherTest`, `HttpV1FcmSenderTest`, `NotificationCleanupSchedulerTest` | 푸시 대기열에 넣는 기준과 버리는 기준, 알림 보관 기간, FCM 오류 응답을 다시 보낼 것·거절·죽은 토큰으로 나누기, 발송기(다시 보내기, 버린 건수 세기, 서버가 내려갈 때), 가짜 FCM 서버로 본 타임아웃과 오류 응답, 나눠 지우기 |
+| 통합 | `FcmBacklogIntegrationTest` | FCM 이 응답하지 않아 대기열이 찼을 때 주문 요청이 멈추지 않고 DB 연결을 쥐지 않는 것, 넘친 알림과 절반을 넘긴 뒤의 신호를 버리는 것 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다. PC 의 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트에서 뺀다.
@@ -688,7 +718,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
 - 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`).
 - 소분 방의 상품 상한 5개는 임시값이다 (`CreateSplitRoomRequestDto`).
-- FCM `UNREGISTERED` 토큰 정리 (`HttpV1FcmSender`, SCRUM-86). 실제 FCM 으로 검증할 수 없어 미뤘다.
+- FCM 타임아웃·다시 보내기·죽은 토큰 정리(SCRUM-72, SCRUM-86)는 2026-12-30 에 넣었지만 실제 FCM 으로는 확인하지 못했다. 오류 응답의 모양은 공식 문서를 따랐다(`FcmErrorResponse`). 키를 넣은 서버에서 지워진 토큰으로 한 번 보내 확인한다.
+- 담음 신호(`refreshOrder`)를 보통 우선순위로 옮길지 정하기 (`NotificationServiceImpl`).
 - `PageResponseDto` 를 `global` 로 옮기기.
 - `ErrorCode` 에 "앱 ApiErrorCode 에 추가를 요청한다" TODO 주석이 남아 있다. 앱에 반영됐는지 확인하고 지운다.
 
@@ -696,7 +727,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 | 문제 | 위치 | 영향 | Jira |
 |---|---|---|---|
-| FCM 호출에 연결·응답 타임아웃이 없다 | `HttpV1FcmSender` | FCM 이 느리면 발송 스레드(큐가 차면 요청 스레드)가 묶임 | SCRUM-72 |
+| 푸시는 서버 메모리의 대기열에만 있다 | `FcmDispatcher` | FCM 이 오래 느리거나 서버가 내려가면 대기열에서 버린 푸시는 다시 보내지 않는다(알림함에는 남는다). 버린 건수는 1분마다 로그에 찍힌다 | — |
+| 푸시 토큰 칸이 255자다 | `users.fcm_token` | 그보다 긴 토큰은 등록할 수 없다(400). FCM 문서는 토큰 길이를 정해 두지 않았다. 토큰을 기기 단위 표로 옮길 때 함께 본다 | — |
 | 중복 상수, 지난 주석, 끝난 TODO, 안 쓰는 값, 검색어 LIKE 이스케이프 | 여러 곳 | 동작 영향 없음 | SCRUM-80 |
 | 쇼퍼 위치, 비밀번호 재설정 인증번호, 로그인 시도 횟수를 서버 메모리에 둔다 | `ShopperLocationServiceImpl`, `PasswordResetStore`, `LoginAttemptLimiter` | 서버를 여러 대로 늘리면 서로 못 본다. 서버를 다시 켜면 횟수가 지워진다 | — |
 | 로그인 시도 제한이 회원과 접속 주소 한 쌍 단위다 | `LoginAttemptLimiter` | 주소를 바꿔 가며 시도하면 주소마다 5번씩 더 해 볼 수 있다 | — |

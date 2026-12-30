@@ -66,6 +66,12 @@ public interface SplitRoomMapper {
     List<SplitRoomProductRowDto> selectRoomProducts(@Param("roomIds") Collection<Long> roomIds,
                                                     @Param("userId") long userId);
 
+    /**
+     * 지금 이 방에 있는 고객: 방장과, 취소되지 않은 주문이 있는 참여자. 방이 바뀌었다는 신호를 받을 사람이다.
+     * 방장은 참여하지 않고 방만 열어 두었어도 들어가고, 나갔거나 주문이 취소된 고객은 빠진다.
+     */
+    List<Long> selectMemberIds(@Param("roomId") long roomId);
+
     /** 아직 쇼퍼가 맡지 않은(PLACED) 방의 주문. id 순. 모집 중인 방이면 참여자 전원이다. */
     List<SplitOrderRowDto> selectPlacedOrders(@Param("roomId") long roomId);
 

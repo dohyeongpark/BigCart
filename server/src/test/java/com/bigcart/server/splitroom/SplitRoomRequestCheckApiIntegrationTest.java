@@ -276,6 +276,27 @@ class SplitRoomRequestCheckApiIntegrationTest {
         }
     }
 
+    // ---- 방 제목 ----
+
+    @Test
+    void 방_제목에_줄바꿈이나_보이지_않는_글자가_있으면_방을_만들지_않는다() {
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM split_room", Integer.class);
+
+        // 제목은 방이 다 찼을 때 다른 참여자의 알림 본문에 들어간다. JSON 의 \\n 은 줄바꿈, \\u200B 는 폭 없는 공백, \\u202E 는 글자 방향을 뒤집는 문자다
+        for (String title : List.of("빅카트 안내\\n환불은 여기로", "라면\\u200B나눠요", "\\u202E요눠나 면라", "\\u200B")) {
+            assertThat(send(HttpMethod.POST, HOST, "/api/split-rooms",
+                    "{\"title\":\"" + title + "\",\"storeId\":1,\"productIds\":[" + RAMEN + "]}"))
+                    .as(title).hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.code").isEqualTo("INVALID_INPUT");
+        }
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM split_room", Integer.class)).isEqualTo(before);
+        // 보통 글자와 이모지, 비었거나 빈칸뿐인 제목(기본 제목을 쓴다)은 그대로 된다
+        for (String title : List.of("라면 🍜 같이 나눠요!", "", "   ")) {
+            assertThat(send(HttpMethod.POST, HOST, "/api/split-rooms",
+                    "{\"title\":\"" + title + "\",\"storeId\":1,\"productIds\":[" + RAMEN + "]}")).as(title).hasStatusOk();
+        }
+    }
+
     // ---- 요청 ----
 
     private long newRoom(long... productIds) {

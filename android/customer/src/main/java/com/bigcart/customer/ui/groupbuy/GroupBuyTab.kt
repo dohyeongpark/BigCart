@@ -72,6 +72,7 @@ import com.bigcart.core.fcm.FcmEventBus
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
 import com.bigcart.core.network.dto.SplitRoomStatus
+import com.bigcart.core.util.PlainTextRule
 import com.bigcart.customer.data.StoreSelection
 import com.bigcart.customer.data.cart.CartRepository
 import com.bigcart.customer.data.fake.FakeGroupBuyData
@@ -280,8 +281,8 @@ class GroupBuyViewModel @Inject constructor(
     }
 
     /**
-     * 탭이 보이는 동안 다른 폰에서 바뀐 방을 따라간다. 방이 바뀌었다는 FCM 신호가 오면 바로,
-     * 신호가 늦거나 오지 않아도 주문 상세처럼 10초마다 다시 받는다. 화면이 가려지면 호출한 쪽이 취소한다.
+     * 탭이 보이는 동안 다른 폰에서 바뀐 방을 따라간다. 내가 있는 방(방장이거나 참여한 방)이 바뀌었다는 FCM 신호가 오면 바로,
+     * 내가 없는 방과 신호가 늦거나 오지 않은 때는 주문 상세처럼 10초마다 다시 받는다. 화면이 가려지면 호출한 쪽이 취소한다.
      * 목록 응답에 방마다 상품과 내 수량이 들어 있어 방 상세와 수량 화면도 함께 바뀐다.
      */
     suspend fun refreshWhileVisible() = coroutineScope {
@@ -370,9 +371,16 @@ class GroupBuyViewModel @Inject constructor(
         val f = _state.value.form
         val store = f.store ?: return
         if (f.products.isEmpty() || _state.value.busy) return
+        // 제목은 방이 다 찼을 때 다른 참여자의 알림에 들어가서 서버가 줄바꿈과 보이지 않는 글자를 거절한다(INVALID_INPUT).
+        // 서버 오류는 어느 칸 때문인지 알려 주지 못해 보내기 전에 먼저 본다.
+        val title = f.title.trim()
+        if (!PlainTextRule.isPlain(title)) {
+            messages.tryEmit(TITLE_CHARACTER_MESSAGE)
+            return
+        }
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
-            repo.createRoom(f.title.trim(), store.id, f.products.map { it.id })
+            repo.createRoom(title, store.id, f.products.map { it.id })
                 .onSuccess { room ->
                     refreshRooms()
                     if (f.myQuantities.isEmpty()) go(GroupBuyPage.Published(room))
@@ -578,6 +586,7 @@ class GroupBuyViewModel @Inject constructor(
 
     private companion object {
         const val MAX_TITLE = 30
+        const val TITLE_CHARACTER_MESSAGE = "방 제목에 쓸 수 없는 글자가 있어요. 보이지 않는 글자나 줄바꿈은 빼 주세요."
         const val QUOTE_DELAY_MS = 300L
     }
 }

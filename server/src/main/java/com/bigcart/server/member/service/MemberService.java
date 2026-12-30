@@ -28,6 +28,12 @@ public interface MemberService {
     void updateFcmToken(AuthUser user, String token);
 
     /**
+     * 이 회원에게 저장된 FCM 토큰이 token 과 같을 때만 지운다. 그사이 새 토큰이 등록됐으면 그대로 둔다.
+     * FCM 이 그 토큰은 더는 쓸 수 없다고 답했을 때 notification 이 부른다. 없는 회원이어도 조용히 끝난다.
+     */
+    void clearFcmTokenIfSame(long userId, String token);
+
+    /**
      * 탈퇴하지 않은 회원인지 회원 행을 공유 잠금으로 읽어 확인한다. 탈퇴했거나 없으면 UNAUTHORIZED.
      * 주문·방 만들기·주문 수락처럼 "끝나지 않은 일"을 만드는 트랜잭션이 저장하기 직전에 부른다.
      * 로그인 확인을 통과한 요청이 탈퇴 처리와 겹쳤을 때, 탈퇴가 먼저면 여기서 막히고(탈퇴가 끝날 때까지 기다렸다가 본다)

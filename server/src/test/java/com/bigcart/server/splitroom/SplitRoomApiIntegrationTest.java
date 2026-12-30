@@ -5,8 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.jayway.jsonpath.JsonPath;
@@ -60,6 +62,8 @@ class SplitRoomApiIntegrationTest {
     static final long HOST = 101;
     static final long MINA = 102;
     static final long JUN = 103;
+    /** 시드 고객 민지. 이 테스트의 어느 방에도 들어가지 않는다. */
+    static final long OUTSIDER = 2;
     static final long SHOPPER = 3;
     static final long RAMEN = 124;
     static final long TUNA = 134;
@@ -529,21 +533,121 @@ class SplitRoomApiIntegrationTest {
                 .extractingPath("$[*].id").asArray().doesNotContain((int) roomId);
     }
 
+    // ---- 방이 바뀌었다는 신호 ----
+
     @Test
-    void 다른_고객이_참여하면_토큰이_있는_고객에게만_방이_바뀌었다고_한_번_알린다() {
+    void 다른_고객이_참여하면_그_방에_있는_고객에게만_방이_바뀌었다고_알린다() {
         long roomId = newRoom();
-        jdbc.update("UPDATE users SET fcm_token = 'mina-device' WHERE id = ?", MINA);
-        try {
+        withDevices(() -> {
+            joined(MINA, roomId, 3);
+            // 방장은 참여하지 않았어도 자기 방이라 받는다. 제목이 없어 앱은 알림을 띄우지 않고 방 목록과 방 상세만 다시 불러온다
+            verify(fcmSender, after(500).times(1)).sendSilent("host-device", roomChanged(roomId, HOST));
+
             joined(JUN, roomId, 3);
 
-            // 제목이 없어 앱은 알림을 띄우지 않고 방 목록과 방 상세만 다시 불러온다
-            verify(fcmSender, after(500).times(1)).sendSilent("mina-device", Map.of("type", "SPLIT_ROOM_CHANGED",
-                    "roomId", String.valueOf(roomId), "userId", String.valueOf(MINA)));
-            verify(fcmSender, never()).sendSilent(argThat(token -> !"mina-device".equals(token)), any());
+            verify(fcmSender, after(500).times(2)).sendSilent("host-device", roomChanged(roomId, HOST));
+            verify(fcmSender, times(1)).sendSilent("mina-device", roomChanged(roomId, MINA));
+            // 요청한 본인은 응답으로 알고, 방에 없는 고객은 소분 화면의 10초 갱신으로 안다
+            verify(fcmSender, never()).sendSilent(eq("jun-device"), any());
+            verify(fcmSender, never()).sendSilent(eq("outsider-device"), any());
             verify(fcmSender, never()).send(any(), argThat(data -> "SPLIT_ROOM_CHANGED".equals(data.get("type"))));
+        });
+    }
+
+    @Test
+    void 방을_만들거나_지울_때는_알릴_사람이_없어_신호를_보내지_않는다() {
+        withDevices(() -> {
+            long roomId = newRoom();
+            joined(HOST, roomId, 3);
+            assertThat(deleteRoom(HOST, roomId)).hasStatus2xxSuccessful();
+
+            verify(fcmSender, after(500).never()).sendSilent(any(), any());
+        });
+    }
+
+    @Test
+    void 같은_수량으로_고치면_아무것도_바꾸지_않고_신호도_보내지_않는다() {
+        long roomId = newRoom(RAMEN, TUNA);
+        long orderId = idOf(joinItems(MINA, roomId, item(RAMEN, 3) + "," + item(TUNA, 2)), "$.orderId");
+        List<Long> itemIds = jdbc.queryForList("SELECT id FROM order_item WHERE order_id = ? ORDER BY id", Long.class, orderId);
+        withDevices(() -> {
+            // 순서만 바꿔 보낸 같은 수량
+            assertThat(changeItems(MINA, roomId, item(TUNA, 2) + "," + item(RAMEN, 3))).hasStatusOk().bodyJson()
+                    .extractingPath("$.products[*].myQuantity").asArray().containsExactly(3, 2);
+
+            verify(fcmSender, after(500).never()).sendSilent(any(), any());
+            assertThat(jdbc.queryForList("SELECT id FROM order_item WHERE order_id = ? ORDER BY id", Long.class, orderId))
+                    .isEqualTo(itemIds);
+
+            // 상품을 하나 빼면 바뀐 것이라 방장에게 알린다
+            assertThat(changeItems(MINA, roomId, item(RAMEN, 3))).hasStatusOk();
+            verify(fcmSender, timeout(2000).times(1)).sendSilent("host-device", roomChanged(roomId, HOST));
+        });
+    }
+
+    @Test
+    void 나가면_방에_남은_고객에게만_알리고_나간_뒤로는_그_방_소식을_받지_않는다() {
+        long roomId = newRoom();
+        joined(MINA, roomId, 3);
+        joined(JUN, roomId, 3);
+        withDevices(() -> {
+            assertThat(leave(JUN, roomId)).hasStatus2xxSuccessful();
+            assertThat(changeQuantity(MINA, roomId, 5)).hasStatusOk();
+
+            // 준이 나간 것은 방장과 미나가, 미나가 수량을 고친 것은 방장만 받는다
+            verify(fcmSender, after(500).times(2)).sendSilent("host-device", roomChanged(roomId, HOST));
+            verify(fcmSender, times(1)).sendSilent("mina-device", roomChanged(roomId, MINA));
+            verify(fcmSender, never()).sendSilent(eq("jun-device"), any());
+        });
+    }
+
+    @Test
+    void 방이_다_차면_참여자는_알림으로_알고_참여하지_않은_방장만_신호를_받는다() {
+        long roomId = newRoom();
+        joined(MINA, roomId, 20);
+        withDevices(() -> {
+            joined(JUN, roomId, 10);
+
+            verify(fcmSender, timeout(2000)).send(eq("mina-device"), argThat(data -> "소분 방이 다 찼어요".equals(data.get("title"))));
+            verify(fcmSender, timeout(2000)).send(eq("jun-device"), argThat(data -> "소분 방이 다 찼어요".equals(data.get("title"))));
+            verify(fcmSender, after(500).times(1)).sendSilent("host-device", roomChanged(roomId, HOST));
+            verify(fcmSender, never()).sendSilent(eq("mina-device"), any());
+            verify(fcmSender, never()).sendSilent(eq("jun-device"), any());
+        });
+    }
+
+    @Test
+    void 자동_취소되면_참여자는_취소_알림으로_알고_참여하지_않은_방장만_신호를_받는다() {
+        long roomId = newRoom();
+        long orderId = joined(MINA, roomId, 20);
+        clock.set(LocalDateTime.of(2026, 12, 26, 0, 0));
+        withDevices(() -> {
+            // 다른 테스트가 남긴 방도 함께 취소되므로 이 방과 이 주문의 것만 센다
+            scheduler.cancelOverdueRooms();
+
+            assertThat(roomStatus(roomId)).isEqualTo("CANCELED");
+            verify(fcmSender, timeout(2000).times(1)).send(eq("mina-device"), argThat(data ->
+                    "주문이 취소됐어요".equals(data.get("title")) && String.valueOf(orderId).equals(data.get("orderId"))));
+            verify(fcmSender, after(500).times(1)).sendSilent("host-device", roomChanged(roomId, HOST));
+            verify(fcmSender, never()).sendSilent("mina-device", roomChanged(roomId, MINA));
+        });
+    }
+
+    /** 방장·미나·준과 방에 없는 고객(민지)에게 토큰을 넣고 body 를 돌린다. 그 전에 보낸 것은 세지 않는다. */
+    private void withDevices(Runnable body) {
+        Map<Long, String> devices = Map.of(HOST, "host-device", MINA, "mina-device", JUN, "jun-device",
+                OUTSIDER, "outsider-device");
+        devices.forEach((userId, token) -> jdbc.update("UPDATE users SET fcm_token = ? WHERE id = ?", token, userId));
+        clearInvocations(fcmSender);
+        try {
+            body.run();
         } finally {
-            jdbc.update("UPDATE users SET fcm_token = NULL WHERE id = ?", MINA);
+            devices.keySet().forEach(userId -> jdbc.update("UPDATE users SET fcm_token = NULL WHERE id = ?", userId));
         }
+    }
+
+    private static Map<String, String> roomChanged(long roomId, long userId) {
+        return Map.of("type", "SPLIT_ROOM_CHANGED", "roomId", String.valueOf(roomId), "userId", String.valueOf(userId));
     }
 
     // ---- 동시 요청 ----
@@ -662,8 +766,8 @@ class SplitRoomApiIntegrationTest {
         assertRefunded(second, "NO_SHOPPER", null);
         assertThat(jdbc.queryForObject("SELECT body FROM notification WHERE order_id = ? AND type = 'AUTO_CANCELED'",
                 String.class, second)).contains("쇼퍼가 없어", "전액 환불");
-        // 제목이 없는 메시지라 쇼퍼 앱은 새 주문 목록만 다시 불러온다
-        verify(fcmSender, timeout(2000)).send(eq("shopper-device"), argThat(data ->
+        // 제목이 없는 신호라 쇼퍼 앱은 새 주문 목록만 다시 불러온다. 잠든 폰을 깨우지 않게 보통 우선순위로 보낸다
+        verify(fcmSender, timeout(2000)).sendSilent(eq("shopper-device"), argThat(data ->
                 "ORDER_STATUS_CHANGED".equals(data.get("type"))
                         && String.valueOf(first).equals(data.get("orderId"))
                         && !data.containsKey("title")));

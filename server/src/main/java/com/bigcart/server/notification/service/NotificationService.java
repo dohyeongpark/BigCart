@@ -3,6 +3,7 @@ package com.bigcart.server.notification.service;
 import com.bigcart.server.notification.domain.NotificationType;
 import com.bigcart.server.notification.dto.NotificationResponseDto;
 import com.bigcart.server.order.domain.OrderStatus;
+import java.util.Collection;
 import java.util.List;
 
 public interface NotificationService {
@@ -20,8 +21,17 @@ public interface NotificationService {
     void deleteAllOnWithdrawal(long userId);
 
     /**
-     * 알림함에 저장하고, 트랜잭션이 커밋된 뒤 FCM 을 보낸다.
-     * 롤백되면 보내지 않는다. FCM 실패는 1회 재시도하고 로그만 남긴다(요청은 실패시키지 않는다).
+     * 만든 지 보관 기간(bigcart.notification.retention-days)이 넘은 알림을 오래된 것부터 limit 건까지 지운다.
+     * 새벽 정리 작업이 지운 수가 limit 보다 적어질 때까지 되풀이해 부른다. 부를 때마다 트랜잭션이 따로다.
+     *
+     * @return 지운 수
+     */
+    int deleteExpired(int limit);
+
+    /**
+     * 알림함에 저장하고, 트랜잭션이 커밋된 뒤 FCM 을 보낸다. 롤백되면 보내지 않는다.
+     * FCM 은 발송 대기열을 거쳐 따로 나가고, 밀려서 버려지거나 실패해도 요청은 실패하지 않는다(알림함에는 남는다).
+     * 5xx·연결 오류만 한 번 더 보낸다.
      */
     void notify(long userId, NotificationType type, String title, String body, Long orderId);
 
@@ -34,7 +44,10 @@ public interface NotificationService {
      */
     void notifyNewOrder(long orderId, String storeName, int itemCount);
 
-    /** 수락·취소로 "새 주문 요청" 목록에서 빠진 주문을 쇼퍼 화면에서도 빼도록 화면 갱신용 FCM 만 보낸다. */
+    /**
+     * 수락·취소로 "새 주문 요청" 목록에서 빠진 주문을 쇼퍼 화면에서도 빼도록 화면 갱신용 FCM 만 보낸다.
+     * 제목이 없는 신호라 보통 우선순위로 보낸다(잠든 폰은 깨우지 않는다. 쇼퍼가 홈 화면을 열면 목록을 다시 받는다).
+     */
     void refreshAvailableOrders(long orderId);
 
     /**
@@ -44,9 +57,9 @@ public interface NotificationService {
     void refreshOrder(long orderId, NotificationType type);
 
     /**
-     * 소분 방이 바뀌었음을 모든 고객의 폰에 화면 갱신용 FCM 으로 알린다.
-     * 방 목록과 방 상세는 어느 고객에게나 같은 방을 보여 줘서 참여자만 골라 보내지 않는다.
+     * 소분 방이 바뀌었음을 memberIds 의 폰에 화면 갱신용 FCM 으로 알린다. 누구에게 알릴지는 부르는 쪽(방을 바꾼 쪽)이 정한다.
+     * 방에 없는 고객은 소분 화면이 보이는 동안 10초마다 다시 받는 것으로 바뀐 목록을 본다.
      * 제목이 없어 앱이 알림을 띄우지 않고, 알림함에도 남기지 않는다. 보통 우선순위로 보내 잠든 폰은 깨우지 않는다.
      */
-    void refreshSplitRooms(long roomId);
+    void refreshSplitRooms(long roomId, Collection<Long> memberIds);
 }

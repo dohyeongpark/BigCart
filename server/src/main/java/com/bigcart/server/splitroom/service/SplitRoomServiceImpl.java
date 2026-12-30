@@ -40,6 +40,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -167,7 +168,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         placer.requireActiveCustomer(user.id());
         mapper.insertRoom(room);
         products.forEach(product -> mapper.insertRoomProduct(room.getId(), product));
-        notificationService.refreshSplitRooms(room.getId());
+        // 막 만든 방에는 방장뿐이라 방이 바뀌었다는 신호를 받을 사람이 없다. 다른 고객은 소분 화면의 10초 갱신으로 새 방을 본다.
         return toDto(user, loadRoom(user, room.getId()));
     }
 
@@ -196,7 +197,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (room.isJoined()) {
             cancelMyOrder(user, room, OrderCancelReason.ROOM_DELETED);
         }
-        notificationService.refreshSplitRooms(roomId);
+        // 다른 참여자가 없을 때만 지울 수 있어 신호를 받을 사람이 없다.
     }
 
     // ---- 참여 · 수량 수정 · 나가기 ----
@@ -214,8 +215,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         long orderId = placer.place(new NewOrderDto(user.id(), placer.loadStore(room.getStoreId()),
                 lines, request.address(), request.latitude(), request.longitude(),
                 request.requestNote(), room.getDeliveryDate(), null, roomId, request.expectedAmount(), null));
-        fillIfComplete(loadRoom(user, roomId));
-        notificationService.refreshSplitRooms(roomId);
+        signalMembers(roomId, user.id(), fillIfComplete(loadRoom(user, roomId)));
         return new CreateOrderResponseDto(orderId);
     }
 
@@ -224,6 +224,9 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         user.requireRole(Role.CUSTOMER);
         SplitRoomViewRowDto room = lockRoomIfAllowed(user, roomId, this::requireRecruitingMember);
         List<OrderLine> lines = orderLines(room, items);
+        if (sameAsMine(room, lines)) {
+            return toDto(user, room); // 바뀌는 것이 없으면 저장하지도, 다른 참여자에게 신호를 보내지도 않는다.
+        }
         long orderId = room.getMyOrderId();
         if (mapper.updateOrderPrice(orderId, repriced(room, lines)) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
@@ -234,8 +237,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         for (OrderLine line : lines) {
             orderMapper.insertItem(orderId, line.productId(), line.productName(), line.quantity(), line.unitPrice());
         }
-        fillIfComplete(loadRoom(user, roomId));
-        notificationService.refreshSplitRooms(roomId);
+        signalMembers(roomId, user.id(), fillIfComplete(loadRoom(user, roomId)));
         return toDto(user, loadRoom(user, roomId));
     }
 
@@ -247,7 +249,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "방장은 참여를 취소할 수 없어요. 다른 참여자가 없으면 방을 삭제해 주세요.");
         }
         cancelMyOrder(user, room, OrderCancelReason.ROOM_LEFT);
-        notificationService.refreshSplitRooms(roomId);
+        signalMembers(roomId, user.id(), List.of());
     }
 
     // ---- 자동 취소 ----
@@ -274,7 +276,8 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (reason == OrderCancelReason.NO_SHOPPER) {
             notificationService.refreshAvailableOrders(orders.getFirst().id());
         }
-        notificationService.refreshSplitRooms(roomId);
+        // 주문이 취소된 참여자는 위의 "주문이 취소됐어요" 알림으로 안다. 참여하지 않은 방장만 신호로 알린다.
+        signalMembers(roomId, null, orders.stream().map(SplitOrderRowDto::customerId).toList());
     }
 
     @Override
@@ -288,6 +291,34 @@ public class SplitRoomServiceImpl implements SplitRoomService {
                 ? "배송일 낮 12시까지 수락한 쇼퍼가 없어 소분 주문이 취소됐어요"
                 : "마감까지 수량이 다 모이지 않아 소분 주문이 취소됐어요";
         return why + " · 전액 환불돼요";
+    }
+
+    // ---- 방이 바뀌었다는 신호 ----
+
+    /**
+     * 방이 바뀌었다는 화면 갱신 신호를 지금 방에 있는 고객(방장과 참여자)에게만 보낸다. 방을 다 바꾼 뒤에 부른다.
+     * 방금 나갔거나 주문이 취소된 고객은 이미 방에 없어 빠진다. 이 변경을 이미 아는 고객도 뺀다:
+     * 요청한 본인(화면이 요청의 응답으로 바뀐다)과, 같은 변경으로 알림을 따로 받은 고객이다.
+     * 방에 없는 고객에게는 보내지 않는다. 소분 화면이 보이는 동안 10초마다 다시 받아 목록이 바뀐다.
+     *
+     * @param actorId  요청한 고객. 자동 취소처럼 요청한 고객이 없으면 null
+     * @param notified 같은 변경으로 알림("소분 방이 다 찼어요", "주문이 취소됐어요")을 받은 고객
+     */
+    private void signalMembers(long roomId, Long actorId, Collection<Long> notified) {
+        List<Long> members = new ArrayList<>(mapper.selectMemberIds(roomId));
+        members.remove(actorId);
+        members.removeAll(notified);
+        notificationService.refreshSplitRooms(roomId, members);
+    }
+
+    /** 고른 상품과 수량이 지금 내 주문과 똑같은지. */
+    private static boolean sameAsMine(SplitRoomViewRowDto room, List<OrderLine> lines) {
+        Map<Long, Integer> mine = room.getProducts().stream()
+                .filter(product -> product.myQuantity() > 0)
+                .collect(Collectors.toMap(SplitRoomProductRowDto::productId, SplitRoomProductRowDto::myQuantity));
+        Map<Long, Integer> asked = lines.stream()
+                .collect(Collectors.toMap(OrderLine::productId, OrderLine::quantity));
+        return mine.equals(asked);
     }
 
     // ---- 공통 확인 ----
@@ -395,10 +426,14 @@ public class SplitRoomServiceImpl implements SplitRoomService {
 
     // ---- 상태 변경 ----
 
-    /** 모든 상품이 딱 맞게 모였으면 모집을 끝내고, 쇼퍼에게 한 번, 참여자 모두에게 알린다. room 은 주문을 저장한 뒤 다시 읽은 값이다. */
-    private void fillIfComplete(SplitRoomViewRowDto room) {
+    /**
+     * 모든 상품이 딱 맞게 모였으면 모집을 끝내고, 쇼퍼에게 한 번, 참여자 모두에게 알린다. room 은 주문을 저장한 뒤 다시 읽은 값이다.
+     *
+     * @return 알림을 받은 참여자. 다 차지 않았으면 빈 목록
+     */
+    private List<Long> fillIfComplete(SplitRoomViewRowDto room) {
         if (!room.isFilled()) {
-            return;
+            return List.of();
         }
         changeStatus(room, SplitRoomStatus.FULL);
         List<SplitOrderRowDto> orders = mapper.selectPlacedOrders(room.getId());
@@ -407,6 +442,7 @@ public class SplitRoomServiceImpl implements SplitRoomService {
             notificationService.notify(order.customerId(), NotificationType.STATUS_CHANGED, "소분 방이 다 찼어요",
                     "'" + room.getTitle() + "' 방의 수량이 모두 모였어요. 쇼퍼가 주문을 수락하면 알려 드릴게요.", order.id());
         }
+        return orders.stream().map(SplitOrderRowDto::customerId).toList();
     }
 
     private void changeStatus(SplitRoomRowDto room, SplitRoomStatus next) {

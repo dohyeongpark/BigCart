@@ -33,6 +33,9 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # 서버가 내려갈 때 대기 중인 푸시를 보내고 끝내도록 기다려 준다(bigcart.fcm.shutdown-wait 15초보다 길게).
+    # 기본값 10초면 그 전에 강제로 꺼진다. 대기 중인 푸시가 없으면 바로 내려간다.
+    stop_grace_period: 30s
     depends_on:
       mysql:
         condition: service_healthy

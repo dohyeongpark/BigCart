@@ -103,6 +103,11 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    public void clearFcmTokenIfSame(long userId, String token) {
+        memberMapper.clearFcmTokenIfSame(userId, token);
+    }
+
+    @Override
     public void requireNotWithdrawn(long userId) {
         if (memberMapper.lockActiveForShare(userId) == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);

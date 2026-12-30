@@ -35,9 +35,22 @@
         SELECT fcm_token FROM users WHERE id = #{userId}
     </select>
 
-    <select id="findCustomerDevices" resultType="com.bigcart.server.notification.dto.PushDeviceDto">
-        SELECT id AS user_id, fcm_token FROM users WHERE role = 'CUSTOMER' AND fcm_token IS NOT NULL ORDER BY id
+    <select id="findDevices" resultType="com.bigcart.server.notification.dto.PushDeviceDto">
+        SELECT id AS user_id, fcm_token
+          FROM users
+         WHERE fcm_token IS NOT NULL
+           AND id IN
+        <foreach collection="userIds" item="userId" open="(" separator="," close=")">#{userId}</foreach>
+         ORDER BY id
     </select>
+
+    <!-- idx_notification_created 로 오래된 것부터 읽어 지운다. 한 번에 limit 건만 지워 잠금과 로그를 짧게 둔다 -->
+    <delete id="deleteCreatedBefore">
+        DELETE FROM notification
+         WHERE created_at &lt; #{before}
+         ORDER BY created_at
+         LIMIT #{limit}
+    </delete>
 
     <select id="findCustomerIdByOrderId" resultType="long">
         SELECT customer_id FROM orders WHERE id = #{orderId}

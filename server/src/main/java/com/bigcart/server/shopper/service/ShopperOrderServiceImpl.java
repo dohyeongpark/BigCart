@@ -280,8 +280,9 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                     && splitRoomMapper.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED) == 0) {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }
-            // 일부만 취소돼도 방의 인원과 모인 수량이 줄어든다.
-            notificationService.refreshSplitRooms(splitRoomId);
+            // 일부만 취소돼도 방의 인원과 모인 수량이 줄어든다. 방에 남은 고객(방장과 참여자)에게만 알린다.
+            // 주문이 취소된 고객은 위의 "주문이 취소됐어요" 알림으로 안다.
+            notificationService.refreshSplitRooms(splitRoomId, splitRoomMapper.selectMemberIds(splitRoomId));
         }
         return detail(orderId);
     }

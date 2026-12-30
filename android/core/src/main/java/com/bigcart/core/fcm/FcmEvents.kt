@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 /**
  * FCM 데이터 메시지 type. 서버 NotificationType.fcmType 과 같다(2026-12-14 대조):
  * 상태 변경·자동 취소·매장 도착 → ORDER_STATUS_CHANGED, 담음·품절 → ITEM_STATUS_CHANGED, 회원권 결과 → NOTICE.
- * SPLIT_ROOM_CHANGED 는 알림이 아니라 소분 방 목록이 바뀌었다는 신호다. 로그인한 고객 모두에게 제목 없이 온다.
+ * SPLIT_ROOM_CHANGED 는 알림이 아니라 소분 방이 바뀌었다는 신호다. 그 방에 있는 고객(방장과 참여자)에게만 제목 없이 온다.
+ * 바꾼 본인에게는 오지 않고, 방에 없는 고객은 소분 화면의 10초 갱신으로 바뀐 목록을 본다.
  */
 enum class FcmType { ORDER_STATUS_CHANGED, ITEM_STATUS_CHANGED, NOTICE, SPLIT_ROOM_CHANGED, UNKNOWN }
 
@@ -54,7 +55,7 @@ fun interface PushReceiver {
 /**
  * FCM 수신 → 화면 갱신 통로. 고객 주문 상세는 FCM 이 늦거나 빠질 때를 대비해 화면이 보이는 동안 10초 폴링도 한다(SCRUM-95).
  * 주문 상세 화면은 자기 orderId 이벤트가 오면, 목록·알림함·쇼퍼 인증 화면은 어떤 이벤트든 오면 재조회한다.
- * 소분 방 신호는 대부분 남의 방 소식이라 [events] 에 넣지 않는다. 넣으면 방이 바뀔 때마다 모든 폰이 주문과 알림함까지 다시 받는다.
+ * 소분 방 신호는 방 목록만 다시 받으면 돼서 [events] 에 넣지 않는다. 넣으면 방이 바뀔 때마다 주문과 알림함까지 다시 받는다.
  */
 object FcmEventBus {
     private val _events = MutableSharedFlow<FcmEvent>(extraBufferCapacity = 16)

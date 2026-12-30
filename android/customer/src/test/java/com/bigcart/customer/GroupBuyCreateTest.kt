@@ -106,6 +106,40 @@ class GroupBuyCreateTest {
     }
 
     /** 방장이 방을 만들면서 내 수량을 고르면, 만든 방의 그 수량이 소액 구매에 담기고 장바구니가 열린다. */
+    @Test fun `방 제목에 줄바꿈이나 보이지 않는 글자가 있으면 서버에 보내지 않고 안내한다`() = runTest(dispatcher) {
+        val inner = repo()
+        val titles = mutableListOf<String>()
+        val spy = object : GroupBuyRepository by inner {
+            override suspend fun createRoom(title: String, storeId: Long, productIds: List<Long>): Result<SplitRoom> {
+                titles += title
+                return inner.createRoom(title, storeId, productIds)
+            }
+        }
+        val vm = vm(spy)
+        val toasts = toasts(vm)
+        advanceUntilIdle()
+        vm.startCreate()
+        vm.openPick()
+        advanceUntilIdle()
+        vm.pickProduct(vm.state.value.candidates[0])
+
+        // 폭 없는 공백은 붙여 넣으면 눈에 보이지 않은 채 들어온다.
+        vm.setTitle("라면\u200B나눠요")
+        vm.create()
+        advanceUntilIdle()
+        assertTrue(titles.isEmpty())
+        assertEquals(listOf("방 제목에 쓸 수 없는 글자가 있어요. 보이지 않는 글자나 줄바꿈은 빼 주세요."), toasts)
+        assertEquals(GroupBuyPage.Create, vm.state.value.page)
+        assertFalse(vm.state.value.busy)
+
+        // 고치면 만들어지고, 제목을 비워도 된다(서버가 기본 제목을 붙인다).
+        vm.setTitle(" 라면 나눠요 ")
+        vm.create()
+        advanceUntilIdle()
+        assertEquals(listOf("라면 나눠요"), titles)
+        assertTrue(vm.state.value.page is GroupBuyPage.Published)
+    }
+
     @Test fun createWithMyQuantityPutsItInSmallCart() = runTest(dispatcher) {
         val repo = repo()
         val vm = vm(repo)

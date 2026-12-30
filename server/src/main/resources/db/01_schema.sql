@@ -343,6 +343,7 @@ CREATE TABLE notification (
   read_at    DATETIME     NULL COMMENT '읽은 시각. NULL 이면 안 읽음',
   PRIMARY KEY (id),
   KEY idx_notification_user (user_id, created_at),
+  KEY idx_notification_created (created_at),
   CONSTRAINT fk_notification_user  FOREIGN KEY (user_id)  REFERENCES users (id),
   CONSTRAINT fk_notification_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
   CONSTRAINT ck_notification_type CHECK (type IN

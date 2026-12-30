@@ -168,6 +168,8 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 - 주문 상세의 담당 쇼퍼 이름(`shopperName`)은 표시 이름(닉네임, 없으면 가린 실명)이다. 전화번호(`shopperPhone`)는 쇼퍼가 맡아 일하는 동안(`ASSIGNED`~`DELIVERING`)에만 주고, 배정 전·수령 완료·취소 상태에서는 주지 않는다.
 - 배송 중인 주문 상세에는 배달 현황 막대를 보여준다. 위치(%)는 서버가 정하고, 쇼퍼의 좌표와 다른 고객의 정보는 고객에게 주지 않는다.
 - 화면 갱신은 FCM 이 기본이다. 고객 주문 상세와 소분 구매 탭은 화면이 보이는 동안 10초마다도 다시 조회한다.
+- 알림함에는 최근 90일의 알림만 둔다. 서버가 매일 새벽에 그보다 오래된 알림을 지운다.
+- 푸시는 서버가 한 번(일시적인 오류면 한 번 더) 보내고 끝이다. FCM 이 느려 밀리면 화면 갱신 신호부터, 그다음 알림 푸시를 버린다. 버려도 알림함에는 남고 화면은 다시 열거나 10초 갱신으로 맞춰진다. FCM 이 쓸 수 없다고 답한 푸시 토큰은 서버가 지운다.
 
 ### 상품평
 
@@ -183,6 +185,8 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 ### 소분 구매
 
 - 고객이 매장과 나눌 상품 1~5개를 골라 방을 만든다. 낱개 수(`share_unit_count`)가 있는 상품만 나눌 수 있다.
+- 방 제목은 30자까지이고 줄바꿈이나 보이지 않는 글자를 쓸 수 없다(400 `INVALID_INPUT`. 방이 다 찼을 때 다른 참여자의 알림에 들어가는 글자다). 비우거나 빈칸만 적으면 "함께 나눠요"가 된다. 앱은 보내기 전에 같은 규칙으로 보고 "방 제목에 쓸 수 없는 글자가 있어요"로 안내한다.
+- 방이 바뀌면(참여·수량 수정·나가기·취소) 서버가 그 방의 방장과 참여자에게만 화면 갱신 신호(FCM)를 보낸다. 방에 없는 고객은 소분 구매 탭의 10초 갱신으로 바뀐 목록을 본다.
 - 개당 가격은 묶음 가격 ÷ 낱개 수를 100원 단위로 올린 값이고, 방을 만든 때의 값으로 고정한다.
 - 주문하면 참여한다. 한 사람은 한 방에 주문 하나만 가진다. 모든 상품의 주문 수량이 낱개 수와 같아지면 방이 다 찬다.
 - 참여 요청에도 고객이 본 결제 금액(`expectedAmount`)을 함께 보낸다. 서버가 계산한 금액과 다르면 참여시키지 않고 `ORDER_AMOUNT_CHANGED` 로 답하고, 앱은 금액을 다시 받아 바뀐 금액을 보여준다. 안 보내면 비교하지 않는다.
@@ -254,7 +258,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 인증 | `POST /api/auth/find-email`(같은 접속 주소에서 10분에 5번을 넘기면 429), `POST /api/auth/password-reset/code`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset` | - | — |
 | 인증 | `POST /api/auth/logout`(본문 `fcmToken`: 서버에 저장된 푸시 토큰이 이 값과 같을 때만 지운다) | 로그인 | F05 |
 | 인증 | `POST /api/auth/withdraw`(회원 탈퇴. 본문 `password`, 성공하면 204) | 로그인 | — |
-| 회원 | `GET /api/members/me`, `PUT /api/members/me`(이름·휴대폰 번호 수정. 본문 `name`, `phone`), `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`, JPG·PNG 2MB 까지), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token` | 로그인 | F07, F14, F17 |
+| 회원 | `GET /api/members/me`, `PUT /api/members/me`(이름·휴대폰 번호 수정. 본문 `name`, `phone`), `PUT /api/members/me/nickname`, `PUT /api/members/me/profile-image`(multipart `image`, JPG·PNG 2MB 까지), `DELETE /api/members/me/profile-image`, `PUT /api/members/me/fcm-token`(본문 `token`: 255자까지, 빈칸·제어 문자가 없는 ASCII 글자) | 로그인 | F07, F14, F17 |
 | 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
 | 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |

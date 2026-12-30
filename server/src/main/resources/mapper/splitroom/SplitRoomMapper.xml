@@ -152,6 +152,13 @@
          ORDER BY rp.id
     </select>
 
+    <!-- 방장이 참여도 했으면 두 번 나오므로 UNION 으로 한 번만 남긴다 -->
+    <select id="selectMemberIds" resultType="long">
+        SELECT host_id FROM split_room WHERE id = #{roomId}
+         UNION
+        SELECT customer_id FROM orders WHERE split_room_id = #{roomId} AND status != 'CANCELED'
+    </select>
+
     <select id="selectPlacedOrders" resultMap="orderMap">
         SELECT id, customer_id
           FROM orders
