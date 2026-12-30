@@ -132,7 +132,7 @@ server/
 | `global/image` | `ImageReencoder` | 올라온 사진(JPEG·PNG)을 디코드해 JPEG 로 다시 만든다. EXIF 방향을 반영하고 EXIF 는 뺀다(13장) |
 | `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote`, 소분 방 제목에 붙는다 |
 | `global/validation` | `@PlainMultilineText`, `PlainMultilineTextValidator` | 줄바꿈을 쓸 수 있는 글자 칸 검사: 줄바꿈(`\n`, `\r\n`)만 받고 탭 같은 제어 문자와 방향 문자·보이지 않는 서식 문자는 받지 않는다(이모지 사이의 결합자는 받는다). 보이는 글자가 하나는 있어야 한다. 후기 본문에 붙는다(9장) |
-| `global/web` | `RequestBodyLimitFilter`, `ResponseHeaderInterceptor` | 요청 본문 크기 상한(5.2), `/uploads/**` 와 `/admin/**` 응답 헤더(`X-Content-Type-Options: nosniff`, 관리자 웹은 `Cache-Control: no-store` 도) |
+| `global/web` | `RequestBodyLimitFilter`, `ResponseHeaderInterceptor`, `JsonErrorReportValve`, `TomcatErrorReportConfig` | 요청 본문 크기 상한(5.2), `/uploads/**` 와 `/admin/**` 응답 헤더(`X-Content-Type-Options: nosniff`, 관리자 웹은 `Cache-Control: no-store` 도), Spring 에 닿기 전에 Tomcat 이 거절한 요청의 JSON 오류 본문(5.2) |
 | `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender`, `FindEmailAttemptLimiter`, `WithdrawalServiceImpl` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기(접속 주소마다 10분에 5번), 비밀번호 재설정(인증번호 3분·회원당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관. 메일을 보내지 못한 요청은 횟수에 세지 않는다), 회원 탈퇴(5.1). 비밀번호는 UTF-8 72바이트 이하 |
 | `member` | `MemberServiceImpl`, `ProfileImageStorage`, `domain/Nickname`, `domain/NicknameCharacters`, `domain/Profanity`, `domain/NameMasker`, `domain/MemberName`, `domain/WithdrawnMember` | 내 정보(Stamp·등급 포함), 이름·휴대폰 번호 수정, 닉네임 변경(화면을 깨뜨리는 글자 거절), 프로필 사진 올리기·바꾸기·지우기, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명. 탈퇴한 회원은 "탈퇴한 회원"), 탈퇴한 회원 행에 넣는 값 |
 | `membership` | `MembershipServiceImpl`, `MembershipState`, `MembershipPhotoCleanupScheduler` | 쇼퍼 회원권 사진 제출·상태 조회(만료 전 갱신 포함), 승인·반려, 승인 취소와 되돌리기, 남은 사진 치우기 |
@@ -328,11 +328,14 @@ flowchart LR
 | `Accept` 헤더가 JSON 을 받지 않음 | 406 | `INVALID_INPUT` |
 | 업로드 크기 초과 | 400 | `INVALID_INPUT` |
 | 사진 올리기가 아닌 요청의 본문이 64KB 를 넘음 | 400 | `INVALID_INPUT` ("요청이 너무 커요.") |
+| 주소나 헤더가 8KB(Tomcat 기본값)를 넘음, 요청 줄에 쓸 수 없는 글자가 있음 | 400 | `INVALID_INPUT` |
 | 없는 경로 | 404 | `NOT_FOUND` |
 | 지원하지 않는 메서드 | 405 | `NOT_FOUND` |
 | 그 밖의 예외 | 500 | `INTERNAL_ERROR` (내용은 로그에만 남긴다) |
 
 오류 본문은 요청의 `Accept` 헤더와 상관없이 항상 JSON 이다(`Accept: text/html` 로 불러도 401·404·500 이 같은 모양으로 나간다).
+
+주소·헤더가 너무 크거나 요청 줄이 깨진 요청은 Tomcat 이 Spring 에 넘기지 않고 직접 400 으로 답한다. 필터도 `GlobalExceptionHandler` 도 거치지 않아서, Tomcat 이 오류 본문을 쓰는 자리(Host 의 `ErrorReportValve`)를 `JsonErrorReportValve` 로 바꿔 같은 `{code, message}` 를 쓰게 했다(`TomcatErrorReportConfig`). 전에는 Tomcat 의 HTML 오류 페이지가 나갔다. 상태 코드는 Tomcat 이 정한 값 그대로이고, 코드는 상태에 맞는 공통 코드다(401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 그 밖의 4xx `INVALID_INPUT`, 5xx `INTERNAL_ERROR`). 컨트롤러나 오류 페이지가 이미 본문을 쓴 응답은 건드리지 않는다.
 
 오류 코드 전체(41개)와 HTTP 상태는 `docs/BigCart 개발 명세서.md` 9장의 오류 코드 표에 있다.
 
@@ -712,7 +715,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `CartLimitIntegrationTest`, `CartWishlistLockOrderIntegrationTest`, `CartWishlistWithdrawalIntegrationTest`, `OrderClearsCartIntegrationTest`, `WishlistVisibilityIntegrationTest` | 장바구니 100가지 상한과 견적·주문의 가짓수·금액 상한 코드, 배달 완료와 겹친 장바구니 담기·찜하기가 교착 없이 끝나는 것, 탈퇴와 겹친 담기·찜하기가 행을 남기지 않는 것, 주문한 상품만 장바구니에서 빠지는 것(거절된 주문·다시 보낸 주문·소분 주문은 그대로), 푸드코트로 바뀐 상품이 찜 목록에서 빠지는 것 |
 | 단위 | `PushQueuePolicyTest`, `NotificationRetentionTest`, `FcmErrorResponseTest`, `FcmDispatcherTest`, `HttpV1FcmSenderTest`, `NotificationCleanupSchedulerTest` | 푸시 대기열에 넣는 기준과 버리는 기준, 알림 보관 기간, FCM 오류 응답을 다시 보낼 것·거절·죽은 토큰으로 나누기, 발송기(다시 보내기, 버린 건수 세기, 서버가 내려갈 때), 가짜 FCM 서버로 본 타임아웃과 오류 응답, 나눠 지우기 |
 | 통합 | `TestMySqlCloneTest` | 컨텍스트가 받는 복제 DB 가 초기화 스크립트로 만든 원본과 같은 것(테이블 정의와 다음 번호, 모든 테이블의 행, 글자 집합), 복제본에 쓴 것이 원본과 다른 복제본에 보이지 않는 것. Spring 없이 MySQL 만 쓴다 |
-| 통합 | `CatalogSnapshotCacheIntegrationTest` | 버전이 같으면 상품이 바뀌어도 둔 스냅샷을 주고 버전이 오르거나 내리면 새로 만드는 것, 버전이 바뀌는 동안 동시에 받아도 버전과 내용이 맞는 것. 검색어(`%`·`_`·`\`·`'` 를 글자 그대로 찾기, 50자 경계)는 `ProductApiIntegrationTest` 에 있다 |
+| 통합 | `CatalogSnapshotCacheIntegrationTest`, `TomcatErrorResponseIntegrationTest` | 버전이 같으면 상품이 바뀌어도 둔 스냅샷을 주고 버전이 오르거나 내리면 새로 만드는 것, 버전이 바뀌는 동안 동시에 받아도 버전과 내용이 맞는 것, 실제 Tomcat 에 주소·헤더가 8KB 를 넘는 요청과 깨진 요청 줄을 보내 JSON 오류 본문을 받는 것. 검색어(`%`·`_`·`\`·`'` 를 글자 그대로 찾기, 50자 경계)는 `ProductApiIntegrationTest` 에 있다 |
 | 통합 | `FcmBacklogIntegrationTest` | FCM 이 응답하지 않아 대기열이 찼을 때 주문 요청이 멈추지 않고 DB 연결을 쥐지 않는 것, 넘친 알림과 절반을 넘긴 뒤의 신호를 버리는 것 |
 
 - 테스트 이름은 한글 메서드 이름이다(예: `접수_상태면_취소되고_배정_후에는_ORDER_NOT_CANCELABLE이다`).
