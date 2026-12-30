@@ -240,6 +240,8 @@ private fun ReceivedItemRow(item: OrderItemDto, route: Route.ReviewEdit?, onRevi
                 style = BcType.body14Regular, color = BcColor.Sub,
             )
             if (route?.reviewId != null) Text("상품평을 남겼어요", style = BcType.caption12, color = BcColor.SuccessText)
+            // 배달 완료 화면은 수령 완료 주문에서만 열린다. 아직 안 쓴 품목에 서버가 준 쓰기 기한을 알린다.
+            reviewDeadlineNote(OrderStatus.COMPLETED, item)?.let { Text(it, style = BcType.caption12, color = BcColor.Sub) }
         }
     }
 }
@@ -301,10 +303,30 @@ internal val previewDeliveredOrder = OrderDetailDto(
     history = listOf(OrderStatusHistoryDto(OrderStatus.COMPLETED, "2026-12-19T18:00:00")),
 )
 
+/** 서버가 상품평 쓰기 기한을 내려 준 주문. [open] 이 false 면 기한이 지난 주문이다(쓴 글은 그대로 열 수 있다). */
+internal fun previewReviewWindowOrder(open: Boolean) = previewDeliveredOrder.copy(
+    items = previewDeliveredOrder.items.map {
+        if (it.status != ItemStatus.PICKED) it
+        else it.copy(reviewableUntil = "2027-01-18", reviewable = open && it.reviewId == null)
+    },
+)
+
 @Preview(showBackground = true, heightDp = 800)
 @Composable
 private fun DeliveryCompletedPreview() = BigCartTheme {
     DeliveryCompletedContent(UiState.Success(previewDeliveredOrder), onBack = {})
+}
+
+@Preview(showBackground = true, heightDp = 800)
+@Composable
+private fun DeliveryCompletedReviewDeadlinePreview() = BigCartTheme {
+    DeliveryCompletedContent(UiState.Success(previewReviewWindowOrder(open = true)), onBack = {})
+}
+
+@Preview(showBackground = true, heightDp = 800)
+@Composable
+private fun DeliveryCompletedReviewExpiredPreview() = BigCartTheme {
+    DeliveryCompletedContent(UiState.Success(previewReviewWindowOrder(open = false)), onBack = {})
 }
 
 @Preview(showBackground = true)

@@ -34,16 +34,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -59,6 +63,7 @@ import com.bigcart.core.designsystem.BcIcons
 import com.bigcart.core.designsystem.BcRadius
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
+import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.BottomActionBar
 import com.bigcart.core.designsystem.ContentState
 import com.bigcart.core.designsystem.IconBox
@@ -401,9 +406,17 @@ private fun ReviewSection(
     }
 }
 
-/** 시안처럼 "정○○ ★5 · 본문" 한 줄 묶음 + 작성일. 이름은 서버가 가려서 준다. */
+/** 접힌 상품평이 보여 주는 최대 줄 수. 긴 글 하나가 다른 상품평을 밀어내지 않게 한다. */
+internal const val REVIEW_COLLAPSED_LINES = 4
+
+/**
+ * 시안처럼 "정○○ ★5 · 본문" 한 줄 묶음 + 작성일. 이름은 서버가 가려서 준다.
+ * 본문이 [REVIEW_COLLAPSED_LINES]줄을 넘으면 줄이고 "더 보기"를 둔다.
+ */
 @Composable
-private fun ReviewRow(r: ReviewDto) {
+internal fun ReviewRow(r: ReviewDto, initiallyExpanded: Boolean = false) {
+    var expanded by rememberSaveable(r.id) { mutableStateOf(initiallyExpanded) }
+    var overflowed by remember(r.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             buildAnnotatedString {
@@ -412,7 +425,17 @@ private fun ReviewRow(r: ReviewDto) {
                 append(" · ${r.content}")
             },
             style = BcType.caption12, color = BcColor.Text,
+            maxLines = if (expanded) Int.MAX_VALUE else REVIEW_COLLAPSED_LINES,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflowed = it.hasVisualOverflow },
         )
+        if (overflowed || expanded) {
+            Text(
+                if (expanded) "접기" else "더 보기", style = BcType.label12, color = BcColor.Primary,
+                modifier = Modifier.clip(CircleShape).clickable(role = Role.Button) { expanded = !expanded }
+                    .padding(vertical = BcSpace.xs.dp),
+            )
+        }
         reviewDate(r.createdAt)?.let { Text(it, style = BcType.caption11, color = BcColor.Sub) }
     }
 }
@@ -420,3 +443,19 @@ private fun ReviewRow(r: ReviewDto) {
 /** "2026-12-04T12:00:00" → "2026.12.04". 형식이 다르면 표시하지 않는다. */
 fun reviewDate(createdAt: String?): String? =
     createdAt?.takeIf { it.length >= 10 && it[4] == '-' && it[7] == '-' }?.substring(0, 10)?.replace('-', '.')
+
+internal val previewLongReview = ReviewDto(
+    9, "김○○", 4,
+    "양이 많아서 처음엔 걱정했는데 생각보다 금방 먹었어요.\n아침에는 삶아서 먹고 저녁에는 계란말이를 해 먹었어요.\n\n" +
+        "노른자가 진하고 비린내가 없어서 아이도 잘 먹어요.\n냉장고 한 칸을 다 차지하니 자리를 먼저 비워 두세요.\n" +
+        "다음에도 같은 상품으로 주문할 생각이에요.\n포장도 깨진 것 없이 꼼꼼했어요.",
+    "2026-12-20T12:00:00",
+)
+
+@Preview(showBackground = true)
+@Composable
+private fun ReviewRowCollapsedPreview() = BigCartTheme { ReviewRow(previewLongReview) }
+
+@Preview(showBackground = true)
+@Composable
+private fun ReviewRowExpandedPreview() = BigCartTheme { ReviewRow(previewLongReview, initiallyExpanded = true) }

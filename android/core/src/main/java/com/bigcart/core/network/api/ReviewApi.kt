@@ -1,5 +1,6 @@
 package com.bigcart.core.network.api
 
+import com.bigcart.core.network.dto.MyReviewDto
 import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ReviewCreateRequest
 import com.bigcart.core.network.dto.ReviewDto
@@ -22,11 +23,15 @@ interface ReviewApi {
         @Query("size") size: Int = 50,
     ): PageResponse<ReviewDto>
 
-    /** 받지 않은 품목이면 INVALID_STATUS, 이미 썼으면 REVIEW_ALREADY_WRITTEN. */
+    /** 내가 쓴 상품평 한 건. 남의 상품평이면 FORBIDDEN, 없으면 NOT_FOUND. */
+    @GET("api/reviews/{reviewId}")
+    suspend fun getReview(@Path("reviewId") reviewId: Long): MyReviewDto
+
+    /** 받지 않은 품목이면 INVALID_STATUS, 쓰기 기한이 지났으면 REVIEW_WRITE_EXPIRED, 이미 썼으면 REVIEW_ALREADY_WRITTEN. */
     @POST("api/products/{productId}/reviews")
     suspend fun createReview(@Path("productId") productId: Long, @Body body: ReviewCreateRequest)
 
-    /** 남의 상품평이면 FORBIDDEN, 없으면 NOT_FOUND. */
+    /** 남의 상품평이면 FORBIDDEN, 없으면 NOT_FOUND, 고치기 기한이 지났으면 REVIEW_EDIT_EXPIRED. */
     @PUT("api/reviews/{reviewId}")
     suspend fun updateReview(@Path("reviewId") reviewId: Long, @Body body: ReviewUpdateRequest)
 

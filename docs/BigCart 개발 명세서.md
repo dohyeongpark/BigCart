@@ -54,7 +54,7 @@
 | F06 | 장바구니·주문 | 배송지를 정하고 결제 예정 금액을 모의 승인해 주문한다 |
 | F07 | 내 정보 | 회원 정보, 등급·Stamp, 최근 주문 |
 | F08 | 주문 상세 | 상태, 품목별 진행, 금액 내역 |
-| F10~F13 | 상품평 | 수령 완료한 품목에 별점·후기를 쓰고 고치고 지운다 |
+| F10~F13 | 상품평 | 수령 완료한 품목에 별점·후기를 쓰고 고치고 지운다. 쓰기는 배달 완료일부터 30일, 고치기는 90일까지이고 지우기는 기한이 없다 |
 | F14 | Stamp 등급 | 수령 완료 1건마다 Stamp 1개, 등급별 수수료 할인 |
 | F15 | API 문서 | Swagger |
 | F16 | 위치 판정 | 매장 거리 표시, 직선 20km 이내만 배송 |
@@ -95,8 +95,10 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 
 - 상품 상세에 제품 특징 두 줄과 추천 대상 한 줄을 보여준다. 특징 둘째 줄은 사기 전에 알아 둘 점이다.
 - 서버가 만들어 `review_summary` 에 캐시하고, `GET /api/products/{id}` 응답의 `reviewSummary` 로 준다. API 키는 서버에만 둔다.
-- 후기가 5개 미만이면 요약하지 않는다. 후기가 5개 늘 때마다 비동기로 다시 만든다.
+- 후기가 5개 미만이면 요약하지 않는다. 지워서 5개 아래로 내려가면 저장된 요약도 보여 주지 않는다.
+- 후기가 5개 늘 때마다, 그리고 후기를 고치거나 지웠을 때 비동기로 다시 만든다. 같은 상품은 10분에 한 번까지만 다시 만들어서, 고치거나 지운 직후에는 길면 10분 동안 옛 요약이 보인다.
 - 입력은 상품 이름과 최근 후기 최대 100개, 출력은 JSON 스키마 응답이다. 실패하면 1회 재시도하고, 그래도 실패하면 요약 카드를 숨긴다.
+- AI API 호출에는 상한이 있다. 하루 1,000번(재시도 포함)까지 부른다. 한 상품이 실패하면 10분 뒤부터 다시 해 보고 실패할 때마다 간격을 두 배로 늘린다(최대 24시간). 다섯 번 연달아 실패하면 30분 동안 모든 상품의 생성을 멈춘다.
 - 프롬프트 원문은 `docs/prompts/` 에 있다.
 
 ### A03. 영수증 인식
@@ -163,6 +165,17 @@ F19·F20(픽업존 NFC)과 F21(Beacon)은 제외했다.
 - 배송 중인 주문 상세에는 배달 현황 막대를 보여준다. 위치(%)는 서버가 정하고, 쇼퍼의 좌표와 다른 고객의 정보는 고객에게 주지 않는다.
 - 화면 갱신은 FCM 이 기본이다. 고객 주문 상세와 소분 구매 탭은 화면이 보이는 동안 10초마다도 다시 조회한다.
 
+### 상품평
+
+- 수령 완료한 주문의 담은 품목마다 하나씩 쓴다. 같은 상품을 여러 번 주문했으면 주문한 만큼 쓸 수 있다.
+- 기한은 배달을 완료한 날부터 센다(한국 시간). 쓰기는 30일째 되는 날의 끝까지, 고치기는 90일째 되는 날의 끝까지다. 12월 1일에 받았으면 12월 31일 23:59 까지 쓸 수 있고 1월 1일 0시부터는 쓸 수 없다. 지우기는 기한이 없다. 지운 품목에는 쓰기 기한 안에서 다시 쓸 수 있다.
+- 기한이 지난 요청은 409 `REVIEW_WRITE_EXPIRED`·`REVIEW_EDIT_EXPIRED` 다.
+- 기한은 서버가 계산해 내려 준다. 주문 상세의 받은 품목마다 `reviewableUntil`(쓸 수 있는 마지막 날)과 `reviewable`(지금 쓸 수 있는지)이 있고, 내 상품평 한 건 조회에 `editableUntil`·`editable` 이 있다. 앱은 이 값으로 버튼을 숨기고 날짜를 보여 주며 스스로 계산하지 않는다.
+- 완료 시각이 없는 옛 주문은 주문한 시각을, 주문 품목이 없는 시드 후기는 쓴 시각을 기준으로 삼는다.
+- 본문은 1~1,000자이고 줄바꿈을 쓸 수 있다. 저장할 때 줄 끝 공백과 앞뒤 빈 줄을 지우고 이어진 빈 줄은 하나로 줄인다. 그러고도 20줄을 넘으면 받지 않는다(400 `INVALID_INPUT`).
+- 본문에 탭 같은 제어 문자, 글자 방향을 바꾸는 문자, 보이지 않는 글자는 쓸 수 없고 보이는 글자가 하나는 있어야 한다(400 `INVALID_INPUT`). 이모지를 잇는 결합자는 이모지 사이에서만 쓸 수 있다.
+- 상품 상세의 상품평은 4줄까지만 보이고, 넘으면 "더 보기"로 편다.
+
 ### 소분 구매
 
 - 고객이 매장과 나눌 상품 1~5개를 골라 방을 만든다. 낱개 수(`share_unit_count`)가 있는 상품만 나눌 수 있다.
@@ -209,7 +222,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 - 매장·상품: `store`, `product`, `product_description`, `product_notice`
 - 주문: `orders`, `order_item`, `order_status_history`
 - 소분 구매: `split_room`, `split_room_product`
-- 후기: `review`, `review_summary`
+- 후기: `review`, `review_summary`, `review_summary_state`, `review_summary_daily_call`
 - 그 밖: `stamp_history`, `notification`, `wishlist`, `cart_item`, `app_setting`
 
 기기(Room)에는 `catalog_cache`(상품 스냅샷)와 `cart_item`(장바구니 사본)을 둔다.
@@ -230,7 +243,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | 매장·상품 | `GET /api/stores`, `GET /api/products`(`storeId`, `category`, `keyword`, `page`, `size` 1~100), `GET /api/products/{productId}` | - | F01, F09, F16, A02 |
 | 카탈로그 | `GET /api/catalog?version=` (최신이면 304) | - | A01 |
 | 후기 | `GET /api/products/{productId}/reviews`(`sort` = `LATEST` 기본, `HIGHEST`, `LOWEST`) | - | F11 |
-| 후기 | `POST /api/products/{productId}/reviews`, `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (고치기·지우기는 작성자만) | 고객 | F10, F12, F13 |
+| 후기 | `POST /api/products/{productId}/reviews`, `GET /api/reviews/{reviewId}`(내가 쓴 한 건. `editableUntil`·`editable` 포함), `PUT /api/reviews/{reviewId}`, `DELETE /api/reviews/{reviewId}` (한 건 읽기·고치기·지우기는 작성자만. 쓰기 기한은 `GET /api/orders/{orderId}` 품목의 `reviewableUntil`·`reviewable`) | 고객 | F10, F12, F13 |
 | 주문 | `POST /api/orders/quote`, `POST /api/orders`(선택 `expectedAmount`, `clientOrderKey`), `GET /api/orders`(`size` 기본 50·최대 100, `beforeId`), `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel`, `GET /api/delivery-slots` | 고객 | F06, F08, O01, O04 |
 | 소분 구매 | `GET /api/split-rooms/products`, `GET /api/split-rooms`(`size` 기본 50·최대 100, `afterStatus`·`afterId`. 내 방은 첫 응답에 모두, 그 밖의 방만 나눠 준다), `POST /api/split-rooms`, `GET·DELETE /api/split-rooms/{roomId}`, `POST /api/split-rooms/{roomId}/quote`, `POST /api/split-rooms/{roomId}/orders`(선택 `expectedAmount`), `PATCH·DELETE /api/split-rooms/{roomId}/orders/me` | 고객 | — |
 | 알림 | `GET /api/notifications`, `POST /api/notifications/read-all`, `DELETE /api/notifications/{notificationId}` (본인 알림만) | 로그인 | F17 |
@@ -283,6 +296,8 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 | NOT_AT_STORE | 400 | 매장 반경 밖에서 장보기 시작 |
 | ITEMS_PENDING | 409 | 처리하지 않은 품목이 남은 채 결제 |
 | RECEIPT_MISMATCH | 400 | 영수증과 주문 불일치 (지금은 쓰는 곳 없음) |
+| REVIEW_WRITE_EXPIRED | 409 | 후기를 쓸 수 있는 기간(배달 완료일부터 30일)이 지남 |
+| REVIEW_EDIT_EXPIRED | 409 | 후기를 고칠 수 있는 기간(배달 완료일부터 90일)이 지남. 지우기는 된다 |
 | REVIEW_ALREADY_WRITTEN | 409 | 이미 후기를 쓴 품목 |
 
 ## 10. 비기능 요구사항

@@ -38,6 +38,7 @@ import com.bigcart.customer.data.repository.MemberRepository
 import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
+import com.bigcart.core.network.dto.MyReviewDto
 import com.bigcart.customer.data.repository.ServerCartRepository
 import kotlinx.coroutines.delay
 import java.util.Base64
@@ -453,9 +454,10 @@ class FakeReviewRepository @Inject constructor() : ReviewRepository {
         return Result.success(PageResponse(chunk, page, size, all.size.toLong(), last = (page + 1) * size >= all.size))
     }
 
-    override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
+    override suspend fun getReview(reviewId: Long): Result<MyReviewDto> {
         delay(FAKE_DELAY)
-        return reviews[reviewId]?.let { Result.success(it) } ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
+        return reviews[reviewId]?.let { Result.success(MyReviewDto(it.id, productId = 0, rating = it.rating, content = it.content)) }
+            ?: Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
     }
 
     override suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String): Result<Unit> {

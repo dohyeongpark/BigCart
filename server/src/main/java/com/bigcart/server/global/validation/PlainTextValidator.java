@@ -37,8 +37,8 @@ public class PlainTextValidator implements ConstraintValidator<PlainText, String
         return visible;
     }
 
-    /** 문자·기호로 분류되지만 화면에는 빈칸으로 보이는 글자. */
-    private static boolean isBlankLooking(int codePoint) {
+    /** 문자·기호로 분류되지만 화면에는 빈칸으로 보이는 글자. 여러 줄용 규칙(PlainMultilineTextValidator)도 같이 쓴다. */
+    static boolean isBlankLooking(int codePoint) {
         return codePoint == 0x115F      // 한글 초성 채움
                 || codePoint == 0x1160  // 한글 중성 채움
                 || codePoint == 0x3164  // 한글 채움 문자

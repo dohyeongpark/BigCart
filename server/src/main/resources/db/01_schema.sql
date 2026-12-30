@@ -295,6 +295,25 @@ CREATE TABLE review_summary (
   CONSTRAINT fk_summary_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- 요약을 다시 만들지와 실패 뒤 언제 다시 해 볼지 (상품당 한 행. 요약이 아직 없는 상품도 실패하면 행이 생긴다)
+CREATE TABLE review_summary_state (
+  product_id     BIGINT   NOT NULL,
+  change_seq     BIGINT   NOT NULL DEFAULT 0 COMMENT '후기가 고쳐지거나 지워질 때마다 1 씩 오른다',
+  summarized_seq BIGINT   NOT NULL DEFAULT 0 COMMENT '저장된 요약이 반영한 change_seq. change_seq 가 더 크면 다시 만든다',
+  fail_count     INT      NOT NULL DEFAULT 0 COMMENT '연속 실패 수. 성공하면 0',
+  failed_at      DATETIME NULL     COMMENT '마지막으로 실패한 시각',
+  retry_after    DATETIME NULL     COMMENT '이 시각 전에는 이 상품의 요약을 다시 만들지 않는다',
+  PRIMARY KEY (product_id),
+  CONSTRAINT fk_summary_state_product FOREIGN KEY (product_id) REFERENCES product (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 외부 AI 를 부른 횟수 (하루 한 행, 한국 날짜). 하루 상한(bigcart.ai.daily-call-limit)을 넘지 않게 부르기 전에 센다
+CREATE TABLE review_summary_daily_call (
+  call_date  DATE NOT NULL,
+  call_count INT  NOT NULL DEFAULT 0,
+  PRIMARY KEY (call_date)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- 12. Stamp 이력: 수령 완료된 주문당 1개
 -- ---------------------------------------------------------------------

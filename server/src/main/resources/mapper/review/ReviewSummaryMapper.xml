@@ -3,7 +3,8 @@
 <mapper namespace="com.bigcart.server.review.mapper.ReviewSummaryMapper">
 
     <select id="selectByProductId" resultType="com.bigcart.server.review.dto.ReviewSummaryRowDto">
-        SELECT product_id, features, recommended_for, based_on_count, model, updated_at
+        SELECT product_id, features, recommended_for, based_on_count, model, updated_at,
+               TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS age_seconds
           FROM review_summary
          WHERE product_id = #{productId}
     </select>
@@ -32,4 +33,45 @@
             features = VALUES(features), recommended_for = VALUES(recommended_for),
             based_on_count = VALUES(based_on_count), model = VALUES(model), updated_at = CURRENT_TIMESTAMP
     </insert>
+
+    <!-- waiting: 실패한 뒤 다시 해 볼 시각(retry_after)이 아직 안 됐는지. retry_after 를 DB 가 NOW() 로 적으므로 비교도 DB 시계로 한다 -->
+    <select id="selectState" resultType="com.bigcart.server.review.dto.ReviewSummaryStateRowDto">
+        SELECT change_seq, summarized_seq, fail_count,
+               (retry_after IS NOT NULL AND retry_after > NOW()) AS waiting
+          FROM review_summary_state
+         WHERE product_id = #{productId}
+    </select>
+
+    <!-- 후기가 고쳐지거나 지워졌다. 후기를 바꾸는 트랜잭션 안에서 부른다(상품 행을 잠근 뒤) -->
+    <insert id="bumpChangeSeq">
+        INSERT INTO review_summary_state (product_id, change_seq)
+        VALUES (#{productId}, 1)
+        ON DUPLICATE KEY UPDATE change_seq = change_seq + 1
+    </insert>
+
+    <!-- 요약을 저장했다: 이 요약이 반영한 change_seq 를 적고 실패 기록을 지운다 -->
+    <insert id="markSummarized">
+        INSERT INTO review_summary_state (product_id, summarized_seq)
+        VALUES (#{productId}, #{summarizedSeq})
+        ON DUPLICATE KEY UPDATE
+            summarized_seq = VALUES(summarized_seq), fail_count = 0, failed_at = NULL, retry_after = NULL
+    </insert>
+
+    <insert id="markFailed">
+        INSERT INTO review_summary_state (product_id, fail_count, failed_at, retry_after)
+        VALUES (#{productId}, #{failCount}, NOW(), NOW() + INTERVAL #{retryDelaySeconds} SECOND)
+        ON DUPLICATE KEY UPDATE
+            fail_count = VALUES(fail_count), failed_at = VALUES(failed_at), retry_after = VALUES(retry_after)
+    </insert>
+
+    <insert id="ensureDailyCallRow">
+        INSERT IGNORE INTO review_summary_daily_call (call_date, call_count) VALUES (#{callDate}, 0)
+    </insert>
+
+    <!-- 상한 아래일 때만 하나 올린다. 바뀐 행이 0 이면 오늘은 더 부를 수 없다 -->
+    <update id="reserveDailyCall">
+        UPDATE review_summary_daily_call
+           SET call_count = call_count + 1
+         WHERE call_date = #{callDate} AND call_count &lt; #{limit}
+    </update>
 </mapper>

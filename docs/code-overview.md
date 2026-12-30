@@ -226,7 +226,7 @@ flowchart TD
 | `api/AuthApi.kt` | 가입·이메일 확인·닉네임 확인·로그인·로그아웃·회원 탈퇴·아이디 찾기·비밀번호 재설정 |
 | `api/MemberApi.kt` | 내 정보·이름과 휴대폰 번호 수정·닉네임 변경·프로필 사진·FCM 토큰 등록·알림함(목록·모두 읽음·삭제) |
 | `api/ProductApi.kt` | 매장·상품 목록(페이지)·상품 상세 |
-| `api/ReviewApi.kt` | 후기 목록·쓰기·고치기·지우기 |
+| `api/ReviewApi.kt` | 후기 목록·쓰기·내 후기 한 건 읽기(고칠 수 있는 기한 포함)·고치기·지우기 |
 | `api/CartApi.kt` | 내 장바구니 조회·수량 정하기·빼기 |
 | `api/AddressApi.kt` | 내 배송지 조회·추가·수정·삭제·기본 지정 |
 | `api/OrderApi.kt` | 견적(quote)·주문 생성·내 주문·주문 상세·취소 |
@@ -290,14 +290,14 @@ flowchart TD
 | `ui/home/HomeScreen.kt` | 홈: 매장 상단바, 검색창, AI 배너, 카테고리, 인기 상품, 장바구니 바 |
 | `ui/home/ProductSearchScreen.kt` | 상품 검색과 최근 검색어(메모리) |
 | `ui/category/CategoryScreen.kt`, `ProductSort.kt` | 상품 둘러보기: 카테고리 칩, 정렬, 목록·격자 보기 |
-| `ui/product/ProductDetailScreen.kt`, `ProductImages.kt` | 상품 상세: 사진, 가격, 평점, AI 후기 3줄 요약 카드(A02 결과 표시만), 후기 목록(정렬), 찜, 담기 |
-| `ui/review/ReviewEditScreen.kt` | 후기 쓰기·고치기 |
+| `ui/product/ProductDetailScreen.kt`, `ProductImages.kt` | 상품 상세: 사진, 가격, 평점, AI 후기 3줄 요약 카드(A02 결과 표시만), 후기 목록(정렬, 4줄을 넘는 후기는 줄이고 "더 보기"), 찜, 담기 |
+| `ui/review/ReviewEditScreen.kt` | 후기 쓰기·고치기. 서버가 준 쓰기·고치기 기한을 알려 주고, 고치기 기한이 지난 글은 읽기와 삭제만 된다. 본문은 1,000자·20줄까지이고 보내기 전에 `ReviewRule` 로 줄을 정리한다 |
 | `ui/cart/CartScreen.kt` | 장바구니: 수량 변경·삭제·선택, 합계는 서버 견적 값 |
 | `ui/order/CheckoutScreen.kt`, `AddressPicker.kt` | 주문서: 배송지 고르기·추가·삭제·기본 지정, 견적, 주문 생성. 20km 밖이면 사유 표시 + 결제 버튼 비활성 |
 | `ui/order/CheckoutSchedule.kt`, `DeliveryTime.kt` | 배송 날짜(달력)와 시간(11:00~20:00, 3시간 뒤부터) 고르기 |
 | `ui/order/OrderScreens.kt` | 주문내역, 주문 상세(상태 안내 → `OrderStepper` → 배달 현황 막대 → 품목 → 금액). FCM 과 10초 재조회, PLACED일 때만 취소 |
 | `ui/order/DeliveryCompletedScreen.kt` | 배달 완료 화면: 문 앞 사진, 받은 품목, 후기 쓰기 |
-| `ui/order/OrderActions.kt`, `ReorderReviewScreen.kt` | 재주문 버튼과 담기 전 확인 화면, 후기 버튼 |
+| `ui/order/OrderActions.kt`, `ReorderReviewScreen.kt` | 재주문 버튼과 담기 전 확인 화면, 후기 버튼과 쓰기 기한 안내(서버가 준 `reviewableUntil`·`reviewable` 을 그대로 쓴다. 기한이 지난 안 쓴 품목은 버튼을 숨긴다) |
 | `ui/groupbuy/GroupBuyTab.kt`, `GroupBuyUi.kt` | 소분 구매 탭: 방 목록(필터·상태 배지), 방 만들기, 방 상세, 수량 선택, 수정·나가기·삭제 |
 | `ui/groupbuy/SmallOrderScreens.kt`, `SplitOrderScreen.kt` | 소분 장바구니·주문서, 접수된 소분 주문 화면 |
 | `ui/notification/NotificationScreen.kt` | 알림함. 열면 모두 읽음, 알림마다 삭제, 주문 알림을 누르면 주문 상세 |
@@ -420,7 +420,7 @@ flowchart LR
 | 인증 | `AuthApi` | 9 |
 | 회원·알림 | `MemberApi` | 7 |
 | 매장·상품 | `ProductApi` | 3 |
-| 후기 | `ReviewApi` | 4 |
+| 후기 | `ReviewApi` | 5 |
 | 장바구니 | `CartApi` | 3 |
 | 배송지 | `AddressApi` | 5 |
 | 주문 | `OrderApi` | 5 |
@@ -445,14 +445,15 @@ flowchart LR
 | app | `AuthBackedShopperSignupRepositoryTest` | 쇼퍼 가입용 인증 어댑터 |
 | core | `util/` 아래 `NameMaskerTest`, `JwtTest`, `DeliveryLabelTest`, `DeliveryMarkersTest`, `ProfileImageTest` | 이름 가리기, 회원 id 읽기, 배송 문구, 막대 위치 |
 | core | `fcm/FcmEventTest` | 푸시가 지금 로그인한 회원 앞으로 온 것인지 |
-| core | `network/` 아래 `ApiContractTest`, `CartApiTest`, `AddressApiTest`, `SplitRoomApiTest`, `ShopperLocationApiTest`, `ShopperSettlementApiTest` | 서버 응답 모양과 DTO 가 맞는지 |
+| core | `network/` 아래 `ApiContractTest`, `CartApiTest`, `AddressApiTest`, `SplitRoomApiTest`, `ShopperLocationApiTest`, `ShopperSettlementApiTest`, `ReviewApiTest` | 서버 응답 모양과 DTO 가 맞는지 |
+| core | `network/ReviewRuleTest` | 후기 본문 정리(탭·보이지 않는 글자 거르기, 빈 줄 줄이기, 줄 수)와 기한 날짜 문구 |
 | ai | `harness/` 아래 `InputGuardTest`, `ConstraintExtractorTest`, `OutputValidatorTest`, `ModelOutputParserTest`, `ModelTextGuardTest`, `ProductRetrieverTest`, `KoreanTextTest`, `ShoppingPlannerTest`, `RuleBasedRecommenderTest`, `ShoppingAgentTest` | 하네스 단계별 순수 로직 |
 | ai | `AllergyGuardTest`, `AllergyDialogueTest`, `AvoidedGoodsTest`, `AskBackTest`, `CheaperTest`, `IntentChatTest`, `ConversationScenarioTest`, `FlexibleRequestTest`, `RecommendRequestTest`, `ModelSelectionTest` | 알레르기·제외·되묻기·"더 저렴하게"·이어지는 대화 |
 | ai | `EvalRequestsTest`(+ `resources/eval_requests_v1.txt` 고정 요청 20개) | 프롬프트를 바꿀 때 결과 기록 |
 | ai | `ui/AiShoppingScreenshotTest` | AI 장보기 화면 스냅샷 |
 | customer | `CartSyncTest`, `CartDaoTest`, `CartSelectionTest`, `CartImageTest`, `QuantityInputTest` | 회원별 장바구니와 서버 동기화, Room DAO |
 | customer | `CheckoutViewModelTest`, `CheckoutAddressTest`, `CheckoutCalendarTest`, `DeliveryTimeTest`, `FakeQuoteFeeTest` | 주문서, 배송지, 배송 날짜·시간 |
-| customer | `OrderDetailPollingTest`, `DeliveryCompletedTest`, `PastOrderFeaturesTest`, `ItemBadgeTest` | 10초 재조회, 배달 완료, 재주문·후기 버튼 |
+| customer | `OrderDetailPollingTest`, `DeliveryCompletedTest`, `PastOrderFeaturesTest`, `ItemBadgeTest` | 10초 재조회, 배달 완료, 재주문·후기 버튼, 후기 쓰기·고치기 기한(버튼 숨김, 고치기 기한이 지난 글은 삭제만) |
 | customer | `GroupBuyCreateTest`, `GroupBuyRefreshTest`, `RemoteGroupBuyRepositoryTest`, `RoomFilterTest`, `SplitOrderTest` | 소분 구매 |
 | customer | `AuthFlowViewModelTest`, `MyPageViewModelTest`, `NotificationViewModelTest`, `HomeUnreadDotTest`, `AiCartViewModelTest` | 로그인·가입, 마이, 알림, AI 후보 담기 |
 | customer | `StoreSelectTest`, `ProductSortTest`, `CategoryTabStateTest`, `RecentSearchesTest`, `ProductDetailReviewsTest`, `ProductImagesTest` | 매장 선택, 정렬, 검색, 상품 상세 |

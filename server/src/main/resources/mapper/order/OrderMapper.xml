@@ -92,6 +92,7 @@
     <sql id="orderSelect">
         SELECT o.id, o.customer_id, o.shopper_id, o.status, o.address, o.request_note,
                o.item_amount, o.fee, o.delivery_fee, o.approved_amount, o.refund_amount, o.created_at,
+               o.completed_at,
                s.name AS store_name,
                sh.name AS shopper_name, sh.nickname AS shopper_nickname, sh.phone AS shopper_phone,
                (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.id) AS item_count,

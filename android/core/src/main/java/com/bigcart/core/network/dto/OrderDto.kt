@@ -152,4 +152,11 @@ data class OrderItemDto(
     val reviewId: Long? = null,
     /** 상품 사진 주소(서버 product.image). 서버가 안 주거나 없으면 null 이고 화면은 아이콘을 그린다. */
     val imageUrl: String? = null,
+    /** 상품평을 쓸 수 있는 마지막 날(예: 2026-12-28). 받은 품목이 아니면 null. 이미 쓴 품목에도 온다. */
+    val reviewableUntil: String? = null,
+    /**
+     * 지금 상품평을 쓸 수 있는지(받았고, 아직 안 썼고, 기한 안). 서버가 정한 값을 그대로 쓰고 앱은 날짜를 비교하지 않는다.
+     * 이 값을 주지 않는 옛 서버에서는 null 이고, 그때는 기한이 없던 때처럼 버튼을 보여 준다.
+     */
+    val reviewable: Boolean? = null,
 )

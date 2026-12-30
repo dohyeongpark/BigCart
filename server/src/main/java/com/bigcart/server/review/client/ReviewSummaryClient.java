@@ -14,6 +14,13 @@ public interface ReviewSummaryClient {
      */
     GeneratedSummaryDto summarize(String productName, List<ReviewInputDto> reviews);
 
+    /**
+     * 요약을 만들 수 있게 설정돼 있는지(API 키가 있는지). false 면 서버는 생성을 시작하지도 실패로 적지도 않는다.
+     */
+    default boolean isEnabled() {
+        return true;
+    }
+
     /** review_summary.model 에 남길 모델 이름. */
     String modelName();
 }

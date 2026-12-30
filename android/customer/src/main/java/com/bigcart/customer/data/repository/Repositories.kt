@@ -8,6 +8,7 @@ import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.Role
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MyReviewDto
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderSummaryDto
@@ -128,10 +129,11 @@ interface ReviewRepository {
     suspend fun getReviews(productId: Long, sort: ReviewSort, page: Int): Result<PageResponse<ReviewDto>> =
         Result.failure(UnsupportedOperationException("getReviews"))
     /**
-     * 내가 쓴 상품평을 수정 화면에 채우기 위해 읽는다. 없으면 NOT_FOUND.
-     * TODO(B-서버): 한 건 조회 API(GET /api/reviews/{reviewId})가 없어 상품의 상품평 목록에서 id 로 찾는다.
+     * 내가 쓴 상품평 한 건(GET /api/reviews/{reviewId}). 수정 화면을 채우고, 고칠 수 있는지(기한)를 함께 받는다.
+     * 없으면 NOT_FOUND, 남의 글이면 FORBIDDEN.
      */
-    suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto>
+    suspend fun getReview(reviewId: Long): Result<MyReviewDto>
+    /** 쓰기 기한이 지났으면 REVIEW_WRITE_EXPIRED, 고치기 기한이 지났으면 REVIEW_EDIT_EXPIRED. 지우기는 기한이 없다. */
     suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String): Result<Unit>
     suspend fun updateReview(reviewId: Long, rating: Int, content: String): Result<Unit>
     suspend fun deleteReview(reviewId: Long): Result<Unit>

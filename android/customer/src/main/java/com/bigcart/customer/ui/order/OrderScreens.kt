@@ -469,7 +469,7 @@ internal fun OrderDetailBody(
                     art = ProductVisual.art(item.name),
                     badge = item.status.badge(o.status),
                     imageUrl = item.imageUrl,
-                    actions = reviewRoute(o.status, item, o.id)?.let { route -> { ReviewButton(route, onReview) } },
+                    actions = reviewActions(o.status, item, o.id, onReview),
                 )
             }
         }
@@ -511,6 +511,18 @@ internal val previewDeliveringOrder = previewDeliveredOrder.copy(
     status = OrderStatus.DELIVERING, shopperName = "박도형", shopperPhone = "010-0000-0000", history = emptyList(),
     delivery = OrderDeliveryDto(progressPercent = 45, estimated = false),
 )
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 1100, name = "배달 완료 · 상품평 쓰기 기한 안내")
+@Composable
+private fun OrderReviewDeadlinePreview() = BigCartTheme {
+    OrderDetailBody(previewReviewWindowOrder(open = true), error = null, modifier = Modifier, onReview = {})
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 1100, name = "배달 완료 · 상품평 쓰기 기한이 지남")
+@Composable
+private fun OrderReviewExpiredPreview() = BigCartTheme {
+    OrderDetailBody(previewReviewWindowOrder(open = false), error = null, modifier = Modifier, onReview = {})
+}
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800, name = "배송 중 · 배달 현황")
 @Composable

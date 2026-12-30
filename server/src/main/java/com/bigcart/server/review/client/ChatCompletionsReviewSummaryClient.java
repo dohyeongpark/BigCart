@@ -77,6 +77,11 @@ public class ChatCompletionsReviewSummaryClient implements ReviewSummaryClient {
     }
 
     @Override
+    public boolean isEnabled() {
+        return apiKey != null && !apiKey.isBlank();
+    }
+
+    @Override
     public String modelName() {
         return model;
     }

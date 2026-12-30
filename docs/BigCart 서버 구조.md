@@ -90,6 +90,10 @@ server/
 | `bigcart.membership.renewal-window-days` | `30` | 만료 며칠 전부터 갱신 사진을 받는지 |
 | `bigcart.membership.revoke-grace-days` | `7` | 관리자가 승인을 취소한 날부터 며칠 동안 그대로 주문을 받게 둘지. 효력은 그다음 날 생긴다 |
 | `bigcart.ai.api-key` / `model` / `url` / `timeout` | `AI_API_KEY` / `AI_MODEL`(비우면 `gpt-5.4-nano`) / `AI_API_URL`(비우면 OpenAI 주소) / 10초 | 키가 비면 A02 요약을 만들지 않는다. OpenAI 호환 Chat Completions 주소면 바꿔 쓸 수 있다 |
+| `bigcart.ai.daily-call-limit` | `1000` | 하루(한국 날짜)에 AI API 를 부르는 횟수 상한. 재시도도 센다. 차면 다음 날까지 요약을 만들지 않는다. 0 이면 부르지 않는다(9장) |
+| `bigcart.ai.breaker-failures` / `breaker-pause` | `5` / `PT30M` | 요약 생성이 이만큼 연달아 실패하면 이 시간 동안 모든 상품의 생성을 멈춘다. 서버 메모리에만 있어 서버가 다시 뜨면 풀린다 |
+| `bigcart.ai.min-regenerate-interval` | `PT10M` | 같은 상품의 요약을 다시 만들기까지 두는 최소 간격. 후기를 계속 고쳐 호출을 늘리는 것을 막는다 |
+| `bigcart.review.write-window-days` / `edit-window-days` | `30` / `90` | 배달 완료일부터 후기를 쓸 수 있는 날 수 / 고칠 수 있는 날 수. 지우기는 기한이 없다(9장) |
 | `spring.mail.username` / `password` | `MAIL_USERNAME` / `MAIL_PASSWORD` | Gmail SMTP. 비면 인증번호를 보내지 못해 비밀번호 재설정 요청이 500 `INTERNAL_ERROR` 다. `bigcart.auth.log-verification-code=true`(로컬)일 때만 메일 대신 서버 로그에 남긴다 |
 
 ---
@@ -121,6 +125,7 @@ server/
 | `global/error` | `ErrorCode`(33개), `BusinessException`, `GlobalExceptionHandler` | 오류 코드와 응답 변환 |
 | `global/image` | `ImageReencoder` | 올라온 사진(JPEG·PNG)을 디코드해 JPEG 로 다시 만든다. EXIF 방향을 반영하고 EXIF 는 뺀다(13장) |
 | `global/validation` | `@PlainText`, `PlainTextValidator` | 다른 사람 화면에 보이는 한 줄 글자 칸 검사: 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 보이는 글자가 하나는 있어야 한다. 배송지(19장)와 주문·소분 참여의 `address`·`requestNote` 에 붙는다 |
+| `global/validation` | `@PlainMultilineText`, `PlainMultilineTextValidator` | 줄바꿈을 쓸 수 있는 글자 칸 검사: 줄바꿈(`\n`, `\r\n`)만 받고 탭 같은 제어 문자와 방향 문자·보이지 않는 서식 문자는 받지 않는다(이모지 사이의 결합자는 받는다). 보이는 글자가 하나는 있어야 한다. 후기 본문에 붙는다(9장) |
 | `global/web` | `RequestBodyLimitFilter`, `ResponseHeaderInterceptor` | 요청 본문 크기 상한(5.2), `/uploads/**` 와 `/admin/**` 응답 헤더(`X-Content-Type-Options: nosniff`, 관리자 웹은 `Cache-Control: no-store` 도) |
 | `auth` | `AuthServiceImpl`, `PasswordResetStore`, `MailVerificationCodeSender`, `FindEmailAttemptLimiter`, `WithdrawalServiceImpl` | 가입, 중복 확인, 로그인·로그아웃, 이메일 찾기(접속 주소마다 10분에 5번), 비밀번호 재설정(인증번호 3분·회원당 10분에 3번·틀림 5번까지, 재설정 토큰 10분, 서버 메모리에 보관. 메일을 보내지 못한 요청은 횟수에 세지 않는다), 회원 탈퇴(5.1). 비밀번호는 UTF-8 72바이트 이하 |
 | `member` | `MemberServiceImpl`, `ProfileImageStorage`, `domain/Nickname`, `domain/NicknameCharacters`, `domain/Profanity`, `domain/NameMasker`, `domain/MemberName`, `domain/WithdrawnMember` | 내 정보(Stamp·등급 포함), 이름·휴대폰 번호 수정, 닉네임 변경(화면을 깨뜨리는 글자 거절), 프로필 사진 올리기·바꾸기·지우기, FCM 토큰 등록, 남에게 보이는 이름(닉네임, 없으면 가린 실명. 탈퇴한 회원은 "탈퇴한 회원"), 탈퇴한 회원 행에 넣는 값 |
@@ -129,7 +134,7 @@ server/
 | `store` | `StoreServiceImpl` | 매장 목록 |
 | `product` | `ProductServiceImpl` | 상품 목록(상위 탭·검색어·페이지, 누적 주문 수 순)과 상세(설명·고시·후기·AI 요약 포함). 푸드코트는 뺀다 |
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
-| `review` | `ReviewServiceImpl`, `ReviewSummaryGenerator`, `ChatCompletionsReviewSummaryClient` | 후기 쓰기·고치기·지우기, A02 요약 |
+| `review` | `ReviewServiceImpl`, `ReviewSummaryServiceImpl`, `ReviewSummaryGenerator`, `ReviewSummaryCallGuard`, `ChatCompletionsReviewSummaryClient` | 후기 쓰기·한 건 읽기·고치기·지우기와 쓰기·고치기 기한, A02 요약과 AI 호출 상한. 규칙은 `domain/` 의 `ReviewWindow`·`ReviewContent`·`ReviewSummaryRule`·`SummaryCircuitBreaker` |
 | `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간, 상태 전이·금액·환불·배달 거리 규칙. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다. `domain/DeliveryProgress` 는 배송 중인 쇼퍼가 매장에서 내 문 앞까지 몇 % 왔는지 계산한다 |
 | `splitroom` | `SplitRoomServiceImpl`, `SplitRoomAutoCancelScheduler`, `domain` 아래 규칙 클래스 | 소분 방 만들기·목록·상세·삭제, 참여·수량 수정·나가기, 1분마다 자동 취소 |
 | `shopper` | `ShopperOrderServiceImpl`, `ShopperLocationServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명. 배송 중인 쇼퍼가 보낸 마지막 위치를 서버 메모리에 보관 |
@@ -202,6 +207,12 @@ server/
 | 35 | `auth` → `cart` | 탈퇴하는 회원의 장바구니를 지워 달라고 맡긴다 | 34번과 같은 때. | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. |
 | 36 | `auth` → `wishlist` | 탈퇴하는 회원의 찜을 지워 달라고 맡긴다 | 34번과 같은 때. | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. |
 | 37 | `auth` → `notification` | 탈퇴하는 회원의 알림함을 지워 달라고 맡긴다 | 34번과 같은 때. | 탈퇴하는 회원이 누구인지. | 돌려받는 것은 없다. 푸시 주소는 회원 행을 비울 때 같이 지워진다(14번). |
+
+**주문이 후기에 부탁한다 (1개, 2026-12-30 추가, 그림에는 없다)** — 후기를 언제까지 쓸 수 있는지는 `review` 가 정하고, 주문 상세는 그 답을 품목에 실어 보낸다. 이 방향이 생겨 `order` ↔ `review` 도 서로 주고받는 쌍이 됐다(38·26).
+
+| 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 38 | `order` → `review` | 받은 품목에 후기를 언제까지 쓸 수 있는지 물어본다 | 고객이 수령 완료한 주문의 상세를 볼 때. | 배달을 완료한 시각(완료 시각이 없는 옛 주문은 주문한 시각). | 후기를 쓸 수 있는 마지막 날과 지금 기한 안인지. 주문 상세는 이 값을 받은 품목마다 `reviewableUntil`·`reviewable` 로 싣는다(이미 후기를 쓴 품목은 `reviewable` 이 false 다). |
 
 **상대 데이터를 직접 다룬다 (11개)** — 상대를 거치지 않고, 상대가 관리하는 DB 테이블을 직접 읽거나 쓴다.
 
@@ -430,19 +441,32 @@ flowchart LR
     D["상품 상세 조회"] --> Q{후기 5개 이상?}
     Q -- 아니오 --> NONE[요약 없음]
     Q -- 예 --> C[저장된 요약을 바로 응답]
-    C --> T{"요약이 없거나<br/>그 뒤 후기가 5개 이상 늘었나?"}
-    T -- 예 --> G["@Async 생성 요청<br/>reviewSummaryExecutor"]
+    C --> T{"다시 만들 때인가?<br/>요약 없음 · 후기 5개 증가 ·<br/>후기 수정·삭제"}
+    T -- 예 --> L{"불러도 되나?<br/>실패 뒤 대기 · 10분 간격 ·<br/>차단기 · 하루 상한"}
+    L -- 아니오 --> SKIP[이번에는 만들지 않음]
+    L -- 예 --> G["@Async 생성 요청<br/>reviewSummaryExecutor"]
     G --> AI["AI API (Chat Completions)<br/>json_schema strict, 10초"]
     AI --> V{3줄 검사 통과?}
     V -- 예 --> SAVE[(review_summary 저장)]
-    V -- 아니오 --> RETRY[한 번 더 시도. 그래도 실패면 10분 뒤 조회 때 다시]
+    V -- 아니오 --> RETRY["한 번 더 시도. 그래도 실패면<br/>review_summary_state 에 적고 10분 뒤부터"]
 ```
 
 - 상품 상세 응답은 생성을 기다리지 않는다. 후기가 처음 5개가 된 직후에는 요약이 없고, 생성이 끝난 뒤 조회부터 보인다.
 - 입력은 상품 이름과 최근 후기 100개, 출력은 제품 특징 두 문장(`feature`, `goodToKnow`)과 추천 대상 한 줄이다. 줄마다 50자 이하, 한 문장, "요" 또는 "분"으로 끝나야 통과하고, 어긋나면 자르거나 고치지 않고 실패로 본다. 통과하면 두 문장을 줄바꿈으로 이어 `features` 한 값으로 저장하고 앱에도 그대로 준다.
-- 실행기는 2스레드, 큐 50, 넘치면 버린다(다음 조회 때 다시 요청). 같은 상품을 동시에 두 번 만들지 않게 막고, 큐에 겹쳐 쌓인 작업은 실행할 때 요약이 아직 필요한지 다시 확인해 모델을 한 번만 부른다(SCRUM-79).
+- 다시 만드는 때(`ReviewSummaryRule`): 요약이 없을 때, 요약한 뒤 후기가 5개 늘었을 때, 후기 수가 요약할 때보다 줄었을 때, 요약한 뒤 후기를 고치거나 지웠을 때. 후기를 고치거나 지우면 같은 트랜잭션에서 `review_summary_state.change_seq` 를 올리고, 요약을 저장할 때는 만들기 시작하면서 읽은 값을 `summarized_seq` 에 적는다. 두 값이 다르면 다시 만든다(만드는 사이에 바뀐 후기도 놓치지 않는다). 새로 쓴 후기는 이 값을 올리지 않고 "5개 늘면" 규칙을 따른다.
+- 같은 상품은 `bigcart.ai.min-regenerate-interval`(10분)에 한 번까지만 다시 만든다. 그래서 고치거나 지운 뒤 길면 10분 동안 옛 요약이 보인다. 후기가 5개 아래로 내려가면 저장된 요약이 있어도 주지 않는다.
+- AI 호출 상한(2026-12-30, `ReviewSummaryCallGuard`)
+  - 하루 `bigcart.ai.daily-call-limit`(1,000)번. `review_summary_daily_call` 에 한국 날짜별로 세고 재시도도 센다. DB 에 있어서 서버가 다시 떠도 이어진다. 상한에 걸려 부르지 못한 것은 실패로 세지 않는다.
+  - 상품별 실패 기록. 두 번 모두 실패하면 `review_summary_state` 에 실패 횟수와 다시 해 볼 시각을 적는다. 간격은 10분에서 시작해 실패할 때마다 두 배, 최대 24시간이고 성공하면 지운다. 저장하다 난 오류도 실패로 센다.
+  - 차단기. 생성이 5번 연달아 실패하면 30분 동안 모든 상품의 생성을 멈춘다. 서버 메모리에만 있다.
+  - API 키가 비어 있으면 생성을 시작하지 않고 실패로도 세지 않는다.
+- 실행기는 2스레드, 큐 50 이다. 큐에 넣기 전에 다시 만들 때인지와 불러도 되는지를 먼저 보고(`ReviewSummaryGenerator.isDue`), 이미 줄을 섰거나 만드는 중인 상품은 다시 넣지 않는다. 큐가 차서 넣지 못하면 표시를 풀고 다음 조회 때 다시 요청한다. 실행할 때 요약이 아직 필요한지 다시 확인해 모델을 한 번만 부른다(SCRUM-79).
+- AI API 를 부르는 동안에는 DB 연결을 쥐지 않고, 저장만 짧은 트랜잭션으로 한다. 요약 상태를 읽다가 오류가 나도 상품 상세는 저장된 요약으로 답한다.
 - 프롬프트 원문은 `review/client/ReviewSummaryPrompt.java`, 제출용 사본은 `docs/prompts/A02_후기_3줄_요약.md`.
-- 후기는 받은 품목(수령 완료 주문의 담은 품목)에만 품목당 1개 쓸 수 있다. 쓰거나 고치거나 지우면 `product` 행을 잠그고 평점 평균과 후기 수를 다시 계산한다.
+- 후기는 받은 품목(수령 완료 주문의 담은 품목)에만 품목당 1개 쓸 수 있다. 쓰거나 고치거나 지우면 `product` 행을 잠그고 평점 평균과 후기 수를 다시 계산한다. 고치기·지우기는 요약을 다시 만들라는 표시(`change_seq`)도 함께 남긴다. 지우는 처리는 `ReviewServiceImpl.removeReview` 한 곳에 있다.
+- 쓰기·고치기 기한(`ReviewWindow`): 배달 완료일(`orders.completed_at` 의 날짜, 한국 시간)부터 쓰기는 `bigcart.review.write-window-days`(30)일째 날의 끝까지, 고치기는 `edit-window-days`(90)일째 날의 끝까지다. 12월 1일에 받았으면 12월 31일 23:59 까지 쓸 수 있다. 지우기는 기한이 없다. 지나면 409 `REVIEW_WRITE_EXPIRED`·`REVIEW_EDIT_EXPIRED`. 완료 시각이 없는 옛 주문은 `orders.created_at`, 주문 품목이 없는 시드 후기는 `review.created_at` 을 기준으로 삼는다.
+- 기한은 서버가 내려 준다. 주문 상세의 받은 품목에 `reviewableUntil`·`reviewable`(`OrderServiceImpl` 이 `ReviewService.writeWindow` 에 묻는다, 4장 38번), `GET /api/reviews/{reviewId}`(작성자만) 응답에 `editableUntil`·`editable`.
+- 본문 검사: `@PlainMultilineText`(4장 `global/validation`)를 통과하면 `ReviewContent.normalize` 가 `\r\n` 을 `\n` 으로 바꾸고, 줄 끝 공백과 앞뒤 빈 줄을 지우고, 이어진 빈 줄을 하나로 줄인다. 그러고도 20줄을 넘으면 400 `INVALID_INPUT` 이다.
 
 ---
 
@@ -608,6 +632,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰과 토큰 버전, 인증 해석(`@LoginUser` 를 빠뜨린 경우, 개발용 헤더 경고 로그 포함), 오류 응답(`Accept` 헤더, multipart, 파라미터 제약) |
 | 단위 | `LoginAttemptLimiterTest`, `VerificationCodeSenderConfigTest`, `AdminAccountInitializerTest` | 로그인 시도 제한(10분에 5번, 주소·회원별), 메일 계정과 로그 설정에 따라 뜨는 인증번호 발송 구현, 서버가 뜰 때 관리자 계정을 만드는 조건 |
 | 단위 | `ChatCompletionsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기 |
+| 단위 | `ReviewWindowTest`, `ReviewContentTest`, `ReviewSummaryRuleTest`, `SummaryCircuitBreakerTest`, `PlainMultilineTextValidatorTest`, `ReviewSummaryServiceImplTest` | 후기 쓰기·고치기 기한의 경계(마지막 날 23:59, 다음 날 0시), 본문 줄 정리와 줄 수, 요약을 다시 만드는 때와 재시도 간격, 연속 실패 차단기, 여러 줄 글자 칸 검사, 요약 상태를 읽지 못해도 상품 상세가 답하는 것 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
 | 통합 | `OrderDeliveryApiIntegrationTest`, `SplitRoomApiIntegrationTest`, `ShopperSplitRoomApiIntegrationTest`, `SplitRoomFlowIntegrationTest` | 일반 주문의 배송 시간, 소분 방의 참여·수정·나가기·자동 취소, 쇼퍼의 방 단위 처리, 방 만들기부터 배달 완료까지. 동시에 참여, 동시에 수락, 수락과 자동 취소가 겹치는 경우도 본다 |
 | 통합 | `ShopperCustomerInfoApiIntegrationTest`, `ShopperOrderLockIntegrationTest`, `ShopperOrderListPagingIntegrationTest` | 쇼퍼에게 주는 고객 정보(수락 전·진행 중·완료·취소, 소분 방의 배송지별), 담당이 아닌 쇼퍼의 동작이 잠긴 주문·방을 기다리지 않고 403 으로 끝나는 것, 쇼퍼 주문 목록 나눠 읽기(`size`·`afterId`·`beforeId`, 진행 중인 주문이 첫 응답에 모두 있는 것) |

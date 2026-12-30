@@ -57,6 +57,7 @@ erDiagram
     product ||--o| product_description : "설명"
     product ||--o{ product_notice : "고시 항목"
     product ||--o| review_summary : "AI 요약"
+    product ||--o| review_summary_state : "요약 상태"
 
     %% 주문
     users ||--o{ orders : "주문"
@@ -261,6 +262,20 @@ erDiagram
         varchar model
     }
 
+    review_summary_state {
+        bigint product_id PK, FK
+        bigint change_seq "후기를 고치거나 지울 때마다 +1"
+        bigint summarized_seq "요약이 반영한 change_seq"
+        int fail_count "연속 실패 수"
+        datetime failed_at "NULL 허용"
+        datetime retry_after "이 시각 전에는 다시 만들지 않음"
+    }
+
+    review_summary_daily_call {
+        date call_date PK "한국 날짜"
+        int call_count "그날 AI API 호출 수"
+    }
+
     stamp_history {
         bigint id PK
         bigint user_id FK
@@ -315,6 +330,8 @@ erDiagram
 | `order_status_history` | 상태가 바뀐 시각 (6단계 진행 바) | O01 | 14 |
 | `review` | 상품 후기 | F10~F13, A02 | 65 |
 | `review_summary` | AI 후기 요약 캐시 | A02 | 0 (서버가 생성) |
+| `review_summary_state` | 상품별 요약 상태: 후기가 고쳐지거나 지워진 횟수(`change_seq`)와 요약이 반영한 값(`summarized_seq`), 연속 실패 수와 다시 해 볼 시각. 행이 없으면 모두 0 으로 본다 | A02 | 0 (서버가 생성) |
+| `review_summary_daily_call` | 날짜별 AI API 호출 수. 하루 상한을 서버가 다시 떠도 이어서 센다 | A02 | 0 (서버가 생성) |
 | `stamp_history` | Stamp 적립 이력 | F14 | 2 |
 | `notification` | 알림함 | F17 | 4 |
 | `wishlist` | 고객이 찜한 상품. 고객 한 명이 상품 하나를 한 번만 찜한다(기본키). 찜한 순서는 `created_at` | — | 0 |
@@ -485,7 +502,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 | 2 | COMPLETED | 58970 | 5900 | 3500 | 68370 | 16990 | 51380 | |
 | 3 | CANCELED | 20990 | 2100 | 3500 | 26590 | 26590 | 0 | CUSTOMER |
 
-- #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남).
+- #1: 신라면·햇반·아몬드를 모두 담음. 민지가 신라면 후기를 쓸 수 있다 (후기 4개 → 5개가 되어 AI 요약이 나타남). 후기 쓰기 기한은 완료일(2026-11-28)부터 30일이라 2026-12-28 까지다. `TODO:` 그 뒤에 이 시연을 하려면 `orders.completed_at` 을 최근 날짜로 바꾸거나 `bigcart.review.write-window-days` 를 늘려야 한다. 어느 쪽으로 할지 정해지지 않았다.
 - #2: 계란이 품절돼 16,990원을 환불했다 (아래 품목 표).
 - #3: 쇼퍼 배정 전에 고객이 취소해 전액 환불했다. `shopper_id` 는 NULL이다.
 
@@ -532,7 +549,25 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 `features` 의 ⏎ 는 줄바꿈 문자다. 앞 문장은 상품이 어떤지, 뒤 문장은 사기 전에 알아 둘 점이다(2026-12-22 에 `pros`·`cons` 를 이 컬럼 하나로 바꿨다).
 
-`product.review_count - based_on_count >= 5` 가 되면 다시 생성한다.
+`product.review_count - based_on_count >= 5` 가 되면 다시 생성한다. 후기 수가 `based_on_count` 보다 줄었거나, `review_summary_state` 의 `change_seq` 가 `summarized_seq` 보다 크면(요약한 뒤 후기를 고치거나 지움) 그때도 다시 생성한다. 같은 상품은 10분에 한 번까지만 다시 만든다.
+
+### review_summary_state · review_summary_daily_call (서버가 생성)
+
+시드에는 없다. 2026-12-30 에 더했다(`db-migration/2026-12-30_review_summary_state.sql`).
+
+| product_id | change_seq | summarized_seq | fail_count | failed_at | retry_after |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 3 | 3 | 0 | NULL | NULL |
+| 61 | 1 | 0 | 2 | 2026-12-30 14:00:00 | 2026-12-30 14:20:00 |
+
+- 2번 상품은 후기가 세 번 고쳐지거나 지워졌고 요약이 그것을 모두 반영했다.
+- 61번 상품은 후기가 바뀐 뒤 요약 만들기가 두 번 연달아 실패했다. 다시 해 보는 간격은 10분에서 시작해 실패할 때마다 두 배(최대 24시간)이고, `retry_after` 전에는 만들지 않는다. 성공하면 `fail_count` 는 0, 두 시각은 NULL 이 된다.
+
+| call_date | call_count |
+| --- | --- |
+| 2026-12-30 | 37 |
+
+`call_count` 가 `bigcart.ai.daily-call-limit`(기본 1,000)에 닿으면 그날은 AI API 를 더 부르지 않는다. 지난 날짜의 행은 지우지 않는다(하루 한 줄).
 
 ### stamp_history · notification
 

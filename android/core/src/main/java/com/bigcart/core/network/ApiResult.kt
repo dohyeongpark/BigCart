@@ -54,6 +54,8 @@ enum class ApiErrorCode(val message: String) {
     ITEMS_PENDING("아직 처리하지 않은 품목이 있어요."),
     RECEIPT_MISMATCH("영수증과 주문이 일치하지 않아요."),
     // 후기
+    REVIEW_WRITE_EXPIRED("후기를 쓸 수 있는 기간이 지났어요."),
+    REVIEW_EDIT_EXPIRED("후기를 고칠 수 있는 기간이 지났어요. 지우기는 할 수 있어요."),
     REVIEW_ALREADY_WRITTEN("이미 후기를 쓴 상품이에요."),
     // 앱 전용(서버 응답이 없거나 알 수 없는 경우)
     NETWORK("네트워크 연결을 확인해 주세요."),

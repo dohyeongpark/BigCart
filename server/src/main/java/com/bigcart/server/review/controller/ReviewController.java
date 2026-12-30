@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Review", description = "상품 후기 목록 (인증 없음)·작성·수정·삭제 (고객 본인)")
+@Tag(name = "Review", description = "상품 후기 목록 (인증 없음)·작성·한 건 조회·수정·삭제 (고객 본인)")
 @RestController
 @RequestMapping("/api")
 public class ReviewController {
@@ -48,15 +48,24 @@ public class ReviewController {
     }
 
     @Operation(summary = "후기 작성 (F10)",
-            description = "받은 품목(주문 COMPLETED, 품목 PICKED)만. 내 주문 품목이 아니면 404, 다른 상품의 품목이면 INVALID_INPUT, "
-                    + "받지 않은 품목이면 INVALID_STATUS, 이미 쓴 품목이면 409 REVIEW_ALREADY_WRITTEN")
+            description = "받은 품목(주문 COMPLETED, 품목 PICKED)만, 배달 완료일부터 30일까지. 내 주문 품목이 아니면 404, "
+                    + "다른 상품의 품목이면 INVALID_INPUT, 받지 않은 품목이면 INVALID_STATUS, 기한이 지났으면 409 REVIEW_WRITE_EXPIRED, "
+                    + "이미 쓴 품목이면 409 REVIEW_ALREADY_WRITTEN")
     @PostMapping("/products/{productId}/reviews")
     public ReviewDto create(@LoginUser AuthUser user, @PathVariable long productId,
                             @Valid @RequestBody ReviewCreateRequestDto request) {
         return reviewService.create(user, productId, request);
     }
 
-    @Operation(summary = "후기 수정 (F12)", description = "본인 후기만. 남의 후기면 403, 없으면 404")
+    @Operation(summary = "내 후기 한 건", description = "본인 후기만. 남의 후기면 403, 없으면 404. "
+            + "editable·editableUntil 로 고칠 수 있는지와 마지막 날을 준다")
+    @GetMapping("/reviews/{reviewId}")
+    public ReviewDto getMine(@LoginUser AuthUser user, @PathVariable long reviewId) {
+        return reviewService.getMine(user, reviewId);
+    }
+
+    @Operation(summary = "후기 수정 (F12)", description = "본인 후기만, 배달 완료일부터 90일까지. 남의 후기면 403, 없으면 404, "
+            + "기한이 지났으면 409 REVIEW_EDIT_EXPIRED")
     @PutMapping("/reviews/{reviewId}")
     public ReviewDto update(@LoginUser AuthUser user, @PathVariable long reviewId,
                             @Valid @RequestBody ReviewUpdateRequestDto request) {

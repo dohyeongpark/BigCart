@@ -1,17 +1,25 @@
 package com.bigcart.customer.ui.order
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.bigcart.core.designsystem.BcButton
 import com.bigcart.core.designsystem.BcButtonType
+import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcSpace
+import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.model.ItemStatus
 import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.navigation.Route
 import com.bigcart.core.network.dto.OrderItemDto
+import com.bigcart.core.network.dto.ReviewRule
 import com.bigcart.customer.data.Reorder
 import com.bigcart.customer.ui.auth.userMessage
 import kotlinx.coroutines.channels.Channel
@@ -66,11 +74,48 @@ internal fun ReorderEffect(state: ReorderState, onCart: () -> Unit) {
 internal fun ReorderButton(running: Boolean, onClick: () -> Unit, modifier: Modifier, type: BcButtonType = BcButtonType.Primary) =
     BcButton(if (running) "담는 중..." else "재주문", onClick, modifier, type = type, enabled = !running)
 
-/** 상품평을 쓸 수 있는 품목이면 이동할 화면. 배달 완료 주문의 담은 품목만이고, 최종 판단은 서버가 한다. */
+/**
+ * 상품평을 쓰거나 볼 수 있는 품목이면 이동할 화면. 배달 완료 주문의 담은 품목만이고, 최종 판단은 서버가 한다.
+ * 아직 안 쓴 품목인데 서버가 쓸 수 없다고 했으면(reviewable = false, 쓰기 기한이 지남) 버튼을 숨긴다.
+ * 이미 쓴 품목은 기한과 상관없이 연다(고칠 수 있는지는 그 화면이 서버에 묻고, 지우기는 언제든 된다).
+ */
 internal fun reviewRoute(status: OrderStatus, item: OrderItemDto, orderId: Long? = null): Route.ReviewEdit? {
     val orderItemId = item.orderItemId ?: return null
     if (status != OrderStatus.COMPLETED || item.status != ItemStatus.PICKED) return null
-    return Route.ReviewEdit(item.productId, item.name, orderItemId, item.reviewId, orderId, item.imageUrl)
+    if (item.reviewId == null && item.reviewable == false) return null
+    return Route.ReviewEdit(item.productId, item.name, orderItemId, item.reviewId, orderId, item.imageUrl, item.reviewableUntil)
+}
+
+/**
+ * 아직 상품평을 안 쓴 받은 품목의 기한 안내 한 줄. 서버가 준 날짜(reviewableUntil)와 판단(reviewable)을 문구로만 옮긴다.
+ * 앱은 날짜를 비교하지 않는다. 서버가 기한을 주지 않았으면 null.
+ */
+internal fun reviewDeadlineNote(status: OrderStatus, item: OrderItemDto): String? {
+    if (status != OrderStatus.COMPLETED || item.status != ItemStatus.PICKED || item.reviewId != null) return null
+    val day = ReviewRule.dayLabel(item.reviewableUntil) ?: return null
+    return when (item.reviewable) {
+        true -> "${day}까지 상품평을 쓸 수 있어요"
+        false -> "상품평을 쓸 수 있는 기간(${day}까지)이 지났어요"
+        null -> null
+    }
+}
+
+/** 주문 상세의 품목 아래에 붙는 상품평 버튼과 기한 안내. 둘 다 없으면 null. */
+internal fun reviewActions(
+    status: OrderStatus,
+    item: OrderItemDto,
+    orderId: Long?,
+    onReview: (Route.ReviewEdit) -> Unit,
+): (@Composable () -> Unit)? {
+    val route = reviewRoute(status, item, orderId)
+    val note = reviewDeadlineNote(status, item)
+    if (route == null && note == null) return null
+    return {
+        Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+            route?.let { ReviewButton(it, onReview) }
+            note?.let { Text(it, style = BcType.caption12, color = BcColor.Sub) }
+        }
+    }
 }
 
 @Composable

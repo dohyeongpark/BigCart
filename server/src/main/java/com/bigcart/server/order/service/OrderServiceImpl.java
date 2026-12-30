@@ -9,6 +9,7 @@ import com.bigcart.server.notification.service.NotificationService;
 import com.bigcart.server.order.domain.DeliveryAvailability;
 import com.bigcart.server.order.domain.DeliveryProgress;
 import com.bigcart.server.order.domain.DeliverySchedule;
+import com.bigcart.server.order.domain.OrderItemStatus;
 import com.bigcart.server.order.domain.OrderLine;
 import com.bigcart.server.order.domain.OrderStateMachine;
 import com.bigcart.server.order.domain.OrderStatus;
@@ -20,6 +21,7 @@ import com.bigcart.server.order.dto.NewOrderDto;
 import com.bigcart.server.order.dto.OrderDeliveryDto;
 import com.bigcart.server.order.dto.OrderDeliveryRowDto;
 import com.bigcart.server.order.dto.OrderDetailDto;
+import com.bigcart.server.order.dto.OrderItemDto;
 import com.bigcart.server.order.dto.OrderItemRequestDto;
 import com.bigcart.server.order.dto.OrderRowDto;
 import com.bigcart.server.order.dto.OrderStoreRowDto;
@@ -29,6 +31,8 @@ import com.bigcart.server.order.dto.QuoteResponseDto;
 import com.bigcart.server.order.mapper.OrderMapper;
 import com.bigcart.server.product.dto.ProductDto;
 import com.bigcart.server.product.service.ProductServiceImpl;
+import com.bigcart.server.review.dto.ReviewWriteWindowDto;
+import com.bigcart.server.review.service.ReviewService;
 import com.bigcart.server.shopper.service.ShopperLocationService;
 import com.bigcart.server.stamp.domain.StampGrade;
 import com.bigcart.server.stamp.service.StampService;
@@ -63,16 +67,18 @@ public class OrderServiceImpl implements OrderService {
     private final NotificationService notificationService;
     private final StampService stampService;
     private final ShopperLocationService shopperLocationService;
+    private final ReviewService reviewService;
     private final Clock clock;
 
     public OrderServiceImpl(OrderMapper mapper, OrderPlacer placer,
                             NotificationService notificationService, StampService stampService,
-                            ShopperLocationService shopperLocationService, Clock clock) {
+                            ShopperLocationService shopperLocationService, ReviewService reviewService, Clock clock) {
         this.mapper = mapper;
         this.placer = placer;
         this.notificationService = notificationService;
         this.stampService = stampService;
         this.shopperLocationService = shopperLocationService;
+        this.reviewService = reviewService;
         this.clock = clock;
     }
 
@@ -246,11 +252,29 @@ public class OrderServiceImpl implements OrderService {
                 ? null : NameMasker.displayName(o.getShopperNickname(), o.getShopperName());
         String shopperPhone = OrderStatus.valueOf(o.getStatus()).isShopperWorking() ? o.getShopperPhone() : null;
         return new OrderDetailDto(o.getId(), o.getStoreName(), o.getStatus(), RECEIVE_TYPE_DELIVERY,
-                shopperName, shopperPhone, mapper.selectItems(o.getId()),
+                shopperName, shopperPhone, itemsWithReviewWindow(o),
                 o.getItemAmount(), o.getFee(), o.getDeliveryFee(), o.getRefundAmount(), o.currentAmount(),
                 o.getAddress(), null, o.getCreatedAt(), o.getRequestNote(), o.getApprovedAmount(),
                 mapper.selectHistory(o.getId()), o.getDeliveryDate(), o.getDeliveryTime(), o.getSplitRoom(),
                 delivery(o));
+    }
+
+    /**
+     * 주문 품목. 수령 완료한 주문이면 받은 품목(PICKED)마다 후기를 쓸 수 있는 마지막 날과 지금 쓸 수 있는지를 붙인다.
+     * 기한 규칙은 후기 기능(ReviewService)이 정한다. 완료 시각이 없는 옛 주문은 주문한 시각부터 센다(후기를 쓸 때의 기준과 같다).
+     */
+    private List<OrderItemDto> itemsWithReviewWindow(OrderRowDto o) {
+        List<OrderItemDto> items = mapper.selectItems(o.getId());
+        if (OrderStatus.valueOf(o.getStatus()) != OrderStatus.COMPLETED) {
+            return items;
+        }
+        ReviewWriteWindowDto window = reviewService.writeWindow(
+                o.getCompletedAt() != null ? o.getCompletedAt() : o.getCreatedAt());
+        return items.stream()
+                .map(item -> OrderItemStatus.PICKED.name().equals(item.status())
+                        ? item.withReviewWindow(window.until(), window.open())
+                        : item)
+                .toList();
     }
 
     /**

@@ -24,6 +24,8 @@ public class OrderRowDto {
     private int refundAmount;
     private int itemCount;
     private LocalDateTime createdAt;
+    /** 수령 완료 시각. 완료 전이거나 완료 시각이 없는 옛 주문은 null. */
+    private LocalDateTime completedAt;
     private LocalDate deliveryDate;
     private LocalTime deliveryTime;
     private OrderSplitRoomDto splitRoom;
@@ -67,6 +69,8 @@ public class OrderRowDto {
     public void setItemCount(int itemCount) { this.itemCount = itemCount; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
     public LocalDate getDeliveryDate() { return deliveryDate; }
     public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
     public LocalTime getDeliveryTime() { return deliveryTime; }

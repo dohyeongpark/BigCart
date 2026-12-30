@@ -151,15 +151,7 @@ class RemoteOrderRepository @Inject constructor(private val api: OrderApi) : Ord
 class RemoteReviewRepository @Inject constructor(private val api: ReviewApi) : ReviewRepository {
     override suspend fun getReviews(productId: Long, sort: ReviewSort, page: Int) =
         apiCall { api.getReviews(productId, sort = sort.name, page = page, size = REVIEW_PAGE_SIZE) }
-    override suspend fun getReview(productId: Long, reviewId: Long): Result<ReviewDto> {
-        var page = 0
-        while (true) {
-            val res = apiCall { api.getReviews(productId, page = page) }.getOrElse { return Result.failure(it) }
-            res.content.firstOrNull { it.id == reviewId }?.let { return Result.success(it) }
-            if (res.last || res.content.isEmpty()) return Result.failure(ApiException(ApiErrorCode.NOT_FOUND))
-            page++
-        }
-    }
+    override suspend fun getReview(reviewId: Long) = apiCall { api.getReview(reviewId) }
     override suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String) =
         apiCall { api.createReview(productId, ReviewCreateRequest(orderItemId, rating, content)) }
     override suspend fun updateReview(reviewId: Long, rating: Int, content: String) =

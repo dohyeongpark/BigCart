@@ -6,6 +6,7 @@ import app.cash.paparazzi.Paparazzi
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.network.ApiErrorCode
 import com.bigcart.core.network.ApiException
+import com.bigcart.core.network.dto.MyReviewDto
 import com.bigcart.core.network.dto.PageResponse
 import com.bigcart.core.network.dto.ProductDetailDto
 import com.bigcart.core.network.dto.ProductDto
@@ -60,7 +61,7 @@ internal class DetailReviews(
         val chunk = sorted.drop(page * 5).take(5)
         return Result.success(PageResponse(chunk, page, 5, all.size.toLong(), last = (page + 1) * 5 >= all.size))
     }
-    override suspend fun getReview(productId: Long, reviewId: Long) = Result.failure<ReviewDto>(UnsupportedOperationException())
+    override suspend fun getReview(reviewId: Long) = Result.failure<MyReviewDto>(UnsupportedOperationException())
     override suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String) = Result.success(Unit)
     override suspend fun updateReview(reviewId: Long, rating: Int, content: String) = Result.success(Unit)
     override suspend fun deleteReview(reviewId: Long) = Result.success(Unit)

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bigcart.server.review.dto.GeneratedSummaryDto;
 import com.bigcart.server.review.dto.ReviewInputDto;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -50,6 +51,14 @@ class ChatCompletionsReviewSummaryClientTest {
         List<String> examples = ReviewSummaryPrompt.SYSTEM_INSTRUCTION.lines().filter(l -> l.startsWith("{")).toList();
 
         assertThat(examples).isNotEmpty().allSatisfy(example -> ChatCompletionsReviewSummaryClient.parse(response(example)));
+    }
+
+    @Test
+    void 키가_비어_있으면_요약을_만들_수_없는_상태로_알린다() {
+        Duration timeout = Duration.ofSeconds(1);
+        assertThat(new ChatCompletionsReviewSummaryClient("", "", "", timeout).isEnabled()).isFalse();
+        assertThat(new ChatCompletionsReviewSummaryClient("  ", "", "", timeout).isEnabled()).isFalse();
+        assertThat(new ChatCompletionsReviewSummaryClient("test-key", "", "", timeout).isEnabled()).isTrue();
     }
 
     @Test

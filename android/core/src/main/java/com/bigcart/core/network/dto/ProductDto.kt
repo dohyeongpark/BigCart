@@ -69,6 +69,23 @@ data class ReviewDto(
     val createdAt: String? = null,
 )
 
+/**
+ * 내가 쓴 상품평 한 건(GET /api/reviews/{reviewId}, 서버 ReviewDto). 수정 화면을 채울 때 읽는다.
+ * 고칠 수 있는지는 서버가 정한 [editable] 을 그대로 쓰고 앱은 날짜를 비교하지 않는다.
+ */
+@Serializable
+data class MyReviewDto(
+    val id: Long,
+    val productId: Long,
+    val orderItemId: Long? = null,
+    val rating: Int,
+    val content: String,
+    /** 고칠 수 있는 마지막 날(예: 2027-02-26). 지우기는 기한이 없다. */
+    val editableUntil: String? = null,
+    /** 지금 고칠 수 있는지. 이 값을 주지 않는 옛 서버는 기한이 없으므로 true 로 본다. */
+    val editable: Boolean = true,
+)
+
 /** POST /api/products/{productId}/reviews 요청. 받은 주문 품목 하나에 하나만 쓸 수 있다(서버 ReviewCreateRequestDto). */
 @Serializable
 data class ReviewCreateRequest(
@@ -84,10 +101,72 @@ data class ReviewUpdateRequest(
     val content: String,
 )
 
-/** 상품평 입력 규칙. 서버 ReviewCreateRequestDto 와 같다(별점 1~5, 본문 1~1000자). */
+/**
+ * 상품평 입력 규칙. 서버 ReviewCreateRequestDto·ReviewContent 와 같다(별점 1~5, 본문 1~1000자·20줄).
+ * 본문은 줄바꿈만 되는 글이다. 서버는 탭·보이지 않는 글자가 있으면 받지 않으므로 입력할 때 [clean] 으로 걸러 둔다.
+ */
 object ReviewRule {
     const val MAX_RATING = 5
     const val MAX_CONTENT = 1_000
+    /** 줄을 정리한 뒤의 최대 줄 수(서버 ReviewContent.MAX_LINES). 문단 사이의 빈 줄도 한 줄로 센다. */
+    const val MAX_LINES = 20
+
+    private const val ZERO_WIDTH_JOINER = 0x200D
+
+    /**
+     * 입력칸에 들어온 글에서 서버가 받지 않는 글자를 걸러 낸다(붙여 넣은 글에 섞여 오는 경우가 많다).
+     * 윈도우 줄바꿈과 줄 구분 문자는 줄바꿈으로, 탭은 공백으로 바꾸고, 그 밖의 제어 문자와 보이지 않는 서식 문자는 지운다.
+     * 그림 글자를 잇는 결합자(U+200D)는 남긴다. 그것이 놓인 자리가 맞는지는 서버가 본다.
+     */
+    fun clean(input: String): String {
+        val text = input.replace("\r\n", "\n")
+        val sb = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            when (Character.getType(cp).toByte()) {
+                Character.CONTROL -> when (cp) {
+                    '\n'.code, '\r'.code -> sb.append('\n')
+                    '\t'.code -> sb.append(' ')
+                }
+                Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> sb.append('\n')
+                Character.FORMAT -> if (cp == ZERO_WIDTH_JOINER) sb.appendCodePoint(cp)
+                Character.SURROGATE -> Unit
+                else -> sb.appendCodePoint(cp)
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 보내기 전에 줄을 정리한다(서버 ReviewContent.normalize 와 같은 결과): 줄 끝 공백을 지우고,
+     * 이어진 빈 줄은 하나만 남기고, 맨 앞과 맨 뒤의 빈 줄·공백을 지운다.
+     */
+    fun normalize(content: String): String {
+        val lines = mutableListOf<String>()
+        var previousBlank = true
+        for (line in clean(content).split('\n')) {
+            val trimmed = line.trimEnd()
+            val blank = trimmed.isBlank()
+            if (blank && previousBlank) continue
+            lines += if (blank) "" else trimmed
+            previousBlank = blank
+        }
+        return lines.joinToString("\n").trim()
+    }
+
+    /** 정리한 본문의 줄 수. */
+    fun lineCount(normalized: String): Int = normalized.count { it == '\n' } + 1
+
+    /** "2026-12-28" → "12월 28일". 서버가 준 기한 날짜를 화면 문구로 바꾼다. 형식이 다르면 null. */
+    fun dayLabel(date: String?): String? {
+        val parts = date?.split('-') ?: return null
+        if (parts.size != 3) return null
+        val month = parts[1].toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+        val day = parts[2].toIntOrNull()?.takeIf { it in 1..31 } ?: return null
+        return "${month}월 ${day}일"
+    }
 
     /** 서버가 AI 후기 요약(A02)을 만드는 최소 후기 수(서버 ReviewSummaryServiceImpl.MIN_REVIEWS). 안내 문구에만 쓴다. */
     const val SUMMARY_MIN_REVIEWS = 5

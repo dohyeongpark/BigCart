@@ -13,6 +13,7 @@
             <arg column="content" javaType="String"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
             <arg column="updated_at" javaType="java.time.LocalDateTime"/>
+            <arg column="window_base_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
 
@@ -21,12 +22,17 @@
             <arg column="product_id" javaType="_long"/>
             <arg column="order_status" javaType="com.bigcart.server.order.domain.OrderStatus"/>
             <arg column="item_status" javaType="com.bigcart.server.order.domain.OrderItemStatus"/>
+            <arg column="completed_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
 
+    <!-- window_base_at: 수정 기한을 세는 기준. 주문 완료 시각 → (없는 옛 주문) 주문한 시각 → (주문 품목이 없는 시드 후기) 후기를 쓴 시각 -->
     <sql id="rowSelect">
-        SELECT id, user_id, product_id, order_item_id, rating, content, created_at, updated_at
-          FROM review
+        SELECT r.id, r.user_id, r.product_id, r.order_item_id, r.rating, r.content, r.created_at, r.updated_at,
+               COALESCE(o.completed_at, o.created_at, r.created_at) AS window_base_at
+          FROM review r
+          LEFT JOIN order_item oi ON oi.id = r.order_item_id
+          LEFT JOIN orders o ON o.id = oi.order_id
     </sql>
 
     <!-- 상품 상세의 최신 후기와 같은 모양이라 ProductMapper 의 reviewMap 을 쓴다.
@@ -46,7 +52,8 @@
     </select>
 
     <select id="selectTarget" resultMap="targetMap">
-        SELECT oi.product_id, o.status AS order_status, oi.status AS item_status
+        SELECT oi.product_id, o.status AS order_status, oi.status AS item_status,
+               COALESCE(o.completed_at, o.created_at) AS completed_at
           FROM order_item oi
           JOIN orders o ON o.id = oi.order_id
          WHERE oi.id = #{orderItemId} AND o.customer_id = #{customerId}
@@ -54,12 +61,12 @@
 
     <select id="selectById" resultMap="rowMap">
         <include refid="rowSelect"/>
-         WHERE id = #{reviewId}
+         WHERE r.id = #{reviewId}
     </select>
 
     <select id="selectByOrderItemId" resultMap="rowMap">
         <include refid="rowSelect"/>
-         WHERE order_item_id = #{orderItemId}
+         WHERE r.order_item_id = #{orderItemId}
     </select>
 
     <select id="lockProduct" resultType="long">

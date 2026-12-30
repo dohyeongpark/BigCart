@@ -13,6 +13,8 @@ public class ReviewSummaryRowDto {
     private int basedOnCount;
     private String model;
     private LocalDateTime updatedAt;
+    /** 요약을 저장한 뒤 지난 시간(초). DB 시계끼리 뺀 값이다. */
+    private long ageSeconds;
 
     public long getProductId() { return productId; }
     public void setProductId(long productId) { this.productId = productId; }
@@ -26,4 +28,6 @@ public class ReviewSummaryRowDto {
     public void setModel(String model) { this.model = model; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public long getAgeSeconds() { return ageSeconds; }
+    public void setAgeSeconds(long ageSeconds) { this.ageSeconds = ageSeconds; }
 }

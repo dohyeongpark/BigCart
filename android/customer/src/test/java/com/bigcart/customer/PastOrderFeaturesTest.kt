@@ -9,6 +9,7 @@ import com.bigcart.core.network.dto.CreateOrderRequest
 import com.bigcart.core.network.dto.FindEmailResponse
 import com.bigcart.core.network.dto.LoginResponse
 import com.bigcart.core.network.dto.MemberDto
+import com.bigcart.core.network.dto.MyReviewDto
 import com.bigcart.core.network.dto.NotificationDto
 import com.bigcart.core.network.dto.OrderDetailDto
 import com.bigcart.core.network.dto.OrderItemDto
@@ -30,6 +31,7 @@ import com.bigcart.customer.data.repository.OrderRepository
 import com.bigcart.customer.data.repository.ProductRepository
 import com.bigcart.customer.data.repository.ReviewRepository
 import com.bigcart.customer.ui.mypage.NicknameEditViewModel
+import com.bigcart.customer.ui.order.reviewDeadlineNote
 import com.bigcart.customer.ui.order.reviewRoute
 import com.bigcart.customer.ui.review.ReviewEditViewModel
 import kotlinx.coroutines.Dispatchers
@@ -98,10 +100,76 @@ class PastOrderFeaturesTest {
         assertNull(reviewRoute(OrderStatus.COMPLETED, item(1, 1, orderItemId = null)))
     }
 
+    @Test fun `서버가 쓰기 기한이 지났다고 하면 안 쓴 품목의 버튼을 숨기고 쓴 글은 그대로 연다`() {
+        val open = item(1, 1).copy(reviewableUntil = "2026-12-28", reviewable = true)
+        val expired = item(1, 1).copy(reviewableUntil = "2026-12-28", reviewable = false)
+        assertEquals("2026-12-28", reviewRoute(OrderStatus.COMPLETED, open)?.writableUntil)
+        assertNull(reviewRoute(OrderStatus.COMPLETED, expired))
+        // 이미 쓴 글은 기한이 지나도 연다(지우기는 기한이 없고, 고칠 수 있는지는 그 화면이 서버에 묻는다)
+        assertEquals(5L, reviewRoute(OrderStatus.COMPLETED, expired.copy(reviewId = 5))?.reviewId)
+        // 기한을 주지 않는 옛 서버(reviewable 이 없다)에서는 전처럼 버튼을 보여 준다
+        assertNotNull(reviewRoute(OrderStatus.COMPLETED, item(1, 1)))
+    }
+
+    @Test fun `기한 안내는 서버가 준 날짜와 판단을 문구로만 옮긴다`() {
+        val open = item(1, 1).copy(reviewableUntil = "2026-12-28", reviewable = true)
+        assertEquals("12월 28일까지 상품평을 쓸 수 있어요", reviewDeadlineNote(OrderStatus.COMPLETED, open))
+        assertEquals("상품평을 쓸 수 있는 기간(12월 28일까지)이 지났어요", reviewDeadlineNote(OrderStatus.COMPLETED, open.copy(reviewable = false)))
+        assertNull(reviewDeadlineNote(OrderStatus.COMPLETED, open.copy(reviewId = 5)))          // 이미 썼다
+        assertNull(reviewDeadlineNote(OrderStatus.DELIVERING, open))                            // 아직 못 받았다
+        assertNull(reviewDeadlineNote(OrderStatus.COMPLETED, item(1, 1, ItemStatus.SOLD_OUT)))  // 받지 않은 품목
+        assertNull(reviewDeadlineNote(OrderStatus.COMPLETED, item(1, 1)))                       // 서버가 기한을 주지 않음
+    }
+
     private val reviews = RecordingReviews()
-    private fun reviewVm(reviewId: Long? = null) = ReviewEditViewModel(
-        SavedStateHandle(buildMap { put("productId", 1L); put("productName", "베이글"); put("orderItemId", 10L); put("reviewId", reviewId) }), reviews,
+    private fun reviewVm(reviewId: Long? = null, writableUntil: String? = null) = ReviewEditViewModel(
+        SavedStateHandle(buildMap {
+            put("productId", 1L); put("productName", "베이글"); put("orderItemId", 10L); put("reviewId", reviewId)
+            put("writableUntil", writableUntil)
+        }), reviews,
     )
+
+    @Test fun `쓰기 화면은 서버가 준 마지막 날을 알려 주고 수정 화면은 고칠 수 있는 날을 알려 준다`() = runTest(dispatcher) {
+        assertEquals("12월 28일까지 쓸 수 있어요.", reviewVm(writableUntil = "2026-12-28").state.value.deadlineNote)
+        assertNull(reviewVm().state.value.deadlineNote)
+        val vm = reviewVm(reviewId = 5); advanceUntilIdle()
+        assertTrue(vm.state.value.editable)
+        assertEquals("2월 26일까지 고칠 수 있어요. 지우기는 언제든 할 수 있어요.", vm.state.value.deadlineNote)
+    }
+
+    @Test fun `고치기 기한이 지난 글은 고치지 못하고 지울 수만 있다`() = runTest(dispatcher) {
+        reviews.editable = false
+        val vm = reviewVm(reviewId = 5); advanceUntilIdle()
+        assertFalse(vm.state.value.editable)
+        assertFalse(vm.state.value.canSave)
+        assertEquals("고칠 수 있는 기간(2월 26일까지)이 지났어요. 지우기만 할 수 있어요.", vm.state.value.deadlineNote)
+        vm.onRating(1); vm.onContent("바꾼 글"); vm.save(); advanceUntilIdle()
+        assertEquals(3, vm.state.value.rating)
+        assertEquals("예전 글", vm.state.value.content)
+        assertTrue(reviews.calls.isEmpty())
+        vm.delete(); advanceUntilIdle()
+        assertEquals(listOf("delete 5"), reviews.calls)
+    }
+
+    @Test fun `화면을 연 뒤에 고치기 기한이 지나면 서버 답에 맞춰 입력을 잠근다`() = runTest(dispatcher) {
+        val vm = reviewVm(reviewId = 5); advanceUntilIdle()
+        reviews.failure = ApiErrorCode.REVIEW_EDIT_EXPIRED
+        vm.onRating(2); vm.save(); advanceUntilIdle()
+        assertFalse(vm.state.value.editable)
+        assertEquals(ApiErrorCode.REVIEW_EDIT_EXPIRED.message, vm.state.value.error)
+        assertFalse(vm.state.value.done)
+    }
+
+    @Test fun `줄을 정리해 보내고 20줄을 넘으면 보내지 않는다`() = runTest(dispatcher) {
+        val vm = reviewVm()
+        vm.onRating(5); vm.onContent("첫 줄  \r\n\n\n\n둘째\t줄\u200B\n"); vm.save(); advanceUntilIdle()
+        assertEquals(listOf("create 1 10 5 첫 줄\n\n둘째 줄"), reviews.calls)
+
+        val vm2 = reviewVm()
+        vm2.onRating(5); vm2.onContent("줄\n".repeat(20) + "줄"); vm2.save(); advanceUntilIdle()
+        assertNotNull(vm2.state.value.error)
+        assertEquals(1, reviews.calls.size)
+    }
 
     @Test fun `별점과 내용이 있어야 상품평을 보낸다`() = runTest(dispatcher) {
         val vm = reviewVm()
@@ -202,7 +270,10 @@ class PastOrderFeaturesTest {
             calls += call
             return failure?.let { Result.failure(ApiException(it)) } ?: Result.success(Unit)
         }
-        override suspend fun getReview(productId: Long, reviewId: Long) = Result.success(ReviewDto(reviewId, "나", 3, "예전 글"))
+        /** 서버가 내려 준 "고칠 수 있는지". 기한이 지난 글을 흉내 낼 때 false 로 둔다. */
+        var editable = true
+        override suspend fun getReview(reviewId: Long) =
+            Result.success(MyReviewDto(reviewId, productId = 1, rating = 3, content = "예전 글", editableUntil = "2027-02-26", editable = editable))
         override suspend fun createReview(productId: Long, orderItemId: Long, rating: Int, content: String) = record("create $productId $orderItemId $rating $content")
         override suspend fun updateReview(reviewId: Long, rating: Int, content: String) = record("update $reviewId $rating $content")
         override suspend fun deleteReview(reviewId: Long) = record("delete $reviewId")

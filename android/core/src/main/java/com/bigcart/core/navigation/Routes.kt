@@ -42,6 +42,7 @@ sealed interface Route {
     /**
      * 상품평 작성·수정(배달 완료 주문의 담은 품목). [reviewId] 가 있으면 수정.
      * [orderId]·[imageUrl] 은 화면 위 상품 카드("주문 #id · 배달 완료", 사진) 표시용이라 없어도 된다.
+     * [writableUntil] 은 서버가 준 "상품평을 쓸 수 있는 마지막 날"(주문 품목의 reviewableUntil)이고 쓰기 화면의 안내에만 쓴다.
      */
     @Serializable data class ReviewEdit(
         val productId: Long,
@@ -50,6 +51,7 @@ sealed interface Route {
         val reviewId: Long? = null,
         val orderId: Long? = null,
         val imageUrl: String? = null,
+        val writableUntil: String? = null,
     ) : Route
     /** 알림함. 쇼퍼도 같은 화면을 연다([shopper] = true 면 주문 알림이 쇼퍼 주문 화면으로 간다). */
     @Serializable data class Notifications(val shopper: Boolean = false) : Route
