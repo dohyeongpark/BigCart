@@ -117,9 +117,12 @@ class ApiContractTest {
             "ADDRESS_LIMIT_EXCEEDED",
             "ORDER_NOT_CANCELABLE", "OUT_OF_DELIVERY_RANGE", "INVALID_STATUS", "DELIVERY_SLOT_CLOSED",
             "ORDER_AMOUNT_CHANGED", "ORDER_ITEM_LIMIT_EXCEEDED", "ORDER_AMOUNT_LIMIT_EXCEEDED", "CART_FULL",
+            "SPLIT_ROOM_CLOSED", "SPLIT_QUANTITY_EXCEEDED", "SPLIT_ALREADY_JOINED", "SPLIT_ROOM_HAS_MEMBERS",
             "ORDER_ALREADY_ASSIGNED", "NOT_AT_STORE", "ITEMS_PENDING", "RECEIPT_MISMATCH",
-            "REVIEW_ALREADY_WRITTEN",
+            "REVIEW_WRITE_EXPIRED", "REVIEW_EDIT_EXPIRED", "REVIEW_ALREADY_WRITTEN",
+            "REVIEW_ALREADY_REPORTED", "REVIEW_REPORT_OWN", "REVIEW_REPORT_LIMIT_EXCEEDED",
         )
+        assertEquals("서버 ErrorCode 는 41개다. 늘었으면 위 목록에 더한다", 41, server.size)
         val missing = server.filter { ApiErrorCode.fromOrNull(it) == null }
         assertTrue("앱에 없는 서버 오류 코드: $missing", missing.isEmpty())
     }
