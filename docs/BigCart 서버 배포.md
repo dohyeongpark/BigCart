@@ -52,7 +52,7 @@ docker compose -f compose.prod.yaml up -d --build
 docker compose -f compose.prod.yaml logs -f app   # "Started ServerApplication" 이 보이면 성공
 ```
 
-DB 를 처음 만들 때는 빈 테이블(스키마)만 생긴다. 시드 SQL 은 운영에 자동으로 들어가지 않으므로 필요한 파일을 이름 순서대로 손으로 실행한다(처음 한 번).
+DB 를 처음 만들 때는 서버가 뜨면서 Flyway 가 빈 테이블(스키마)을 만든다. 시드 SQL 은 운영에 자동으로 들어가지 않으므로, 서버가 한 번 뜬 뒤 필요한 파일을 이름 순서대로 손으로 실행한다(처음 한 번).
 
 ```bash
 # 02 설정값·매장·시연 계정, 03 상품, 04 후기, 05 민지의 과거 주문, 06 상품 설명.
@@ -78,6 +78,27 @@ UPDATE users SET password_hash = '!no-login', token_version = token_version + 1
 - 앱의 서버 주소(BASE_URL)를 `https://<DOMAIN>/` 로 바꾸는 건 A 에게 알려 준다.
 
 ## 5. 새 코드 배포 (손으로)
+
+스키마 변경은 더 이상 `db-migration/` SQL 을 손으로 실행하지 않는다. `server/src/main/resources/db/migration/` 에 다음 버전 파일을 넣고 배포하면, 서버가 뜰 때 Flyway 가 적용한다.
+
+### Flyway 를 처음 배포할 때 (2026-12-31, 한 번)
+
+운영 DB 에는 이미 테이블이 있고 `flyway_schema_history` 는 없다. 이번 배포에서 운영자가 미리 실행할 SQL 은 없다. 아래만 확인한다.
+
+1. **배포하기 전에** 운영 DB 가 2026-12-30 까지의 수동 마이그레이션을 모두 반영했는지 본다. 특히 `notification.idx_notification_created`, `review_summary_state`, `review_report`, `users.withdrawn_at`, `users.token_version` 이 있어야 한다. Flyway 는 기존 테이블을 V1 과 비교하지 않고 버전 1 로 기준만 잡으므로, 빠진 변경이 있으면 이후에도 자동으로 채워지지 않는다.
+2. master 에 올려 배포한다. 서버가 뜨면 Flyway 가 `flyway_schema_history` 를 만들고 `BASELINE` 행(버전 1)만 넣는다. **V1 의 CREATE TABLE 은 실행하지 않는다.** 기존 테이블·인덱스·데이터는 바꾸지 않는다.
+3. 서버 로그에 Flyway baseline 이 남았는지, `/api/catalog` 가 응답하는지 본다. 이력은 아래로 확인한다.
+   ```bash
+   docker compose -f compose.prod.yaml --env-file /srv/bigcart/.env exec -T mysql \
+     sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" bigcart -e "SELECT installed_rank, version, description, type, success FROM flyway_schema_history"'
+   ```
+4. 빈 볼륨으로 처음 만드는 운영 DB 는 이력 테이블도 테이블도 없으므로 V1 이 실행되어 스키마가 생긴다. 그다음 4장처럼 시드를 손으로 넣는다.
+
+이후 스키마를 바꿀 때:
+
+1. `V2__설명.sql` 처럼 **새 파일**을 추가한다. 이미 적용된 파일은 고치지 않는다.
+2. 서버를 배포한다. 새 버전만 적용된다.
+3. 예전처럼 배포 전·후에 SQL 을 손으로 실행하지 않는다. 컬럼을 지우는 변경은 새 서버가 그 컬럼을 쓰지 않게 된 뒤에 마이그레이션으로 넣는다.
 
 ```bash
 cd ~/BigCart && git fetch origin && git checkout --detach origin/master
@@ -123,6 +144,8 @@ master 에 `server/` 변경이 push 되면 `.github/workflows/server.yml` 의 `t
 7. **확인**: 저장소 → Actions → server → **Run workflow**(master) 로 한 번 수동 실행해 본다.
 
 compose 프로젝트 이름이 `bigcart-prod` 로 고정돼 있어서, 손으로 띄운 것과 자동 배포가 띄운 것이 같은 볼륨(DB, 인증서)을 쓴다.
+
+아래 2026-12-28 ~ 12-30 기록에 나온 `db-migration/` 파일은 지금 `server/db-archive/migrations/` 에 있다. 이미 운영에 반영된 지난 절차다.
 
 인증 보강을 배포할 때(2026-12-28, 한 번). 순서를 지킨다:
 
@@ -331,7 +354,7 @@ $compose start app
 $compose exec -T caddy wget -qO- http://app:8080/api/catalog > /dev/null && echo "응답함"
 ```
 
-- 덤프를 뜬 뒤에 실행한 변경 SQL(`db-migration/`)이 있으면 3번과 4번 사이에 다시 실행한다. 덤프의 스키마는 뜬 시점의 것이다.
+- 덤프에는 뜬 시점의 스키마와 `flyway_schema_history` 가 들어 있다. 되돌린 뒤 서버를 띄우면 Flyway 가 덤프 이후의 마이그레이션만 적용한다.
 - 업로드 묶음을 풀면 같은 이름의 파일은 덮어쓰고, 묶음에 없는 파일(백업 뒤에 올라온 사진)은 지워지지 않고 남는다.
 - DB 만 되돌리고 싶으면 3번을 건너뛴다. 사진 주소는 DB 에 들어 있으므로 둘의 시각이 다르면 사진이 없는 주소가 생길 수 있다.
 
@@ -346,10 +369,7 @@ $compose exec -T caddy wget -qO- http://app:8080/api/catalog > /dev/null && echo
 ## 주의
 
 - **`down -v` 금지**: MySQL 데이터, 업로드 파일, 인증서 볼륨이 모두 지워진다. 컨테이너만 내릴 때는 `down` 만 쓴다.
-- **스키마·시드 SQL 을 고쳐도 운영 DB 에는 반영되지 않는다**: 초기화 스크립트는 볼륨이 비어 있을 때 한 번만 돌고, 운영에서는 스키마(`src/main/resources/db/01_schema.sql`)만 넣는다. 시드(`db-seed/`)는 4장처럼 손으로 넣는다. 운영 DB 를 바꿀 때는 변경 SQL(`db-migration/`)을 따로 실행한다.
-  ```bash
-  docker compose -f compose.prod.yaml exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" bigcart' < 변경.sql
-  ```
+- **스키마는 Flyway 가 적용한다**: 서버가 뜰 때 `src/main/resources/db/migration/` 의 아직 적용하지 않은 파일을 실행한다. 이미 적용된 파일을 고쳐도 운영 DB 에는 반영되지 않는다. 시드(`db-seed/`)는 4장처럼 손으로 넣는다. 예전 수동 SQL 은 `server/db-archive/` 에만 있다.
 - 처음부터 다시 만들어도 되는 시점(데이터가 시드뿐일 때)에만 `down -v` 후 `up -d --build` 로 초기화한다. 그다음 4장처럼 시드를 다시 넣는다.
 - 프로젝트가 끝나면 VM, 디스크, **고정 IP** 를 모두 삭제한다. 고정 IP 는 남겨 두기만 해도 요금이 나간다.
 - Swagger 화면과 OpenAPI 문서는 로그인 없이 열리는 주소라 운영에서 꺼 둔다(2026-12-28). 기본값이 꺼짐이고 `local` 프로필만 켠다. 운영 구성은 환경 변수로 꺼짐을 고정해서 실수로 `local` 프로필을 켜도 열리지 않는다. Swagger 화면의 정적 파일(`/webjars/swagger-ui/…`)은 남아 있지만 API 문서를 읽어 오지 못한다.

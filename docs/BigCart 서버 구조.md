@@ -29,7 +29,7 @@
 
 ## 1. 한눈에 보기
 
-- **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
+- **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · Flyway 12.11.0 · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - Spring Security 필터 체인 없이 `AuthUser` 인자 해석기(`@LoginUser`)로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
 - **규모**: 앱 API 70개(로그인 필요 57개) + 관리자 웹 14개, 테이블 23개, 매퍼 XML 16개, Java 약 15,000줄, 테스트 클래스 99개(2026-12-31 에 합친 코드에서 다시 셌다).
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
@@ -44,11 +44,11 @@ server/
 │  └─ notification/ wishlist/ cart/ address/ setting/   알림, 찜 목록, 장바구니, 배송지, 설정값
 ├─ src/main/resources/
 │  ├─ mapper/            MyBatis XML (기능별 폴더)
-│  ├─ db/                01_schema.sql (스키마. 빈 DB 를 처음 만들 때만 실행)
+│  ├─ db/migration/      Flyway SQL (V1__baseline.sql 부터. 서버가 뜰 때 적용)
 │  ├─ templates/admin/   login.html, memberships.html, memberships-approved.html, review-reports.html
 │  └─ nickname/          닉네임 금지어·허용어 목록
 ├─ db-seed/              02_seed_base ~ 06_seed_product_detail (시드. 로컬·테스트 DB 에만 자동으로 들어가고 jar 에는 없다)
-├─ db-migration/         운영 DB 에 손으로 적용하는 변경 SQL
+├─ db-archive/           예전 01_schema.sql 과 손으로 실행하던 db-migration SQL 보관
 ├─ db-demo/              시연용 데이터 SQL (소분 방, 대량 후기, 누적 주문 수)
 ├─ compose.yaml          로컬 MySQL
 ├─ compose.prod.yaml     운영 (MySQL + 서버 + Caddy)
@@ -115,7 +115,7 @@ server/
 4. **상태가 바뀔 때마다 `order_status_history` 에 한 줄을 남긴다.**
 5. **알림은 커밋 뒤에만 보낸다.** 알림함 행은 같은 트랜잭션에 쓰고, FCM 은 커밋이 끝난 뒤 별도 스레드에서 보낸다. 롤백되면 FCM 도 나가지 않는다.
 6. **오류 응답은 한 가지 모양이다.** 서비스는 `BusinessException(ErrorCode)` 만 던지고 응답은 항상 `{"code": …, "message": …}` 다. 코드 이름은 앱 `ApiErrorCode`(`android/core` 의 `network/ApiResult.kt`)와 1:1 로 맞춘다.
-7. **SQL 은 매퍼 XML 에만 둔다.** 스키마는 `db/01_schema.sql` 이 기준이고, 운영 DB 변경은 `db-migration/` 스크립트로 한다. ORM 자동 생성은 쓰지 않는다.
+7. **SQL 은 매퍼 XML 에만 둔다.** 스키마는 Flyway(`db/migration/`)가 기준이고, 서버가 뜰 때 적용한다. ORM 자동 생성은 쓰지 않는다.
 8. **외부 키가 없어도 돈다.** FCM(`FcmSender`)은 키가 비면 로그만 남기는 구현이 뜬다. 인증번호 메일(`VerificationCodeSender`)은 메일 계정이 비면 오류로 답하는 구현이 뜨고, 로컬처럼 `bigcart.auth.log-verification-code=true` 일 때만 로그에 남기는 구현이 뜬다(운영 로그에 인증번호가 남지 않게). AI API 키가 비면 요약 카드만 빠진다. 로컬과 테스트는 외부 키 없이 돈다.
 
 ---
@@ -589,7 +589,7 @@ sequenceDiagram
 - PUT 은 상품 행(공유 잠금) → 회원 행(`MemberService.requireNotWithdrawn`) → 찜 행 순서로 읽고 쓴다. 이유와 순서는 장바구니와 같다(12장).
 - 상품 목록·상세 응답에는 찜 여부(`wished`)를 넣지 않았다. 두 API 는 로그인 없이 열려 있어서, 넣으려면 선택적 인증을 새로 만들어야 한다. 앱은 `GET /api/wishlist` 로 받은 상품 id 로 하트를 칠한다.
 - A01 카탈로그와 관계가 없다. 찜은 `catalog_version` 을 올리지 않는다.
-- 운영 DB 에는 `db-migration/2026-12-21_wishlist.sql` 을 먼저 실행한다(14장).
+- 스키마 변경은 Flyway 마이그레이션으로 넣고, 서버가 뜰 때 적용한다(14장).
 
 ---
 
@@ -612,7 +612,7 @@ sequenceDiagram
 - 상품은 100가지(`CartService.MAX_KINDS`)까지 담긴다. 가득 차면 새 상품만 `CART_FULL` 로 거절하고, 담긴 상품의 수량 바꾸기와 빼기는 된다. 이 값은 한 번에 주문할 수 있는 가짓수와 같다(6장). 상한이 생기기 전에 100가지 넘게 담은 장바구니는 그대로 읽히고 줄일 수 있다. 가짓수는 행을 잠그지 않고 세므로, 같은 고객의 새 상품 요청 여럿이 동시에 오면 100 을 조금 넘을 수 있다(견적과 주문이 다시 막는다). 금액은 가격이 바뀔 수 있어 여기서 막지 않는다.
 - PUT 은 상품 행(공유 잠금, `ProductMapper.lockVisibleForShare`) → 회원 행(`MemberService.requireNotWithdrawn`, 탈퇴했으면 401) → 장바구니 행 순서로 읽고 쓴다. 주문 저장(`OrderPlacer`: 상품 → 회원)과 같은 순서이고, 배달 완료(주문 → 상품 주문 수 → 회원 Stamp)와도 상품 → 회원 방향이 같다. 전에는 FK 검사가 회원 행을 먼저, 상품 행을 나중에 잠가서 배달 완료와 서로 기다리다 한쪽이 교착으로 실패할 수 있었다.
 - 일반 주문이 저장되면 주문한 상품이 장바구니에서 빠진다(`removeOrdered`, 6장). 앱은 주문이 성공하면 기기 사본에서 그 상품을 바로 지우고, 서버에는 지우라고 보내지 않는다.
-- 운영 DB 에는 `db-migration/2026-12-22_cart_item.sql` 을 먼저 실행한다(14장).
+- 스키마 변경은 Flyway 마이그레이션으로 넣고, 서버가 뜰 때 적용한다(14장).
 
 ---
 
@@ -643,12 +643,14 @@ sequenceDiagram
 
 ## 14. DB
 
-MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 `db/01_schema.sql`, 설명과 ERD 는 `docs/BigCart DB 설계.md`.
+MySQL 8.4, `utf8mb4`, 시간대 `+09:00`. 컬럼 전체는 Flyway `db/migration/`, 설명과 ERD 는 `docs/BigCart DB 설계.md`.
 
 테이블은 23개다. 테이블마다 하는 일은 `docs/BigCart DB 설계.md` 3장에 있다.
 
-- **처음 만들 때**: 스키마 `src/main/resources/db/01_schema.sql`, 그다음 시드 `db-seed/` 의 `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail`. 로컬 MySQL(`compose.yaml`, 볼륨이 비어 있을 때 한 번)과 테스트(Testcontainers)는 스키마와 시드를 모두 넣는다. 운영(`compose.prod.yaml`)은 스키마만 넣는다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 jar 와 운영 DB 초기화에서 뺐다. 운영에 필요한 설정값·매장·상품은 `db-seed/` 파일을 손으로 실행해 넣는다(`docs/BigCart 서버 배포.md`). 관리자 계정은 시드에 없다(10장).
-- **운영 DB 변경**: 볼륨을 지울 수 없으므로 `db-migration/날짜_내용.sql` 을 VM 에서 손으로 실행한다. 지금까지 30개(`2026-12-14_remove_pickup`, `2026-12-17_add_user_nickname`, `2026-12-18_catalog_image_url`, `2026-12-19_recount_total_order_count`(선택, 누적 주문 수 다시 세기), `2026-12-20_notification_read_at`, `2026-12-20_store_coordinates`, `2026-12-21_wishlist`, `2026-12-21_product_detail`(실행 뒤 배포하고 `db-seed/06_seed_product_detail.sql` 도 실행), `2026-12-21_drop_receipt_image_url`(새 서버를 배포한 뒤에 실행), `2026-12-22_cart_item`, `2026-12-22_user_address`, `2026-12-22_product_share_unit_count`, `2026-12-22_split_room`(이 넷은 새 서버를 배포하기 전에 실행), `2026-12-22_split_room_product`(배포하기 전에 실행), `2026-12-22_split_room_product_cleanup`(배포한 뒤에 실행), `2026-12-22_add_deli_products`(배포와 순서 상관없음), `2026-12-22_review_summary_features`(배포하기 전에 실행), `2026-12-22_review_summary_features_cleanup`(배포한 뒤에 실행), `2026-12-22_user_profile_image`(배포하기 전에 실행), `2026-12-22_delivery_time`(배포하기 전에 실행), `2026-12-22_delivery_time_cleanup`(배포한 뒤에 실행), `2026-12-23_product_image_fill`, `2026-12-28_user_token_version`(배포하기 전에 실행. 없으면 새 서버에서 로그인과 로그인이 필요한 API 가 모두 실패한다), `2026-12-28_order_client_key`(배포하기 전에 실행. 없으면 새 서버에서 주문 저장이 실패한다), `2026-12-29_membership_renewal_revoke`(배포하기 전에 실행), `2026-12-29_users_withdrawn_at`(배포하기 전에 실행), `2026-12-29_user_address_drop_recipient`(새 서버가 뜬 뒤에 실행), `2026-12-30_review_summary_state`(배포하기 전에 실행. 없으면 새 서버에서 후기 고치기·지우기가 실패한다), `2026-12-30_review_report`(배포하기 전에 실행. 없으면 새 서버에서 후기 신고와 관리자 삭제가 실패한다), `2026-12-30_notification_created_index`(배포하기 전에 실행. 없어도 서버는 돌고 새벽의 알림 삭제가 느릴 뿐이다)). 스키마를 바꾸면 `01_schema.sql` 과 마이그레이션 스크립트를 함께 고친다.
+- **처음 만들 때**: 서버가 뜰 때 Flyway 가 `src/main/resources/db/migration/` 을 적용한다. 빈 DB 는 `V1__baseline.sql` 로 테이블 23개를 만든다. 로컬(`local` 프로필)과 테스트(Testcontainers)는 그다음 시드 `db-seed/` 의 `02_seed_base` → `03_seed_product` → `04_seed_review` → `05_seed_order` → `06_seed_product_detail` 을 넣는다. 운영은 스키마만 적용한다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 jar 와 운영에 넣지 않는다. 운영에 필요한 설정값·매장·상품은 `db-seed/` 파일을 손으로 실행해 넣는다(`docs/BigCart 서버 배포.md`). 관리자 계정은 시드에 없다(10장).
+- **스키마 변경**: `db/migration/V<다음번호>__설명.sql` 을 새로 추가하고 서버를 배포한다. 이미 적용된 파일은 고치지 않는다. 적용 이력은 `flyway_schema_history` 에 남는다.
+- **이미 있는 운영 DB**: 테이블이 있고 `flyway_schema_history` 가 없으면 `baseline-on-migrate` 가 버전 1 로 기준만 잡고 V1 을 실행하지 않는다. 기존 테이블과 데이터는 그대로다. 자세한 첫 배포 동작은 `docs/BigCart 서버 배포.md`.
+- **예전 수동 SQL**: `db-archive/` 에 옮겨 두었다. 새로 실행하지 않는다.
 - **시연용 소분 방**: `db-demo/split_rooms.sql` 을 마이그레이션과 같은 방법으로 실행한다. 실행한 날 기준 배송일로 방 3개가 새로 생긴다.
 - **시연용 대량 후기**: `db-demo/reviews.sql` 을 같은 방법으로 실행한다. 가상 작성자 989명이 상품 400개에 후기 19,651개를 단다(신라면은 후기 4개 시연을 위해 뺐다). 여러 번 실행해도 결과가 같고, 시드 후기와 고객이 쓴 후기는 건드리지 않는다. AI 요약은 넣지 않으며 상품 상세를 열 때 서버가 만든다.
 - **카탈로그 버전**: A01 카탈로그에 들어가는 상품 정보가 바뀌면 `app_setting.catalog_version` 을 올린다(시드 9). 앱은 버전이 다를 때만 전체를 다시 받는다. 수령 완료로 누적 주문 수(인기도)가 바뀌면 서버가 매일 04:00(KST)에 1 올린다. 지난 버전 이후 수령 완료된 주문이 없으면 그대로 둔다(`CatalogServiceImpl`, SCRUM-70).
@@ -687,7 +689,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 테스트 JVM 에 한 번 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다(아래 "테스트 DB"). 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초). 같은 날 테스트 DB 를 컨텍스트마다 컨테이너로 띄우던 것을 컨테이너 하나의 복제 DB 로 바꾼 뒤 94개 클래스 909개 모두 통과(로컬 Mac, 1분 10초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 테스트 JVM 에 한 번 띄우고 Flyway 스키마와 시드(`db-seed/02~06`)를 넣는다(아래 "테스트 DB"). 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초). 같은 날 테스트 DB 를 컨텍스트마다 컨테이너로 띄우던 것을 컨테이너 하나의 복제 DB 로 바꾼 뒤 94개 클래스 909개 모두 통과(로컬 Mac, 1분 10초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
@@ -715,7 +717,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 | 통합 | `MembershipRenewalRevokeIntegrationTest`, `WithdrawalApiIntegrationTest`, `WithdrawalMembershipIntegrationTest`, `MemberUpdateApiIntegrationTest`, `FindEmailLimitIntegrationTest`, `MemberFcmTokenLockIntegrationTest` | 회원권 갱신(만료일 이어 가기)과 승인 취소(대비 기간, 효력, 되돌리기), 회원 탈퇴(지워지는 것과 남는 것, 막히는 경우, 탈퇴와 겹친 주문), 탈퇴하는 쇼퍼의 심사 대기 건 닫기와 승인 목록에서 빠지는 것, 이름·휴대폰 번호 수정, 아이디 찾기 횟수 제한, FCM 토큰 등록이 다른 회원의 행을 잠그지 않는 것 |
 | 통합 | `CartLimitIntegrationTest`, `CartWishlistLockOrderIntegrationTest`, `CartWishlistWithdrawalIntegrationTest`, `OrderClearsCartIntegrationTest`, `WishlistVisibilityIntegrationTest` | 장바구니 100가지 상한과 견적·주문의 가짓수·금액 상한 코드, 배달 완료와 겹친 장바구니 담기·찜하기가 교착 없이 끝나는 것, 탈퇴와 겹친 담기·찜하기가 행을 남기지 않는 것, 주문한 상품만 장바구니에서 빠지는 것(거절된 주문·다시 보낸 주문·소분 주문은 그대로), 푸드코트로 바뀐 상품이 찜 목록에서 빠지는 것 |
 | 단위 | `PushQueuePolicyTest`, `NotificationRetentionTest`, `FcmErrorResponseTest`, `FcmDispatcherTest`, `HttpV1FcmSenderTest`, `NotificationCleanupSchedulerTest` | 푸시 대기열에 넣는 기준과 버리는 기준, 알림 보관 기간, FCM 오류 응답을 다시 보낼 것·거절·죽은 토큰으로 나누기, 발송기(다시 보내기, 버린 건수 세기, 서버가 내려갈 때), 가짜 FCM 서버로 본 타임아웃과 오류 응답, 나눠 지우기 |
-| 통합 | `TestMySqlCloneTest` | 컨텍스트가 받는 복제 DB 가 초기화 스크립트로 만든 원본과 같은 것(테이블 정의와 다음 번호, 모든 테이블의 행, 글자 집합), 복제본에 쓴 것이 원본과 다른 복제본에 보이지 않는 것. Spring 없이 MySQL 만 쓴다 |
+| 통합 | `TestMySqlCloneTest`, `FlywaySchemaMigrationTest` | 복제 DB 가 Flyway·시드로 만든 원본과 같은 것, Flyway V1 이 예전 전체 스키마와 같은 것, 이미 테이블이 있는 DB 는 baseline 만 하고 테이블을 바꾸지 않는 것. Spring 없이 MySQL 만 쓴다 |
 | 통합 | `CatalogSnapshotCacheIntegrationTest`, `StoreApiIntegrationTest`, `TomcatErrorResponseIntegrationTest` | 버전이 같으면 상품이 바뀌어도 둔 스냅샷을 주고 버전이 오르거나 내리면 새로 만드는 것, 버전이 바뀌는 동안 동시에 받아도 버전과 내용이 맞는 것, 매장 목록(id 순, 반경 값은 응답에 없음), 실제 Tomcat 에 주소·헤더가 8KB 를 넘는 요청과 깨진 요청 줄을 보내 JSON 오류 본문을 받는 것. 검색어(`%`·`_`·`\`·`'` 를 글자 그대로 찾기, 50자 경계)는 `ProductApiIntegrationTest` 에 있다 |
 | 통합 | `FcmBacklogIntegrationTest` | FCM 이 응답하지 않아 대기열이 찼을 때 주문 요청이 멈추지 않고 DB 연결을 쥐지 않는 것, 넘친 알림과 절반을 넘긴 뒤의 신호를 버리는 것 |
 
@@ -723,7 +725,7 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 외부 호출 대체: FCM·메일은 `@MockitoBean`, AI API 는 가짜 `ReviewSummaryClient`. `src/test/resources/config/application.properties` 가 실제 키를 비운다. PC 의 관리자 계정 환경 변수는 `pom.xml` 의 surefire 설정이 테스트에서 뺀다.
 - 통합 테스트의 로그인 사용자는 개발용 헤더(`X-User-Id`, `X-User-Role`)로 넣는다.
 - 날짜에 따라 결과가 바뀌는 테스트는 `TestClockConfig` 로 시계를 2026-12-22(화) 10시에 멈춘다.
-- **테스트 DB**: MySQL 컨테이너는 테스트 JVM 에 하나만 뜬다(`TestMySql`). 뜰 때 스키마와 시드로 원본 DB `bigcart` 를 만들고 `mysqldump` 로 한 번 떠 둔다. 통합 테스트의 Spring 컨텍스트는 `MySqlTestcontainersConfig` 를 `@Import` 하면 그 파일로 만든 새 DB(`bigcart_t1`, `bigcart_t2` …)를 하나씩 받고, 컨텍스트가 닫히면 그 DB 는 지워진다. 테스트 클래스 대부분이 자기 컨텍스트를 쓰므로 전처럼 방금 시드한 DB 에서 시작하고 다른 클래스가 바꾼 데이터를 보지 않는다. 2026-12-30 까지는 컨텍스트마다 컨테이너를 새로 띄워서(약 50번) 테스트 시간의 80% 가 거기에 들었다.
+- **테스트 DB**: MySQL 컨테이너는 테스트 JVM 에 하나만 뜬다(`TestMySql`). 뜰 때 Flyway 와 시드로 원본 DB `bigcart` 를 만들고 `mysqldump` 로 한 번 떠 둔다. 통합 테스트의 Spring 컨텍스트는 `MySqlTestcontainersConfig` 를 `@Import` 하면 그 파일로 만든 새 DB(`bigcart_t1`, `bigcart_t2` …)를 하나씩 받고, 컨텍스트가 닫히면 그 DB 는 지워진다. 테스트 클래스 대부분이 자기 컨텍스트를 쓰므로 전처럼 방금 시드한 DB 에서 시작하고 다른 클래스가 바꾼 데이터를 보지 않는다. 2026-12-30 까지는 컨텍스트마다 컨테이너를 새로 띄워서(약 50번) 테스트 시간의 80% 가 거기에 들었다.
   - 풀을 거치지 않는 연결이나 root 연결이 필요한 테스트는 `TestDatabase` 빈을 주입받는다(`newDataSource()`, `rootDataSource()`). 원본 DB `bigcart` 에는 연결하지 않는다.
   - 컨텍스트 캐시는 1개다(`src/test/resources/spring.properties`). 그래서 테스트가 도는 동안 MySQL 에 붙어 있는 컨텍스트는 하나뿐이고, 잠금 대기를 서버 전체에서 세는 테스트(`performance_schema.data_lock_waits` 등)가 여기에 기댄다. 캐시를 늘리거나 테스트를 병렬로 돌리려면 이 테스트들을 먼저 고쳐야 한다.
   - MySQL 데이터 폴더는 메모리(tmpfs)에 둔다. 테스트 한 번에 300MB 쯤 쓴다.
@@ -771,6 +773,6 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 - 고객만 부를 수 있다(다른 역할 403, 토큰 없으면 401). 없거나 남의 배송지는 똑같이 404 `NOT_FOUND` 다.
 - 필수: `label`(20자), `zonecode`(숫자 5자리), `roadAddress`(150자). 선택: `detail`(100자). 어긋나면 400 `INVALID_INPUT`. 도로명과 상세를 공백으로 이어도 주문 주소 255자에 들어간다.
 - 글자 칸(`label`·`roadAddress`·`detail`)은 쇼퍼 화면까지 그대로 가므로 줄바꿈 같은 제어 문자와 보이지 않는 서식 문자를 받지 않고, 값이 있으면 보이는 글자가 하나는 있어야 한다(`@PlainText`). 주문과 소분 참여의 `address`·`requestNote` 도 같은 검사를 한다.
-- 받는 사람 이름·전화번호는 받지 않는다(2026-12-29 에 뺐다. 앱이 보낸 적이 없고 쇼퍼 화면에도 쓰이지 않았다). 옛 앱이 두 칸을 보내도 요청은 받고 값만 버린다. 운영 DB 의 컬럼은 새 서버를 배포한 **뒤에** `db-migration/2026-12-29_user_address_drop_recipient.sql` 로 지운다.
+- 받는 사람 이름·전화번호는 받지 않는다(2026-12-29 에 뺐다. 앱이 보낸 적이 없고 쇼퍼 화면에도 쓰이지 않았다). 옛 앱이 두 칸을 보내도 요청은 받고 값만 버린다.
 - 추가·삭제·기본 지정은 회원 행을 잠그고 처리해서, 동시에 추가해도 10개를 넘지 않는다. 기본 배송지가 둘이 되는 것은 DB 도 막는다.
-- 운영 DB 에는 `db-migration/2026-12-22_user_address.sql` 을 먼저 실행한다(14장).
+- 스키마 변경은 Flyway 마이그레이션으로 넣고, 서버가 뜰 때 적용한다(14장).

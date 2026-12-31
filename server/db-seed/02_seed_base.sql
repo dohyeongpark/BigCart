@@ -2,8 +2,8 @@
 -- BigCart 시드: 설정값, 매장, 시연 계정
 -- 직접 작성한 파일 (생성 아님). 상품은 03_seed_product.sql 에 있다.
 --
--- 이 폴더(server/db-seed)의 시드 SQL 은 로컬 DB 와 테스트 DB 에만 자동으로 들어간다(compose.yaml, MySqlTestcontainersConfig).
--- 서버 jar 와 운영 DB 초기화(compose.prod.yaml)에는 들어가지 않는다.
+-- 이 폴더(server/db-seed)의 시드 SQL 은 로컬 DB 와 테스트 DB 에만 자동으로 들어간다(local 프로필, TestMySql).
+-- 서버 jar 와 운영 DB 에는 들어가지 않는다. 스키마는 Flyway 가 먼저 만든다.
 --
 -- 매장 주소·전화번호: 코스트코코리아 매장 API
 --   (https://www.costco.co.kr/rest/v2/korea/stores), 2026-12-11 확인.

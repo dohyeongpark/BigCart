@@ -235,7 +235,7 @@ PLACED → ASSIGNED → SHOPPING → PAID → DELIVERING → COMPLETED
 
 ## 8. 데이터 모델 (MySQL)
 
-테이블은 23개다. 테이블 목록과 ERD, 코드 값은 [BigCart DB 설계](<BigCart DB 설계.md>)에, 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 에 있다.
+테이블은 23개다. 테이블 목록과 ERD, 코드 값은 [BigCart DB 설계](<BigCart DB 설계.md>)에, 컬럼과 제약은 `server/src/main/resources/db/migration/` 의 Flyway 파일에 있다.
 
 - 회원: `users`, `shopper_membership`, `user_address`
 - 매장·상품: `store`, `product`, `product_description`, `product_notice`

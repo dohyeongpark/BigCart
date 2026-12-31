@@ -21,7 +21,7 @@
 | --- | --- |
 | Android | Kotlin, Jetpack Compose, MVVM, Hilt, Retrofit2, Room |
 | 온디바이스 AI | LiteRT-LM + Gemma 4 E2B, ML Kit Text Recognition |
-| 서버 | Java 21, Spring Boot 4.2, MyBatis, MySQL 8.4, JWT, FCM |
+| 서버 | Java 21, Spring Boot 4.2, MyBatis, Flyway, MySQL 8.4, JWT, FCM |
 | 생성형 AI API | OpenAI 호환 Chat Completions |
 | 배포 | GitHub Actions, GCP VM(Docker Compose + Caddy) |
 
@@ -45,6 +45,8 @@ cp .env.example .env    # DB 비밀번호를 정해 넣는다
 docker compose up -d    # MySQL
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
+
+서버가 뜰 때 Flyway 가 스키마를 적용하고, 로컬 DB 의 `users` 가 비어 있으면 `db-seed/` 시드를 넣는다. 스키마를 바꾸려면 `server/src/main/resources/db/migration/` 에 다음 버전 SQL 을 추가한다.
 
 API 문서는 `http://localhost:8080/swagger-ui/index.html` 에서 본다. `local` 프로필로 띄운 서버에서만 열리고, 운영 서버에서는 꺼져 있다.
 
