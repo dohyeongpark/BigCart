@@ -68,7 +68,7 @@ class OrderApiIntegrationTest {
     void 견적과_주문_금액이_같고_주문이_PLACED로_저장된다() throws Exception {
         // 상품 24,990×2 + 21,990 = 71,970, 수수료 7,197 → 7,200, 배송비 3,500 → 82,670
         assertThat(postJson(CUSTOMER, "/api/orders/quote",
-                "{\"storeId\":1,\"receiveType\":\"DELIVERY\"," + ITEMS + "," + NEAR + "}"))
+                "{\"storeId\":1," + ITEMS + "," + NEAR + "}"))
                 .hasStatusOk().bodyJson().satisfies(json -> {
                     json.assertThat().extractingPath("$.itemsAmount").isEqualTo(71970);
                     json.assertThat().extractingPath("$.serviceFee").isEqualTo(7200);
@@ -126,6 +126,24 @@ class OrderApiIntegrationTest {
                     json.assertThat().extractingPath(row + ".totalAmount").asArray().containsExactly(0);
                     json.assertThat().extractingPath(row + ".refundAmount").asArray().containsExactly(82670);
                 });
+    }
+
+    @Test
+    void 옛_앱이_receiveType과_lockerId를_보내도_견적과_주문이_된다() throws Exception {
+        String legacy = "\"receiveType\":\"DELIVERY\",\"lockerId\":9,";
+        assertThat(postJson(CUSTOMER, "/api/orders/quote",
+                "{\"storeId\":1," + legacy + ITEMS + "," + NEAR + "}"))
+                .hasStatusOk().bodyJson().satisfies(json -> {
+                    json.assertThat().extractingPath("$.totalAmount").isEqualTo(82670);
+                    json.assertThat().extractingPath("$.deliveryAvailable").isEqualTo(true);
+                });
+
+        MvcTestResult created = postJson(CUSTOMER, "/api/orders",
+                "{\"storeId\":1," + legacy + ITEMS + "," + NEAR + "}");
+        assertThat(created).hasStatusOk();
+        long orderId = orderIdOf(created);
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId))
+                .isEqualTo("PLACED");
     }
 
     @Test
@@ -543,7 +561,7 @@ class OrderApiIntegrationTest {
 
     private long createOrder(String destination) throws Exception {
         MvcTestResult result = postJson(CUSTOMER, "/api/orders",
-                "{\"storeId\":1,\"receiveType\":\"DELIVERY\"," + ITEMS + "," + destination
+                "{\"storeId\":1," + ITEMS + "," + destination
                         + ",\"requestNote\":\"벨 눌러 주세요\"}");
         assertThat(result).hasStatusOk();
         return Long.parseLong(result.getResponse().getContentAsString().replaceAll("\\D+", ""));

@@ -735,8 +735,8 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 코드에서 `TODO` 로 검색한다 (2026-12-24 기준).
 
-- 앱이 아직 보내는 `receiveType`·`lockerId` 와 응답의 `receiveType`·`lockerName`: 앱에서 필드를 지우면 서버도 지운다.
-- 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`).
+- 응답의 `receiveType`·`lockerName`: 지금 앱은 읽지 않지만, 이미 설치된 옛 앱이 필수로 읽을 수 있어 그대로 준다. 옛 앱이 없어지면 서버 응답에서도 지운다.
+- 앱이 모두 배송 날짜와 시간을 보내게 되면 필수로 바꾸기 (`CreateOrderRequestDto`). 지금 앱 주문서는 둘 다 보내지만, 서버·테스트·스키마는 둘 다 없는 옛 요청을 아직 받는다.
 - 소분 방의 상품 상한 5개는 임시값이다 (`CreateSplitRoomRequestDto`).
 - FCM 타임아웃·다시 보내기·죽은 토큰 정리(SCRUM-72, SCRUM-86)는 2026-12-30 에 넣었지만 실제 FCM 으로는 확인하지 못했다. 오류 응답의 모양은 공식 문서를 따랐다(`FcmErrorResponse`). 키를 넣은 서버에서 지워진 토큰으로 한 번 보내 확인한다.
 - 담음 신호(`refreshOrder`)를 보통 우선순위로 옮길지 정하기 (`NotificationServiceImpl`).
