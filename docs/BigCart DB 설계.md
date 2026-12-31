@@ -2,7 +2,7 @@
 
 Dec 11, 2026 · @박도형
 
-MySQL 8.4 스키마(테이블 23개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/01_schema.sql` 이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
+MySQL 8.4 스키마(테이블 23개), ERD, 시드 데이터 예시를 정리한 문서다. 전체 컬럼과 제약은 `server/src/main/resources/db/migration/` 의 Flyway 파일이 기준이고, 이 문서의 예시는 시드 데이터를 넣은 로컬 DB에서 그대로 가져왔다.
 
 ## 1. 로컬 DB 띄우기
 
@@ -11,21 +11,23 @@ MySQL은 Docker 컨테이너 하나로 띄우고, 서버(Spring Boot)는 호스�
 ```bash
 cd server
 cp .env.example .env          # 비밀번호를 바꾼다 (.env 는 커밋하지 않음)
-docker compose up -d          # 처음 뜰 때 스키마(db/01)와 시드(db-seed/02~06) SQL 이 순서대로 실행됨
+docker compose up -d          # MySQL 만 띄운다. 스키마와 시드는 서버를 켤 때 들어간다
 docker compose ps             # STATUS 가 healthy 가 되면 준비 완료
 ```
 
+그다음 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` 로 서버를 띄운다. Flyway 가 스키마를 적용하고, `users` 가 비어 있으면 `db-seed/02~06` 시드를 넣는다.
+
 | 상황 | 명령 |
 | --- | --- |
-| SQL을 고친 뒤 처음부터 다시 만들기 | `docker compose down -v && docker compose up -d` |
+| 스키마·시드를 처음부터 다시 만들기 | `docker compose down -v && docker compose up -d` 후 서버를 다시 띄운다 |
 | 콘솔 접속 | `docker exec -it bigcart-mysql mysql -u bigcart -p bigcart` |
 | 중지 (데이터 유지) | `docker compose stop` |
 
-- init 스크립트는 **볼륨이 비어 있을 때 한 번만** 실행된다. SQL을 고쳤다면 `down -v` 로 볼륨까지 지워야 반영된다.
-- 2026-12-29 에 `shopper_membership` 에 `valid_until`·`revoke_reason`·`revoked_at`·`revoked_by`·`revoke_effective_on` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-29_membership_renewal_revoke.sql` 을 실행한다. 컬럼이 없으면 쇼퍼 로그인과 회원권·새 주문 조회가 되지 않는다.
-- 2026-12-29 에 `user_address` 의 `recipient_name`·`recipient_phone` 컬럼을 없앴다. 그전에 만든 로컬 DB 에 컬럼이 남아 있어도 서버는 그대로 돈다(쓰지 않는다). 맞추려면 `server/db-migration/2026-12-29_user_address_drop_recipient.sql` 을 실행한다.
-- 2026-12-28 에 `users.token_version` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-28_user_token_version.sql` 을 실행한다. 컬럼이 없으면 로그인이 되지 않는다.
-- 2026-12-29 에 `users.withdrawn_at` 컬럼이 생겼다(회원 탈퇴). 그전에 만든 로컬 DB 는 `down -v` 로 다시 만들거나 `server/db-migration/2026-12-29_users_withdrawn_at.sql` 을 실행한다. 컬럼이 없으면 로그인한 요청이 모두 실패한다.
+- 스키마는 서버가 뜰 때 Flyway 가 적용한다. 이미 테이블이 있는 로컬 DB 는 버전 1 로 기준만 잡는다. 예전 스키마에 머물러 있으면 `down -v` 로 다시 만든다.
+- 2026-12-29 에 `shopper_membership` 에 `valid_until`·`revoke_reason`·`revoked_at`·`revoked_by`·`revoke_effective_on` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만든다.
+- 2026-12-29 에 `user_address` 의 `recipient_name`·`recipient_phone` 컬럼을 없앴다. 그전에 만든 로컬 DB 에 컬럼이 남아 있어도 서버는 그대로 돈다(쓰지 않는다).
+- 2026-12-28 에 `users.token_version` 컬럼이 생겼다. 그전에 만든 로컬 DB 는 `down -v` 로 다시 만든다. 컬럼이 없으면 로그인이 되지 않는다.
+- 2026-12-29 에 `users.withdrawn_at` 컬럼이 생겼다(회원 탈퇴). 그전에 만든 로컬 DB 는 `down -v` 로 다시 만든다. 컬럼이 없으면 로그인한 요청이 모두 실패한다.
 - 서버 접속 정보는 `application-local.properties` 에 있다. `local` 프로필로 실행하고, `.env` 의 값을 환경 변수로 넘긴다.
 - IntelliJ Database 탭에서 `localhost:3306` / DB `bigcart` / `.env` 의 계정으로 접속하면 테이블을 볼 수 있다.
 
@@ -386,7 +388,7 @@ erDiagram
 | `review_report.status` | `OPEN` 처리 전, `DISMISSED` 기각. 글을 지우면 신고 행도 지워져 "삭제됨" 값은 없다 |
 | `product.zone` | `상온`, `냉장`, `냉동` (쇼퍼 화면의 구역 묶음) |
 
-값을 추가하려면 `01_schema.sql` 의 `CHECK` 제약과 서버 enum을 같이 고친다.
+값을 추가하려면 새 Flyway 마이그레이션의 `CHECK` 제약과 서버 enum을 같이 고친다. 이미 적용된 마이그레이션 파일은 고치지 않는다.
 
 ## 5. DB가 막아 주는 것과 서버가 해야 하는 것
 
@@ -421,7 +423,7 @@ erDiagram
 - **금액 계산**: 아래 규칙대로 서버가 계산해 저장한다. 주문 시점의 `fee_rate`, `discount_rate`, `surcharge_applied` 를 주문에 복사해 두어 설정값이 바뀌어도 과거 주문을 다시 계산할 수 있다.
 - **집계 컬럼 갱신**: `product.rating_avg`, `review_count` (후기 CRUD 때), `product.total_order_count` (일반 주문 `COMPLETED` 때 `PICKED` 수량만. 소분 주문은 낱개라서 넣지 않는다), `users.stamp_count` (Stamp 적립 때).
 - **후기 신고**: 내 글 신고 금지와 최근 24시간 10건 상한은 서버가 검사한다. 상한은 신고자의 `users` 행을 `FOR UPDATE` 로 잠그고 `review_report.created_at` 으로 세므로 동시에 보내도 넘지 않는다(트랜잭션은 `READ_COMMITTED` 로 연다). 관리자가 글을 지울 때는 작성자가 지울 때와 같이 `product` 행, `review` 행 순서로 잠그고 평점 평균과 후기 수를 다시 계산한 뒤 `review_removal` 에 한 줄 남긴다.
-- **알림 보관**: 알림은 90일(`bigcart.notification.retention-days`) 둔다. 서버가 매일 새벽 4시 45분에 `created_at` 이 그보다 오래된 행을 1,000건씩 지우고, 이때 `idx_notification_created (created_at)` 인덱스를 쓴다(2026-12-30 추가, `db-migration/2026-12-30_notification_created_index.sql`).
+- **알림 보관**: 알림은 90일(`bigcart.notification.retention-days`) 둔다. 서버가 매일 새벽 4시 45분에 `created_at` 이 그보다 오래된 행을 1,000건씩 지우고, 이때 `idx_notification_created (created_at)` 인덱스를 쓴다(2026-12-30 추가).
 - **알림 읽음**: `notification.read_at` 이 NULL 이면 안 읽음이다. `POST /api/notifications/read-all` 이 `WHERE user_id = ? AND read_at IS NULL` 로 본인의 안 읽은 알림에만 시각을 채운다.
 - **찜**: `PUT /api/wishlist/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE user_id = user_id` 라서 이미 찜한 상품이면 아무것도 바꾸지 않는다(`created_at` 도 그대로). DB 는 푸드코트를 모르므로 없는 상품과 푸드코트 메뉴는 서버가 404 로 막는다.
 - **장바구니**: `PUT /api/cart/{productId}` 는 `INSERT … ON DUPLICATE KEY UPDATE quantity = ?` 라서 이미 담은 상품이면 수량만 바꾼다(`created_at` 은 그대로). 푸드코트 메뉴는 찜과 같은 기준으로 404 다. 주문을 만들어도 서버는 장바구니를 비우지 않는다.
@@ -589,7 +591,7 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 ### review_summary_state · review_summary_daily_call (서버가 생성)
 
-시드에는 없다. 2026-12-30 에 더했다(`db-migration/2026-12-30_review_summary_state.sql`).
+시드에는 없다. 2026-12-30 에 더했다.
 
 | product_id | change_seq | summarized_seq | fail_count | failed_at | retry_after |
 | --- | --- | --- | --- | --- | --- |
@@ -619,11 +621,11 @@ final_amount    = approved_amount − refund_amount         ← PAID 때 확정
 
 ## 7. SQL 파일과 시드 데이터 고치는 법
 
-스키마는 `server/src/main/resources/db/`, 시드는 `server/db-seed/` 에 있다. 스키마만 서버 jar 와 운영 DB 초기화(`compose.prod.yaml`)에 들어간다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 로컬 DB(`compose.yaml`)와 테스트 DB(Testcontainers)에만 자동으로 들어간다. 운영 DB 에는 필요한 시드 파일을 손으로 실행한다(`docs/BigCart 서버 배포.md`).
+스키마는 `server/src/main/resources/db/migration/`, 시드는 `server/db-seed/` 에 있다. 스키마는 서버 jar 에 들어가 서버가 뜰 때 Flyway 가 적용한다. 시드에는 시연 계정과 그 비밀번호 해시가 있어서 로컬(`local` 프로필)과 테스트 DB(Testcontainers)에만 자동으로 들어간다. 운영 DB 에는 필요한 시드 파일을 손으로 실행한다(`docs/BigCart 서버 배포.md`). 예전 `01_schema.sql` 과 수동 마이그레이션은 `server/db-archive/` 에 보관한다.
 
 | 파일 | 내용 | 고치는 방법 |
 | --- | --- | --- |
-| `src/main/resources/db/01_schema.sql` | 테이블 23개 (제출용 DDL) | 직접 수정. 운영 DB 에 적용할 `db-migration/날짜_내용.sql` 도 함께 만든다 |
+| `src/main/resources/db/migration/V1__baseline.sql` | 테이블 23개 (2026-12-31 기준 전체 스키마) | 고치지 않는다. 스키마를 바꾸려면 `V2__설명.sql` 처럼 다음 번호 파일을 추가한다 |
 | `db-seed/02_seed_base.sql` | 설정값, 매장, 시연 계정(관리자 계정은 없다) | 직접 수정 |
 | `db-seed/03_seed_product.sql` | 상품 415개 | **직접 고치지 않는다.** `scripts/seed/products.csv` 를 고치고 생성 |
 | `db-seed/04_seed_review.sql` | 후기 작성자 8명, 후기 65개 | **직접 고치지 않는다.** `scripts/seed/reviews.json` 을 고치고 생성 |
@@ -635,9 +637,10 @@ python3 scripts/seed/build_seed.py --check   # 검증만
 python3 scripts/seed/export_details.py       # raw/ 의 코스트코 응답 → product_details.json (상세를 새로 받았을 때만)
 python3 scripts/seed/build_seed.py           # 03, 04, 06 생성
 cd server && docker compose down -v && docker compose up -d
+# 그다음 local 프로필로 서버를 다시 띄우면 Flyway 와 시드가 들어간다
 ```
 
-- 시드 파일을 새로 더하면 `server/compose.yaml` 의 볼륨 목록에도 한 줄 더한다(파일을 하나씩 건다).
+- 시드 파일을 새로 더하면 `LocalSeedInitializer` 와 `TestMySql` 의 파일 목록에도 넣는다.
 - 시연용 소분 방은 `server/db-demo/split_rooms.sql` 로 넣는다. 시드가 아니라서 자동으로 실행되지 않고, 실행할 때마다 그날 기준 배송일로 방 3개가 새로 생긴다.
 - 시연용 대량 후기는 `server/db-demo/reviews.sql` 로 넣는다. 로그인할 수 없는 가상 작성자 989명(`bulk-reviewer-NNNN@bigcart.test`)이 상품 400개에 후기 19,651개를 단다. 시드가 아니라서 자동으로 실행되지 않고, 여러 번 실행해도 결과가 같다. 위 시드 후기 65개와 고객이 쓴 후기는 건드리지 않는다. 문장은 `scripts/seed/review_bank` 에 있고 `python3 scripts/seed/build_demo_reviews.py` 로 다시 만든다. 신라면(124)은 후기 4개 시연(주문 #1)을 위해 넣지 않는다(`--all` 을 주면 넣는다). AI 요약은 넣지 않는다.
 - `products.csv` 의 `id` 는 후기와 주문이 참조하므로 한 번 정한 번호는 바꾸지 않는다.
@@ -646,7 +649,7 @@ cd server && docker compose down -v && docker compose up -d
 ## 8. 미정 사항
 
 - [x] 일부 품절 시 수수료를 다시 계산할지 (다시 계산하지 않음, 2026-12-14 확정)
-- [x] 픽업존 수령 (2026-12-14 픽업 수령 자체를 제거. 운영 DB 는 `server/db-migration/2026-12-14_remove_pickup.sql` 로 변경)
+- [x] 픽업존 수령 (2026-12-14 픽업 수령 자체를 제거)
 - [ ] JWT Refresh Token을 DB에 저장할지 (저장하면 `refresh_token` 테이블 추가)
 - [x] 카테고리 24개를 앱 탭으로 어떻게 묶을지 (6절 product 의 상위 탭 9개로 확정)
 - [ ] 상품 `tags` 를 상품별로 다듬을지 (지금은 수집 검색어 묶음 단위라 같은 묶음 상품의 태그가 거의 같음. 예: 견과류 12개 중 10개가 `간식,안주,비건`)

@@ -3,7 +3,7 @@
 -- scripts/seed/build_seed.py 가 scripts/seed/product_details.json 으로 생성한 파일. 직접 고치지 않는다.
 -- 상품 351개: 설명 349개, 고시 4111항목. 코스트코 몰에서 받아 배송 안내를 뺀 글자.
 -- 두 테이블을 비우고 다시 넣으므로 여러 번 실행해도 결과가 같다.
--- 운영 DB: server/db-migration/2026-12-21_product_detail.sql 로 테이블을 만들고 서버를 배포한 뒤 이 파일도 실행한다.
+-- 운영 DB: 테이블은 Flyway 가 만든다. 예전에는 db-archive/migrations/2026-12-21_product_detail.sql 로 만들었다.
 -- =====================================================================
 
 USE bigcart;

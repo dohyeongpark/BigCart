@@ -10,7 +10,7 @@
 | 요구사항, API 경로, 오류 코드, 주문 상태, 금액 규칙 | `docs/BigCart 개발 명세서.md` (3장 요구사항, 9장 API·오류 코드) |
 | 요청·응답 필드 | 로컬 서버의 Swagger(`http://localhost:8080/swagger-ui/index.html`, 운영 서버에서는 꺼져 있다), 서버 `…Dto`, 앱 `core/network/dto` |
 | 서버 구조·설정·테스트 | `docs/BigCart 서버 구조.md` |
-| 테이블·ERD·시연 계정 | `docs/BigCart DB 설계.md` (컬럼은 `server/src/main/resources/db/01_schema.sql`) |
+| 테이블·ERD·시연 계정 | `docs/BigCart DB 설계.md` (컬럼은 `server/src/main/resources/db/migration/`) |
 | 앱 파일 위치 | `docs/code-overview.md` |
 | 소분 구매 규칙 | `docs/BigCart 소분 구매 서버 작업.md` |
 | 배포·운영 서버 | `docs/BigCart 서버 배포.md` |
@@ -47,7 +47,7 @@ android/   Kotlin 앱 (Android Studio 에서 이 폴더를 연다)
   customer/  고객 화면 ui/ + data/{fake,remote,repository,cart,groupbuy,location} + di/RepositoryModule
   shopper/   쇼퍼 화면 ui/ + data/{fake,remote,repository} + device/(위치·지오펜스·카메라·ML Kit) + receipt/(A03) + membership/(회원권 카드) + di/ShopperRepositoryModule
   ai/        A01 harness/(순수 Kotlin), data/(Room catalog_cache), engine/(LiteRT-LM), ui/
-server/    Spring Boot 4.2(Java 21) + MyBatis + 관리자 웹(Thymeleaf), db-seed/(시드 SQL, 로컬·테스트 DB 에만 자동으로 들어감), db-migration/(운영 DB 변경 SQL), db-demo/(시연 데이터)
+server/    Spring Boot 4.2(Java 21) + MyBatis + Flyway + 관리자 웹(Thymeleaf), db-seed/(시드 SQL, 로컬·테스트 DB 에만 자동으로 들어감), db-archive/(예전 스키마·수동 마이그레이션 보관), db-demo/(시연 데이터)
 docs/      문서(위 표), prompts/(생성형 AI 프롬프트 원문, 제출물), figma/(시안 PNG), archive/
 portfolio/ 고친 것의 전후 비교 기록(ai·app·server)
 scripts/   mock_gps.py(폰 GPS 를 매장 좌표로 바꾸기), seed/(상품·후기 시드 만들기)
@@ -98,7 +98,7 @@ Java 21 · Spring Boot 4.2 · MyBatis(XML 매퍼) · MySQL 8.4. 패키지는 `co
 - 로그인이 필요한 API 는 컨트롤러가 `@LoginUser AuthUser user` 를 받는다(Spring Security 필터 체인 없음). 역할은 서비스에서 `user.requireRole(Role.CUSTOMER)` 로 검사한다.
 - 오류는 `BusinessException(ErrorCode)` 만 던진다. 응답은 항상 `{"code": …, "message": …}`. `ErrorCode` 를 더하면 앱 `ApiErrorCode` 와 명세서 9장 표에도 더한다.
 - 주문 상태를 바꿀 때: 주문 행 잠금(`FOR UPDATE OF o`) + UPDATE 의 `WHERE status = 이전 상태`, `order_status_history` 한 줄, FCM 은 커밋 뒤에 보낸다.
-- 스키마 기준은 `src/main/resources/db/01_schema.sql`. 바꾸면 `db-migration/날짜_내용.sql` 도 함께 만든다(운영 DB 에는 손으로 실행한다).
+- 스키마 기준은 Flyway(`src/main/resources/db/migration/`). 바꾸려면 `V<다음번호>__설명.sql` 을 새로 추가한다. 서버가 뜰 때 자동 적용되고, 이미 적용된 파일은 고치지 않는다. 예전 `01_schema.sql` 과 `db-migration/` 은 `db-archive/` 에 보관만 한다.
 - 외부 키(FCM, 메일, AI API)가 비어도 돌아야 한다. 비면 로그만 남기거나 요약 카드를 뺀다.
 - 테스트: 메서드 이름은 한글(`접수_상태에서만_고객이_취소할_수_있다`). 통합 테스트는 Testcontainers MySQL + `MockMvcTester`, 로그인 사용자는 `X-User-Id`·`X-User-Role` 헤더, 날짜에 따라 달라지는 테스트는 `TestClockConfig`.
 

@@ -13,7 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
- * 컨텍스트마다 받는 테스트 DB 가 초기화 스크립트(스키마 + 시드)로 만든 원본과 같은지 확인한다.
+ * 컨텍스트마다 받는 테스트 DB 가 Flyway 스키마와 시드로 만든 원본과 같은지 확인한다.
  * 같지 않으면 통합 테스트가 "방금 시드한 DB" 가 아닌 곳에서 돌게 된다.
  */
 class TestMySqlCloneTest {
