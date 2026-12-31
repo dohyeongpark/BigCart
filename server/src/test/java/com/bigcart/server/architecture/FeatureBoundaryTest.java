@@ -16,6 +16,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 /**
  * 기능 패키지 경계. 다른 기능이 필요하면 그 기능의 서비스 인터페이스(또는 domain 규칙)만 부른다.
  * SQL 이 다른 기능의 테이블을 JOIN 하는 것은 Java 의존이 아니라서 여기서 보지 않는다.
+ * {@code notification} 은 {@code order} 패키지를 보지 않는다. 주문 상태 문구는 맡기는 쪽이 고른다.
  */
 @AnalyzeClasses(packages = "com.bigcart.server", importOptions = ImportOption.DoNotIncludeTests.class)
 class FeatureBoundaryTest {
@@ -39,6 +40,12 @@ class FeatureBoundaryTest {
             .that().resideInAPackage(ROOT + "..")
             .should(notDependOnOtherFeatureTypes(FeatureBoundaryTest::isImpl, "구현 클래스"))
             .because("다른 기능은 인터페이스로만 부른다");
+
+    @ArchTest
+    static final ArchRule 알림은_주문_패키지에_기대지_않는다 = noClasses()
+            .that().resideInAPackage("..notification..")
+            .should().dependOnClassesThat().resideInAPackage("..order..")
+            .because("알림은 주문 상태 이름을 모르고, 맡기는 쪽이 제목·본문·받는 사람을 고른다");
 
     private static ArchCondition<JavaClass> notDependOnOtherFeatureTypes(
             java.util.function.Predicate<JavaClass> targetMatch, String kind) {

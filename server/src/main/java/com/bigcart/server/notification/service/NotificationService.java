@@ -2,7 +2,6 @@ package com.bigcart.server.notification.service;
 
 import com.bigcart.server.notification.domain.NotificationType;
 import com.bigcart.server.notification.dto.NotificationResponseDto;
-import com.bigcart.server.order.domain.OrderStatus;
 import java.util.Collection;
 import java.util.List;
 
@@ -34,9 +33,6 @@ public interface NotificationService {
      * 5xx·연결 오류만 한 번 더 보낸다.
      */
     void notify(long userId, NotificationType type, String title, String body, Long orderId);
-
-    /** 주문 상태가 바뀌었음을 고객에게 알린다. 문구는 상태별로 정해져 있다. */
-    void notifyOrderStatus(long orderId, OrderStatus status);
 
     /**
      * 새 주문이 들어왔음을 지금 주문을 맡을 수 있는(회원권 승인이 유효한) 쇼퍼 모두에게 FCM 으로 알린다.

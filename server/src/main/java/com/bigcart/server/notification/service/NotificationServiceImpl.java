@@ -11,7 +11,6 @@ import com.bigcart.server.notification.dto.PushDeviceDto;
 import com.bigcart.server.notification.fcm.FcmDispatcher;
 import com.bigcart.server.notification.fcm.FcmPush;
 import com.bigcart.server.notification.mapper.NotificationMapper;
-import com.bigcart.server.order.domain.OrderStatus;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -98,16 +97,6 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public void notifyOrderStatus(long orderId, OrderStatus status) {
-        Long customerId = mapper.findCustomerIdByOrderId(orderId);
-        if (customerId == null) {
-            return;
-        }
-        String[] message = statusMessage(status);
-        notify(customerId, NotificationType.STATUS_CHANGED, message[0], message[1], orderId);
-    }
-
-    @Override
     public void refreshOrder(long orderId, NotificationType type) {
         Long customerId = mapper.findCustomerIdByOrderId(orderId);
         if (customerId != null) {
@@ -143,19 +132,6 @@ public class NotificationServiceImpl implements NotificationService {
         for (PushDeviceDto device : devices) {
             sendAfterCommit(device.userId(), device.fcmToken(), data, highPriority);
         }
-    }
-
-    /** 상태별 고객 알림 문구 {제목, 본문}. */
-    private static String[] statusMessage(OrderStatus status) {
-        return switch (status) {
-            case PLACED -> new String[]{"주문이 접수됐어요", "쇼퍼를 찾고 있어요. 배정되면 알려 드릴게요."};
-            case ASSIGNED -> new String[]{"쇼퍼가 배정됐어요", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요."};
-            case SHOPPING -> new String[]{"장보기를 시작했어요", "쇼퍼가 매장에 도착해 장보기를 시작했어요."};
-            case PAID -> new String[]{"계산을 마쳤어요", "쇼퍼가 계산을 마쳤어요. 최종 결제 금액을 확인해 주세요."};
-            case DELIVERING -> new String[]{"배송을 시작했어요", "쇼퍼가 문 앞으로 출발했어요."};
-            case COMPLETED -> new String[]{"배달이 완료됐어요", "주문하신 상품이 문 앞에 도착했어요."};
-            case CANCELED -> new String[]{"주문이 취소됐어요", "요청하신 주문이 취소돼 전액 환불돼요."};
-        };
     }
 
     private static Map<String, String> data(NotificationType type, Long orderId) {

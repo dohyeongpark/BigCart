@@ -13,6 +13,7 @@ import com.bigcart.server.order.domain.DeliveryRangeChecker;
 import com.bigcart.server.order.domain.OrderItemStatus;
 import com.bigcart.server.order.domain.OrderStateMachine;
 import com.bigcart.server.order.domain.OrderStatus;
+import com.bigcart.server.order.domain.OrderStatusNotice;
 import com.bigcart.server.order.domain.RefundCalculator;
 import com.bigcart.server.order.domain.RefundItem;
 import com.bigcart.server.order.domain.RefundResult;
@@ -170,7 +171,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.ORDER_ALREADY_ASSIGNED);
             }
             mapper.insertStatusHistory(order.getId(), OrderStatus.ASSIGNED.name(), user.id());
-            notificationService.notifyOrderStatus(order.getId(), OrderStatus.ASSIGNED);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), OrderStatus.ASSIGNED);
         }
         notificationService.refreshAvailableOrders(orderId);
         ShopperOrderDetailDto accepted = detail(orderId);
@@ -212,7 +213,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.NOT_AT_STORE);
             }
             changeStatus(order.getId(), status(order), next, user.id());
-            notificationService.notifyOrderStatus(order.getId(), next);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), next);
         }
         return detail(orderId);
     }
@@ -320,7 +321,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }
             mapper.insertStatusHistory(order.getId(), OrderStatus.PAID.name(), user.id());
-            notificationService.notifyOrderStatus(order.getId(), OrderStatus.PAID);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), OrderStatus.PAID);
         }
         return detail(orderId);
     }
@@ -332,7 +333,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         for (ShopperOrderRowDto order : lockOwnedOrders(user, orderId)) {
             OrderStatus next = transition(() -> OrderStateMachine.depart(status(order)));
             changeStatus(order.getId(), status(order), next, user.id());
-            notificationService.notifyOrderStatus(order.getId(), next);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), next);
         }
         return detail(orderId);
     }
@@ -378,8 +379,14 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
         // 받은 주문 한 건마다 고객에게 Stamp 1개 (F14). 취소된 주문은 여기까지 오지 않는다.
         stampService.earn(order.getCustomerId(), orderId);
-        notificationService.notifyOrderStatus(orderId, OrderStatus.COMPLETED);
+        notifyCustomerStatus(order.getCustomerId(), orderId, OrderStatus.COMPLETED);
         return detail(orderId);
+    }
+
+    /** 고객에게 상태 알림을 맡긴다. 문구는 주문 쪽 {@link OrderStatusNotice} 가 고른다. */
+    private void notifyCustomerStatus(long customerId, long orderId, OrderStatus status) {
+        OrderStatusNotice notice = OrderStatusNotice.of(status);
+        notificationService.notify(customerId, NotificationType.STATUS_CHANGED, notice.title(), notice.body(), orderId);
     }
 
     // ---- 공통 확인 ----
