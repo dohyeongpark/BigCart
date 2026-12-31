@@ -126,7 +126,7 @@ fun SplitRoomBadge(badge: RoomBadge, modifier: Modifier = Modifier) {
 @Composable
 fun SplitMineTag(host: Boolean, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(CircleShape).background(if (host) BcColor.Navy else BcColor.Primary).padding(horizontal = BcSpace.sm.dp, vertical = (BcSpace.xs / 2).dp),
+        modifier.clip(CircleShape).background(if (host) BcColor.Navy else BcColor.Primary).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
         horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,7 +245,7 @@ fun SplitConfirmDialog(title: String, body: String, confirmLabel: String, danger
 @Composable
 internal fun SplitConfirmCard(title: String, body: String, confirmLabel: String, danger: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).padding(BcSpace.lg.dp + BcSpace.xs.dp),
+        Modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).padding(BcSpace.lg.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
         Text(title, style = BcType.title18, color = BcColor.Navy)

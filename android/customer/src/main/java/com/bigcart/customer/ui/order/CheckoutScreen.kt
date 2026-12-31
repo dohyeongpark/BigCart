@@ -452,7 +452,7 @@ internal fun CheckoutContent(
         DetailTopAppBar("주문서", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+                .padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             CheckoutSectionTitle("배송 날짜")
@@ -598,7 +598,7 @@ internal fun AddressListContent(
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("배송지 변경", onBack)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
         ) {
             when {
@@ -643,7 +643,7 @@ internal fun AddressEditContent(onBack: () -> Unit, error: String?, busy: Boolea
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("새 배송지", onBack)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             Text("배달받을 주소를 알려 주세요", style = BcType.title20, color = BcColor.Navy)
@@ -667,7 +667,7 @@ internal fun CheckoutPlacedContent(orderId: Long, total: Int?, date: LocalDate?,
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("주문 접수", onBack)
         Column(
-            Modifier.weight(1f).padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            Modifier.weight(1f).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
         ) {
             // TODO(명세 9장): 시안의 주문 번호 형식(BC-261219-1042)은 서버에 없다. 서버 주문 id 를 그대로 보여 준다.

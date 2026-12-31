@@ -117,7 +117,7 @@ fun NotificationScreen(
             is UiState.Success -> if (d.data.isEmpty()) {
                 ContentState(BcIcons.notifications, "새 알림이 없어요", emptyMessage)
             } else {
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(contentPadding = PaddingValues(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                     items(d.data, key = { it.id }) { n ->
                         NotificationCard(n, onClick = { n.roomId?.let(onSplitOrder) ?: n.orderId?.let(onOrder) }, onDelete = { vm.delete(n.id) })
                     }
@@ -130,11 +130,11 @@ fun NotificationScreen(
 @Composable
 private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: () -> Unit) {
     BcCard(Modifier.fillMaxWidth().clickable(enabled = n.orderId != null || n.roomId != null, onClick = onClick), background = if (n.read) BcColor.Background else BcColor.InfoSurface) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
             Box(Modifier.size(36.dp).background(BcColor.Background, CircleShape), contentAlignment = Alignment.Center) {
                 Text(if (n.type == "ITEM_STATUS_CHANGED") "📦" else "🛒")
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(n.title, style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
                     Text(timeLabel(n.createdAt), style = BcType.caption11, color = BcColor.Neutral)
@@ -143,7 +143,7 @@ private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: 
             }
             // 읽은 알림도 점 자리를 비워 둬 삭제 버튼 위치가 카드마다 같게 한다.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(7.dp).background(if (n.read) Color.Transparent else BcColor.Accent, CircleShape))
+                Box(Modifier.size(BcSpace.sm.dp).background(if (n.read) Color.Transparent else BcColor.Accent, CircleShape))
                 Icon(
                     BcIcons.close, "알림 삭제", tint = BcColor.Sub,
                     modifier = Modifier.clip(CircleShape).clickable(onClick = onDelete).padding(BcSpace.xs.dp).size(20.dp),

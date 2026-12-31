@@ -765,7 +765,7 @@ private fun PhotoCard(p: ReceiptPhoto, modifier: Modifier, onClick: (() -> Unit)
                 Column(
                     Modifier.width(56.dp).height(64.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(BcColor.Background).padding(BcSpace.sm.dp),
                     verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
-                ) { listOf(1f, 0.8f, 1f, 0.7f).forEach { Box(Modifier.fillMaxWidth(it).height(3.dp).background(BcColor.Line)) } }
+                ) { listOf(1f, 0.8f, 1f, 0.7f).forEach { Box(Modifier.fillMaxWidth(it).height(4.dp).background(BcColor.Line)) } }
             }
         }
         Row(Modifier.padding(horizontal = BcSpace.xs.dp), verticalAlignment = Alignment.CenterVertically) {

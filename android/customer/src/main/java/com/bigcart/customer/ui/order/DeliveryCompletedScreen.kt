@@ -203,9 +203,9 @@ private fun DeliveryCompletedBody(o: OrderDetailDto, modifier: Modifier, onRevie
             horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(BcColor.Background), contentAlignment = Alignment.Center) {
-                Icon(BcIcons.sparkle, null, tint = BcColor.Accent, modifier = Modifier.size(22.dp))
+                Icon(BcIcons.sparkle, null, tint = BcColor.Accent, modifier = Modifier.size(20.dp))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column {
                 Text("스탬프 1개를 적립했어요", style = BcType.body15Medium, color = BcColor.Navy)
                 Text("장보기 한 번에 스탬프 하나씩 쌓여요.", style = BcType.caption12, color = BcColor.Sub)
             }
@@ -233,7 +233,7 @@ private fun ReceivedItemRow(item: OrderItemDto, route: Route.ReviewEdit?, onRevi
         horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         ReviewPhoto(item, route, onReview)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(item.name, style = BcType.body15Medium, color = BcColor.Text)
             Text(
                 if (item.quantity > 1) "${item.quantity}개 · ${item.price.toWon()}" else item.price.toWon(),
@@ -258,7 +258,7 @@ private fun ReviewPhoto(item: OrderItemDto, route: Route.ReviewEdit?, onReview: 
             .then(if (route != null) Modifier.clickable(role = Role.Button, onClickLabel = "${item.name} 상품평 ${if (route.reviewId != null) "수정" else "쓰기"}") { onReview(route) } else Modifier),
         contentAlignment = Alignment.TopCenter,
     ) {
-        ProductThumb(ProductVisual.art(item.name), Modifier.size(64.dp), iconSize = 26, imageUrl = item.imageUrl)
+        ProductThumb(ProductVisual.art(item.name), Modifier.size(64.dp), iconSize = 24, imageUrl = item.imageUrl)
         if (route != null) {
             Text(
                 label,
@@ -268,7 +268,7 @@ private fun ReviewPhoto(item: OrderItemDto, route: Route.ReviewEdit?, onReview: 
                     .clip(CircleShape)
                     .background(if (route.reviewId != null) BcColor.Background else BcColor.Primary)
                     .border(1.dp, if (route.reviewId != null) BcColor.Line else BcColor.Primary, CircleShape)
-                    .padding(horizontal = BcSpace.sm.dp, vertical = 2.dp),
+                    .padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
             )
         }
     }
@@ -283,7 +283,7 @@ private fun DoorArt() {
                 .border(1.dp, BcColor.Line, RoundedCornerShape(BcSpace.xs.dp)),
         )
         Box(
-            Modifier.align(Alignment.BottomEnd).size(34.dp, 26.dp).clip(RoundedCornerShape(BcSpace.xs.dp)).background(BcColor.PeachSurface)
+            Modifier.align(Alignment.BottomEnd).size(32.dp, 24.dp).clip(RoundedCornerShape(BcSpace.xs.dp)).background(BcColor.PeachSurface)
                 .border(1.dp, BcColor.Line, RoundedCornerShape(BcSpace.xs.dp)),
             contentAlignment = Alignment.Center,
         ) { Icon(BcIcons.truck, null, tint = BcColor.Navy, modifier = Modifier.size(16.dp)) }

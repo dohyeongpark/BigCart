@@ -311,7 +311,7 @@ private fun QuantityBox(quantity: Int, onMinus: () -> Unit, onPlus: () -> Unit) 
 @Composable
 private fun StepButton(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {
     Box(Modifier.size(36.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(icon, description, tint = tint, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -323,14 +323,14 @@ private fun CartCheckbox(mark: CheckMark) {
     val shape = RoundedCornerShape(BcSpace.xs.dp)
     val filled = mark != CheckMark.Unchecked
     Box(
-        Modifier.size(22.dp).clip(shape)
+        Modifier.size(20.dp).clip(shape)
             .background(if (filled) BcColor.Primary else BcColor.Background)
             .border(1.5.dp, if (filled) BcColor.Primary else BcColor.Disabled, shape),
         contentAlignment = Alignment.Center,
     ) {
         when (mark) {
             CheckMark.Checked -> Icon(BcIcons.check, null, tint = BcColor.OnPrimary, modifier = Modifier.size(16.dp))
-            CheckMark.Partial -> Box(Modifier.width(10.dp).height(2.dp).background(BcColor.OnPrimary))
+            CheckMark.Partial -> Box(Modifier.width(12.dp).height(2.dp).background(BcColor.OnPrimary))
             CheckMark.Unchecked -> Unit
         }
     }

@@ -256,7 +256,6 @@ fun ReviewEditContent(
                         }
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.button.dp)).background(BcColor.InfoSurface).padding(BcSpace.md.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text("공개되는 글이에요.", style = BcType.label12, color = BcColor.Navy)
                             Text("주소나 전화번호 등 개인정보는 빼 주세요. 작성자는 닉네임으로 보여요.", style = BcType.caption12, color = BcColor.Sub)
@@ -338,8 +337,8 @@ private fun ProductCard(name: String, orderId: Long?, imageUrl: String?) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        ProductThumb(ProductVisual.art(name), Modifier.size(52.dp), iconSize = 22, imageUrl = imageUrl)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ProductThumb(ProductVisual.art(name), Modifier.size(52.dp), iconSize = 20, imageUrl = imageUrl)
+        Column {
             Text(name, style = BcType.body15Medium, color = BcColor.Text)
             Text(listOfNotNull(orderId?.let { "주문 #$it" }, "배달 완료").joinToString(" · "), style = BcType.caption12, color = BcColor.Sub)
         }

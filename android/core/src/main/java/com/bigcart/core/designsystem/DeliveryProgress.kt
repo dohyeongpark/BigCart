@@ -54,12 +54,13 @@ import kotlin.math.roundToInt
 private val AvatarSize = 36.dp
 private val RingWidth = 2.dp
 private val BadgeSize = 16.dp
+/** 16dp 배지 안의 트럭 그림. 12dp 로 키우면 테두리에 닿아서 10dp 로 둔다. */
 private val BadgeIconSize = 10.dp
-private val BarHeight = 6.dp
-private val EndDotSize = 10.dp
+private val BarHeight = 8.dp
+private val EndDotSize = 12.dp
 
 /** 쇼퍼와 내 아이콘 중심 사이의 최소 간격. 이만큼 떨어지면 포개져도 내 아이콘이 절반 넘게 보인다. */
-private val MinMarkerGap = 22.dp
+private val MinMarkerGap = 24.dp
 
 /** 이보다 조금 움직였으면 다음 값이 올 때까지 천천히, 많이 움직였으면(오랜만에 화면을 열었을 때) 바로 옮긴다. */
 private const val SMOOTH_STEP = 0.05f

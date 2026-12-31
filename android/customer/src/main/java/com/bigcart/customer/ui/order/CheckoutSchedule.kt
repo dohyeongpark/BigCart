@@ -165,7 +165,7 @@ internal fun CheckoutCalendar(
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         DetailTopAppBar("배송 날짜 선택", onBack)
         Column(
-            Modifier.padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+            Modifier.padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

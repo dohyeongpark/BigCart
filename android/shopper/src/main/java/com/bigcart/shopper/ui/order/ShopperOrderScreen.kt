@@ -504,13 +504,13 @@ private fun ConfirmPopup(title: String, itemName: String, body: String?, onConfi
     Box(
         Modifier.fillMaxSize().background(BcColor.Scrim)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-            .padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp),
+            .padding(horizontal = BcSpace.xl.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Background)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .padding(BcSpace.lg.dp + BcSpace.xs.dp),
+                .padding(BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
             Text(title, style = BcType.title18, color = BcColor.Navy)

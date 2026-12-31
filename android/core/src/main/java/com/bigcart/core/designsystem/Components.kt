@@ -177,7 +177,7 @@ fun StatusBadge(state: BadgeState, modifier: Modifier = Modifier, label: String 
         BadgeState.Waiting -> Triple(BcColor.Surface, BcColor.NeutralText, Icons.Outlined.Schedule)
     }
     Row(
-        modifier.height(28.dp).clip(CircleShape).background(bg).padding(horizontal = 10.dp),
+        modifier.height(28.dp).clip(CircleShape).background(bg).padding(horizontal = BcSpace.sm.dp),
         horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -299,7 +299,7 @@ fun NotificationAction(onClick: () -> Unit = {}, hasUnread: Boolean = false) =
 fun IconBox(icon: ImageVector, description: String?, onClick: () -> Unit, tint: Color = BcColor.Text, badge: Boolean = false) {
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(24.dp))
-        if (badge) Box(Modifier.padding(start = 14.dp, bottom = 14.dp).size(7.dp).clip(CircleShape).background(BcColor.Accent))
+        if (badge) Box(Modifier.padding(start = BcSpace.md.dp, bottom = BcSpace.md.dp).size(BcSpace.sm.dp).clip(CircleShape).background(BcColor.Accent))
     }
 }
 
@@ -318,7 +318,7 @@ fun CartIconButton(count: Int, onClick: () -> Unit) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 4.dp)
+                    .padding(top = BcSpace.xs.dp, end = BcSpace.xs.dp)
                     .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                     .clip(CircleShape)
                     .background(BcColor.Accent)
@@ -359,7 +359,7 @@ enum class ShopperTab(val label: String, val icon: ImageVector) {
 private fun BottomNavItem(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Column(
         // 하단 탭은 눌러도 리플(물결) 효과를 보이지 않는다. 선택 표시는 아이콘 배경과 색으로만 한다.
-        modifier.height(62.dp).clickable(
+        modifier.height(NAV_PILL_HEIGHT.dp).clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick,
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -740,7 +740,8 @@ private fun ProductThumbIcon(art: ProductArt, iconSize: Int, inCircle: Boolean) 
 
 /**
  * 피그마 ProductCard Grid: 테두리 카드 + 썸네일 + 이름 · 가격 · 누적 주문.
- * [onAdd] 가 없으면(홈) 담기 버튼 없이, 있으면(카테고리 카드 보기) 가격 오른쪽에 담기 버튼을 둔다.
+ * [onAdd] 가 없으면(홈) 담기 버튼 없이, 있으면(카테고리 카드 보기) 썸네일 오른쪽 아래에 떠 있는 담기 버튼을 둔다.
+ * [thumbRatio] 는 썸네일의 가로÷세로. 카테고리 카드 보기는 1(정사각형)로 사진을 크게 보여 준다.
  */
 @Composable
 fun ProductCardGrid(
@@ -753,22 +754,20 @@ fun ProductCardGrid(
     imageUrl: String? = null,
     onAdd: (() -> Unit)? = null,
     added: Boolean = false,
+    thumbRatio: Float = 1.4f,
 ) {
     Column(
         modifier.clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape)
             .clickable(onClick = onClick).padding(BcSpace.sm.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        ProductThumb(art, Modifier.fillMaxWidth().aspectRatio(1.4f), iconSize = 36, imageUrl = imageUrl)
+        Box {
+            ProductThumb(art, Modifier.fillMaxWidth().aspectRatio(thumbRatio), iconSize = 36, imageUrl = imageUrl)
+            if (onAdd != null) AddCartButton(added, onAdd, Modifier.align(Alignment.BottomEnd), floating = true)
+        }
         Spacer(Modifier.height(BcSpace.sm.dp))
         Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
-                if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
-            }
-            if (onAdd != null) AddCartButton(added, onAdd)
-        }
+        Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
+        if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
     }
 }
 
@@ -799,7 +798,7 @@ fun ProductCardList(
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
         ProductThumb(art, Modifier.size(76.dp), iconSize = 28, imageUrl = imageUrl)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = nameMaxLines, overflow = TextOverflow.Ellipsis)
             Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
             if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
@@ -808,7 +807,10 @@ fun ProductCardList(
     }
 }
 
-/** 피그마 IconButton: 연파랑 사각 + 카트 담기, 담은 뒤에는 연초록 + 체크. */
+/**
+ * 담기 버튼: 연파랑 원 + 카트 담기, 담은 뒤에는 연초록 + 체크. 보이는 원은 36dp 이고 누르는 영역은 48dp 다.
+ * [floating] 이면 사진 위에 띄우는 모양(흰 바탕 + 그림자)으로 그린다.
+ */
 @Composable
 fun AddCartButton(
     added: Boolean,
@@ -816,16 +818,21 @@ fun AddCartButton(
     modifier: Modifier = Modifier,
     icon: ImageVector = BcIcons.addCart,
     label: String = "장바구니 담기",
+    floating: Boolean = false,
 ) {
-    Box(
-        modifier.size(44.dp).clip(ButtonShape).background(if (added) BcColor.SuccessSurface else BcColor.InfoSurface).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            if (added) BcIcons.check else icon,
-            if (added) "담음" else label,
-            tint = if (added) BcColor.SuccessText else BcColor.Primary,
-        )
+    val description = if (added) "담음" else label
+    val fill = when {
+        added -> BcColor.SuccessSurface
+        floating -> BcColor.Background
+        else -> BcColor.InfoSurface
+    }
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(36.dp).then(if (floating) Modifier.shadow(4.dp, CircleShape) else Modifier).background(fill, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (added) BcIcons.check else icon, description, tint = if (added) BcColor.SuccessText else BcColor.Primary, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -858,8 +865,8 @@ fun ItemRow(
             if (onClick != null) Modifier.clip(ThumbShape).clickable(onClickLabel = "상품 상세 보기", onClick = onClick) else Modifier,
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
-            ProductThumb(thumb, Modifier.size(48.dp), iconSize = 18, imageUrl = imageUrl)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ProductThumb(thumb, Modifier.size(48.dp), iconSize = 20, imageUrl = imageUrl)
+            Column(Modifier.weight(1f)) {
                 Text(name, style = BcType.body15Regular, color = BcColor.Text)
                 Text(detail, style = BcType.caption12, color = BcColor.Sub)
             }
@@ -905,7 +912,7 @@ fun OrderStepper(labels: List<String>, currentStep: Int, modifier: Modifier = Mo
                         contentAlignment = Alignment.Center,
                     ) {
                         if (i < currentStep) {
-                            Icon(BcIcons.check, null, tint = BcColor.Primary, modifier = Modifier.size(14.dp))
+                            Icon(BcIcons.check, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
                         } else {
                             Text("${i + 1}", style = BcType.label12, color = if (current) BcColor.OnPrimary else BcColor.NeutralText)
                         }
@@ -1017,7 +1024,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String
 
 @Composable
 fun AmountLine(label: String, value: String, modifier: Modifier = Modifier, emphasize: Boolean = false, valueColor: Color = BcColor.Text, labelColor: Color = BcColor.Sub) {
-    Row(modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = if (emphasize) BcType.body15Medium else BcType.caption12, color = if (emphasize) BcColor.Navy else labelColor)
         Text(value, style = if (emphasize) BcType.title18 else BcType.caption12, color = if (emphasize) BcColor.Navy else valueColor)
     }
@@ -1038,7 +1045,7 @@ fun ContentState(
     error: Boolean = icon == BcIcons.warning,
 ) {
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().padding(BcSpace.xxl.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp, Alignment.CenterVertically),
     ) {
@@ -1083,14 +1090,14 @@ private fun ContentStateBody(icon: ImageVector, title: String, body: String?, ac
 @Composable
 fun SkeletonCard(modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.lg.dp + BcSpace.lg.dp),
+        modifier.fillMaxWidth().clip(CardShape).background(BcColor.Background).border(1.dp, BcColor.Line, CardShape).padding(BcSpace.xxl.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(60.dp).clip(ButtonShape).background(BcColor.Surface))
         Spacer(Modifier.height(BcSpace.xs.dp))
-        Box(Modifier.fillMaxWidth(0.66f).height(14.dp).clip(CircleShape).background(BcColor.Surface))
-        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(CircleShape).background(BcColor.Surface))
+        Box(Modifier.fillMaxWidth(0.66f).height(16.dp).clip(CircleShape).background(BcColor.Surface))
+        Box(Modifier.fillMaxWidth(0.9f).height(16.dp).clip(CircleShape).background(BcColor.Surface))
         Spacer(Modifier.height(BcSpace.xs.dp))
         Box(Modifier.width(144.dp).height(40.dp).clip(ButtonShape).background(BcColor.Surface))
     }
@@ -1226,12 +1233,16 @@ fun BcUnderlineTextField(
         modifier = modifier.onFocusChanged { focused = it.isFocused },
         decorationBox = { inner ->
             Column {
-                Row(Modifier.heightIn(min = 48.dp).padding(vertical = BcSpace.md.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        if (value.isEmpty()) Text(label, style = BcType.body15Regular, color = BcColor.Disabled)
-                        inner()
+                // 글자를 가운데가 아니라 아래에 붙여서 글자와 밑줄 사이를 정확히 sm(8dp) 로 둔다.
+                // 줄 높이가 22dp 라 48dp 칸 가운데에 두면 위아래가 13dp 씩 남는다.
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.BottomStart) {
+                    Row(Modifier.padding(bottom = BcSpace.sm.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            if (value.isEmpty()) Text(label, style = BcType.body15Regular, color = BcColor.Disabled)
+                            inner()
+                        }
+                        trailing?.invoke()
                     }
-                    trailing?.invoke()
                 }
                 Box(Modifier.fillMaxWidth().height(if (focused || isError) 2.dp else 1.dp).background(lineColor))
             }
@@ -1318,12 +1329,12 @@ fun BcCheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: Stri
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
         Box(
-            Modifier.size(22.dp).clip(CircleShape)
+            Modifier.size(20.dp).clip(CircleShape)
                 .background(if (checked) BcColor.Primary else BcColor.Background)
                 .border(1.5.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(14.dp))
+            Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(12.dp))
         }
         Text(label, style = BcType.body14Regular, color = BcColor.Text)
     }

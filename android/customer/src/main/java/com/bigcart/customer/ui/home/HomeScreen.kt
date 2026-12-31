@@ -257,7 +257,7 @@ private fun AiBanner(onClick: () -> Unit) {
     ) {
         Text(
             "AI 장보기", style = BcType.caption11, color = BcColor.OnPrimary,
-            modifier = Modifier.clip(CircleShape).background(BcColor.OnPrimary.copy(alpha = 0.2f)).padding(horizontal = BcSpace.sm.dp, vertical = 2.dp),
+            modifier = Modifier.clip(CircleShape).background(BcColor.OnPrimary.copy(alpha = 0.2f)).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
         )
         Text("장보기, AI에게 추천받아봐요", style = BcType.title20.copy(fontSize = 24.sp, lineHeight = 32.sp), color = BcColor.OnPrimary)
         Text("예산에 맞춰 매장 상품을 골라줘요", style = BcType.caption12, color = BcColor.OnPrimary)
@@ -265,7 +265,7 @@ private fun AiBanner(onClick: () -> Unit) {
 }
 
 /**
- * 피그마 홈 카테고리: 둥근 사각 파스텔 + 선 아이콘 한 줄. 서버 카테고리가 23개라 한 줄 가로 스크롤로 두고,
+ * 홈 카테고리: 파스텔 원 + 선 아이콘 한 줄. 서버 카테고리가 23개라 한 줄 가로 스크롤로 두고,
  * 마지막 칸이 반쯤 걸쳐 보이게 해서 옆으로 더 있다는 걸 알려 준다.
  */
 @Composable
@@ -278,7 +278,7 @@ private fun CategoryRow(onCategory: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
             ) {
                 Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(art.background),
+                    Modifier.size(48.dp).clip(CircleShape).background(art.background),
                     contentAlignment = Alignment.Center,
                 ) { Icon(art.icon, null, tint = BcColor.Navy, modifier = Modifier.size(24.dp)) }
                 Text(name, style = BcType.caption11, color = BcColor.Text)

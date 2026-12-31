@@ -81,13 +81,13 @@ fun WishlistContent(
         DetailTopAppBar("찜 내역", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp, vertical = BcSpace.lg.dp),
+                .padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
         ) {
             if (s.items.isEmpty()) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface)
-                        .padding(BcSpace.lg.dp + BcSpace.sm.dp),
+                        .padding(BcSpace.xl.dp),
                     verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                 ) {
                     Text("아직 찜한 상품이 없어요", style = BcType.title20, color = BcColor.Navy)
@@ -106,8 +106,8 @@ fun WishlistContent(
 /** 찜 한 줄: 썸네일 · 이름 · 가격 · 오른쪽 하트(피그마 컴포넌트 WishlistHeart, 누르면 해제). */
 @Composable
 private fun WishRow(item: WishItem, onClick: () -> Unit, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp + BcSpace.xs.dp)) {
-        Row(Modifier.weight(1f).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp + BcSpace.xs.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.lg.dp)) {
+        Row(Modifier.weight(1f).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.lg.dp)) {
             ProductThumb(ProductVisual.art(item.name, item.category), Modifier.size(48.dp), inCircle = false, imageUrl = item.imageUrl)
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = BcType.body15Medium, color = BcColor.Text, maxLines = 1)

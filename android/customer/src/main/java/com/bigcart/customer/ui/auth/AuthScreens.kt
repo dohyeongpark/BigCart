@@ -160,12 +160,12 @@ fun LoginContent(
 ) {
     Column(
         Modifier.fillMaxSize().background(BcColor.Background).systemBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            .verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp),
     ) {
         Spacer(Modifier.height(72.dp))
         Text("BigCart", style = BcType.brand, color = BcColor.Primary)
         Text("회원권 없이, 창고형 매장 장보기", style = BcType.body15Medium, color = BcColor.Sub)
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(BcSpace.xxl.dp))
         val shopper = s.role == Role.SHOPPER
         BcLoginTabs(LOGIN_TABS, selected = if (shopper) 1 else 0, onSelect = { onRole(if (it == 1) Role.SHOPPER else Role.CUSTOMER) })
         Spacer(Modifier.height(BcSpace.lg.dp))
@@ -376,8 +376,8 @@ fun SignupScreen(
     Column(Modifier.fillMaxSize().background(BcColor.Background).navigationBarsPadding().imePadding()) {
         DetailTopAppBar(if (s.shopper) "쇼퍼 가입" else "회원가입", onBack = onDone)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.sm.dp),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             if (s.shopper) {
                 NoticeCard(
@@ -386,7 +386,7 @@ fun SignupScreen(
                     NoticeTone.Info, icon = BcIcons.shield,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                 BcTextField(s.email, vm::onEmail, "이메일", Modifier.weight(1f), keyboardType = KeyboardType.Email)
                 BcButton("중복 확인", { vm.checkEmail() }, type = BcButtonType.Secondary, enabled = s.email.isNotBlank())
             }
