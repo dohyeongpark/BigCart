@@ -218,6 +218,131 @@ GitLab 에서 옮겨 올 때(2026-12-24, 한 번):
 - 받은 폴더가 바뀌므로 첫 GitHub 배포 때 MySQL·Caddy 컨테이너가 한 번 다시 만들어질 수 있다(잠깐 끊긴다. 데이터는 볼륨에 남는다).
 - GitHub 배포가 한 번 성공하면 `.gitlab-ci.yml` 과 `server/ci-test.sh` 를 지운다. TODO: 아직 남아 있다.
 
+## 7. 백업과 복구
+
+`server/backup.sh` 가 운영 DB 와 업로드 파일을 떠서 Cloud Storage 버킷에 올린다. cron 이 매일 한국 시간 03:30 에 돌린다(04:00 카탈로그, 04:30 회원권 사진, 04:45 알림 정리보다 앞이다). 서비스는 멈추지 않는다.
+
+| 무엇 | 파일 | 어디에 | 얼마나 |
+|---|---|---|---|
+| DB `bigcart` 전체 | `bigcart-db-<UTC 시각>.sql.gz` (mysqldump) | 버킷의 `db/`, VM 의 `/srv/bigcart/backup` | 버킷은 수명 주기 규칙이 30일 뒤 지운다. VM 은 3일 |
+| 업로드 파일(회원권·프로필·문 앞 사진) | `bigcart-uploads-<UTC 시각>.tar.gz` | 버킷의 `uploads/`, VM 의 `/srv/bigcart/backup` | 위와 같다 |
+| VM 디스크 전체 | 디스크 스냅샷 | GCP 콘솔의 스냅샷 일정(스크립트와 따로 건다) | 콘솔에서 정한 대로 |
+| `/srv/bigcart/.env`, `/srv/bigcart/secrets` | **백업에 넣지 않는다** | 따로 안전한 곳에 보관한다 | — |
+
+버킷 이름·프로젝트 이름·서비스 계정 주소는 이 문서와 저장소에 적지 않는다(공개 저장소다). 아래의 `<버킷-이름>` 자리에 실제 이름을 넣는다.
+
+### 버킷 준비 (GCP 콘솔, 처음 한 번)
+
+1. 버킷을 만든다. **공개 액세스 방지**를 켠다(백업에는 회원 개인정보가 들어 있다).
+2. **수명 주기** 규칙: 만든 지 30일이 지난 객체를 삭제한다. 스크립트는 버킷의 파일을 지우지 않으므로 이 규칙이 없으면 끝없이 쌓인다.
+3. VM 의 서비스 계정에 **이 버킷에만** "Storage 객체 생성자"(`roles/storage.objectCreator`) 역할을 준다. 올리기만 되고 목록 보기·읽기·지우기는 안 된다. 그래서 VM 이 뚫려도 지난 백업을 읽거나 지울 수 없고, 스크립트도 파일 이름에 시각을 넣어 덮어쓰지 않는다.
+4. 올리기가 403 으로 거절되면 VM 의 **액세스 범위**(VM 수정 → Cloud API 액세스 범위)가 스토리지 쓰기를 허용하는지 본다. 기본값은 읽기 전용이다.
+5. 보관 정책(정한 기간 동안 지우거나 덮어쓸 수 없게 잠그는 설정)을 걸 때는 수명 주기의 30일보다 길게 잡지 않는다. `TODO:` 보관 기간은 아직 정하지 않았다. 탈퇴한 회원의 정보를 얼마나 둘지와 함께 정한다(이슈 #10).
+
+### VM 에서 할 일 (한 줄)
+
+배포에 쓰는 계정(docker 를 쓸 수 있는 계정)으로 SSH 에 들어가서:
+
+```bash
+cd ~/BigCart && bash server/backup.sh install gs://<버킷-이름>
+```
+
+이 한 줄이 하는 일:
+
+1. 버킷 주소 모양(`gs://이름`)을 확인하고, `docker`·`gcloud`·`crontab` 이 있는지 본다.
+2. 지금 사용자의 crontab 에 백업 줄을 넣는다. 줄 끝에 `# bigcart-backup (server/backup.sh install)` 표시가 붙어 있어서, 다시 돌리면 그 줄만 바꿔 넣고(한 줄만 남는다) 다른 줄은 건드리지 않는다.
+3. 시각은 **서버의 시간대에 맞춰 계산한다**. VM 시계가 UTC 면 `30 18 * * *`, 한국 시간이면 `30 3 * * *` 가 들어간다. 등록한 줄을 그대로 출력하므로 `date` 로 서버 시각을 보고 맞는지 확인한다. 나중에 VM 의 시간대를 바꾸면 같은 명령을 다시 돌린다.
+4. 로그는 `/srv/bigcart/backup.log` 에 쌓인다(주인만 읽는다).
+5. 바로 백업을 한 번 돌려 결과를 보여 준다. 여기서 실패해도 등록한 줄은 남는다. 고친 뒤 같은 명령을 다시 돌린다.
+
+`/srv/bigcart` 가 root 의 것이라 사본 폴더(`/srv/bigcart/backup`)나 로그를 만들 수 없으면, crontab 을 건드리기 전에 멈추고 한 번만 돌릴 `sudo` 명령을 알려 준다. 그 명령을 돌린 뒤 같은 줄을 다시 돌린다.
+
+끝에 이런 줄이 나오면 된 것이다. 콘솔에서 버킷의 `db/` 와 `uploads/` 에 파일이 생겼는지 한 번 본다(VM 의 계정으로는 목록을 볼 수 없다).
+
+```
+2026-12-31 18:30:07 백업 완료: DB bigcart-db-20261231T183001Z.sql.gz (196K), 업로드 bigcart-uploads-20261231T183001Z.tar.gz (308K, 파일 3개) → 버킷의 db/ 와 uploads/
+```
+
+그 밖의 쓰임:
+
+```bash
+crontab -l                                                          # 등록된 줄 보기
+tail -n 20 /srv/bigcart/backup.log                                  # 지난 결과 보기. 실패는 "백업 실패:" 로 시작한다
+BIGCART_BACKUP_BUCKET=gs://<버킷-이름> bash server/backup.sh         # 지금 한 번만 백업
+bash server/backup.sh                                               # 버킷 없이 VM 의 폴더에만 남기기
+bash server/backup.sh uninstall                                     # crontab 에서 백업 줄만 지우기(파일과 로그는 그대로)
+```
+
+- 스크립트는 덤프가 끝까지 쓰였는지(`gzip -t`, 끝 줄 `-- Dump completed`) 확인한 파일만 올린다. DB 가 꺼져 있거나 중간에 끊기면 올리지 않고 0 이 아닌 값으로 끝난다.
+- VM 의 사본은 백업이 성공했을 때만 3일 지난 것을 지운다. 백업이 며칠 실패해도 마지막으로 성공한 사본은 남는다.
+- 설정을 바꾸려면 `install` 할 때 환경 변수를 함께 준다: `BIGCART_BACKUP_DIR`(사본 폴더), `BIGCART_BACKUP_KEEP_DAYS`(VM 에 두는 날 수), `BIGCART_BACKUP_LOG`(로그 파일). 등록하는 줄에 같이 들어간다.
+- `TODO:` 백업이 실패해도 알려 주는 것이 없다. 가끔 로그의 마지막 줄과 버킷의 최신 파일 날짜를 본다.
+
+### 복구 1: 덤프가 쓸 만한지 로컬에서 확인
+
+백업은 복구를 해 봐야 믿을 수 있다. 가끔 최신 덤프를 내려받아 로컬 MySQL 의 **다른 이름 DB** 에 넣어 본다. 내려받기는 버킷을 읽을 수 있는 계정(내 계정)으로 한다.
+
+```bash
+gcloud storage cp gs://<버킷-이름>/db/bigcart-db-<시각>.sql.gz .
+gzip -t bigcart-db-<시각>.sql.gz && gzip -dc bigcart-db-<시각>.sql.gz | tail -n 1      # "-- Dump completed on …" 이 나와야 한다
+
+# 로컬 MySQL(server/compose.yaml 의 bigcart-mysql)에 bigcart_restore 라는 DB 를 만들어 넣는다. 로컬의 bigcart 는 건드리지 않는다.
+docker exec -i bigcart-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "CREATE DATABASE bigcart_restore"'
+gzip -dc bigcart-db-<시각>.sql.gz | docker exec -i bigcart-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot bigcart_restore'
+
+# 테이블 수와 몇몇 테이블의 행 수를 본다.
+docker exec -i bigcart-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "
+  SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = \"bigcart_restore\";
+  SELECT (SELECT COUNT(*) FROM bigcart_restore.users) AS users, (SELECT COUNT(*) FROM bigcart_restore.orders) AS orders,
+         (SELECT MAX(created_at) FROM bigcart_restore.orders) AS last_order"'
+
+# 확인이 끝나면 지운다. 덤프에는 운영 회원의 개인정보가 들어 있다.
+docker exec -i bigcart-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE bigcart_restore"'
+rm bigcart-db-<시각>.sql.gz
+```
+
+덤프에는 `CREATE DATABASE` 나 `USE` 가 없어서 넣을 DB 이름을 마음대로 정할 수 있다. 업로드 묶음은 `tar -tzf bigcart-uploads-<시각>.tar.gz | head` 로 목록을 본다.
+
+### 복구 2: 운영에 되돌리기
+
+**이 순서는 운영에서 실행해 보지 않았다.** 이 Mac 에서 `compose.prod.yaml` 을 임시 프로젝트 이름으로 띄워 같은 명령으로 확인했다(데이터를 망가뜨린 뒤 되돌려 테이블 23개의 행이 백업 시점과 같고, 서버가 다시 떠서 응답하는 것까지). 되돌리면 덤프를 뜬 뒤에 들어온 주문·가입·후기는 사라진다.
+
+덤프와 묶음을 VM 에 올려 두고(VM 의 계정은 버킷을 읽을 수 없으므로 내 PC 에서 내려받아 `scp` 로 올리거나, 3일 안이면 `/srv/bigcart/backup` 의 사본을 쓴다):
+
+```bash
+cd ~/BigCart/server
+compose="docker compose -f compose.prod.yaml --env-file /srv/bigcart/.env"
+
+# 0. 지금 상태를 먼저 떠 둔다(되돌리기를 되돌릴 수 있게).
+bash backup.sh
+
+# 1. 서버를 멈춘다. MySQL 과 Caddy 는 그대로 둔다(앱에는 502 가 나간다).
+$compose stop app
+
+# 2. DB 를 비우고 덤프를 넣는다. bigcart 계정의 권한은 DB 이름에 걸려 있어 그대로 남는다.
+$compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE bigcart; CREATE DATABASE bigcart CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"'
+gzip -dc bigcart-db-<시각>.sql.gz | $compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot bigcart'
+
+# 3. 업로드 파일을 볼륨에 푼다. 묶음 안의 uploads 폴더가 컨테이너의 /app/uploads 로 들어간다.
+gzip -dc bigcart-uploads-<시각>.tar.gz | $compose cp - app:/app
+
+# 4. 서버를 다시 띄우고 확인한다.
+$compose start app
+$compose exec -T caddy wget -qO- http://app:8080/api/catalog > /dev/null && echo "응답함"
+```
+
+- 덤프를 뜬 뒤에 실행한 변경 SQL(`db-migration/`)이 있으면 3번과 4번 사이에 다시 실행한다. 덤프의 스키마는 뜬 시점의 것이다.
+- 업로드 묶음을 풀면 같은 이름의 파일은 덮어쓰고, 묶음에 없는 파일(백업 뒤에 올라온 사진)은 지워지지 않고 남는다.
+- DB 만 되돌리고 싶으면 3번을 건너뛴다. 사진 주소는 DB 에 들어 있으므로 둘의 시각이 다르면 사진이 없는 주소가 생길 수 있다.
+
+### 알아 둘 것
+
+- **`.env` 와 `/srv/bigcart/secrets` 는 백업에 없다.** VM 을 잃으면 DB 비밀번호, JWT 서명 키, FCM 키를 다시 만들어야 한다. JWT 키가 바뀌면 로그인이 모두 풀린다. 따로 안전한 곳에 보관한다.
+- **탈퇴한 회원의 정보가 백업에는 남는다.** 탈퇴하면 운영 DB 에서는 이메일·이름·전화번호·배송지·사진을 바로 지우지만, 그 전에 뜬 덤프와 업로드 묶음에는 버킷의 보관 기간(지금 30일)과 디스크 스냅샷의 보관 기간만큼 남는다. 그 덤프로 되돌리면 탈퇴한 회원의 정보가 되살아나므로, 되돌린 뒤에는 그 사이에 탈퇴한 회원을 다시 탈퇴 처리해야 한다(`TODO:` 방법은 정하지 않았다). 이 기간을 얼마로 할지는 이슈 #10 과 함께 정한다.
+- **백업 파일은 운영 DB 와 같은 무게로 다룬다.** 이름·전화번호·주소·주문 내역과 회원권 사진이 들어 있다. 내려받은 파일은 확인이 끝나면 지운다.
+- 루트 디스크가 10GB 라서(주의 절) VM 의 사본은 3일만 둔다. 덤프와 묶음이 커지면 `BIGCART_BACKUP_KEEP_DAYS` 를 줄인다.
+- `server/backup.sh` 를 고쳐 master 에 올리면 `server/` 변경이라 테스트와 자동 배포가 돈다. cron 은 `~/BigCart/server/backup.sh` 를 부르므로 배포 뒤부터 새 스크립트가 쓰인다.
+
 ## 주의
 
 - **`down -v` 금지**: MySQL 데이터, 업로드 파일, 인증서 볼륨이 모두 지워진다. 컨테이너만 내릴 때는 `down` 만 쓴다.

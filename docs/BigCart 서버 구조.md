@@ -52,7 +52,7 @@ server/
 ├─ db-demo/              시연용 데이터 SQL (소분 방, 대량 후기, 누적 주문 수)
 ├─ compose.yaml          로컬 MySQL
 ├─ compose.prod.yaml     운영 (MySQL + 서버 + Caddy)
-└─ Dockerfile, Caddyfile, deploy.sh
+└─ Dockerfile, Caddyfile, deploy.sh, backup.sh
 ```
 
 ---
@@ -68,6 +68,7 @@ server/
 | `compose.yaml` / `compose.prod.yaml` | 로컬 MySQL / 운영 전체 구성 |
 | `Dockerfile` | 2단계 빌드(Maven → temurin 21 JRE). 이미지 빌드에서는 테스트를 건너뛴다 |
 | `deploy.sh` | VM 에서 운영 구성을 다시 띄우고 응답을 확인한다. 자동 배포가 SSH 로 실행한다 |
+| `backup.sh` | VM 에서 DB 덤프와 업로드 파일 묶음을 만들어 Cloud Storage 버킷에 올린다. `install gs://<버킷-이름>` 으로 crontab 에 등록하면 매일 한국 시간 03:30 에 돈다(`docs/BigCart 서버 배포.md` 7장) |
 | `../.github/workflows/server.yml` | master 에 `server/` 변경이 올라오면 테스트 후 VM 에 자동 배포(GitHub Actions) |
 
 로컬 실행: `cd server && docker compose up -d` 로 MySQL 을 띄우고 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` (IntelliJ 는 활성 프로필 `local`). 시연 계정은 `docs/BigCart DB 설계.md` 1장. 관리자 웹 계정은 시드에 없으니 `server/.env` 에 `BIGCART_ADMIN_EMAIL`·`BIGCART_ADMIN_PASSWORD` 를 넣고 서버를 띄운다(10장).
