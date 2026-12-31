@@ -58,7 +58,8 @@ class FcmDispatcherTest {
         dispatcher.submit(alert("a"));
         dispatcher.submit(signal("b"));
 
-        await(() -> sender.calls.size() == 2);
+        // 가짜 발송기는 호출을 먼저 기록하고 돌아간다. 보낸 수는 그 뒤에 올라가므로 보낸 수를 기다린다.
+        await(() -> dispatcher.stats().sentCount() == 2);
         assertThat(sender.calls).containsExactlyInAnyOrder("send a", "sendSilent b");
         assertThat(sender.threads).allMatch(name -> name.startsWith("fcm-"));
         assertThat(dispatcher.stats().sentCount()).isEqualTo(2);
@@ -141,7 +142,7 @@ class FcmDispatcherTest {
         await(() -> sender.calls.size() == 1);
         Thread.sleep(100);
         assertThat(sender.calls).hasSize(1); // 바로 다시 보내지 않는다
-        await(() -> sender.calls.size() == 2);
+        await(() -> dispatcher.stats().retryableFailureCount() == 2);
         Thread.sleep(400);
         assertThat(sender.calls).containsExactly("send down", "send down");
         assertThat(dispatcher.stats().retryableFailureCount()).isEqualTo(2);
@@ -193,7 +194,9 @@ class FcmDispatcherTest {
 
         dispatcher.submit(alert("odd"));
 
-        await(() -> sender.calls.size() == 2);
+        // 호출 기록은 실패를 세기 전에 남는다. 다시 보낸 뒤의 실패 수를 기다린다.
+        await(() -> dispatcher.stats().retryableFailureCount() == 2);
+        assertThat(sender.calls).hasSize(2);
         assertThat(dispatcher.stats().retryableFailureCount()).isEqualTo(2);
     }
 
