@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 class ShopperOrderServiceImplTest {
 
+    /** 문 앞 사진의 JPEG 변환·저장·롤백 삭제는 {@link DoorPhotoStorageTest} 가 본다. */
+
     /** 쇼퍼 앱 SplitDeliveryTest 와 같은 예시다. */
     @Test
     void 배송지는_수락_전에_동이나_길_이름까지만_준다() {
