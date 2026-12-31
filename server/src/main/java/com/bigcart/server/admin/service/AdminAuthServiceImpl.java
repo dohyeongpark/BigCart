@@ -3,7 +3,7 @@ package com.bigcart.server.admin.service;
 import com.bigcart.server.global.auth.LoginAttemptLimiter;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.member.dto.MemberDto;
-import com.bigcart.server.member.mapper.MemberMapper;
+import com.bigcart.server.member.service.MemberAccountService;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -19,13 +19,13 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     /** BCrypt 가 받는 최대 길이 */
     private static final int MAX_PASSWORD_BYTES = 72;
 
-    private final MemberMapper memberMapper;
+    private final MemberAccountService memberAccountService;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter loginAttemptLimiter;
 
-    public AdminAuthServiceImpl(MemberMapper memberMapper, PasswordEncoder passwordEncoder,
+    public AdminAuthServiceImpl(MemberAccountService memberAccountService, PasswordEncoder passwordEncoder,
                                 LoginAttemptLimiter loginAttemptLimiter) {
-        this.memberMapper = memberMapper;
+        this.memberAccountService = memberAccountService;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptLimiter = loginAttemptLimiter;
     }
@@ -35,7 +35,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
         if (email == null || password == null) {
             return null;
         }
-        MemberDto member = memberMapper.findByEmail(normalize(email));
+        MemberDto member = memberAccountService.findByEmail(normalize(email));
         // 계정이 없는 경우·비밀번호가 틀린 경우·관리자가 아닌 경우를 구분해 알려 주지 않는다.
         if (member == null) {
             return null;
@@ -51,14 +51,14 @@ public class AdminAuthServiceImpl implements AdminAuthService {
 
     @Override
     public Integer adminTokenVersion(long adminId) {
-        MemberDto member = memberMapper.findById(adminId);
+        MemberDto member = memberAccountService.findById(adminId);
         return member != null && Role.ADMIN.name().equals(member.getRole()) ? member.getTokenVersion() : null;
     }
 
     @Override
     public void createAdminIfAbsent(String email, String password) {
         String normalized = normalize(email);
-        MemberDto existing = memberMapper.findByEmail(normalized);
+        MemberDto existing = memberAccountService.findByEmail(normalized);
         if (existing != null) {
             if (!Role.ADMIN.name().equals(existing.getRole())) {
                 log.warn("관리자로 정한 이메일을 이미 다른 역할의 회원이 쓰고 있어 관리자 계정을 만들지 않았어요.");
@@ -75,7 +75,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
         admin.setName("관리자");
         admin.setPhone("-");
         admin.setRole(Role.ADMIN.name());
-        memberMapper.insert(admin);
+        memberAccountService.insert(admin);
         log.info("관리자 계정을 만들었어요 (id {})", admin.getId());
     }
 

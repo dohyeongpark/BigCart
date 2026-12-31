@@ -7,8 +7,7 @@ import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
 import com.bigcart.server.member.service.MemberService;
-import com.bigcart.server.product.mapper.ProductMapper;
-import com.bigcart.server.product.service.ProductServiceImpl;
+import com.bigcart.server.product.service.ProductService;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -19,12 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class CartServiceImpl implements CartService {
 
     private final CartMapper mapper;
-    private final ProductMapper productMapper;
+    private final ProductService productService;
     private final MemberService memberService;
 
-    public CartServiceImpl(CartMapper mapper, ProductMapper productMapper, MemberService memberService) {
+    public CartServiceImpl(CartMapper mapper, ProductService productService, MemberService memberService) {
         this.mapper = mapper;
-        this.productMapper = productMapper;
+        this.productService = productService;
         this.memberService = memberService;
     }
 
@@ -42,9 +41,7 @@ public class CartServiceImpl implements CartService {
     @Override
     public void setQuantity(AuthUser user, long productId, int quantity) {
         user.requireRole(Role.CUSTOMER);
-        if (productMapper.lockVisibleForShare(productId, ProductServiceImpl.EXCLUDED_CATEGORIES) == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
-        }
+        productService.lockVisibleForShare(productId);
         // 로그인 확인을 지난 뒤에 탈퇴한 회원이면 여기서 막는다. 탈퇴하면서 비운 장바구니에 행이 다시 생기지 않게 한다.
         memberService.requireNotWithdrawn(user.id());
         // 가짓수는 회원끼리 잠그지 않고 센다. 같은 회원이 새 상품 여럿을 같은 순간에 보내면 그 수만큼은 넘을 수 있고,

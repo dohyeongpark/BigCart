@@ -30,8 +30,8 @@ import com.bigcart.server.order.dto.OrderSummaryDto;
 import com.bigcart.server.order.dto.QuoteRequestDto;
 import com.bigcart.server.order.dto.QuoteResponseDto;
 import com.bigcart.server.order.mapper.OrderMapper;
+import com.bigcart.server.product.domain.ProductVisibility;
 import com.bigcart.server.product.dto.ProductDto;
-import com.bigcart.server.product.service.ProductServiceImpl;
 import com.bigcart.server.review.dto.ReviewWriteWindowDto;
 import com.bigcart.server.review.service.ReviewService;
 import com.bigcart.server.shopper.service.ShopperLocationService;
@@ -232,7 +232,7 @@ public class OrderServiceImpl implements OrderService {
         }
         Set<Long> ids = items.stream().map(OrderItemRequestDto::productId).collect(Collectors.toSet());
         Map<Long, ProductDto> products = mapper
-                .selectOrderableProducts(ids, ProductServiceImpl.EXCLUDED_CATEGORIES).stream()
+                .selectOrderableProducts(ids, ProductVisibility.EXCLUDED_CATEGORIES).stream()
                 .collect(Collectors.toMap(ProductDto::getId, Function.identity()));
         if (products.size() != ids.size()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "주문할 수 없는 상품이 있어요. 장바구니를 확인해 주세요.");

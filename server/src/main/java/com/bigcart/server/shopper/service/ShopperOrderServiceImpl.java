@@ -31,7 +31,7 @@ import com.bigcart.server.shopper.dto.ShopperSplitRoomProductDto;
 import com.bigcart.server.shopper.dto.ShopperSplitRoomProductRowDto;
 import com.bigcart.server.shopper.mapper.ShopperOrderMapper;
 import com.bigcart.server.splitroom.domain.SplitRoomStatus;
-import com.bigcart.server.splitroom.mapper.SplitRoomMapper;
+import com.bigcart.server.splitroom.service.SplitRoomService;
 import com.bigcart.server.stamp.service.StampService;
 import java.text.NumberFormat;
 import java.time.LocalDateTime;
@@ -57,7 +57,7 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * 쇼퍼의 한 동작은 주문 목록을 처리한다. 일반 주문이면 그 주문 하나, 소분 주문이면 같은 방의 주문 전부다({@link #lockOrders}).
  * 장 볼 품목도 소분 주문이면 방 전체의 것이다({@link #itemsToShop}). 문 앞 완료·영수증 요약만 연 주문 하나에 적용한다.
- * 격리 수준이 READ_COMMITTED 인 이유는 {@link SplitRoomMapper#lockRoom} 에 있다.
+ * 격리 수준이 READ_COMMITTED 인 이유는 {@link SplitRoomService#lockRoom} 에 있다.
  */
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -67,7 +67,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private static final String RECEIVE_TYPE_DELIVERY = "DELIVERY";
 
     private final ShopperOrderMapper mapper;
-    private final SplitRoomMapper splitRoomMapper;
+    private final SplitRoomService splitRoomService;
     private final MembershipService membershipService;
     private final MemberService memberService;
     private final NotificationService notificationService;
@@ -77,13 +77,13 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /** 사진을 연 뒤에 시작하는 트랜잭션({@link #doorDelivered}). 격리 수준은 이 클래스의 다른 동작과 같다. */
     private final TransactionTemplate readCommitted;
 
-    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, SplitRoomMapper splitRoomMapper,
+    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, SplitRoomService splitRoomService,
                                    MembershipService membershipService, MemberService memberService,
                                    NotificationService notificationService, StampService stampService,
                                    DoorPhotoStorage doorPhotoStorage,
                                    PlatformTransactionManager transactionManager) {
         this.mapper = mapper;
-        this.splitRoomMapper = splitRoomMapper;
+        this.splitRoomService = splitRoomService;
         this.membershipService = membershipService;
         this.memberService = memberService;
         this.notificationService = notificationService;
@@ -260,12 +260,12 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         if (splitRoomId != null && canceled > 0) {
             // 남은 주문이 하나도 없으면 방도 닫는다.
             if (canceled == orders.size()
-                    && splitRoomMapper.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED) == 0) {
+                    && !splitRoomService.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED)) {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }
             // 일부만 취소돼도 방의 인원과 모인 수량이 줄어든다. 방에 남은 고객(방장과 참여자)에게만 알린다.
             // 주문이 취소된 고객은 위의 "주문이 취소됐어요" 알림으로 안다.
-            notificationService.refreshSplitRooms(splitRoomId, splitRoomMapper.selectMemberIds(splitRoomId));
+            notificationService.refreshSplitRooms(splitRoomId, splitRoomService.memberIds(splitRoomId));
         }
         return detail(orderId);
     }
@@ -417,7 +417,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private List<ShopperOrderRowDto> lockOrders(ShopperOrderRowDto opened) {
         Long splitRoomId = opened.getSplitRoomId();
         if (splitRoomId != null) {
-            splitRoomMapper.lockRoom(splitRoomId);
+            splitRoomService.lockRoom(splitRoomId);
         }
         List<ShopperOrderRowDto> orders = mapper.lockOrders(opened.getId(), splitRoomId);
         List<ShopperOrderRowDto> remaining = orders.stream()

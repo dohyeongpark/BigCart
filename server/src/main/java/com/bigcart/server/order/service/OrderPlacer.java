@@ -16,7 +16,7 @@ import com.bigcart.server.order.dto.OrderInsertDto;
 import com.bigcart.server.order.dto.OrderStoreRowDto;
 import com.bigcart.server.order.mapper.OrderMapper;
 import com.bigcart.server.setting.SettingKey;
-import com.bigcart.server.setting.mapper.AppSettingMapper;
+import com.bigcart.server.setting.service.SettingService;
 import com.bigcart.server.stamp.domain.StampGrade;
 import com.bigcart.server.stamp.service.StampService;
 import java.util.HashMap;
@@ -32,16 +32,16 @@ import org.springframework.stereotype.Component;
 public class OrderPlacer {
 
     private final OrderMapper mapper;
-    private final AppSettingMapper settingMapper;
+    private final SettingService settingService;
     private final StampService stampService;
     private final MemberService memberService;
     private final PriceCalculator priceCalculator = new PriceCalculator();
     private final DeliveryRangeChecker deliveryRangeChecker = new DeliveryRangeChecker();
 
-    public OrderPlacer(OrderMapper mapper, AppSettingMapper settingMapper, StampService stampService,
+    public OrderPlacer(OrderMapper mapper, SettingService settingService, StampService stampService,
                        MemberService memberService) {
         this.mapper = mapper;
-        this.settingMapper = settingMapper;
+        this.settingService = settingService;
         this.stampService = stampService;
         this.memberService = memberService;
     }
@@ -82,7 +82,7 @@ public class OrderPlacer {
         Map<String, String> values = new HashMap<>();
         for (String key : List.of(SettingKey.FEE_RATE, SettingKey.DELIVERY_FEE,
                 SettingKey.SURCHARGE_FEE, SettingKey.SURCHARGE_ON)) {
-            String value = settingMapper.selectValue(key);
+            String value = settingService.findValue(key);
             if (value != null) {
                 values.put(key, value);
             }
@@ -141,5 +141,23 @@ public class OrderPlacer {
         }
         mapper.insertStatusHistory(orderId, OrderStatus.PLACED.name(), order.customerId());
         return orderId;
+    }
+
+    /**
+     * 주문 품목을 새 목록으로 넣기 전에 상품 행을 id 순서로 잠근다.
+     * 소분 수량 수정이 외래 키보다 먼저 잠가 배달 완료와 엇갈리지 않게 한다.
+     */
+    public void lockProducts(List<OrderLine> lines) {
+        mapper.lockProducts(lines.stream().map(OrderLine::productId).toList());
+    }
+
+    /** 주문 품목 한 줄을 넣는다. 소분 수량 수정이 지운 뒤 다시 넣을 때 쓴다. */
+    public void insertItem(long orderId, OrderLine line) {
+        mapper.insertItem(orderId, line.productId(), line.productName(), line.quantity(), line.unitPrice());
+    }
+
+    /** 주문 상태 이력 한 줄. 소분 취소가 고객 주문과 같은 표에 남긴다. */
+    public void insertStatusHistory(long orderId, OrderStatus status, Long changedBy) {
+        mapper.insertStatusHistory(orderId, status.name(), changedBy);
     }
 }
