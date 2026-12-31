@@ -6,6 +6,7 @@ import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
 import com.bigcart.server.member.domain.NameMasker;
+import com.bigcart.server.notification.domain.NotificationType;
 import com.bigcart.server.notification.service.NotificationService;
 import com.bigcart.server.order.domain.DeliveryAvailability;
 import com.bigcart.server.order.domain.DeliveryProgress;
@@ -14,6 +15,7 @@ import com.bigcart.server.order.domain.OrderItemStatus;
 import com.bigcart.server.order.domain.OrderLine;
 import com.bigcart.server.order.domain.OrderStateMachine;
 import com.bigcart.server.order.domain.OrderStatus;
+import com.bigcart.server.order.domain.OrderStatusNotice;
 import com.bigcart.server.order.domain.PriceQuote;
 import com.bigcart.server.order.dto.CreateOrderRequestDto;
 import com.bigcart.server.order.dto.CreateOrderResponseDto;
@@ -148,7 +150,7 @@ public class OrderServiceImpl implements OrderService {
         // (주문 직후 앱 삭제, 다른 기기) 주문한 상품이 장바구니에 남지 않게 한다. 소분 주문은 장바구니를 거치지 않아 빼지 않는다.
         // 잠금은 place 가 잡은 상품 → 회원 다음에 장바구니 행이라 장바구니 담기(CartServiceImpl.setQuantity)와 순서가 같다.
         cartService.removeOrdered(user.id(), lines.stream().map(OrderLine::productId).collect(Collectors.toSet()));
-        notificationService.notifyOrderStatus(orderId, OrderStatus.PLACED);
+        notifyCustomerStatus(user.id(), orderId, OrderStatus.PLACED);
         notificationService.notifyNewOrder(orderId, store.getName(), lines.size());
         return new CreateOrderResponseDto(orderId);
     }
@@ -213,9 +215,15 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(ErrorCode.ORDER_NOT_CANCELABLE);
         }
         mapper.insertStatusHistory(orderId, OrderStatus.CANCELED.name(), user.id());
-        notificationService.notifyOrderStatus(orderId, OrderStatus.CANCELED);
+        notifyCustomerStatus(user.id(), orderId, OrderStatus.CANCELED);
         notificationService.refreshAvailableOrders(orderId);
         return detail(mapper.selectOrder(orderId, false));
+    }
+
+    /** 고객에게 상태 알림을 맡긴다. 문구는 {@link OrderStatusNotice} 가 고르고, 알림은 제목·본문만 받는다. */
+    private void notifyCustomerStatus(long customerId, long orderId, OrderStatus status) {
+        OrderStatusNotice notice = OrderStatusNotice.of(status);
+        notificationService.notify(customerId, NotificationType.STATUS_CHANGED, notice.title(), notice.body(), orderId);
     }
 
     // ---- 공통 ----

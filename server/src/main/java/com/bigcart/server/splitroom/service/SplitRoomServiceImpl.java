@@ -10,6 +10,7 @@ import com.bigcart.server.order.domain.DeliveryAvailability;
 import com.bigcart.server.order.domain.OrderCancelReason;
 import com.bigcart.server.order.domain.OrderLine;
 import com.bigcart.server.order.domain.OrderStatus;
+import com.bigcart.server.order.domain.OrderStatusNotice;
 import com.bigcart.server.order.domain.PriceCalculator;
 import com.bigcart.server.order.domain.PriceItem;
 import com.bigcart.server.order.domain.PriceQuote;
@@ -450,7 +451,9 @@ public class SplitRoomServiceImpl implements SplitRoomService {
 
     private void cancelMyOrder(AuthUser user, SplitRoomViewRowDto room, OrderCancelReason reason) {
         cancelOrder(room.getMyOrderId(), reason, user.id());
-        notificationService.notifyOrderStatus(room.getMyOrderId(), OrderStatus.CANCELED);
+        OrderStatusNotice notice = OrderStatusNotice.of(OrderStatus.CANCELED);
+        notificationService.notify(user.id(), NotificationType.STATUS_CHANGED, notice.title(), notice.body(),
+                room.getMyOrderId());
     }
 
     /** 전액 환불하고 이력을 남긴다. changedBy 가 null 이면 자동 취소다. */

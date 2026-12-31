@@ -31,7 +31,7 @@
 
 - **기술**: Java 21 · Spring Boot 4.2.0(Spring MVC, 내장 Tomcat) · MyBatis 4.1.0(XML 매퍼) · MySQL 8.4 · Thymeleaf(관리자 웹) · springdoc-openapi 3.2.1(Swagger) · nimbus-jose-jwt 10.11.1(JWT HS256) · spring-security-crypto(BCrypt 만) · google-auth-library 1.60.0(FCM HTTP v1 인증) · spring-boot-starter-mail(Gmail SMTP) · Testcontainers(MySQL).
 - Spring Security 필터 체인 없이 `AuthUser` 인자 해석기(`@LoginUser`)로 인증하고, FCM 은 Firebase Admin SDK 없이 HTTP v1 API 를 직접 부른다.
-- **규모**: 앱 API 70개(로그인 필요 57개) + 관리자 웹 14개, 테이블 23개, 매퍼 XML 16개, Java 약 15,000줄, 테스트 클래스 99개(2026-12-31 에 합친 코드에서 다시 셌다).
+- **규모**: 앱 API 70개(로그인 필요 57개) + 관리자 웹 14개, 테이블 23개, 매퍼 XML 16개, Java 약 15,000줄, 테스트 클래스 103개(2026-12-31 서버 테스트 실행 기준).
 - **역할**: 서버 전체, 금액 계산, 주문 상태 전이, A02, 관리자 웹은 B(박도형). 앱은 서버가 준 금액과 상태를 표시만 한다.
 
 ```
@@ -143,11 +143,11 @@ server/
 | `catalog` | `CatalogServiceImpl` | A01 용 전체 카탈로그 스냅샷. 버전마다 한 번만 만들어 메모리에 두고, 요청마다 DB 에서 버전만 읽어 같으면 둔 것을 준다. 앱 버전이 최신이면 304. 매일 04:00 인기도가 바뀌었으면 버전을 올린다 |
 | `review` | `ReviewServiceImpl`, `ReviewSummaryServiceImpl`, `ReviewSummaryGenerator`, `ReviewSummaryCallGuard`, `ChatCompletionsReviewSummaryClient` | 후기 쓰기·한 건 읽기·고치기·지우기와 쓰기·고치기 기한, A02 요약과 AI 호출 상한. 규칙은 `domain/` 의 `ReviewWindow`·`ReviewContent`·`ReviewSummaryRule`·`SummaryCircuitBreaker` |
 | `review.report` | `ReviewReportServiceImpl`, `ReviewReportReason`, `ReviewRemovalNotice` | 후기 신고(`POST /api/reviews/{reviewId}/reports`), 관리자 웹의 신고된 후기 목록·삭제·기각. 화면은 `admin` 의 `AdminReviewController` 가 그린다(10장) |
-| `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간, 상태 전이·금액·환불·배달 거리 규칙. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다. `domain/DeliveryProgress` 는 배송 중인 쇼퍼가 매장에서 내 문 앞까지 몇 % 왔는지 계산한다 |
+| `order` | `OrderServiceImpl`, `OrderPlacer`, `domain` 아래 규칙 클래스 | 고객 견적·주문·목록·상세·취소, 배송 시간, 상태 전이·금액·환불·배달 거리 규칙. 상태별 고객 알림 문구는 `domain/OrderStatusNotice` 가 고른다. `OrderPlacer` 는 일반 주문과 소분 주문이 같이 쓰는 금액 계산과 주문 저장이다. `domain/DeliveryProgress` 는 배송 중인 쇼퍼가 매장에서 내 문 앞까지 몇 % 왔는지 계산한다 |
 | `splitroom` | `SplitRoomServiceImpl`, `SplitRoomAutoCancelScheduler`, `domain` 아래 규칙 클래스 | 소분 방 만들기·목록·상세·삭제, 참여·수량 수정·나가기, 1분마다 자동 취소 |
 | `shopper` | `ShopperOrderServiceImpl`, `ShopperLocationServiceImpl` | 쇼퍼 주문 목록, 수락부터 문 앞 배달 완료까지. 고객 이름은 실명 대신 닉네임, 없으면 가린 실명. 배송 중인 쇼퍼가 보낸 마지막 위치를 서버 메모리에 보관 |
 | `stamp` | `StampServiceImpl`, `domain/StampGrade` | 수령 완료 때 Stamp 1개 적립, 등급과 할인율 |
-| `notification` | `NotificationServiceImpl`, `fcm/FcmDispatcher`, `fcm/HttpV1FcmSender`, `NotificationCleanupScheduler` | 알림함 저장, 커밋 뒤 FCM 발송(대기열·다시 보내기·죽은 토큰 정리), 오래된 알림 삭제 |
+| `notification` | `NotificationServiceImpl`, `fcm/FcmDispatcher`, `fcm/HttpV1FcmSender`, `NotificationCleanupScheduler` | 알림함 저장, 커밋 뒤 FCM 발송(대기열·다시 보내기·죽은 토큰 정리), 오래된 알림 삭제. 주문 상태 이름은 보지 않고, 맡기는 쪽이 고른 제목·본문·받는 사람을 저장·발송한다 |
 | `wishlist` | `WishlistServiceImpl` | 고객의 찜하기·찜 풀기·내 찜 목록. 없는 상품과 푸드코트 메뉴는 찜할 수 없고 목록에도 나오지 않는다 |
 | `cart` | `CartServiceImpl` | 고객별 장바구니 조회·수량 정하기·빼기(최대 100가지), 주문한 상품 빼기 |
 | `address` | `AddressServiceImpl` | 고객별 배송지 목록(최대 10개)과 기본 배송지. 앱 주문서의 "배송지 변경"이 쓴다(수정 API 는 아직 안 씀) |
@@ -155,7 +155,7 @@ server/
 
 ### 4.1 패키지 관계도
 
-기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표 45개는 2026-12-30 에 코드의 import 에서 다시 찾아 아래 표와 대조했고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 번호는 생긴 순서다(1~31번 12-28, 32~37번 12-29 회원 탈퇴, 38~45번 12-30).
+기능 패키지들이 일하면서 서로 무엇을 주고받는지 그린 그림이다. 화살표는 2026-12-30 에 코드의 import 에서 다시 찾아 아래 표와 대조했고, 각 화살표가 하는 일은 실제로 부르는 코드를 읽고 적었다. 번호는 생긴 순서다(1~31번 12-28, 32~37번 12-29 회원 탈퇴, 38~45번 12-30). 2026-12-31 에 25번(`notification` → `order`)을 끊어 표의 관계는 44개다. 그림(`server-package-deps.svg`)은 2026-12-30 기준이라 25번 선이 남아 있을 수 있다.
 
 ![BigCart 서버 패키지 관계도: 기능 패키지 17개와 그 사이에서 주고받는 일 45가지](server-package-deps.svg)
 
@@ -173,11 +173,11 @@ server/
 
 **그림에서 볼 것**
 
-- **알림은 한 곳에 맡김**: `order`·`shopper`·`splitroom`·`membership`·`review` 5곳이 `notification` 에 알림을 맡김. `auth` 는 탈퇴 때 알림함을 지워 달라고 맡김. 누구에게 무엇을 알릴지는 맡기는 쪽이 정함. 알림함 저장과 푸시 발송은 `notification` 이 함
+- **알림은 한 곳에 맡김**: `order`·`shopper`·`splitroom`·`membership`·`review` 5곳이 `notification` 에 알림을 맡김. `auth` 는 탈퇴 때 알림함을 지워 달라고 맡김. 누구에게 무엇을 알릴지는 맡기는 쪽이 정함. 주문 상태 알림도 맡기는 쪽이 `OrderStatusNotice` 로 문구를 고르고, 알림함 저장과 푸시 발송은 `notification` 이 함
 - **등급도 같이 씀**: `order`·`splitroom` 은 금액 계산에 쓸 고객 등급을 `stamp` 에 물어봄. `shopper` 는 배달 완료 때 Stamp 적립을 맡김
 - **도움을 가장 많이 받는 곳**: `auth` 와 `order` (각 8곳). 회원 탈퇴 하나가 주문·소분 방을 확인하고 배송지·장바구니·찜·알림함을 지움. 주문 하나에 상품·설정값·등급·알림·쇼퍼 위치·후기 기한·장바구니·회원 확인이 필요함. 다음은 `shopper` (6곳)
-- **가장 많이 기대는 곳**: `member` (9곳). 회원 테이블은 `auth`·`admin` 이 직접 읽음. 이름 가리는 규칙은 `shopper`·`product`·`order`·`review` 가 빌림. 탈퇴한 회원인지는 `shopper`·`order`·`cart`·`wishlist` 가 확인함. `notification` 은 못 쓰게 된 푸시 토큰을 지워 달라고 맡김. 다음은 `notification` (6곳), `product` 와 `order` (각 5곳)
-- **서로 주고받는 쌍 5개**: `membership` ↔ `notification` (4·23). `order` ↔ `notification` (5·25). `order` ↔ `shopper` (11·24). `product` ↔ `review` (12·18). `order` ↔ `review` (38·26)
+- **가장 많이 기대는 곳**: `member` (9곳). 회원 테이블은 `auth`·`admin` 이 직접 읽음. 이름 가리는 규칙은 `shopper`·`product`·`order`·`review` 가 빌림. 탈퇴한 회원인지는 `shopper`·`order`·`cart`·`wishlist` 가 확인함. `notification` 은 못 쓰게 된 푸시 토큰을 지워 달라고 맡김. 다음은 `notification` (6곳), `product` (5곳), `order` (4곳)
+- **서로 주고받는 쌍 4개**: `membership` ↔ `notification` (4·23). `order` ↔ `shopper` (11·24). `product` ↔ `review` (12·18). `order` ↔ `review` (38·26). `order` 와 `notification` 은 주문·쇼퍼·소분 방이 알림을 맡기는 한 방향만 남았다(5·6·7)
 - **점선이지만 일도 맡기는 선 2개**: `shopper → member`(28)와 `order → member`(31)는 이름 가리는 규칙을 빌리는 선이라 회색 점선으로 그렸지만, 저장하기 직전에 탈퇴한 회원인지 확인하는 일도 맡김(`MemberService.requireNotWithdrawn`)
 - **표시가 없는 global 기능**: 상자 안의 ● ■ 는 로그인 확인과 오류 응답뿐임. `image`(`membership`·`shopper`·`member` 가 올라온 사진을 다시 만들 때 씀), `validation`(`address`·`order`·`splitroom`·`review` 의 글자 검사), `web`(모든 요청의 본문 상한, `/uploads/**` 와 `admin` 의 응답 헤더)은 표시가 없음
 - **주황 선**: 2026-12-31 전에는 Java 코드가 상대 매퍼를 직접 부르던 곳이다. 지금은 그 호출을 서비스 인터페이스로 옮겼다. 그림(`server-package-deps.svg`)은 2026-12-30 기준이라 주황 선이 남아 있을 수 있다. SQL JOIN 으로 다른 패키지 테이블을 읽는 관계는 그림에 없고, 아래 "회원 테이블" 항목을 본다
@@ -186,7 +186,7 @@ server/
 
 - "푸드코트 메뉴는 뺀다"는 기준은 `ProductVisibility.EXCLUDED_CATEGORIES` 한곳에 있다. 장바구니·찜은 `ProductService.lockVisibleForShare`, 후기 목록은 `ProductService.requireVisible`, 카탈로그는 `ProductService.listVisibleProducts` 를 부른다. 페이지 규칙은 `ProductPageRule` 이다.
 - `ReviewMapper.xml` 은 후기 목록을 읽을 때 `ProductMapper` 에 정의된 `reviewMap` 을 쓴다. Java 코드의 import 에는 나타나지 않는다.
-- `order` ↔ `notification` 은 아직 서로 기대는 쌍이다. 주문은 `NotificationService` 에 알림을 맡기고, 알림 문구는 `order.domain.OrderStatus` 이름을 본다. 커밋 뒤 FCM 을 유지한 채 이벤트로 끊는 일은 후속으로 둔다.
+- `notification` 은 `order` 패키지를 보지 않는다. 주문 상태가 바뀌면 `order`·`shopper`·`splitroom` 이 `OrderStatusNotice` 로 고객 문구를 고르고, `NotificationService.notify` 에 받는 사람·종류·제목·본문·주문 번호를 넘긴다. 알림함은 같은 트랜잭션에 저장하고, FCM 은 커밋 뒤에 보낸다. `notification` 매퍼는 화면 갱신 신호를 보낼 때 `orders.customer_id` 를 SQL 로 읽는다. Java 의존은 아니다.
 - 회원 테이블(`users`)은 `member` 밖의 SQL 도 직접 읽거나 쓴다: `order`·`shopper`·`product`·`review`·`membership`(이름·전화번호 JOIN), `notification`(푸시 토큰), `stamp`(Stamp 개수 읽기·더하기), `address`·`membership`·`review`(회원 행 잠금. `review` 는 신고자의 행을 잠그고 하루 신고 수를 센다). `users` 의 컬럼을 바꾸면 이 매퍼 XML 도 함께 본다.
 - 각 화살표의 import 문은 위 페이지에서 번호를 누른 뒤 "코드에서 확인하기"를 펴면 볼 수 있다.
 
@@ -198,9 +198,9 @@ server/
 | 2 | `auth` → `membership` | 로그인하는 쇼퍼가 승인된 쇼퍼인지 물어보고, 탈퇴하는 회원의 심사 대기 건을 닫아 달라고 맡긴다 | 쇼퍼가 로그인할 때(고객이 로그인할 때는 묻지 않는다). 회원이 탈퇴할 때. | 로그인한 회원이 누구인지. 탈퇴하는 회원이 누구인지. | 지금 유효한 회원권 승인이 있는지(예 또는 아니오). 탈퇴 때는 심사 대기 중인 건을 반려(사유 "회원 탈퇴")로 닫고 탈퇴가 확정된 뒤에 그 사진을 지운다. 알림은 보내지 않는다. |
 | 3 | `shopper` → `membership` | 새 주문을 보여 주거나 맡기기 전에 승인된 쇼퍼인지 확인한다 | 쇼퍼가 새 주문 목록을 볼 때, 아직 아무도 맡지 않은 주문을 열어 볼 때, 주문을 수락할 때. | 쇼퍼가 누구인지. | 예 또는 아니오. 아니오면 "회원권 승인이 필요하다"는 오류로 거절한다. |
 | 4 | `membership` → `notification` | 회원권 심사 결과와 승인 취소를 쇼퍼에게 알려 달라고 맡긴다 | 관리자가 회원권을 승인하거나 반려했을 때(만료 전 갱신 포함), 승인을 취소하거나 취소를 되돌렸을 때. | 알릴 쇼퍼, 제목("회원권 인증이 승인됐어요" 또는 "반려됐어요", 갱신이면 "회원권 갱신이 승인됐어요" 또는 "반려됐어요", "회원권 승인이 취소될 예정이에요", "회원권 승인 취소가 철회됐어요"), 본문(반려면 사유와 "사진을 다시 제출해 주세요", 승인 취소면 사유와 언제부터 새 주문을 받을 수 없는지). | 돌려받는 것은 없다. `notification` 이 알림함에 저장하고, 처리가 확정된 뒤에 푸시를 보낸다. |
-| 5 | `order` → `notification` | 주문이 접수되거나 취소되면 고객과 쇼퍼들에게 알려 달라고 맡긴다 | 고객이 주문했을 때, 고객이 주문을 취소했을 때. | 주문 번호와 새 상태. 새 주문이면 매장 이름과 상품 수도 건넨다. | 돌려받는 것은 없다. `notification` 이 고객에게 "주문이 접수됐어요"나 "주문이 취소됐어요"를 보내고, 승인된 쇼퍼 모두에게 "새 주문이 들어왔어요"를 보낸다. 취소된 주문은 쇼퍼 화면의 새 주문 목록에서 빠지게 신호를 보낸다. |
-| 6 | `shopper` → `notification` | 쇼퍼가 한 단계 진행할 때마다 고객에게 알려 달라고 맡긴다 | 주문 수락, 매장 도착, 상품 담기, 품절 처리, 결제, 배송 출발, 문 앞 배달 완료. | 주문 번호와 바뀐 상태. 품절이면 어떤 상품이 품절됐고 얼마를 환불하는지도 건넨다. | 돌려받는 것은 없다. 고객은 단계마다 알림을 받는다("쇼퍼가 배정됐어요"부터 "배달이 완료됐어요"까지). 상품을 하나 담을 때는 알림함이 쌓이지 않게 화면만 새로 고친다. 모든 상품이 품절이면 "주문이 취소됐어요 · 전액 환불"을 보낸다. |
-| 7 | `splitroom` → `notification` | 소분 방이 바뀌면 그 방에 있는 고객의 화면을 새로 고치게 하고, 방이 차거나 취소되면 알려 달라고 맡긴다 | 누가 참여하거나 수량을 바꾸거나 나갈 때, 수량이 다 모였을 때, 자동 취소될 때. 방을 만들거나 지울 때는 맡기지 않는다(그 방에 다른 고객이 없다). | 어느 방인지, 그 방의 누구에게 신호를 보낼지(방장과 참여자 가운데 바꾼 본인과 같은 일로 알림을 받는 사람을 뺀 고객), 누구에게 무슨 말을 알릴지. | 돌려받는 것은 없다. 신호를 받은 고객 화면의 방 목록이 새로 고쳐진다(알림은 뜨지 않는다). 방에 없는 고객은 앱의 10초 갱신으로 본다. 수량이 다 모이면 참여자에게 "소분 방이 다 찼어요"를, 쇼퍼들에게 새 주문 알림을 보낸다. |
+| 5 | `order` → `notification` | 주문이 접수되거나 취소되면 고객과 쇼퍼들에게 알려 달라고 맡긴다 | 고객이 주문했을 때, 고객이 주문을 취소했을 때. | 고객, 알림 종류(`STATUS_CHANGED`), `OrderStatusNotice` 가 고른 제목·본문, 주문 번호. 새 주문이면 매장 이름과 상품 수도 건넨다. | 돌려받는 것은 없다. 고객 알림함에 "주문이 접수됐어요"나 "주문이 취소됐어요"가 쌓이고 커밋 뒤 푸시가 나간다. 승인된 쇼퍼 모두에게 "새 주문이 들어왔어요"를 보낸다. 취소된 주문은 쇼퍼 화면의 새 주문 목록에서 빠지게 신호를 보낸다. |
+| 6 | `shopper` → `notification` | 쇼퍼가 한 단계 진행할 때마다 고객에게 알려 달라고 맡긴다 | 주문 수락, 매장 도착, 상품 담기, 품절 처리, 결제, 배송 출발, 문 앞 배달 완료. | 고객, 알림 종류, `OrderStatusNotice` 가 고른 제목·본문, 주문 번호. 품절이면 어떤 상품이 품절됐고 얼마를 환불하는지도 건넨다. | 돌려받는 것은 없다. 고객은 단계마다 알림을 받는다("쇼퍼가 배정됐어요"부터 "배달이 완료됐어요"까지). 상품을 하나 담을 때는 알림함이 쌓이지 않게 화면만 새로 고친다. 모든 상품이 품절이면 "주문이 취소됐어요 · 전액 환불"을 보낸다. |
+| 7 | `splitroom` → `notification` | 소분 방이 바뀌면 그 방에 있는 고객의 화면을 새로 고치게 하고, 방이 차거나 취소되면 알려 달라고 맡긴다 | 누가 참여하거나 수량을 바꾸거나 나갈 때, 수량이 다 모였을 때, 자동 취소될 때. 방을 만들거나 지울 때는 맡기지 않는다(그 방에 다른 고객이 없다). | 어느 방인지, 그 방의 누구에게 신호를 보낼지(방장과 참여자 가운데 바꾼 본인과 같은 일로 알림을 받는 사람을 뺀 고객), 누구에게 무슨 말을 알릴지. 방에서 나가 주문이 취소되면 고객·종류·`OrderStatusNotice` 의 취소 문구·주문 번호. | 돌려받는 것은 없다. 신호를 받은 고객 화면의 방 목록이 새로 고쳐진다(알림은 뜨지 않는다). 방에 없는 고객은 앱의 10초 갱신으로 본다. 수량이 다 모이면 참여자에게 "소분 방이 다 찼어요"를, 쇼퍼들에게 새 주문 알림을 보낸다. 나가서 취소된 주문은 "주문이 취소됐어요"를 보낸다. |
 | 8 | `order` → `stamp` | 금액을 계산하기 전에 고객의 등급을 물어본다 | 고객이 주문서에서 예상 금액을 볼 때, 주문할 때. | 고객이 누구인지. | 고객의 지금 등급. 등급마다 대행 수수료 할인율이 정해져 있다(WELCOME 0%, SILVER 10%, GOLD 20%, VIP 30%). |
 | 9 | `shopper` → `stamp` | 배달이 끝나면 고객에게 Stamp 를 하나 쌓아 달라고 맡긴다 | 쇼퍼가 문 앞 사진을 올려 배달을 완료했을 때. | 어느 고객의 어느 주문인지. | 돌려받는 것은 없다. 고객의 Stamp 가 하나 늘고, 개수에 따라 등급이 올라간다. |
 | 10 | `splitroom` → `stamp` | 소분 주문의 예상 금액을 낼 때 고객의 등급을 물어본다 | 고객이 아직 참여하지 않은 방의 예상 금액을 볼 때. | 고객이 누구인지. | 고객의 지금 등급(수수료 할인율). |
@@ -267,12 +267,11 @@ server/
 | 22 | `shopper` → `splitroom` | 소분 주문을 처리할 때 `SplitRoomService` 로 방을 먼저 잠그고, 주문이 모두 취소되면 방도 닫는다 | 쇼퍼가 소분 주문을 수락하거나 진행할 때, 품절로 주문이 취소될 때. | 어느 방인지. | 쇼퍼의 동작이 끝날 때까지 그 방을 다른 변경으로부터 잠근다. 방의 주문이 품절로 모두 취소되면 방 상태를 "취소"로 바꾼다. |
 | 23 | `notification` → `membership` | 새 주문을 알릴 쇼퍼 명단을 `ApprovedShopperLookup` 으로 읽는다 | 새 주문이 들어왔을 때, 주문이 수락되거나 취소돼 새 주문 목록이 바뀔 때. | 건네는 것은 없다. | 회원권 승인이 유효한 쇼퍼들의 푸시 주소 목록. 이 쇼퍼들에게만 알림을 보낸다. |
 
-**규칙·용어만 빌린다 (8개)** — 상대가 정해 둔 계산 규칙, 상태 이름, 응답 모양을 가져다 쓴다. 상대에게 일을 시키지는 않는다.
+**규칙·용어만 빌린다 (7개)** — 상대가 정해 둔 계산 규칙, 상태 이름, 응답 모양을 가져다 쓴다. 상대에게 일을 시키지는 않는다. 25번(`notification` → `order`)은 2026-12-31 에 끊었다.
 
 | 번호 | 관계 | 무슨 일인가 | 언제 | 건네는 것 | 받는 것 |
 |---|---|---|---|---|---|
-| 24 | `shopper` → `order` | 쇼퍼의 모든 동작을 주문 쪽이 정해 둔 규칙으로 판정한다 | 수락, 매장 도착, 상품 담기와 품절 처리, 결제, 배송 출발, 배달 완료. | 지금 주문 상태와 품목 상태, 결제 예정 금액, 쇼퍼와 매장의 위치. | 다음 단계로 넘어가도 되는지(접수 → 배정 → 장보기 → 결제 → 배송 → 완료 순서만 허용), 품절 때문에 얼마를 환불하고 최종 결제 금액이 얼마인지, 모든 상품이 품절이라 주문을 취소해야 하는지, 쇼퍼가 매장 반경 안에 있는지 판단할 거리. |
-| 25 | `notification` → `order` | 주문 상태 이름을 보고 고객에게 보낼 문구를 고른다 | 주문 상태가 바뀌어 고객에게 알릴 때. | 바뀐 주문 상태. | 상태마다 정해 둔 문구. 예: 접수는 "주문이 접수됐어요", 배송은 "배송을 시작했어요", 완료는 "배달이 완료됐어요". |
+| 24 | `shopper` → `order` | 쇼퍼의 모든 동작을 주문 쪽이 정해 둔 규칙으로 판정한다 | 수락, 매장 도착, 상품 담기와 품절 처리, 결제, 배송 출발, 배달 완료. | 지금 주문 상태와 품목 상태, 결제 예정 금액, 쇼퍼와 매장의 위치. | 다음 단계로 넘어가도 되는지(접수 → 배정 → 장보기 → 결제 → 배송 → 완료 순서만 허용), 품절 때문에 얼마를 환불하고 최종 결제 금액이 얼마인지, 모든 상품이 품절이라 주문을 취소해야 하는지, 쇼퍼가 매장 반경 안에 있는지 판단할 거리. 고객에게 보낼 상태 알림 문구도 `OrderStatusNotice` 에서 가져온다. |
 | 26 | `review` → `order` | 후기를 쓸 수 있는 품목인지 주문 상태로 판단한다 | 고객이 후기를 쓸 때. | 후기를 쓰려는 주문 품목. | 쓸 수 있는지 여부. 주문이 "수령 완료"이고 그 품목을 실제로 받았을 때만 쓸 수 있다. |
 | 27 | `order` → `product` | 주문할 상품의 이름과 가격을 상품 정보에서 가져온다 | 예상 금액을 낼 때, 주문할 때. | 고객이 고른 상품 번호들. | 각 상품의 이름과 가격. 앱이 보낸 이름과 가격은 쓰지 않는다. 없는 상품이나 푸드코트 메뉴가 하나라도 있으면 "주문할 수 없는 상품이 있어요"로 거절한다. |
 | 28 | `shopper` → `member` | 쇼퍼에게 고객 이름을 보여 줄 때 실명을 가린다 | 쇼퍼가 주문 목록이나 주문 상세를 볼 때. | 고객의 닉네임과 실명. | 보여 줘도 되는 이름. 닉네임이 있으면 닉네임, 없으면 실명을 첫 글자만 남기고 가린다("정하늘"은 "정○○"). 2026-12-29 부터는 일도 맡긴다: 주문을 수락해 저장하기 직전에 그 쇼퍼가 탈퇴한 회원이 아닌지 확인한다(`MemberService.requireNotWithdrawn`). |
@@ -460,7 +459,7 @@ sequenceDiagram
     F-->>E: 5xx·연결 오류면 10초 뒤 한 번 더 보낸다. 4xx 는 다시 보내지 않는다
 ```
 
-- 주문 상태 알림(`notifyOrderStatus`)은 고객에게만 간다. 쇼퍼는 회원권 심사 결과(알림함 + FCM)와 새 주문(FCM 만)을 받는다.
+- 주문 상태 알림은 고객에게만 간다. 문구는 맡기는 쪽(`order`·`shopper`·`splitroom`)이 `OrderStatusNotice` 로 고르고, `notification` 은 `notify(userId, STATUS_CHANGED, 제목, 본문, orderId)` 로 저장·발송한다. 쇼퍼는 회원권 심사 결과(알림함 + FCM)와 새 주문(FCM 만)을 받는다.
 - 새 주문(`notifyNewOrder`)은 회원권 승인이 유효하고 FCM 토큰이 있는 쇼퍼 모두에게 간다. 소분 주문은 만들 때가 아니라 방이 다 찰 때 한 번 간다. 수락·고객 취소·자동 취소로 주문이 목록에서 빠지면 같은 쇼퍼들에게 제목 없는 FCM 을 보내 목록만 다시 불러오게 한다(`refreshAvailableOrders`).
 - 소분 방이 바뀌면 **그 방에 있는 고객**(방장과, 취소되지 않은 주문이 있는 참여자)에게만 제목 없는 FCM(`type: SPLIT_ROOM_CHANGED`, `roomId`)을 보내 방 목록과 방 상세를 다시 불러오게 한다(`refreshSplitRooms(roomId, memberIds)`). 알림함에는 남기지 않는다. 누구에게 보낼지는 `splitroom` 이 정한다(`SplitRoomMapper.selectMemberIds`): 바꾼 본인(앱이 응답으로 화면을 고친다)과 같은 일로 제목 있는 알림을 받는 고객("소분 방이 다 찼어요", "주문이 취소됐어요". 앱은 알림을 받아도 방 목록을 다시 받는다)은 뺀다.
 
@@ -688,17 +687,17 @@ Swagger: `/swagger-ui.html` (OpenAPI JSON `/v3/api-docs`). 요청·응답 필드
 
 ## 17. 테스트
 
-실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 테스트 JVM 에 한 번 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다(아래 "테스트 DB"). 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초). 같은 날 테스트 DB 를 컨텍스트마다 컨테이너로 띄우던 것을 컨테이너 하나의 복제 DB 로 바꾼 뒤 94개 클래스 909개 모두 통과(로컬 Mac, 1분 10초).
+실행: `cd server && ./mvnw test` (Docker 필요). Testcontainers 가 MySQL 8.4 컨테이너를 테스트 JVM 에 한 번 띄우고 스키마(`db/01`)와 시드(`db-seed/02~06`)를 넣는다(아래 "테스트 DB"). 2026-12-22 프로필 사진을 더한 뒤 기준 35개 클래스 264개 모두 통과(로컬 Mac, 1분 59초). 2026-12-23 배달 현황을 더한 뒤 37개 클래스 318개 모두 통과(Windows, `surefire:test` 로 3묶음으로 나눠 실행). 2026-12-28 로그인 시도 제한·토큰 버전 등 인증을 보강한 뒤 41개 클래스(`ServerApplicationTests` 포함) 386개 모두 통과(로컬 Mac, 1분 57초). 같은 날 주문 보강(고객이 본 금액 확인, 같은 주문 다시 보내기, 주문 목록 나눠 읽기, 쇼퍼 이름·전화번호) 뒤 41개 클래스 403개 모두 통과(로컬 Mac, 2분 10초). 같은 날 쇼퍼 보강(끝난 주문의 고객 정보 가리기, 담당 확인 뒤에 잠금, 주문 목록 나눠 읽기) 뒤 44개 클래스 425개 모두 통과(로컬 Mac, 2분 26초). 같은 날 소분 방 보강(자격 확인 뒤에 잠금, 방 목록 나눠 주기, 참여할 때 본 금액 확인과 품목 개수 상한)과 운영에서 Swagger 끄기 뒤 49개 클래스 448개 모두 통과(로컬 Mac, 2분 49초). 2026-12-29 계정·회원권 보강(올린 사진 다시 만들기, 요청 본문 상한, 배송지 글자 검사, 관리자 세션 다시 확인, 회원권 갱신·승인 취소, 회원 탈퇴·내 정보 수정) 뒤 71개 클래스 736개 모두 통과(로컬 Mac, 4분 20초). 2026-12-30 후기·장바구니·찜·알림 보강(후기 본문 검사와 쓰기·고치기 기한, 요약 호출 상한, 후기 신고와 관리자 삭제, 장바구니·찜의 탈퇴 경합과 한도 안내, 푸시 대기열·타임아웃, 알림 보관 기간) 뒤 93개 클래스 905개 모두 통과(로컬 Mac, 4분 54초). 같은 날 테스트 DB 를 컨텍스트마다 컨테이너로 띄우던 것을 컨테이너 하나의 복제 DB 로 바꾼 뒤 94개 클래스 909개 모두 통과(로컬 Mac, 1분 10초). 2026-12-31 주문 상태 알림 문구를 `OrderStatusNotice` 로 옮긴 뒤 103개 클래스 947개 모두 통과(`./mvnw test`, Testcontainers MySQL 8.4, 2분 22초).
 
 | 종류 | 테스트 | 내용 |
 |---|---|---|
-| 단위 | `OrderStateMachineTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 금액·환불, 20km 경계, 등급 경계 |
+| 단위 | `OrderStateMachineTest`, `OrderStatusNoticeTest`, `PriceCalculatorTest`, `RefundCalculatorTest`, `DeliveryRangeCheckerTest`, `StampGradeTest` | 상태 전이, 상태별 고객 알림 문구, 금액·환불, 20km 경계, 등급 경계 |
 | 단위 | `DeliveryProgressTest` | 배달 현황: 방금 받은 위치로 놓기, 위치가 없을 때 시간으로 추정, 앞 배송지를 마친 뒤 다시 추정, 가까운 이웃의 최소 구간 |
 | 단위 | `DeliveryScheduleTest`, `SplitRoomScheduleTest`, `SplitUnitPriceTest` | 일반 주문의 배송 날짜와 시간, 소분 방의 배송일·모집 마감·자동 취소 시각, 개당 가격 올림 |
 | 단위 | `NicknameTest`, `PasswordResetStoreTest`, `JwtProviderTest`, `LoginUserArgumentResolverTest`, `GlobalExceptionHandlerTest` | 비속어, 인증번호 만료·요청 제한, 토큰과 토큰 버전, 인증 해석(`@LoginUser` 를 빠뜨린 경우, 개발용 헤더 경고 로그 포함), 오류 응답(`Accept` 헤더, multipart, 파라미터 제약) |
 | 단위 | `LoginAttemptLimiterTest`, `VerificationCodeSenderConfigTest`, `AdminAccountInitializerTest` | 로그인 시도 제한(10분에 5번, 주소·회원별), 메일 계정과 로그 설정에 따라 뜨는 인증번호 발송 구현, 서버가 뜰 때 관리자 계정을 만드는 조건 |
 | 단위 | `ChatCompletionsReviewSummaryClientTest`, `CatalogServiceImplTest` | A02 응답 파싱·검사, 태그 나누기와 버전이 같은 동안 상품을 한 번만 읽는 것 |
-| 단위 | `ProductSearchRuleTest`, `ProductPageRuleTest`, `PageResponseDtoTest`, `FeatureBoundaryTest` | 검색어 다듬기·길이 세기·LIKE 특수 문자 이스케이프, 페이지 요청 범위, 페이지 응답의 `last`(페이지 번호가 int 최댓값이어도 넘치지 않는 것), 기능 패키지가 다른 기능의 mapper·Impl 에 기대지 않는지와 컨트롤러가 매퍼를 부르지 않는지 |
+| 단위 | `ProductSearchRuleTest`, `ProductPageRuleTest`, `PageResponseDtoTest`, `FeatureBoundaryTest` | 검색어 다듬기·길이 세기·LIKE 특수 문자 이스케이프, 페이지 요청 범위, 페이지 응답의 `last`(페이지 번호가 int 최댓값이어도 넘치지 않는 것), 기능 패키지가 다른 기능의 mapper·Impl 에 기대지 않는지, 컨트롤러가 매퍼를 부르지 않는지, `notification` 이 `order` 패키지에 기대지 않는지 |
 | 단위 | `ReviewWindowTest`, `ReviewContentTest`, `ReviewSummaryRuleTest`, `SummaryCircuitBreakerTest`, `PlainMultilineTextValidatorTest`, `ReviewSummaryServiceImplTest` | 후기 쓰기·고치기 기한의 경계(마지막 날 23:59, 다음 날 0시), 본문 줄 정리와 줄 수, 요약을 다시 만드는 때와 재시도 간격, 연속 실패 차단기, 여러 줄 글자 칸 검사, 요약 상태를 읽지 못해도 상품 상세가 답하는 것 |
 | 단위 | `ReviewReportReasonTest`, `ReviewRemovalNoticeTest` | 후기 신고 사유와 설명 검사(기타는 필수, 200자), 후기 삭제 알림 본문 길이 |
 | 통합 | `AuthApiIntegrationTest`, `ProfileImageApiIntegrationTest`, `OrderApiIntegrationTest`, `ShopperOrderApiIntegrationTest`, `ShopperSettlementApiIntegrationTest`, `ProductApiIntegrationTest`, `CatalogApiIntegrationTest`, `ReviewApiIntegrationTest`, `ReviewSummaryIntegrationTest`, `NotificationApiIntegrationTest`, `MembershipAdminIntegrationTest`, `WishlistApiIntegrationTest`, `CartApiIntegrationTest`, `AddressApiIntegrationTest`, `ServerApplicationTests` | 실제 MySQL + `MockMvcTester` 로 API 흐름(동시 수락, 전 품목 품절, 커밋 뒤 FCM, 관리자 승인·반려, 찜의 중복 요청·고객별 분리, 장바구니의 고객별 분리·최종 수량 등) |
