@@ -12,7 +12,8 @@ import java.util.List;
 
 /**
  * 주문 생성 요청. 앱 CreateOrderRequest 와 같은 모양이다.
- * 문 앞 배송만 있으므로 주소·위도·경도는 필수다. receiveType·lockerId 는 무시한다. TODO: 앱에서 필드를 지우면 제거
+ * 문 앞 배송만 있으므로 주소·위도·경도는 필수다.
+ * 옛 앱이 보내는 receiveType·lockerId 는 DTO 에 없고, Jackson 이 모르는 필드로 무시한다.
  *
  * @param items        CartService.MAX_KINDS 가지까지. 넘으면 서비스가 ORDER_ITEM_LIMIT_EXCEEDED 로 답한다
  * @param address      쇼퍼 화면에 그대로 보인다. 줄바꿈·보이지 않는 글자는 받지 않는다({@link PlainText}). requestNote 도 같다
@@ -26,12 +27,10 @@ import java.util.List;
  */
 public record CreateOrderRequestDto(
         @NotNull Long storeId,
-        String receiveType,
         @NotEmpty List<@NotNull @Valid OrderItemRequestDto> items,
         @NotBlank @Size(max = 255) @PlainText String address,
         @NotNull Double latitude,
         @NotNull Double longitude,
-        Long lockerId,
         @Size(max = 255) @PlainText String requestNote,
         LocalDate deliveryDate,
         LocalTime deliveryTime,

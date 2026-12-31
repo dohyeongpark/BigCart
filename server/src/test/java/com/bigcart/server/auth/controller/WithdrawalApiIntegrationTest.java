@@ -55,7 +55,7 @@ class WithdrawalApiIntegrationTest {
     static final String PASSWORD = "password123";
     static final long SEED_CUSTOMER = 2;
     static final long SEED_SHOPPER = 3;
-    static final String ORDER_BODY = "{\"storeId\":1,\"receiveType\":\"DELIVERY\","
+    static final String ORDER_BODY = "{\"storeId\":1,"
             + "\"items\":[{\"productId\":124,\"quantity\":1}],"
             + "\"address\":\"대구광역시 북구 복현로 100\",\"latitude\":35.8945,\"longitude\":128.6205}";
     static final AtomicInteger SEQUENCE = new AtomicInteger();
