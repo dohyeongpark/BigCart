@@ -3,9 +3,9 @@ package com.bigcart.server.catalog.service;
 import com.bigcart.server.catalog.dto.CatalogDto;
 import com.bigcart.server.catalog.dto.CatalogItemDto;
 import com.bigcart.server.product.dto.ProductDto;
-import com.bigcart.server.product.mapper.ProductMapper;
+import com.bigcart.server.product.service.ProductService;
 import com.bigcart.server.setting.SettingKey;
-import com.bigcart.server.setting.mapper.AppSettingMapper;
+import com.bigcart.server.setting.service.SettingService;
 import java.util.Arrays;
 import java.util.List;
 import org.slf4j.Logger;
@@ -20,16 +20,8 @@ public class CatalogServiceImpl implements CatalogService {
 
     private static final Logger log = LoggerFactory.getLogger(CatalogServiceImpl.class);
 
-    /**
-     * A01 스냅샷에서 빼는 카테고리.
-     * 푸드코트 메뉴는 진열대에서 집는 상품이 아니라 카운터에서 주문하는 메뉴라서,
-     * 별도 주문 흐름이 생기기 전까지 AI 가 장바구니에 담지 않도록 뺀다.
-     * 이 목록을 바꾸면 스냅샷 내용이 바뀌므로 app_setting.catalog_version 도 함께 올린다.
-     */
-    static final List<String> EXCLUDED_CATEGORIES = List.of("푸드코트");
-
-    private final ProductMapper productMapper;
-    private final AppSettingMapper appSettingMapper;
+    private final ProductService productService;
+    private final SettingService settingService;
 
     /**
      * 마지막으로 만든 스냅샷. 처음에는 null.
@@ -37,14 +29,14 @@ public class CatalogServiceImpl implements CatalogService {
      */
     private volatile CatalogDto cached;
 
-    public CatalogServiceImpl(ProductMapper productMapper, AppSettingMapper appSettingMapper) {
-        this.productMapper = productMapper;
-        this.appSettingMapper = appSettingMapper;
+    public CatalogServiceImpl(ProductService productService, SettingService settingService) {
+        this.productService = productService;
+        this.settingService = settingService;
     }
 
     /** app_setting.catalog_version 값. */
     private long currentVersion() {
-        String value = appSettingMapper.selectValue(SettingKey.CATALOG_VERSION);
+        String value = settingService.findValue(SettingKey.CATALOG_VERSION);
         if (value == null) {
             throw new IllegalStateException("app_setting.catalog_version is missing");
         }
@@ -56,7 +48,7 @@ public class CatalogServiceImpl implements CatalogService {
     @Transactional
     @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
     public void bumpVersionIfPopularityChanged() {
-        if (appSettingMapper.bumpCatalogVersionIfOrdersCompleted() > 0) {
+        if (settingService.bumpCatalogVersionIfOrdersCompleted() > 0) {
             log.info("수령 완료된 주문이 있어 catalog_version 을 {} 로 올렸습니다", currentVersion());
         }
     }
@@ -76,7 +68,7 @@ public class CatalogServiceImpl implements CatalogService {
         if (snapshot != null && snapshot.version() == version) {
             return snapshot;
         }
-        List<CatalogItemDto> items = productMapper.selectAllExcludingCategories(EXCLUDED_CATEGORIES).stream()
+        List<CatalogItemDto> items = productService.listVisibleProducts().stream()
                 .map(CatalogServiceImpl::toItem)
                 .toList();
         snapshot = new CatalogDto(version, items);

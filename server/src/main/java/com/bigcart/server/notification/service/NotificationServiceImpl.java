@@ -2,7 +2,7 @@ package com.bigcart.server.notification.service;
 
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
-import com.bigcart.server.membership.mapper.MembershipMapper;
+import com.bigcart.server.membership.service.ApprovedShopperLookup;
 import com.bigcart.server.notification.domain.NotificationRetention;
 import com.bigcart.server.notification.domain.NotificationType;
 import com.bigcart.server.notification.dto.NotificationDto;
@@ -11,7 +11,6 @@ import com.bigcart.server.notification.dto.PushDeviceDto;
 import com.bigcart.server.notification.fcm.FcmDispatcher;
 import com.bigcart.server.notification.fcm.FcmPush;
 import com.bigcart.server.notification.mapper.NotificationMapper;
-import com.bigcart.server.order.domain.OrderStatus;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -33,17 +32,17 @@ public class NotificationServiceImpl implements NotificationService {
     private static final String SPLIT_ROOM_CHANGED = "SPLIT_ROOM_CHANGED";
 
     private final NotificationMapper mapper;
-    private final MembershipMapper membershipMapper;
+    private final ApprovedShopperLookup approvedShopperLookup;
     /** FCM 은 응답을 늦추지 않게 대기열에 넣기만 한다. 보내기·버리기·다시 보내기는 FcmDispatcher 가 한다. */
     private final FcmDispatcher dispatcher;
     private final Clock clock;
     private final int retentionDays;
 
-    public NotificationServiceImpl(NotificationMapper mapper, MembershipMapper membershipMapper,
+    public NotificationServiceImpl(NotificationMapper mapper, ApprovedShopperLookup approvedShopperLookup,
                                    FcmDispatcher dispatcher, Clock clock,
                                    @Value("${bigcart.notification.retention-days:90}") int retentionDays) {
         this.mapper = mapper;
-        this.membershipMapper = membershipMapper;
+        this.approvedShopperLookup = approvedShopperLookup;
         this.dispatcher = dispatcher;
         this.clock = clock;
         this.retentionDays = retentionDays;
@@ -98,16 +97,6 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public void notifyOrderStatus(long orderId, OrderStatus status) {
-        Long customerId = mapper.findCustomerIdByOrderId(orderId);
-        if (customerId == null) {
-            return;
-        }
-        String[] message = statusMessage(status);
-        notify(customerId, NotificationType.STATUS_CHANGED, message[0], message[1], orderId);
-    }
-
-    @Override
     public void refreshOrder(long orderId, NotificationType type) {
         Long customerId = mapper.findCustomerIdByOrderId(orderId);
         if (customerId != null) {
@@ -121,12 +110,12 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, String> data = data(NotificationType.STATUS_CHANGED, orderId);
         data.put("title", "새 주문이 들어왔어요");
         data.put("body", storeName + " · 상품 " + itemCount + "개 · 먼저 수락한 쇼퍼가 맡아요.");
-        sendToAll(membershipMapper.selectApprovedShopperDevices(), data, true);
+        sendToAll(approvedShopperLookup.approvedShopperDevices(), data, true);
     }
 
     @Override
     public void refreshAvailableOrders(long orderId) {
-        sendToAll(membershipMapper.selectApprovedShopperDevices(), data(NotificationType.STATUS_CHANGED, orderId),
+        sendToAll(approvedShopperLookup.approvedShopperDevices(), data(NotificationType.STATUS_CHANGED, orderId),
                 false);
     }
 
@@ -143,19 +132,6 @@ public class NotificationServiceImpl implements NotificationService {
         for (PushDeviceDto device : devices) {
             sendAfterCommit(device.userId(), device.fcmToken(), data, highPriority);
         }
-    }
-
-    /** 상태별 고객 알림 문구 {제목, 본문}. */
-    private static String[] statusMessage(OrderStatus status) {
-        return switch (status) {
-            case PLACED -> new String[]{"주문이 접수됐어요", "쇼퍼를 찾고 있어요. 배정되면 알려 드릴게요."};
-            case ASSIGNED -> new String[]{"쇼퍼가 배정됐어요", "쇼퍼가 주문을 수락했어요. 곧 매장으로 가요."};
-            case SHOPPING -> new String[]{"장보기를 시작했어요", "쇼퍼가 매장에 도착해 장보기를 시작했어요."};
-            case PAID -> new String[]{"계산을 마쳤어요", "쇼퍼가 계산을 마쳤어요. 최종 결제 금액을 확인해 주세요."};
-            case DELIVERING -> new String[]{"배송을 시작했어요", "쇼퍼가 문 앞으로 출발했어요."};
-            case COMPLETED -> new String[]{"배달이 완료됐어요", "주문하신 상품이 문 앞에 도착했어요."};
-            case CANCELED -> new String[]{"주문이 취소됐어요", "요청하신 주문이 취소돼 전액 환불돼요."};
-        };
     }
 
     private static Map<String, String> data(NotificationType type, Long orderId) {

@@ -116,7 +116,7 @@ class NotificationApiIntegrationTest {
         assertThat(mvc.post().uri("/api/orders").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"storeId":1,"receiveType":"DELIVERY","address":"대구광역시 북구 복현로 100","latitude":35.8945,
+                        {"storeId":1,"address":"대구광역시 북구 복현로 100","latitude":35.8945,
                          "longitude":128.6205,"items":[{"productId":124,"quantity":2}]}"""))
                 .hasStatus2xxSuccessful();
         long orderId = jdbc.queryForObject("SELECT MAX(id) FROM orders", Long.class);
@@ -202,7 +202,7 @@ class NotificationApiIntegrationTest {
         assertThat(mvc.post().uri("/api/orders").header("X-User-Id", CUSTOMER).header("X-User-Role", "CUSTOMER")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"storeId":1,"receiveType":"DELIVERY","address":"대구광역시 북구 복현로 100","latitude":35.8945,
+                        {"storeId":1,"address":"대구광역시 북구 복현로 100","latitude":35.8945,
                          "longitude":128.6205,"items":[{"productId":124,"quantity":2}]}"""))
                 .hasStatus2xxSuccessful();
         long orderId = jdbc.queryForObject("SELECT MAX(id) FROM orders", Long.class);

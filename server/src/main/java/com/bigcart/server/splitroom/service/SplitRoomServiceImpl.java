@@ -10,6 +10,7 @@ import com.bigcart.server.order.domain.DeliveryAvailability;
 import com.bigcart.server.order.domain.OrderCancelReason;
 import com.bigcart.server.order.domain.OrderLine;
 import com.bigcart.server.order.domain.OrderStatus;
+import com.bigcart.server.order.domain.OrderStatusNotice;
 import com.bigcart.server.order.domain.PriceCalculator;
 import com.bigcart.server.order.domain.PriceItem;
 import com.bigcart.server.order.domain.PriceQuote;
@@ -17,7 +18,6 @@ import com.bigcart.server.order.domain.PriceSettings;
 import com.bigcart.server.order.dto.CreateOrderResponseDto;
 import com.bigcart.server.order.dto.NewOrderDto;
 import com.bigcart.server.order.dto.OrderStoreRowDto;
-import com.bigcart.server.order.mapper.OrderMapper;
 import com.bigcart.server.order.service.OrderPlacer;
 import com.bigcart.server.splitroom.domain.SplitRoomSchedule;
 import com.bigcart.server.splitroom.domain.SplitRoomStatus;
@@ -62,17 +62,15 @@ public class SplitRoomServiceImpl implements SplitRoomService {
     private static final String DEFAULT_TITLE = "함께 나눠요";
 
     private final SplitRoomMapper mapper;
-    private final OrderMapper orderMapper;
     private final OrderPlacer placer;
     private final StampService stampService;
     private final NotificationService notificationService;
     private final Clock clock;
     private final PriceCalculator priceCalculator = new PriceCalculator();
 
-    public SplitRoomServiceImpl(SplitRoomMapper mapper, OrderMapper orderMapper, OrderPlacer placer,
+    public SplitRoomServiceImpl(SplitRoomMapper mapper, OrderPlacer placer,
                                 StampService stampService, NotificationService notificationService, Clock clock) {
         this.mapper = mapper;
-        this.orderMapper = orderMapper;
         this.placer = placer;
         this.stampService = stampService;
         this.notificationService = notificationService;
@@ -233,9 +231,9 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         }
         mapper.deleteOrderItems(orderId);
         // 품목을 넣으면 외래 키가 상품을 잠근다. 배달 완료(doorDelivered)와 엇갈리지 않게 먼저 id 순서로 잠근다.
-        orderMapper.lockProducts(lines.stream().map(OrderLine::productId).toList());
+        placer.lockProducts(lines);
         for (OrderLine line : lines) {
-            orderMapper.insertItem(orderId, line.productId(), line.productName(), line.quantity(), line.unitPrice());
+            placer.insertItem(orderId, line);
         }
         signalMembers(roomId, user.id(), fillIfComplete(loadRoom(user, roomId)));
         return toDto(user, loadRoom(user, roomId));
@@ -453,7 +451,9 @@ public class SplitRoomServiceImpl implements SplitRoomService {
 
     private void cancelMyOrder(AuthUser user, SplitRoomViewRowDto room, OrderCancelReason reason) {
         cancelOrder(room.getMyOrderId(), reason, user.id());
-        notificationService.notifyOrderStatus(room.getMyOrderId(), OrderStatus.CANCELED);
+        OrderStatusNotice notice = OrderStatusNotice.of(OrderStatus.CANCELED);
+        notificationService.notify(user.id(), NotificationType.STATUS_CHANGED, notice.title(), notice.body(),
+                room.getMyOrderId());
     }
 
     /** 전액 환불하고 이력을 남긴다. changedBy 가 null 이면 자동 취소다. */
@@ -461,7 +461,22 @@ public class SplitRoomServiceImpl implements SplitRoomService {
         if (mapper.cancelOrder(orderId, reason) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
-        orderMapper.insertStatusHistory(orderId, OrderStatus.CANCELED.name(), changedBy);
+        placer.insertStatusHistory(orderId, OrderStatus.CANCELED, changedBy);
+    }
+
+    @Override
+    public void lockRoom(long roomId) {
+        mapper.lockRoom(roomId);
+    }
+
+    @Override
+    public boolean changeStatus(long roomId, SplitRoomStatus expected, SplitRoomStatus next) {
+        return mapper.changeStatus(roomId, expected, next) > 0;
+    }
+
+    @Override
+    public List<Long> memberIds(long roomId) {
+        return mapper.selectMemberIds(roomId);
     }
 
     private SplitRoomDto toDto(AuthUser user, SplitRoomViewRowDto room) {

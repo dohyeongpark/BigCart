@@ -4,11 +4,11 @@ import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.product.domain.ProductPageRule;
 import com.bigcart.server.product.dto.PageResponseDto;
 import com.bigcart.server.product.dto.ProductReviewDto;
 import com.bigcart.server.product.dto.ProductReviewRowDto;
-import com.bigcart.server.product.mapper.ProductMapper;
-import com.bigcart.server.product.service.ProductServiceImpl;
+import com.bigcart.server.product.service.ProductService;
 import com.bigcart.server.review.domain.ReviewContent;
 import com.bigcart.server.review.domain.ReviewSort;
 import com.bigcart.server.review.domain.ReviewWindow;
@@ -33,17 +33,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewServiceImpl implements ReviewService {
 
     private final ReviewMapper mapper;
-    private final ProductMapper productMapper;
+    private final ProductService productService;
     private final ReviewSummaryService summaryService;
     private final ReviewWindow window;
     private final Clock clock;
 
-    public ReviewServiceImpl(ReviewMapper mapper, ProductMapper productMapper, ReviewSummaryService summaryService,
+    public ReviewServiceImpl(ReviewMapper mapper, ProductService productService, ReviewSummaryService summaryService,
                              @Value("${bigcart.review.write-window-days:30}") int writeWindowDays,
                              @Value("${bigcart.review.edit-window-days:90}") int editWindowDays,
                              Clock clock) {
         this.mapper = mapper;
-        this.productMapper = productMapper;
+        this.productService = productService;
         this.summaryService = summaryService;
         this.window = new ReviewWindow(writeWindowDays, editWindowDays);
         this.clock = clock;
@@ -52,11 +52,9 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(readOnly = true)
     public PageResponseDto<ProductReviewDto> getReviews(long productId, ReviewSort sort, int page, int size) {
-        ProductServiceImpl.validatePage(page, size);
+        ProductPageRule.validate(page, size);
         // 상품 상세와 같은 기준: 없는 상품이나 빼는 카테고리(푸드코트) 상품은 NOT_FOUND
-        if (productMapper.selectById(productId, ProductServiceImpl.EXCLUDED_CATEGORIES) == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
-        }
+        productService.requireVisible(productId);
         long total = mapper.countByProduct(productId);
         List<ProductReviewDto> content = mapper.selectPage(productId, sort, (long) page * size, size).stream()
                 .map(ProductReviewRowDto::toDto)

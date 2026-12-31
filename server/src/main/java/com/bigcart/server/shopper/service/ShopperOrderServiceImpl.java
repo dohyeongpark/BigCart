@@ -4,7 +4,6 @@ import com.bigcart.server.global.auth.AuthUser;
 import com.bigcart.server.global.auth.Role;
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
-import com.bigcart.server.global.image.ImageReencoder;
 import com.bigcart.server.member.domain.NameMasker;
 import com.bigcart.server.member.service.MemberService;
 import com.bigcart.server.membership.service.MembershipService;
@@ -14,6 +13,7 @@ import com.bigcart.server.order.domain.DeliveryRangeChecker;
 import com.bigcart.server.order.domain.OrderItemStatus;
 import com.bigcart.server.order.domain.OrderStateMachine;
 import com.bigcart.server.order.domain.OrderStatus;
+import com.bigcart.server.order.domain.OrderStatusNotice;
 import com.bigcart.server.order.domain.RefundCalculator;
 import com.bigcart.server.order.domain.RefundItem;
 import com.bigcart.server.order.domain.RefundResult;
@@ -32,12 +32,8 @@ import com.bigcart.server.shopper.dto.ShopperSplitRoomProductDto;
 import com.bigcart.server.shopper.dto.ShopperSplitRoomProductRowDto;
 import com.bigcart.server.shopper.mapper.ShopperOrderMapper;
 import com.bigcart.server.splitroom.domain.SplitRoomStatus;
-import com.bigcart.server.splitroom.mapper.SplitRoomMapper;
+import com.bigcart.server.splitroom.service.SplitRoomService;
 import com.bigcart.server.stamp.service.StampService;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -48,27 +44,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 쇼퍼의 한 동작은 주문 목록을 처리한다. 일반 주문이면 그 주문 하나, 소분 주문이면 같은 방의 주문 전부다({@link #lockOrders}).
  * 장 볼 품목도 소분 주문이면 방 전체의 것이다({@link #itemsToShop}). 문 앞 완료·영수증 요약만 연 주문 하나에 적용한다.
- * 격리 수준이 READ_COMMITTED 인 이유는 {@link SplitRoomMapper#lockRoom} 에 있다.
+ * 격리 수준이 READ_COMMITTED 인 이유는 {@link SplitRoomService#lockRoom} 에 있다.
  */
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -76,36 +66,30 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
 
     /** 수령 방식은 문 앞 배송 하나뿐이다. TODO: 앱에서 수령 방식 필드를 지우면 함께 제거 */
     private static final String RECEIVE_TYPE_DELIVERY = "DELIVERY";
-    /** 업로드 파일을 내려주는 URL 접두어(시드의 /uploads/... 와 같은 형식). */
-    private static final Logger log = LoggerFactory.getLogger(ShopperOrderServiceImpl.class);
-    private static final String UPLOAD_URL_PREFIX = "/uploads/";
-    /** 문 앞 배달 사진을 저장할 때의 긴 변 상한(px). 쇼퍼 앱이 올리기 전에 줄이는 크기(UPLOAD_MAX_SIDE)와 같다. */
-    private static final int UPLOAD_PHOTO_MAX_SIDE = 1600;
 
     private final ShopperOrderMapper mapper;
-    private final SplitRoomMapper splitRoomMapper;
+    private final SplitRoomService splitRoomService;
     private final MembershipService membershipService;
     private final MemberService memberService;
     private final NotificationService notificationService;
     private final StampService stampService;
+    private final DoorPhotoStorage doorPhotoStorage;
     private final RefundCalculator refundCalculator = new RefundCalculator();
-    /** 업로드 파일을 둘 폴더. 운영 컨테이너는 작업 폴더가 /app 이라 기본값이 /app/uploads 볼륨이 된다. */
-    private final Path uploadDir;
     /** 사진을 연 뒤에 시작하는 트랜잭션({@link #doorDelivered}). 격리 수준은 이 클래스의 다른 동작과 같다. */
     private final TransactionTemplate readCommitted;
 
-    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, SplitRoomMapper splitRoomMapper,
+    public ShopperOrderServiceImpl(ShopperOrderMapper mapper, SplitRoomService splitRoomService,
                                    MembershipService membershipService, MemberService memberService,
                                    NotificationService notificationService, StampService stampService,
-                                   PlatformTransactionManager transactionManager,
-                                   @Value("${bigcart.upload-dir:uploads}") String uploadDir) {
+                                   DoorPhotoStorage doorPhotoStorage,
+                                   PlatformTransactionManager transactionManager) {
         this.mapper = mapper;
-        this.splitRoomMapper = splitRoomMapper;
+        this.splitRoomService = splitRoomService;
         this.membershipService = membershipService;
         this.memberService = memberService;
         this.notificationService = notificationService;
         this.stampService = stampService;
-        this.uploadDir = Path.of(uploadDir);
+        this.doorPhotoStorage = doorPhotoStorage;
         this.readCommitted = new TransactionTemplate(transactionManager);
         this.readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -187,7 +171,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.ORDER_ALREADY_ASSIGNED);
             }
             mapper.insertStatusHistory(order.getId(), OrderStatus.ASSIGNED.name(), user.id());
-            notificationService.notifyOrderStatus(order.getId(), OrderStatus.ASSIGNED);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), OrderStatus.ASSIGNED);
         }
         notificationService.refreshAvailableOrders(orderId);
         ShopperOrderDetailDto accepted = detail(orderId);
@@ -229,7 +213,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.NOT_AT_STORE);
             }
             changeStatus(order.getId(), status(order), next, user.id());
-            notificationService.notifyOrderStatus(order.getId(), next);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), next);
         }
         return detail(orderId);
     }
@@ -277,12 +261,12 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         if (splitRoomId != null && canceled > 0) {
             // 남은 주문이 하나도 없으면 방도 닫는다.
             if (canceled == orders.size()
-                    && splitRoomMapper.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED) == 0) {
+                    && !splitRoomService.changeStatus(splitRoomId, SplitRoomStatus.FULL, SplitRoomStatus.CANCELED)) {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }
             // 일부만 취소돼도 방의 인원과 모인 수량이 줄어든다. 방에 남은 고객(방장과 참여자)에게만 알린다.
             // 주문이 취소된 고객은 위의 "주문이 취소됐어요" 알림으로 안다.
-            notificationService.refreshSplitRooms(splitRoomId, splitRoomMapper.selectMemberIds(splitRoomId));
+            notificationService.refreshSplitRooms(splitRoomId, splitRoomService.memberIds(splitRoomId));
         }
         return detail(orderId);
     }
@@ -337,7 +321,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
                 throw new BusinessException(ErrorCode.INVALID_STATUS);
             }
             mapper.insertStatusHistory(order.getId(), OrderStatus.PAID.name(), user.id());
-            notificationService.notifyOrderStatus(order.getId(), OrderStatus.PAID);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), OrderStatus.PAID);
         }
         return detail(orderId);
     }
@@ -349,7 +333,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         for (ShopperOrderRowDto order : lockOwnedOrders(user, orderId)) {
             OrderStatus next = transition(() -> OrderStateMachine.depart(status(order)));
             changeStatus(order.getId(), status(order), next, user.id());
-            notificationService.notifyOrderStatus(order.getId(), next);
+            notifyCustomerStatus(order.getCustomerId(), order.getId(), next);
         }
         return detail(orderId);
     }
@@ -357,7 +341,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     /**
      * 문 앞 배달 완료: 사진을 업로드 폴더의 door 아래에 저장하고 경로를 orders.delivery_photo_url 에 남긴다.
      *
-     * <p>사진을 여는 일은 이 서버에서 가장 무겁고 자리를 기다릴 수도 있다({@link ImageReencoder}). 그동안 DB 연결과
+     * <p>사진을 여는 일은 이 서버에서 가장 무겁고 자리를 기다릴 수도 있다({@link DoorPhotoStorage#toUploadJpeg}). 그동안 DB 연결과
      * 주문 잠금을 쥐고 있지 않도록 이 메서드는 트랜잭션 없이 시작해 사진을 먼저 열고, 그 뒤에 트랜잭션을 연다.
      * 담당 쇼퍼인지와 주문 상태는 잠그지 않고 먼저 본다. 남의 주문이나 이미 끝난 주문에 사진을 보내 서버가 사진을
      * 열게 하지 못한다. 잠근 뒤에 다시 확인한다.
@@ -375,7 +359,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "배달 완료 사진이 필요해요.");
         }
         transition(() -> OrderStateMachine.complete(status(opened)));
-        byte[] jpeg = toUploadJpeg(photo);
+        byte[] jpeg = doorPhotoStorage.toUploadJpeg(photo);
         return readCommitted.execute(tx -> completeAtDoor(user, orderId, jpeg));
     }
 
@@ -383,7 +367,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private ShopperOrderDetailDto completeAtDoor(AuthUser user, long orderId, byte[] jpeg) {
         ShopperOrderRowDto order = lockOwnedOrder(user, orderId);
         transition(() -> OrderStateMachine.complete(status(order)));
-        String photoUrl = saveUpload("door", orderId, jpeg);
+        String photoUrl = doorPhotoStorage.saveUpload(orderId, jpeg);
         if (mapper.markCompleted(orderId, photoUrl) == 0) {
             throw new BusinessException(ErrorCode.INVALID_STATUS);
         }
@@ -395,8 +379,14 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
         }
         // 받은 주문 한 건마다 고객에게 Stamp 1개 (F14). 취소된 주문은 여기까지 오지 않는다.
         stampService.earn(order.getCustomerId(), orderId);
-        notificationService.notifyOrderStatus(orderId, OrderStatus.COMPLETED);
+        notifyCustomerStatus(order.getCustomerId(), orderId, OrderStatus.COMPLETED);
         return detail(orderId);
+    }
+
+    /** 고객에게 상태 알림을 맡긴다. 문구는 주문 쪽 {@link OrderStatusNotice} 가 고른다. */
+    private void notifyCustomerStatus(long customerId, long orderId, OrderStatus status) {
+        OrderStatusNotice notice = OrderStatusNotice.of(status);
+        notificationService.notify(customerId, NotificationType.STATUS_CHANGED, notice.title(), notice.body(), orderId);
     }
 
     // ---- 공통 확인 ----
@@ -434,7 +424,7 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
     private List<ShopperOrderRowDto> lockOrders(ShopperOrderRowDto opened) {
         Long splitRoomId = opened.getSplitRoomId();
         if (splitRoomId != null) {
-            splitRoomMapper.lockRoom(splitRoomId);
+            splitRoomService.lockRoom(splitRoomId);
         }
         List<ShopperOrderRowDto> orders = mapper.lockOrders(opened.getId(), splitRoomId);
         List<ShopperOrderRowDto> remaining = orders.stream()
@@ -549,54 +539,6 @@ public class ShopperOrderServiceImpl implements ShopperOrderService {
             return distanceKm * 1000 <= order.getArriveRadiusM();
         } catch (IllegalArgumentException e) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "위치 값이 올바르지 않아요.");
-        }
-    }
-
-    /**
-     * 올라온 사진을 읽어 JPEG 로 다시 만든다. 공개 주소로 내려가므로 올라온 바이트를 그대로 저장하지 않는다
-     * (요청의 Content-Type 은 믿지 않는다. 사진이 아니면 INVALID_INPUT, 촬영 위치 같은 EXIF 는 빠진다).
-     * 트랜잭션 밖에서 부른다.
-     */
-    private static byte[] toUploadJpeg(MultipartFile file) {
-        try {
-            return ImageReencoder.toJpeg(file.getBytes(), UPLOAD_PHOTO_MAX_SIDE);
-        } catch (IOException e) {
-            throw new UncheckedIOException("올라온 사진을 읽지 못했습니다", e);
-        }
-    }
-
-    /**
-     * 업로드 폴더의 folder 아래에 {주문id}-{uuid}.jpg 로 저장하고, 내려줄 URL 경로(/uploads/folder/파일명)를 돌려준다.
-     * jpeg 는 {@link #toUploadJpeg} 가 만든 바이트다. 트랜잭션이 롤백되면 방금 저장한 파일을 지운다.
-     */
-    private String saveUpload(String folder, long orderId, byte[] jpeg) {
-        try {
-            Path dir = uploadDir.resolve(folder);
-            Files.createDirectories(dir);
-            String fileName = orderId + "-" + UUID.randomUUID() + ImageReencoder.EXTENSION;
-            Path saved = dir.resolve(fileName).toAbsolutePath();
-            // 쓰다가 실패해 덜 써진 파일도 지워지도록 저장하기 전에 등록한다.
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int status) {
-                    if (status != STATUS_COMMITTED) {
-                        deleteQuietly(saved);
-                    }
-                }
-            });
-            Files.write(saved, jpeg);
-            return UPLOAD_URL_PREFIX + folder + "/" + fileName;
-        } catch (IOException e) {
-            throw new UncheckedIOException("업로드 파일을 저장하지 못했습니다: " + folder, e);
-        }
-    }
-
-    /** 이미 끝난 요청을 실패로 만들지 않도록 삭제 예외는 경고 로그로 끝낸다. */
-    private static void deleteQuietly(Path file) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            log.warn("업로드 파일을 지우지 못했습니다: {}, 원인={}", file.getFileName(), e.getClass().getSimpleName());
         }
     }
 

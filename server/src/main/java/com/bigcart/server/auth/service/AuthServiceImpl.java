@@ -19,7 +19,7 @@ import com.bigcart.server.global.error.ErrorCode;
 import com.bigcart.server.member.domain.MemberName;
 import com.bigcart.server.member.domain.Nickname;
 import com.bigcart.server.member.dto.MemberDto;
-import com.bigcart.server.member.mapper.MemberMapper;
+import com.bigcart.server.member.service.MemberAccountService;
 import com.bigcart.server.membership.service.MembershipService;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthServiceImpl implements AuthService {
 
-    private final MemberMapper memberMapper;
+    private final MemberAccountService memberAccountService;
     private final MembershipService membershipService;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
@@ -40,11 +40,11 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordResetStore passwordResetStore;
     private final VerificationCodeSender verificationCodeSender;
 
-    public AuthServiceImpl(MemberMapper memberMapper, MembershipService membershipService,
+    public AuthServiceImpl(MemberAccountService memberAccountService, MembershipService membershipService,
                            PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
                            LoginAttemptLimiter loginAttemptLimiter, FindEmailAttemptLimiter findEmailAttemptLimiter,
                            PasswordResetStore passwordResetStore, VerificationCodeSender verificationCodeSender) {
-        this.memberMapper = memberMapper;
+        this.memberAccountService = memberAccountService;
         this.membershipService = membershipService;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
@@ -65,10 +65,10 @@ public class AuthServiceImpl implements AuthService {
         String email = normalize(request.email());
         String name = MemberName.parse(request.name());
         String nickname = Nickname.parseOptional(request.nickname());
-        if (memberMapper.existsByEmail(email)) {
+        if (memberAccountService.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
         }
-        if (nickname != null && memberMapper.existsByNickname(nickname)) {
+        if (nickname != null && memberAccountService.existsByNickname(nickname)) {
             throw new BusinessException(ErrorCode.NICKNAME_DUPLICATED);
         }
         MemberDto member = new MemberDto();
@@ -79,7 +79,7 @@ public class AuthServiceImpl implements AuthService {
         member.setPhone(request.phone().trim());
         member.setRole(role.name());
         try {
-            memberMapper.insert(member);
+            memberAccountService.insert(member);
         } catch (DuplicateKeyException e) {
             // 중복 확인과 저장 사이에 같은 이메일이나 닉네임으로 먼저 가입한 경우. 걸린 UNIQUE 키로 나눈다.
             throw new BusinessException(
@@ -89,17 +89,17 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public boolean isEmailAvailable(String email) {
-        return !memberMapper.existsByEmail(normalize(email));
+        return !memberAccountService.existsByEmail(normalize(email));
     }
 
     @Override
     public boolean isNicknameAvailable(String nickname) {
-        return !memberMapper.existsByNickname(Nickname.parse(nickname));
+        return !memberAccountService.existsByNickname(Nickname.parse(nickname));
     }
 
     @Override
     public LoginResponseDto login(LoginRequestDto request, String clientIp) {
-        MemberDto member = memberMapper.findByEmail(normalize(request.email()));
+        MemberDto member = memberAccountService.findByEmail(normalize(request.email()));
         // 이메일이 없는 경우와 비밀번호가 틀린 경우를 구분하지 않는다(가입 여부 노출 방지).
         // 관리자 계정은 관리자 웹으로만 로그인한다. 앱 로그인에서는 없는 계정과 같게 답한다.
         if (member == null || isAdmin(member)) {
@@ -122,7 +122,7 @@ public class AuthServiceImpl implements AuthService {
         // 로그인 토큰은 앱이 지운다. 서버는 이 기기로 가던 푸시만 끊는다.
         if (request == null) {
             // 본문을 보내지 않는 옛 앱. 어느 기기인지 몰라 전처럼 비운다.
-            memberMapper.updateFcmToken(userId, null);
+            memberAccountService.updateFcmToken(userId, null);
             return;
         }
         String fcmToken = request.fcmToken();
@@ -131,7 +131,7 @@ public class AuthServiceImpl implements AuthService {
             return;
         }
         // 다른 기기에서 다시 로그인해 토큰이 바뀌었으면 그 기기의 푸시는 건드리지 않는다.
-        memberMapper.clearFcmTokenIfSame(userId, fcmToken.trim());
+        memberAccountService.clearFcmTokenIfSame(userId, fcmToken.trim());
     }
 
     @Override
@@ -139,7 +139,7 @@ public class AuthServiceImpl implements AuthService {
         // 찾기 전에 센다. 이름·전화번호를 바꿔 가며 가입 여부와 가린 이메일을 알아내는 것을 막는다.
         findEmailAttemptLimiter.acquire(clientIp);
         String phoneDigits = request.phone().replaceAll("[^0-9]", "");
-        MemberDto member = memberMapper.findLatestByNameAndPhone(request.name().trim(), phoneDigits);
+        MemberDto member = memberAccountService.findLatestByNameAndPhone(request.name().trim(), phoneDigits);
         if (member == null || isAdmin(member)) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
         }
@@ -148,7 +148,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public PasswordResetCodeResponseDto sendPasswordResetCode(PasswordResetCodeRequestDto request) {
-        MemberDto member = memberMapper.findByEmail(normalize(request.email()));
+        MemberDto member = memberAccountService.findByEmail(normalize(request.email()));
         // 관리자 계정은 이름이 "관리자"로 고정이라 이메일만 알면 맞힐 수 있다. 인증번호를 보내지 않고 없는 계정과 같게 답한다.
         if (member == null || isAdmin(member) || !member.getName().equals(request.name().trim())) {
             throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
@@ -167,7 +167,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public PasswordResetVerifyResponseDto verifyPasswordResetCode(PasswordResetVerifyRequestDto request) {
-        MemberDto member = memberMapper.findByEmail(normalize(request.email()));
+        MemberDto member = memberAccountService.findByEmail(normalize(request.email()));
         if (member == null || isAdmin(member)) {
             // 인증번호를 받은 적이 없는 이메일과 같은 응답
             throw new BusinessException(ErrorCode.VERIFICATION_CODE_EXPIRED);
@@ -181,7 +181,7 @@ public class AuthServiceImpl implements AuthService {
         String passwordHash = encodePassword(request.newPassword());
         long memberId = passwordResetStore.consumeResetToken(request.resetToken());
         // 토큰 버전도 같이 올라가서, 전에 발급한 로그인 토큰은 모든 기기에서 더는 쓸 수 없다(SCRUM-78).
-        if (memberMapper.updatePasswordHash(memberId, passwordHash) == 0) {
+        if (memberAccountService.updatePasswordHash(memberId, passwordHash) == 0) {
             // 재설정 토큰을 받은 뒤에 탈퇴한 회원. 없는 계정이므로 토큰이 없을 때와 같은 응답을 준다.
             throw new BusinessException(ErrorCode.VERIFICATION_CODE_EXPIRED);
         }
