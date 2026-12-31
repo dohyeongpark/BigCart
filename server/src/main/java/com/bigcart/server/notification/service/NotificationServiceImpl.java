@@ -2,7 +2,7 @@ package com.bigcart.server.notification.service;
 
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
-import com.bigcart.server.membership.mapper.MembershipMapper;
+import com.bigcart.server.membership.service.ApprovedShopperLookup;
 import com.bigcart.server.notification.domain.NotificationRetention;
 import com.bigcart.server.notification.domain.NotificationType;
 import com.bigcart.server.notification.dto.NotificationDto;
@@ -33,17 +33,17 @@ public class NotificationServiceImpl implements NotificationService {
     private static final String SPLIT_ROOM_CHANGED = "SPLIT_ROOM_CHANGED";
 
     private final NotificationMapper mapper;
-    private final MembershipMapper membershipMapper;
+    private final ApprovedShopperLookup approvedShopperLookup;
     /** FCM 은 응답을 늦추지 않게 대기열에 넣기만 한다. 보내기·버리기·다시 보내기는 FcmDispatcher 가 한다. */
     private final FcmDispatcher dispatcher;
     private final Clock clock;
     private final int retentionDays;
 
-    public NotificationServiceImpl(NotificationMapper mapper, MembershipMapper membershipMapper,
+    public NotificationServiceImpl(NotificationMapper mapper, ApprovedShopperLookup approvedShopperLookup,
                                    FcmDispatcher dispatcher, Clock clock,
                                    @Value("${bigcart.notification.retention-days:90}") int retentionDays) {
         this.mapper = mapper;
-        this.membershipMapper = membershipMapper;
+        this.approvedShopperLookup = approvedShopperLookup;
         this.dispatcher = dispatcher;
         this.clock = clock;
         this.retentionDays = retentionDays;
@@ -121,12 +121,12 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, String> data = data(NotificationType.STATUS_CHANGED, orderId);
         data.put("title", "새 주문이 들어왔어요");
         data.put("body", storeName + " · 상품 " + itemCount + "개 · 먼저 수락한 쇼퍼가 맡아요.");
-        sendToAll(membershipMapper.selectApprovedShopperDevices(), data, true);
+        sendToAll(approvedShopperLookup.approvedShopperDevices(), data, true);
     }
 
     @Override
     public void refreshAvailableOrders(long orderId) {
-        sendToAll(membershipMapper.selectApprovedShopperDevices(), data(NotificationType.STATUS_CHANGED, orderId),
+        sendToAll(approvedShopperLookup.approvedShopperDevices(), data(NotificationType.STATUS_CHANGED, orderId),
                 false);
     }
 

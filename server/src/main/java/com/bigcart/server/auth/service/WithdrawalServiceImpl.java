@@ -10,7 +10,7 @@ import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
 import com.bigcart.server.member.domain.WithdrawnMember;
 import com.bigcart.server.member.dto.MemberDto;
-import com.bigcart.server.member.mapper.MemberMapper;
+import com.bigcart.server.member.service.MemberAccountService;
 import com.bigcart.server.member.service.ProfileImageStorage;
 import com.bigcart.server.membership.service.MembershipService;
 import com.bigcart.server.notification.service.NotificationService;
@@ -30,7 +30,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
 
     private static final Logger log = LoggerFactory.getLogger(WithdrawalServiceImpl.class);
 
-    private final MemberMapper memberMapper;
+    private final MemberAccountService memberAccountService;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final OrderService orderService;
@@ -48,14 +48,14 @@ public class WithdrawalServiceImpl implements WithdrawalService {
      */
     private final TransactionTemplate readCommitted;
 
-    public WithdrawalServiceImpl(MemberMapper memberMapper, PasswordEncoder passwordEncoder,
+    public WithdrawalServiceImpl(MemberAccountService memberAccountService, PasswordEncoder passwordEncoder,
                                  LoginAttemptLimiter loginAttemptLimiter, OrderService orderService,
                                  SplitRoomService splitRoomService, AddressService addressService,
                                  CartService cartService, WishlistService wishlistService,
                                  NotificationService notificationService, MembershipService membershipService,
                                  ProfileImageStorage profileImageStorage,
                                  PlatformTransactionManager transactionManager) {
-        this.memberMapper = memberMapper;
+        this.memberAccountService = memberAccountService;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptLimiter = loginAttemptLimiter;
         this.orderService = orderService;
@@ -80,7 +80,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "관리자 계정은 탈퇴할 수 없어요.");
         }
         long userId = user.id();
-        MemberDto member = requireActive(memberMapper.findById(userId));
+        MemberDto member = requireActive(memberAccountService.findById(userId));
         // 확인하기 전에 시도를 센다. 로그인과 같은 횟수를 쓴다(같은 주소에서 10분에 5번).
         loginAttemptLimiter.acquire(userId, clientIp);
         if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) {
@@ -100,7 +100,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         long userId = user.id();
         // 회원 행을 잠근다. 이 회원의 주문·방 저장과 주문 수락은 저장 직전에 같은 행을 공유 잠금으로 읽으므로
         // (MemberService.requireNotWithdrawn) 먼저 들어온 쪽이 끝난 뒤의 값을 서로 본다.
-        MemberDto member = requireActive(memberMapper.findByIdForUpdate(userId));
+        MemberDto member = requireActive(memberAccountService.findByIdForUpdate(userId));
         if (!checkedPasswordHash.equals(member.getPasswordHash())) {
             // 비밀번호를 확인한 뒤 잠그기 전에 비밀번호가 바뀌었다(재설정). 확인한 것은 지금 비밀번호가 아니다.
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
@@ -117,7 +117,7 @@ public class WithdrawalServiceImpl implements WithdrawalService {
         // TODO: 주문 기록(orders 에 복사된 주소 포함)과 후기를 탈퇴 뒤 언제까지 둘지 정해지지 않았다.
         //  정해지면 그 기간이 지난 것을 지우거나 가리는 작업을 더한다.
         profileImageStorage.deleteAfterCommit(member.getProfileImageUrl());
-        memberMapper.withdraw(userId, WithdrawnMember.emailOf(userId), WithdrawnMember.NAME,
+        memberAccountService.withdraw(userId, WithdrawnMember.emailOf(userId), WithdrawnMember.NAME,
                 WithdrawnMember.PHONE, WithdrawnMember.PASSWORD_HASH);
         log.info("회원 탈퇴: userId={}, role={}", userId, member.getRole());
     }

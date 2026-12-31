@@ -1,25 +1,23 @@
 package com.bigcart.server.catalog.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bigcart.server.catalog.dto.CatalogDto;
-import com.bigcart.server.product.mapper.ProductMapper;
+import com.bigcart.server.product.service.ProductService;
 import com.bigcart.server.setting.SettingKey;
-import com.bigcart.server.setting.mapper.AppSettingMapper;
+import com.bigcart.server.setting.service.SettingService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CatalogServiceImplTest {
 
-    final ProductMapper productMapper = mock(ProductMapper.class);
-    final AppSettingMapper appSettingMapper = mock(AppSettingMapper.class);
-    final CatalogServiceImpl service = new CatalogServiceImpl(productMapper, appSettingMapper);
+    final ProductService productService = mock(ProductService.class);
+    final SettingService settingService = mock(SettingService.class);
+    final CatalogServiceImpl service = new CatalogServiceImpl(productService, settingService);
 
     @Test
     void 버전이_같은_동안에는_상품을_한_번만_읽고_같은_스냅샷을_준다() {
@@ -32,9 +30,9 @@ class CatalogServiceImplTest {
         assertThat(first.version()).isEqualTo(9);
         assertThat(second).isSameAs(first);
         assertThat(third).isSameAs(first);
-        verify(productMapper, times(1)).selectAllExcludingCategories(any());
+        verify(productService, times(1)).listVisibleProducts();
         // 버전은 요청마다 DB 에서 읽는다
-        verify(appSettingMapper, times(3)).selectValue(SettingKey.CATALOG_VERSION);
+        verify(settingService, times(3)).findValue(SettingKey.CATALOG_VERSION);
     }
 
     @Test
@@ -46,18 +44,18 @@ class CatalogServiceImplTest {
         CatalogDto v10 = service.getSnapshot();
         assertThat(v10.version()).isEqualTo(10);
         assertThat(v10).isNotSameAs(v9);
-        verify(productMapper, times(2)).selectAllExcludingCategories(any());
+        verify(productService, times(2)).listVisibleProducts();
 
         version("9");
         CatalogDto back = service.getSnapshot();
         assertThat(back.version()).isEqualTo(9);
         assertThat(back).as("전에 만든 버전 9 를 다시 쓰지 않는다").isNotSameAs(v9);
-        verify(productMapper, times(3)).selectAllExcludingCategories(any());
+        verify(productService, times(3)).listVisibleProducts();
     }
 
     private void version(String value) {
-        when(appSettingMapper.selectValue(SettingKey.CATALOG_VERSION)).thenReturn(value);
-        when(productMapper.selectAllExcludingCategories(any())).thenReturn(List.of());
+        when(settingService.findValue(SettingKey.CATALOG_VERSION)).thenReturn(value);
+        when(productService.listVisibleProducts()).thenReturn(List.of());
     }
 
     @Test

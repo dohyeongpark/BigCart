@@ -2,7 +2,9 @@ package com.bigcart.server.product.service;
 
 import com.bigcart.server.global.error.BusinessException;
 import com.bigcart.server.global.error.ErrorCode;
+import com.bigcart.server.product.domain.ProductPageRule;
 import com.bigcart.server.product.domain.ProductSearchRule;
+import com.bigcart.server.product.domain.ProductVisibility;
 import com.bigcart.server.product.dto.PageResponseDto;
 import com.bigcart.server.product.dto.ProductDetailDto;
 import com.bigcart.server.product.dto.ProductDto;
@@ -22,9 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProductServiceImpl implements ProductService {
 
-    /** 고객 상품 목록·주문에서 빼는 카테고리. 카탈로그(CatalogServiceImpl)와 같은 이유로 푸드코트 메뉴를 뺀다. */
-    public static final List<String> EXCLUDED_CATEGORIES = List.of("푸드코트");
-
     /**
      * 앱 상위 탭 9개 → DB 하위 카테고리(product.category).
      * 앱 core 의 designsystem Catalog.kt, docs "BigCart DB 설계.md" product 절 표와 같아야 한다.
@@ -43,8 +42,6 @@ public class ProductServiceImpl implements ProductService {
     /** 상품 상세에 붙이는 최신 후기 수. 전체 후기는 후기 목록 API(F11)로 받는다. */
     static final int DETAIL_REVIEW_LIMIT = 5;
 
-    static final int MAX_PAGE_SIZE = 100;
-
     private final ProductMapper productMapper;
     private final ReviewSummaryService reviewSummaryService;
 
@@ -55,13 +52,13 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public PageResponseDto<ProductListItemDto> getProducts(String category, String keyword, int page, int size) {
-        validatePage(page, size);
+        ProductPageRule.validate(page, size);
         List<String> categories = resolveCategories(category);
         String likeKeyword = toLikeKeyword(keyword);
 
-        long total = productMapper.count(categories, EXCLUDED_CATEGORIES, likeKeyword);
+        long total = productMapper.count(categories, ProductVisibility.EXCLUDED_CATEGORIES, likeKeyword);
         List<ProductListItemDto> content = productMapper
-                .selectPage(categories, EXCLUDED_CATEGORIES, likeKeyword, (long) page * size, size).stream()
+                .selectPage(categories, ProductVisibility.EXCLUDED_CATEGORIES, likeKeyword, (long) page * size, size).stream()
                 .map(ProductListItemDto::from)
                 .toList();
         return PageResponseDto.of(content, page, size, total);
@@ -69,7 +66,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductDetailDto getProduct(long productId) {
-        ProductDto p = productMapper.selectById(productId, EXCLUDED_CATEGORIES);
+        ProductDto p = productMapper.selectById(productId, ProductVisibility.EXCLUDED_CATEGORIES);
         if (p == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
         }
@@ -96,11 +93,24 @@ public class ProductServiceImpl implements ProductService {
                 reviews);
     }
 
-    /** 페이지 요청 규칙. 상품 목록과 후기 목록(ReviewServiceImpl)이 같이 쓴다. 어기면 INVALID_INPUT. */
-    public static void validatePage(int page, int size) {
-        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "page 는 0 이상, size 는 1~" + MAX_PAGE_SIZE + " 이어야 해요.");
+    @Override
+    public void requireVisible(long productId) {
+        if (productMapper.selectById(productId, ProductVisibility.EXCLUDED_CATEGORIES) == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
         }
+    }
+
+    @Override
+    @Transactional
+    public void lockVisibleForShare(long productId) {
+        if (productMapper.lockVisibleForShare(productId, ProductVisibility.EXCLUDED_CATEGORIES) == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없어요.");
+        }
+    }
+
+    @Override
+    public List<ProductDto> listVisibleProducts() {
+        return productMapper.selectAllExcludingCategories(ProductVisibility.EXCLUDED_CATEGORIES);
     }
 
     /**
