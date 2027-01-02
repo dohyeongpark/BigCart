@@ -289,9 +289,9 @@ fun MyPageContent(
                 }
                 Text(
                     "AI 장보기 대화 내용과 주문 이력은 기기 안에서만 처리돼요.",
-                    style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.padding(horizontal = 4.dp),
+                    style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.padding(horizontal = BcSpace.xs.dp),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(BcSpace.sm.dp))
                 BcButton("로그아웃", onLogout, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
             }
         }
@@ -393,11 +393,11 @@ private val PRIVACY_POINTS = listOf(
 @Composable
 private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = BcSpace.md.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
-        Icon(icon, null, tint = BcColor.Sub, modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = BcColor.Sub, modifier = Modifier.size(20.dp))
         Text(label, style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = BcColor.Disabled)
     }

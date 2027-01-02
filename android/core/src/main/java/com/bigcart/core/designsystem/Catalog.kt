@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Storefront
@@ -121,6 +122,7 @@ object BcIcons {
     val phone: ImageVector = Icons.Outlined.Phone
     val directions: ImageVector = Icons.Outlined.Directions
     val box: ImageVector = Icons.Outlined.Inventory2
+    val groups: ImageVector = Icons.Outlined.Groups
     val history: ImageVector = Icons.Outlined.History
     val help: ImageVector = Icons.AutoMirrored.Outlined.HelpOutline
     val logout: ImageVector = Icons.AutoMirrored.Outlined.Logout

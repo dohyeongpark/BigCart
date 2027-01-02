@@ -301,11 +301,11 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
                     Column(Modifier.padding(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
                         Text("${p.storeName ?: "매장"} · ${p.category}", style = BcType.caption11, color = BcColor.Sub)
                         Text(p.name + (p.unit?.let { " ($it)" } ?: ""), style = BcType.title18, color = BcColor.Text)
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
                             Text(p.price.toWon(), style = BcType.priceLarge, color = BcColor.Text)
                             p.unitPriceLabel?.let { Text(it, style = BcType.caption11, color = BcColor.Sub, modifier = Modifier.padding(bottom = BcSpace.xs.dp)) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp), verticalAlignment = Alignment.CenterVertically) {
                             RatingText(p.rating, p.reviewCount)
                             orderCountText(p.orderCount)?.let {
                                 Text("|", style = BcType.caption12, color = BcColor.Line)
@@ -346,7 +346,7 @@ fun ProductDetailScreen(onBack: () -> Unit, vm: ProductDetailViewModel = hiltVie
 /** 별점 평균과 후기 수. 후기가 없으면 "아직 후기 없음". */
 @Composable
 private fun RatingText(rating: Double?, reviewCount: Int) {
-    Icon(Icons.Filled.Star, null, tint = if (rating != null) BcColor.Star else BcColor.Neutral, modifier = Modifier.size(14.dp))
+    Icon(Icons.Filled.Star, null, tint = if (rating != null) BcColor.Star else BcColor.Neutral, modifier = Modifier.size(12.dp))
     Text(
         if (rating != null && reviewCount > 0) "${"%.1f".format(rating)} ($reviewCount)" else "아직 후기 없음",
         style = BcType.caption12, color = if (rating != null) BcColor.Text else BcColor.Sub,
@@ -361,11 +361,11 @@ private fun ReviewSummaryCard(ui: SummaryUi, onRetry: () -> Unit) {
         Modifier.fillMaxWidth().clip(shape)
             .background(BcColor.InfoSurface)
             .border(1.dp, BcColor.Primary.copy(alpha = 0.15f), shape)
-            .padding(14.dp),
+            .padding(BcSpace.md.dp),
         verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.AutoAwesome, null, tint = BcColor.Primary, modifier = Modifier.size(14.dp))
+            Icon(Icons.Outlined.AutoAwesome, null, tint = BcColor.Primary, modifier = Modifier.size(12.dp))
             Text(" AI 후기 3줄 요약", style = BcType.label12, color = BcColor.Primary, modifier = Modifier.weight(1f))
             val badge = when (ui) {
                 is SummaryUi.Ready -> "후기 ${ui.summary.analyzedCount}개 분석"
@@ -376,7 +376,7 @@ private fun ReviewSummaryCard(ui: SummaryUi, onRetry: () -> Unit) {
             badge?.let {
                 Text(
                     it, style = BcType.caption11, color = BcColor.Primary,
-                    modifier = Modifier.clip(CircleShape).background(BcColor.Background).padding(horizontal = BcSpace.sm.dp, vertical = 2.dp),
+                    modifier = Modifier.clip(CircleShape).background(BcColor.Background).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
                 )
             }
         }
@@ -387,7 +387,7 @@ private fun ReviewSummaryCard(ui: SummaryUi, onRetry: () -> Unit) {
                 Text("AI가 상품평을 요약한 내용이에요", style = BcType.caption11, color = BcColor.Sub)
             }
             is SummaryUi.Generating -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                CircularProgressIndicator(Modifier.size(14.dp), color = BcColor.Primary, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(12.dp), color = BcColor.Primary, strokeWidth = 2.dp)
                 Text("AI가 상품평을 요약하고 있어요. 잠시 뒤 자동으로 보여 드려요.", style = BcType.caption12, color = BcColor.Text)
             }
             SummaryUi.Unavailable -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,7 +428,7 @@ private fun ReviewSection(
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
         Text("상품평 ${p.reviewCount}", style = BcType.body15Medium, color = BcColor.Text)
         if (p.reviewCount > 0) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
                 ReviewSort.entries.forEach { s -> BcChip(s.label, selected = s == r.sort, onClick = { onSort(s) }) }
             }
         }
@@ -465,7 +465,7 @@ internal const val REVIEW_COLLAPSED_LINES = 4
 internal fun ReviewRow(r: ReviewDto, initiallyExpanded: Boolean = false) {
     var expanded by rememberSaveable(r.id) { mutableStateOf(initiallyExpanded) }
     var overflowed by remember(r.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = BcSpace.sm.dp)) {
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(r.authorNickname) }

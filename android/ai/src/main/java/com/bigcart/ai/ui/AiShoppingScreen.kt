@@ -272,7 +272,7 @@ private fun PrivacyCard(notice: String, offline: Boolean, modelMissing: Boolean)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     ) {
-        Icon(BcIcons.shield, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp))
+        Icon(BcIcons.shield, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
         Column {
             Text(if (offline) "저장된 상품으로 추천해요" else title, style = BcType.label12, color = BcColor.Primary)
             Text(body, style = BcType.caption11, color = BcColor.NeutralText)
@@ -292,7 +292,7 @@ private fun TimeLabel(text: String) {
 private fun Greeting(onExample: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
         AiMessage("무엇을 담아 드릴까요? 기간·인원·예산을 함께 말해 주시면 더 잘 골라요.")
-        Row(Modifier.padding(start = 36.dp)) {
+        Row(Modifier.padding(start = (BcSpace.xxl + BcSpace.xs).dp)) {
             BcChip("일주일 아침거리, 5만 원 이내로 담아줘", onClick = { onExample("일주일 아침거리, 5만 원 이내로 담아줘") })
         }
     }
@@ -327,7 +327,7 @@ private fun AiAvatar() {
 private fun AiMessage(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp), verticalAlignment = Alignment.Top) {
         AiAvatar()
-        Text(text, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.padding(top = 2.dp))
+        Text(text, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.padding(top = BcSpace.xs.dp))
     }
 }
 
@@ -339,7 +339,7 @@ private fun AiNotice(text: String) {
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp))
+        Icon(BcIcons.sparkle, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
         Text(text, style = BcType.caption12, color = BcColor.Primary)
     }
 }
@@ -359,7 +359,7 @@ private fun CandidateRow(c: Candidate, checked: Boolean, added: Boolean, onToggl
         horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
     ) {
         CheckCircle(checked)
-        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 22, inCircle = false, imageUrl = c.imageUrl)
+        ProductThumb(ProductVisual.art(c.name, c.category), Modifier.size(44.dp), iconSize = 20, inCircle = false, imageUrl = c.imageUrl)
         Column(Modifier.weight(1f)) {
             Text(c.name, style = BcType.body15Regular, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // 가격은 카탈로그 값(출력 검증에서 덮어쓴 값)만 표시한다.
@@ -377,12 +377,12 @@ private fun CandidateRow(c: Candidate, checked: Boolean, added: Boolean, onToggl
 @Composable
 private fun CheckCircle(checked: Boolean) {
     Box(
-        Modifier.size(22.dp).clip(CircleShape)
+        Modifier.size(20.dp).clip(CircleShape)
             .background(if (checked) BcColor.Primary else BcColor.Background)
-            .border(1.5.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
+            .border(2.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(14.dp))
+        Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -395,7 +395,7 @@ private fun ExpandToggle(expanded: Boolean, hiddenCount: Int, onClick: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(if (expanded) "접기" else "${hiddenCount}개 더 보기", style = BcType.label12, color = BcColor.NeutralText)
-        Icon(if (expanded) BcIcons.up else BcIcons.down, null, tint = BcColor.NeutralText, modifier = Modifier.size(18.dp))
+        Icon(if (expanded) BcIcons.up else BcIcons.down, null, tint = BcColor.NeutralText, modifier = Modifier.size(16.dp))
     }
 }
 

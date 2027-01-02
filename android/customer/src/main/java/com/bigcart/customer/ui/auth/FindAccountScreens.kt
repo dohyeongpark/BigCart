@@ -79,7 +79,7 @@ private fun AuthTopBar(title: String, shopper: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun AuthBody(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = BcSpace.sm.dp),
+    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.sm.dp),
     verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
     content = content,
 )
@@ -457,7 +457,7 @@ private fun ApplySection(title: String, rows: List<Pair<androidx.compose.ui.grap
         Text(title, style = BcType.body15Medium, color = BcColor.Navy)
         rows.forEach { (icon, text) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                Icon(icon, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp))
+                Icon(icon, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp))
                 Text(text, style = BcType.body14Regular, color = BcColor.Text)
             }
         }

@@ -3,13 +3,13 @@ package com.bigcart.shopper.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,6 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -35,8 +40,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.bigcart.core.designsystem.BcButton
-import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
@@ -287,19 +290,20 @@ fun ShopperHomeContent(
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = BcSpace.lg.dp, top = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current), verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
                     val availableCount = countLabel(available.size, state.data.availableMore)
                     item { GreetingCard(inProgress.size, availableCount) }
-                    item { SectionHeader("진행 중인 주문", Modifier.padding(top = 8.dp), trailing = "${inProgress.size}건") }
+                    item { SectionHeader("진행 중인 주문", Modifier.padding(top = BcSpace.sm.dp), trailing = "${inProgress.size}건") }
                     if (inProgress.isEmpty()) item { EmptyLine("진행 중인 주문이 없어요") }
                     items(inProgress, key = { "my-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
 
-                    item { SectionHeader("새 주문 요청", Modifier.padding(top = 8.dp), trailing = availableCount) }
+                    item { SectionHeader("새 주문 요청", Modifier.padding(top = BcSpace.sm.dp), trailing = availableCount) }
                     if (available.isEmpty()) item { EmptyLine("지금은 새 주문이 없어요") }
                     items(available, key = { "new-${it.id}" }) {
-                        OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기")
+                        OrderCard(it, onClick = { onOrder(it.id) }, showStatus = false)
                     }
 
                     if (finished.isNotEmpty()) {
-                        item { SectionHeader("완료한 주문", Modifier.padding(top = 8.dp)) }
-                        items(finished, key = { "done-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }) }
+                        item { SectionHeader("완료한 주문", Modifier.padding(top = BcSpace.sm.dp)) }
+                        // 완료한 주문은 배지 없이, 취소된 주문만 배지로 구분한다.
+                        items(finished, key = { "done-${it.id}" }) { OrderCard(it, onClick = { onOrder(it.id) }, showStatus = it.status != OrderStatus.COMPLETED) }
                     }
                     moreOrdersItem(state.data.myMore, onLoadMore)
                 }
@@ -345,7 +349,7 @@ internal fun NewDeliveryTab(
                     if (orders.isEmpty()) {
                         item { ContentStateCard(BcIcons.box, "지금은 새 배송이 없어요", "새 주문이 들어오면 여기에 보여요.") }
                     }
-                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, actionLabel = "주문 보기") }
+                    items(orders, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, showStatus = false) }
                     moreOrdersItem(state.data.availableMore, onLoadMore)
                 }
             }
@@ -356,8 +360,8 @@ internal fun NewDeliveryTab(
 @Composable
 private fun GreetingCard(inProgress: Int, available: String) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BcColor.Navy).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Navy).padding(BcSpace.lg.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
         Text("오늘도 안전한 장보기 부탁드려요", style = BcType.title18, color = BcColor.OnPrimary)
         Text("진행 중 ${inProgress}건 · 새 요청 $available", style = BcType.caption12, color = BcColor.OnPrimary.copy(alpha = 0.8f))
@@ -366,55 +370,69 @@ private fun GreetingCard(inProgress: Int, available: String) {
 
 @Composable
 internal fun EmptyLine(text: String) {
-    Text(text, style = BcType.body14Regular, color = BcColor.Sub, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    Text(text, style = BcType.body14Regular, color = BcColor.Sub, modifier = Modifier.fillMaxWidth().padding(vertical = BcSpace.md.dp))
 }
 
 /**
- * 오늘 주문·새 배송·완료한 배달이 함께 쓰는 주문 카드.
- * 맨 위에 구매 종류와 매장, 그 아래 제목(소분은 상품명, 일반은 주문 번호와 상품 수)·배송지·배송 시간을 적는다.
+ * 오늘 주문·새 배송·완료한 배달이 함께 쓰는 주문 카드. 카드 전체를 누르면 주문이 열린다.
+ * 왼쪽에 구매 종류 아이콘, 오른쪽에 제목(소분은 상품명, 일반은 상품 수와 작은 주문 번호)·매장 → 배송지·배송 시간을 적는다.
+ * 제목은 남색, 배송 시간은 파랑, 매장은 회색으로 적어 중요한 순서가 보이게 한다.
+ * @param showStatus 진행 상태 배지를 보일지. 같은 상태끼리 묶인 구역(새 주문 요청, 완료한 주문)에서는 숨긴다.
  * @param showDate 지난 주문 목록에서 주문한 날짜와 시각을 적는다.
  */
 @Composable
-internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, actionLabel: String? = null, showDate: Boolean = false) {
-    Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClick = onClick)) {
+internal fun OrderCard(o: ShopperOrderSummaryDto, onClick: () -> Unit, showStatus: Boolean = true, showDate: Boolean = false) {
+    val split = o.splitRoom
+    Column(Modifier.clip(RoundedCornerShape(BcRadius.card.dp)).clickable(onClickLabel = "주문 보기", onClick = onClick)) {
         BcCard {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-                    PurchaseKindBadge(split = o.splitRoom != null)
-                    Text(o.storeName, style = BcType.caption12, color = BcColor.Sub, maxLines = 1, modifier = Modifier.weight(1f))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 상품이 모두 품절돼 닫힌 방은 상품명이 없다.
-                    Text(o.splitRoom?.let { it.productsText.ifEmpty { "소분 구매" } } ?: "주문 #${o.id} · 상품 ${o.itemCount}개", style = BcType.body15Medium, color = BcColor.Navy, modifier = Modifier.weight(1f))
-                    StatusPill(o.status)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("문 앞 배송", style = BcType.label12, color = BcColor.Primary)
-                    (o.splitRoom?.let { "배송지 ${it.orders.size}곳" } ?: o.destination)?.let { Text(it, style = BcType.caption12, color = BcColor.Text, maxLines = 1, modifier = Modifier.weight(1f)) }
-                }
-                DeliveryTimeLine(o.deliveryDate, o.deliveryTime, compact = true)
-                if (showDate) Text("${formatDayTime(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
-                if (actionLabel != null) {
-                    Spacer(Modifier.height(8.dp))
-                    BcButton(actionLabel, onClick, Modifier.fillMaxWidth(), type = BcButtonType.Secondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+                PurchaseKindIcon(split = split != null)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+                            // 상품이 모두 품절돼 닫힌 방은 상품명이 없다.
+                            Text(
+                                (split?.let { it.productsText.ifEmpty { "소분 구매" } } ?: "상품 ${o.itemCount}개").breakAtSpacesOnly(),
+                                // 긴 상품명이 두 줄이 될 때 마지막 한두 글자만 넘어가지 않게 두 줄을 고르게 나눈다.
+                                style = BcType.body15Medium.copy(lineBreak = LineBreak.Heading), color = BcColor.Navy, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                            )
+                            // 소분 방은 주문이 여러 개라 번호를 적지 않는다.
+                            if (split == null) Text("#${o.id}", style = BcType.caption12, color = BcColor.Sub, modifier = Modifier.alignByBaseline())
+                        }
+                        if (showStatus) StatusPill(o.status)
+                    }
+                    // 매장은 거의 같으니 회색으로 낮추고, 카드마다 다른 배송지만 진하게 적는다.
+                    val destination = split?.let { "배송지 ${it.orders.size}곳" } ?: o.destination
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = BcColor.Sub)) { append(if (destination != null) "${o.storeName} → " else o.storeName) }
+                            if (destination != null) append(destination)
+                        },
+                        style = BcType.caption12, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    DeliveryTimeLine(o.deliveryDate, o.deliveryTime)
+                    if (showDate) Text("${formatDayTime(o.createdAt)} 주문", style = BcType.caption12, color = BcColor.Sub)
                 }
             }
         }
     }
 }
 
-/** 주문 종류: 일반 구매는 파랑, 소분 구매는 노랑. 색만으로 구분하지 않게 아이콘과 글자를 함께 쓴다. */
+/** 낱말 중간에서 줄이 바뀌지 않게 붙어 있는 글자 사이에 폭 없는 붙임 문자(U+2060)를 넣는다. 줄은 띄어쓰기에서만 바뀐다. */
+private fun String.breakAtSpacesOnly() = replace(Regex("(?<=\\S)(?=\\S)"), "\u2060")
+
+/** 구매 종류 아이콘 칸: 일반 구매는 연파랑 바탕에 카트, 소분 구매는 연노랑 바탕에 상자. 색만으로 구분하지 않게 그림도 다르다. */
 @Composable
-private fun PurchaseKindBadge(split: Boolean) {
-    val color = if (split) BcColor.AmberText else BcColor.Primary
-    Row(
-        Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(if (split) BcColor.AmberSurface else BcColor.InfoSurface)
-            .padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
+private fun PurchaseKindIcon(split: Boolean) {
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).background(if (split) BcColor.AmberSurface else BcColor.InfoSurface),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(if (split) BcIcons.navGroupBuy else BcIcons.cart, null, tint = color, modifier = Modifier.size(BcSpace.lg.dp))
-        Text(if (split) "소분 구매" else "일반 구매", style = BcType.label12, color = color)
+        Icon(
+            if (split) BcIcons.navGroupBuy else BcIcons.cart, if (split) "소분 구매" else "일반 구매",
+            tint = if (split) BcColor.AmberText else BcColor.Primary, modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -427,11 +445,11 @@ internal fun StatusPill(status: OrderStatus) {
         else -> BcColor.InfoSurface to BcColor.Primary
     }
     Row(
-        Modifier.clip(CircleShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.clip(CircleShape).background(bg).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
-        Spacer(Modifier.size(6.dp).clip(CircleShape).background(fg))
+        Spacer(Modifier.size(8.dp).clip(CircleShape).background(fg))
         Text(status.shopperLabel, style = BcType.label12, color = fg)
     }
 }

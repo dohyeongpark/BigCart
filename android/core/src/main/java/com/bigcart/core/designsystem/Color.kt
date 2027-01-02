@@ -48,16 +48,25 @@ object BcColor {
     val GuideLine = Color(0xFFCAD5FF)
 }
 
-/** Figma spacing·radius 토큰. */
+/**
+ * 간격 토큰(4dp 그리드). 간격은 모두 4의 배수로 두고 이 토큰만 쓴다.
+ * 화면 여백·카드 안쪽·섹션 사이 같은 레이아웃 간격은 8의 배수(sm·lg·xl·xxl)를,
+ * 아이콘과 글자 사이·배지 안쪽처럼 작은 요소 안은 xs·md 를 쓴다.
+ * 화면 좌우 여백은 목록·탭 화면이 lg, 로그인·주문서 같은 입력 화면과 팝업이 xl 이다.
+ * 1dp 테두리·구분선과 아이콘·버튼 크기는 간격이 아니므로 이 토큰을 쓰지 않는다.
+ */
 object BcSpace {
     const val xs = 4
     const val sm = 8
     const val md = 12
     const val lg = 16
+    const val xl = 24
+    const val xxl = 32
 }
 
 object BcRadius {
     const val thumbnail = 12
-    const val button = 14
+    /** 버튼·입력 칸. 4dp 그리드에 맞추려고 14 대신 작은 컨트롤과 같은 12 를 쓴다. 카드(16)보다 덜 둥글다. */
+    const val button = 12
     const val card = 16
 }

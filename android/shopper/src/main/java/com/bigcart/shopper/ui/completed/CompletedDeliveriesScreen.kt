@@ -25,6 +25,7 @@ import com.bigcart.core.designsystem.ContentStateCard
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.SectionHeader
 import com.bigcart.core.designsystem.UiState
+import com.bigcart.core.model.OrderStatus
 import com.bigcart.core.network.dto.ShopperOrderSummaryDto
 import com.bigcart.shopper.data.fake.FakeShopperData
 import com.bigcart.shopper.data.repository.ShopperRepository
@@ -117,7 +118,7 @@ fun CompletedDeliveriesContent(
                 if (state.data.isEmpty() && more == MoreOrders.End) {
                     item { ContentStateCard(BcIcons.truck, "아직 완료한 배달이 없어요", "배달을 마친 주문이 여기에 보여요.") }
                 }
-                items(state.data, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, showDate = true) }
+                items(state.data, key = { it.id }) { OrderCard(it, onClick = { onOrder(it.id) }, showStatus = it.status != OrderStatus.COMPLETED, showDate = true) }
                 moreOrdersItem(more, onLoadMore)
             }
         }

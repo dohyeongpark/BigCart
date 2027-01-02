@@ -251,7 +251,7 @@ fun SmallCheckoutContent(
         }
         val quote = s.quote ?: item.quote
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             Text("${checkoutDateLabel(item.room.deliveryDate)} · 집으로 배달", style = BcType.body15Medium, color = BcColor.NeutralText)

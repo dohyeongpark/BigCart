@@ -27,8 +27,8 @@ fun LoadingBox(modifier: Modifier = Modifier) {
 @Composable
 fun ErrorBox(message: String, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        modifier.fillMaxSize().padding(BcSpace.xl.dp),
+        verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(message, style = MaterialTheme.typography.bodyLarge)

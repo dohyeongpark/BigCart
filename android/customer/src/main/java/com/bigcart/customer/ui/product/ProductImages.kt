@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.bigcart.core.designsystem.BcColor
+import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.ProductArt
 import com.bigcart.core.designsystem.ProductThumb
 import com.bigcart.core.network.dto.ProductDetailDto
@@ -48,14 +49,14 @@ fun ProductImagePager(art: ProductArt, images: List<String>, modifier: Modifier 
                 }
             }
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                Modifier.align(Alignment.BottomCenter).padding(bottom = BcSpace.md.dp)
                     .semantics { contentDescription = "사진 ${pager.currentPage + 1} / ${images.size}" },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 repeat(images.size) { i ->
                     if (i == pager.currentPage) {
-                        Box(Modifier.width(14.dp).height(4.dp).clip(CircleShape).background(BcColor.Text))
+                        Box(Modifier.width(16.dp).height(4.dp).clip(CircleShape).background(BcColor.Text))
                     } else {
                         Box(Modifier.size(4.dp).clip(CircleShape).background(BcColor.Disabled))
                     }

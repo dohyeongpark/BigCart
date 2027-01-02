@@ -504,13 +504,13 @@ private fun ConfirmPopup(title: String, itemName: String, body: String?, onConfi
     Box(
         Modifier.fillMaxSize().background(BcColor.Scrim)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-            .padding(horizontal = BcSpace.lg.dp + BcSpace.sm.dp),
+            .padding(horizontal = BcSpace.xl.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Background)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .padding(BcSpace.lg.dp + BcSpace.xs.dp),
+                .padding(BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
             Text(title, style = BcType.title18, color = BcColor.Navy)
@@ -584,7 +584,7 @@ private fun SplitStopCard(number: Int, stop: ShopperSplitRoomOrderDto, room: Sho
                 }
                 Column(Modifier.weight(1f)) {
                     Text("${stop.customerName} 님", style = BcType.body15Medium, color = BcColor.Navy)
-                    Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub, maxLines = 1)
+                    Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 if (room.status == OrderStatus.DELIVERING) Text(
                     if (done) "완료" else if (current) "지금 배달" else "대기",

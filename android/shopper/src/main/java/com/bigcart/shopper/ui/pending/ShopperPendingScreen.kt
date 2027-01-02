@@ -31,6 +31,7 @@ import com.bigcart.core.designsystem.BcButtonType
 import com.bigcart.core.designsystem.BcCard
 import com.bigcart.core.designsystem.BcColor
 import com.bigcart.core.designsystem.BcIcons
+import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.BigCartTheme
 import com.bigcart.core.designsystem.NoticeCard
@@ -125,9 +126,9 @@ fun ShopperPendingContent(
     Column(Modifier.fillMaxSize().background(BcColor.Background)) {
         ShopperTopBar("쇼퍼 인증", onBack = null)
         Column(
-            Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+            Modifier.weight(1f).fillMaxWidth().padding(BcSpace.xl.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp, Alignment.CenterVertically),
         ) {
             when (state) {
                 ShopperApproval.Loading -> Headline(BcIcons.clock, "인증 상태를 확인하고 있어요", "잠시만 기다려 주세요.")
@@ -148,16 +149,16 @@ fun ShopperPendingContent(
                     Headline(BcIcons.warning, "인증 상태를 불러오지 못했어요", state.message)
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(BcSpace.sm.dp))
             BcCard(Modifier.fillMaxWidth(), background = BcColor.InfoSurface, bordered = false) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
                     Text("인증 쇼퍼가 하는 일", style = BcType.label12, color = BcColor.Primary)
                     Text("① 주문 수락 → ② 매장에서 품목별 담음·품절 표시", style = BcType.caption12, color = BcColor.Text)
                     Text("③ 영수증 촬영으로 결제 완료 → ④ 문 앞 배송", style = BcType.caption12, color = BcColor.Text)
                 }
             }
         }
-        Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(BcSpace.lg.dp), verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
             when (state) {
                 // 피그마 12-21 ShopperApprovalUnverified·Rejected: "멤버십 인증하기"·"멤버십 다시 인증하기" → 재인증 촬영.
                 ShopperApproval.NotSubmitted -> BcButton("멤버십 인증하기", onVerifyMembership, Modifier.fillMaxWidth(), leadingIcon = BcIcons.camera)
@@ -168,7 +169,7 @@ fun ShopperPendingContent(
                 else -> Unit
             }
             if (state != ShopperApproval.Pending) {
-                BcButton("로그아웃", onLogout, Modifier.fillMaxWidth().padding(bottom = 8.dp), type = BcButtonType.Secondary)
+                BcButton("로그아웃", onLogout, Modifier.fillMaxWidth().padding(bottom = BcSpace.sm.dp), type = BcButtonType.Secondary)
             }
         }
     }

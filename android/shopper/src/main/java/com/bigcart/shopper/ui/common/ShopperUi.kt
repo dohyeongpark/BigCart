@@ -106,7 +106,7 @@ fun ShopperTopBar(title: String, onBack: (() -> Unit)?, showMode: Boolean = true
         horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
     ) {
         if (onBack != null) IconBox(BcIcons.back, "뒤로", onBack)
-        Text(title, style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f))
+        Text(title, style = BcType.title18, color = BcColor.Navy, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (showMode) ShopperModeBadge()
         actions()
         Spacer(Modifier.size(BcSpace.xs.dp))

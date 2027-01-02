@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -74,6 +75,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -117,6 +119,7 @@ class CartViewModel @Inject constructor(
                 storeName.value = stores.firstOrNull { it.id == storeSelection.storeId.value }?.name.orEmpty()
             }
         }
+        selectAll()
     }
 
     /** 다른 기기에서 바꾼 것을 받아 온다. 화면은 로컬 장바구니를 먼저 보여 주고, 받으면 바뀐다. */
@@ -130,6 +133,12 @@ class CartViewModel @Inject constructor(
     fun toggleAll() {
         val s = state.value
         cart.setSelected(if (s.allSelected) emptySet() else s.items.map { it.productId }.toSet())
+    }
+
+    /** 장바구니에 들어올 때 담긴 상품을 모두 고른다. */
+    fun selectAll() = viewModelScope.launch {
+        val ids = cart.items.first().map { it.productId }.toSet()
+        if (ids.isNotEmpty()) cart.setSelected(ids)
     }
 
     fun removeSelected() = viewModelScope.launch { cart.removeSelected() }
@@ -152,7 +161,10 @@ fun CartScreen(
     onBrowseGroupBuy: () -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.sync() } // 재진입 때도 서버와 맞춘다
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.sync() // 재진입 때도 서버와 맞춘다
+        vm.selectAll()
+    }
     // 일반 구매 ↔ 소액 구매를 오가도 각 탭 내용(일반 장바구니 저장소, 소액 구매 저장소)은 그대로 남는다.
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val tabs: @Composable () -> Unit = { CartPurchaseTabs(tab, { tab = it }) }
@@ -268,11 +280,21 @@ private fun CartRow(
     onRemove: (Long) -> Unit,
     onQuantity: (Long, Int) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = BcSpace.md.dp), horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = BcSpace.sm.dp),
+        horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
-            Modifier.clip(RoundedCornerShape(BcSpace.xs.dp))
+            Modifier.size(48.dp).clip(RoundedCornerShape(BcSpace.xs.dp))
                 .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle(item.productId) }),
+            contentAlignment = Alignment.Center,
         ) { CartCheckbox(if (checked) CheckMark.Checked else CheckMark.Unchecked) }
+        Row(
+            Modifier.weight(1f).toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle(item.productId) }),
+            horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         // 서버 imageUrl 사진, 없거나 실패하면 상품 아이콘.
         ProductThumb(ProductVisual.art(item.name), Modifier.size(76.dp), iconSize = 28, imageUrl = item.imageUrl)
         Column(Modifier.weight(1f)) {
@@ -281,10 +303,12 @@ private fun CartRow(
                     item.name, style = BcType.body15Medium, color = BcColor.Text,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                Icon(
-                    BcIcons.close, "${item.name} 삭제", tint = BcColor.Sub,
-                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable { onRemove(item.productId) },
-                )
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "${item.name} 삭제") { onRemove(item.productId) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(BcIcons.close, "${item.name} 삭제", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
+                }
             }
             // TODO(B-서버): 시안의 규격 줄("30구 · 1판")을 그릴 상품 옵션·규격 항목이 상품 API 에 없다. 생기면 이름 아래에 표시. TODO(명세 9장)
             Spacer(Modifier.height(BcSpace.sm.dp))
@@ -293,6 +317,7 @@ private fun CartRow(
                 Text(item.price.toWon(), style = BcType.price, color = BcColor.Text, modifier = Modifier.weight(1f))
                 QuantityBox(item.quantity, onMinus = { onQuantity(item.productId, item.quantity - 1) }, onPlus = { onQuantity(item.productId, item.quantity + 1) })
             }
+        }
         }
     }
 }
@@ -310,8 +335,10 @@ private fun QuantityBox(quantity: Int, onMinus: () -> Unit, onPlus: () -> Unit) 
 
 @Composable
 private fun StepButton(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
+    Box(Modifier.size(48.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, description, tint = tint, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -323,14 +350,14 @@ private fun CartCheckbox(mark: CheckMark) {
     val shape = RoundedCornerShape(BcSpace.xs.dp)
     val filled = mark != CheckMark.Unchecked
     Box(
-        Modifier.size(22.dp).clip(shape)
+        Modifier.size(20.dp).clip(shape)
             .background(if (filled) BcColor.Primary else BcColor.Background)
-            .border(1.5.dp, if (filled) BcColor.Primary else BcColor.Disabled, shape),
+            .border(2.dp, if (filled) BcColor.Primary else BcColor.Disabled, shape),
         contentAlignment = Alignment.Center,
     ) {
         when (mark) {
             CheckMark.Checked -> Icon(BcIcons.check, null, tint = BcColor.OnPrimary, modifier = Modifier.size(16.dp))
-            CheckMark.Partial -> Box(Modifier.width(10.dp).height(2.dp).background(BcColor.OnPrimary))
+            CheckMark.Partial -> Box(Modifier.width(12.dp).height(2.dp).background(BcColor.OnPrimary))
             CheckMark.Unchecked -> Unit
         }
     }

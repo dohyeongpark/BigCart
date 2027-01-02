@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -100,6 +101,9 @@ class CategoryViewModel @Inject constructor(
     /** 오른쪽 위 장바구니 버튼 배지(내 장바구니 수량 합). */
     val cartCount = cart.items.map { list -> list.sumOf { it.quantity } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    /** 장바구니에 담긴 상품 id. 담은 상품은 담기 버튼을 체크로 보여 준다. */
+    val cartProductIds = cart.items.map { list -> list.filter { it.quantity > 0 }.map { it.productId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     fun select(category: String) {
@@ -163,6 +167,7 @@ fun CategoryScreen(
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
+    val cartProductIds by vm.cartProductIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(initialCategory) { vm.select(initialCategory) }
     val selectCategory: (String) -> Unit = { vm.select(it); onCategoryChange(it) }
@@ -181,7 +186,7 @@ fun CategoryScreen(
             val i = ProductVisual.categories.indexOfFirst { it.first == s.category }
             chipState.scrollToItem(if (i < 0) 0 else i) // 0번은 "전체" 칩이라 i 번째면 바로 앞 칩부터 보인다
         }
-        LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = BcSpace.lg.dp), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             item { BcChip("전체", selected = s.category.isBlank(), onClick = { selectCategory("") }) }
             items(ProductVisual.categories) { (name, _) ->
                 BcChip(name, selected = s.category == name, onClick = { selectCategory(name) })
@@ -223,7 +228,7 @@ fun CategoryScreen(
                                 ProductCardList(
                                     name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
                                     art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
-                                    onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
+                                    onClick = { onProduct(item.id) }, onAdd = { vm.add(item) }, added = item.id in cartProductIds,
                                 )
                             }
                         }
@@ -237,7 +242,7 @@ fun CategoryScreen(
                                 ProductCardGrid(
                                     name = item.name, priceText = item.price.toWon(), orderCountText = orderCountText(item.orderCount),
                                     art = ProductVisual.art(item.name, item.category), imageUrl = item.imageUrl,
-                                    onClick = { onProduct(item.id) }, onAdd = { vm.add(item) },
+                                    onClick = { onProduct(item.id) }, onAdd = { vm.add(item) }, added = item.id in cartProductIds, thumbRatio = 1f,
                                 )
                             }
                         }
@@ -277,7 +282,7 @@ private fun ListToolbar(
                 horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
             ) {
                 Text(sort.label, style = BcType.body14Medium, color = BcColor.Text)
-                Icon(BcIcons.down, null, tint = BcColor.Sub, modifier = Modifier.size(18.dp))
+                Icon(BcIcons.down, null, tint = BcColor.Sub, modifier = Modifier.size(16.dp))
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BcColor.Background) {
                 ProductSort.entries.forEach { option ->
@@ -290,7 +295,7 @@ private fun ListToolbar(
                             )
                         },
                         trailingIcon = if (option == sort) {
-                            { Icon(BcIcons.check, null, tint = BcColor.Primary, modifier = Modifier.size(18.dp)) }
+                            { Icon(BcIcons.check, null, tint = BcColor.Primary, modifier = Modifier.size(16.dp)) }
                         } else null,
                         onClick = { open = false; onSort(option) },
                     )
@@ -307,7 +312,7 @@ private fun ListToolbar(
 @Composable
 private fun SubTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable(onClick = onClick).padding(vertical = BcSpace.xs.dp),
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable(onClick = onClick).padding(vertical = BcSpace.xs.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, style = if (selected) BcType.body14Medium else BcType.body14Regular, color = if (selected) BcColor.Navy else BcColor.Sub)
