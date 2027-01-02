@@ -479,6 +479,10 @@ private fun Modifier.glassSurface(
 private fun Modifier.bottomNavStrip() = fillMaxWidth().navigationBarsPadding()
     .padding(start = BcSpace.lg.dp, end = BcSpace.lg.dp, top = BcSpace.xs.dp, bottom = BcSpace.md.dp)
 
+/** 고객 탭 바만 아래 틈을 12dp 에서 4dp 로 줄여 화면 아래쪽에 더 가깝게 둔다. 제스처·내비게이션 영역은 그대로 비운다. */
+private fun Modifier.customerBottomNavStrip() = fillMaxWidth().navigationBarsPadding()
+    .padding(start = BcSpace.lg.dp, end = BcSpace.lg.dp, top = BcSpace.xs.dp, bottom = BcSpace.xs.dp)
+
 /** 하단 탭 묶음 하나: [shape] 모양에 그림자를 넣어 떠 있는 것처럼 보인다. */
 @Composable
 private fun BottomNavPill(
@@ -556,20 +560,28 @@ private class NavWrapShape(private val cutOnEnd: Boolean) : androidx.compose.ui.
 }
 
 /**
- * 고객 탭 바: 화면 아래 끝에 붙인 불투명 막대. 홈·상품 둘러보기·AI 장보기·소분 구매·마이.
+ * 고객 탭 바: 왼쪽 묶음(홈·상품 둘러보기) · 가운데 AI 장보기 원형 버튼 · 오른쪽 묶음(소분 구매·마이), 세 덩어리가 따로 떠 있다.
+ * 양옆 묶음은 안쪽 끝이 오목해서 가운데 원을 감싼다.
  */
 @Composable
 fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
-        Row(
-            Modifier.fillMaxWidth().height(NAV_PILL_HEIGHT.dp).padding(horizontal = BcSpace.xs.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CustomerTab.entries.forEach { tab ->
-                CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f))
-            }
-        }
+    val ai = CustomerTab.entries.indexOf(CustomerTab.AiShopping)
+    // 오목하게 파인 쪽은 가운데 높이에서 가장 깊으니, 그만큼 안쪽 여백을 더 준다.
+    val inner = (NAV_AI_CUT - NAV_AI_REACH).dp + BcSpace.xs.dp
+    @Composable
+    fun Pill(tabs: List<CustomerTab>, cutOnEnd: Boolean, modifier: Modifier) = BottomNavPill(
+        modifier, remember(cutOnEnd) { NavWrapShape(cutOnEnd) },
+        androidx.compose.foundation.layout.PaddingValues(start = if (cutOnEnd) BcSpace.sm.dp else inner, end = if (cutOnEnd) inner else BcSpace.sm.dp),
+    ) {
+        tabs.forEach { tab -> CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
+    }
+    // 묶음의 안쪽 모서리가 AI 원의 위·아래를 감싸도록, 원이 차지한 네모 안으로 조금 겹쳐 놓는다.
+    val overlap = (NAV_AI_REACH - NAV_AI_SIZE / 2f).dp
+    Row(Modifier.customerBottomNavStrip(), horizontalArrangement = Arrangement.spacedBy(overlap), verticalAlignment = Alignment.CenterVertically) {
+        Pill(CustomerTab.entries.take(ai), cutOnEnd = true, Modifier.weight(1f))
+        // 겹친 자리에서도 원이 먼저 눌리게 위에 둔다.
+        Box(Modifier.zIndex(1f)) { CustomerAiNavButton(selected == CustomerTab.AiShopping) { onSelect(CustomerTab.AiShopping) } }
+        Pill(CustomerTab.entries.drop(ai + 1), cutOnEnd = false, Modifier.weight(1f))
     }
 }
 

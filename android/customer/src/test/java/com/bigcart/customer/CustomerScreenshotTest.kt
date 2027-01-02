@@ -133,7 +133,7 @@ class CustomerScreenshotTest {
         paparazzi.snapshot(name) { BigCartTheme { content() } }
 
     @Composable
-    private fun WithTabs(tab: CustomerTab, underBar: Boolean = false, content: @Composable () -> Unit) {
+    private fun WithTabs(tab: CustomerTab, underBar: Boolean = true, content: @Composable () -> Unit) {
         com.bigcart.core.designsystem.BottomNavScaffold(
             bottomBar = { CustomerBottomNavigation(selected = tab, onSelect = {}) },
             modifier = Modifier.fillMaxSize(), contentUnderBar = underBar, content = content,

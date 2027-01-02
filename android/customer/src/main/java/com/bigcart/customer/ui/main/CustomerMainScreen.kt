@@ -82,10 +82,11 @@ fun CustomerMainScreen(
     val tabStates = rememberSaveableStateHolder()
     var bottomNavHeight by remember { mutableIntStateOf(0) }
 
-    // 고객 탭 바는 화면 아래 끝에 붙어 있고, 목록은 탭 바 위에서 끝난다.
+    // 홈·상품 둘러보기·소분 구매·마이는 목록이 떠 있는 탭 바 밑으로 지나간다. 아래에 입력창·고정 버튼이 있는 화면은 탭 바 위에서 끝낸다.
+    val underBar = (tab == CustomerTab.Home && !homeSearch) || tab == CustomerTab.Category || tab == CustomerTab.GroupBuy || tab == CustomerTab.My
     BottomNavScaffold(
         modifier = Modifier.fillMaxSize(),
-        contentUnderBar = false,
+        contentUnderBar = underBar,
         bottomBar = {
             Box(Modifier.onSizeChanged { bottomNavHeight = it.height }) {
                 CustomerBottomNavigation(selected = tab, onSelect = {
