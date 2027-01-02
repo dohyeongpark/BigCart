@@ -66,6 +66,7 @@ object BcSpace {
 
 object BcRadius {
     const val thumbnail = 12
-    const val button = 14
+    /** 버튼·입력 칸. 4dp 그리드에 맞추려고 14 대신 작은 컨트롤과 같은 12 를 쓴다. 카드(16)보다 덜 둥글다. */
+    const val button = 12
     const val card = 16
 }

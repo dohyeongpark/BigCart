@@ -292,7 +292,7 @@ private fun TimeLabel(text: String) {
 private fun Greeting(onExample: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
         AiMessage("무엇을 담아 드릴까요? 기간·인원·예산을 함께 말해 주시면 더 잘 골라요.")
-        Row(Modifier.padding(start = 36.dp)) {
+        Row(Modifier.padding(start = (BcSpace.xxl + BcSpace.xs).dp)) {
             BcChip("일주일 아침거리, 5만 원 이내로 담아줘", onClick = { onExample("일주일 아침거리, 5만 원 이내로 담아줘") })
         }
     }
@@ -379,7 +379,7 @@ private fun CheckCircle(checked: Boolean) {
     Box(
         Modifier.size(20.dp).clip(CircleShape)
             .background(if (checked) BcColor.Primary else BcColor.Background)
-            .border(1.5.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
+            .border(2.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(12.dp))

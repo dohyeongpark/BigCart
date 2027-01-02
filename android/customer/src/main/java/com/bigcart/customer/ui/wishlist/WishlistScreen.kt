@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -81,7 +82,7 @@ fun WishlistContent(
         DetailTopAppBar("찜 내역", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),
+                .padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.lg.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.lg.dp),
         ) {
             if (s.items.isEmpty()) {
@@ -110,7 +111,7 @@ private fun WishRow(item: WishItem, onClick: () -> Unit, onRemove: () -> Unit) {
         Row(Modifier.weight(1f).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BcSpace.lg.dp)) {
             ProductThumb(ProductVisual.art(item.name, item.category), Modifier.size(48.dp), inCircle = false, imageUrl = item.imageUrl)
             Column(Modifier.weight(1f)) {
-                Text(item.name, style = BcType.body15Medium, color = BcColor.Text, maxLines = 1)
+                Text(item.name, style = BcType.body15Medium, color = BcColor.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(item.price.toWon(), style = BcType.price, color = BcColor.Navy)
             }
         }

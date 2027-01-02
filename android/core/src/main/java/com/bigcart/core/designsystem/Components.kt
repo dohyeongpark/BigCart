@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -197,7 +198,8 @@ fun BcSearchBar(
     placeholder: String = "베이글, 계란, 연어 검색",
 ) {
     Row(
-        modifier.fillMaxWidth().height(48.dp).clip(ButtonShape).background(BcColor.Surface).padding(horizontal = BcSpace.md.dp),
+        modifier.fillMaxWidth().height(48.dp).clip(ButtonShape).background(BcColor.Surface)
+            .padding(start = BcSpace.md.dp, end = if (query.isNotEmpty()) 0.dp else BcSpace.md.dp),
         horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -215,17 +217,19 @@ fun BcSearchBar(
             )
         }
         if (query.isNotEmpty()) {
-            Icon(
-                Icons.Default.Close, "지우기", tint = BcColor.Sub,
-                modifier = Modifier.size(20.dp).clickable { onQueryChange(""); onSearch() },
-            )
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "지우기") { onQueryChange(""); onSearch() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Close, "지우기", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }
 
 // ---------------- TopAppBar ----------------
 
-/** Layout=Store: 위치 아이콘 · 가운데 매장명 ▼ · 장바구니 · 알림 (피그마 TopAppBar 1행 + 마이 탭과 같은 장바구니). */
+/** Layout=Store: 위치 핀과 매장명을 한 덩어리로 두고, 오른쪽은 장바구니 · 알림. */
 @Composable
 fun StoreTopAppBar(
     storeName: String,
@@ -239,24 +243,20 @@ fun StoreTopAppBar(
         Modifier.fillMaxWidth().background(BcColor.Background).statusBarsPadding().height(56.dp).padding(horizontal = BcSpace.xs.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBox(BcIcons.location, "매장 위치", onStoreClick)
         Row(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.Center,
+            Modifier.weight(1f).clip(ButtonShape).clickable(onClick = onStoreClick, onClickLabel = "매장 변경")
+                .padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
         ) {
-            Row(
-                Modifier.clip(ButtonShape).clickable(onClick = onStoreClick).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp),
-            ) {
-                // 좁은 화면에서 "코스트코 대구혁신도시점"이 두 줄로 꺾이거나 잘리지 않게 글자를 줄인다.
-                BasicText(
-                    storeName, style = BcType.title18.copy(color = BcColor.Text), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = BcType.body14Medium.fontSize, maxFontSize = BcType.title18.fontSize),
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(BcIcons.down, "매장 변경", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
-            }
+            Icon(BcIcons.location, "매장 위치", tint = BcColor.Text, modifier = Modifier.size(24.dp))
+            // 좁은 화면에서 "코스트코 대구혁신도시점"이 두 줄로 꺾이거나 잘리지 않게 글자를 줄인다.
+            BasicText(
+                storeName, style = BcType.title18.copy(color = BcColor.Text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = BcType.body14Medium.fontSize, maxFontSize = BcType.title18.fontSize),
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(BcIcons.down, "매장 변경", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
         }
         CartIconButton(cartCount, onCart)
         IconBox(BcIcons.notifications, "알림함", onNotifications, badge = hasUnread)
@@ -556,28 +556,20 @@ private class NavWrapShape(private val cutOnEnd: Boolean) : androidx.compose.ui.
 }
 
 /**
- * 고객 탭 바: 왼쪽 묶음(홈·상품 둘러보기) · 가운데 AI 장보기 원형 버튼 · 오른쪽 묶음(소분 구매·마이), 세 덩어리가 따로 떠 있다.
- * 양옆 묶음은 안쪽 끝이 오목해서 가운데 원을 감싼다.
+ * 고객 탭 바: 화면 아래 끝에 붙인 불투명 막대. 홈·상품 둘러보기·AI 장보기·소분 구매·마이.
  */
 @Composable
 fun CustomerBottomNavigation(selected: CustomerTab, onSelect: (CustomerTab) -> Unit) {
-    val ai = CustomerTab.entries.indexOf(CustomerTab.AiShopping)
-    // 오목하게 파인 쪽은 가운데 높이에서 가장 깊으니, 그만큼 안쪽 여백을 더 준다.
-    val inner = (NAV_AI_CUT - NAV_AI_REACH).dp + BcSpace.xs.dp
-    @Composable
-    fun Pill(tabs: List<CustomerTab>, cutOnEnd: Boolean, modifier: Modifier) = BottomNavPill(
-        modifier, remember(cutOnEnd) { NavWrapShape(cutOnEnd) },
-        androidx.compose.foundation.layout.PaddingValues(start = if (cutOnEnd) BcSpace.sm.dp else inner, end = if (cutOnEnd) inner else BcSpace.sm.dp),
-    ) {
-        tabs.forEach { tab -> CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f)) }
-    }
-    // 묶음의 안쪽 모서리가 AI 원의 위·아래를 감싸도록, 원이 차지한 네모 안으로 조금 겹쳐 놓는다.
-    val overlap = (NAV_AI_REACH - NAV_AI_SIZE / 2f).dp
-    Row(Modifier.bottomNavStrip(), horizontalArrangement = Arrangement.spacedBy(overlap), verticalAlignment = Alignment.CenterVertically) {
-        Pill(CustomerTab.entries.take(ai), cutOnEnd = true, Modifier.weight(1f))
-        // 겹친 자리에서도 원이 먼저 눌리게 위에 둔다.
-        Box(Modifier.zIndex(1f)) { CustomerAiNavButton(selected == CustomerTab.AiShopping) { onSelect(CustomerTab.AiShopping) } }
-        Pill(CustomerTab.entries.drop(ai + 1), cutOnEnd = false, Modifier.weight(1f))
+    Column(Modifier.fillMaxWidth().background(BcColor.Background).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(BcColor.Line))
+        Row(
+            Modifier.fillMaxWidth().height(NAV_PILL_HEIGHT.dp).padding(horizontal = BcSpace.xs.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CustomerTab.entries.forEach { tab ->
+                CustomerNavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -682,7 +674,7 @@ fun FloatingCartBar(
         if (updating) CircularProgressIndicator(Modifier.size(16.dp), color = BcColor.OnPrimary, strokeWidth = 2.dp)
         if (amountText != null) Text(amountText, style = BcType.body15Medium, color = BcColor.OnPrimary)
         Box(
-            Modifier.size(40.dp).clip(CircleShape).then(if (onTrailingClick != null) Modifier.clickable(onClick = onTrailingClick) else Modifier),
+            Modifier.size(48.dp).clip(CircleShape).then(if (onTrailingClick != null) Modifier.clickable(onClick = onTrailingClick) else Modifier),
             contentAlignment = Alignment.Center,
         ) { Icon(trailingIcon, null, tint = BcColor.OnPrimary, modifier = Modifier.size(24.dp)) }
     }
@@ -765,7 +757,7 @@ fun ProductCardGrid(
             if (onAdd != null) AddCartButton(added, onAdd, Modifier.align(Alignment.BottomEnd), floating = true)
         }
         Spacer(Modifier.height(BcSpace.sm.dp))
-        Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, style = BcType.body14Medium, color = BcColor.Text, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         Text(priceText, style = BcType.body15Regular, color = BcColor.Text)
         if (orderCountText != null) Text(orderCountText, style = BcType.caption11, color = BcColor.Sub)
     }
@@ -787,7 +779,7 @@ fun ProductCardList(
     modifier: Modifier = Modifier,
     added: Boolean = false,
     imageUrl: String? = null,
-    nameMaxLines: Int = 1,
+    nameMaxLines: Int = 2,
     addIcon: ImageVector = BcIcons.addCart,
     addLabel: String = "장바구니 담기",
 ) {
@@ -1130,10 +1122,11 @@ fun BcBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content:
     ) {
         Column(
             modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .clip(RoundedCornerShape(topStart = BcRadius.card.dp, topEnd = BcRadius.card.dp))
                 .background(BcColor.Background)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.md.dp),
             verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
         ) {
@@ -1153,6 +1146,64 @@ fun SheetResultHeader(icon: ImageVector, title: String, body: String?, tone: Not
         Text(title, style = BcType.title20, color = BcColor.Text)
         if (body != null) Text(body, style = BcType.body14Regular, color = BcColor.Sub)
     }
+}
+
+/**
+ * 눌러서 값을 고르는 칸. 값이 없으면 왼쪽에 안내 글, 있으면 고른 값을 본문 색으로 보여 주고 오른쪽에 펼침 표시를 둔다.
+ * [enabled] 가 false 면 회색 바탕·흐린 글자이고 펼침 표시와 누름 효과가 없다. [reason] 은 칸 아래 짧은 이유.
+ */
+@Composable
+fun BcSelectField(
+    value: String?,
+    placeholder: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    reason: String? = null,
+) {
+    val shape = RoundedCornerShape(BcRadius.button.dp)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                .background(if (enabled) BcColor.Background else BcColor.Surface)
+                .then(if (enabled) Modifier.border(1.dp, BcColor.Line, shape) else Modifier)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = BcSpace.lg.dp, vertical = BcSpace.sm.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+        ) {
+            Text(
+                value ?: placeholder,
+                style = BcType.body15Regular,
+                color = when {
+                    !enabled -> BcColor.NeutralText
+                    value == null -> BcColor.Sub
+                    else -> BcColor.Text
+                },
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (enabled) Icon(BcIcons.chevron, null, tint = BcColor.Sub, modifier = Modifier.size(24.dp))
+        }
+        if (!enabled && reason != null) Text(reason, style = BcType.caption12, color = BcColor.Sub)
+    }
+}
+
+/** 주문서 카드 두 가지. Active 는 흰 바탕 + 1dp 테두리, Disabled 는 회색 바탕. */
+@Composable
+fun BcChoiceCard(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(BcRadius.card.dp)
+    Box(
+        modifier.fillMaxWidth().clip(shape)
+            .background(if (enabled) BcColor.Background else BcColor.Surface)
+            .then(if (enabled) Modifier.border(1.dp, BcColor.Line, shape) else Modifier)
+            .padding(BcSpace.lg.dp),
+    ) { content() }
 }
 
 // ---------------- 입력칸 ----------------
@@ -1331,7 +1382,7 @@ fun BcCheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: Stri
         Box(
             Modifier.size(20.dp).clip(CircleShape)
                 .background(if (checked) BcColor.Primary else BcColor.Background)
-                .border(1.5.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
+                .border(2.dp, if (checked) BcColor.Primary else BcColor.Disabled, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(BcIcons.check, null, tint = if (checked) BcColor.OnPrimary else BcColor.Disabled, modifier = Modifier.size(12.dp))

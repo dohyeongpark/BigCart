@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -185,7 +186,7 @@ fun CategoryScreen(
             val i = ProductVisual.categories.indexOfFirst { it.first == s.category }
             chipState.scrollToItem(if (i < 0) 0 else i) // 0번은 "전체" 칩이라 i 번째면 바로 앞 칩부터 보인다
         }
-        LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = BcSpace.md.dp), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
+        LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = BcSpace.lg.dp), horizontalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {
             item { BcChip("전체", selected = s.category.isBlank(), onClick = { selectCategory("") }) }
             items(ProductVisual.categories) { (name, _) ->
                 BcChip(name, selected = s.category == name, onClick = { selectCategory(name) })
@@ -311,7 +312,7 @@ private fun ListToolbar(
 @Composable
 private fun SubTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable(onClick = onClick).padding(vertical = BcSpace.xs.dp),
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(BcRadius.thumbnail.dp)).clickable(onClick = onClick).padding(vertical = BcSpace.xs.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, style = if (selected) BcType.body14Medium else BcType.body14Regular, color = if (selected) BcColor.Navy else BcColor.Sub)

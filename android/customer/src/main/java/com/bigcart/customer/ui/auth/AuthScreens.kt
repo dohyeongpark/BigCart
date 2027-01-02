@@ -162,7 +162,7 @@ fun LoginContent(
         Modifier.fillMaxSize().background(BcColor.Background).systemBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp),
     ) {
-        Spacer(Modifier.height(72.dp))
+        Spacer(Modifier.height((BcSpace.xxl + BcSpace.xxl + BcSpace.sm).dp))
         Text("BigCart", style = BcType.brand, color = BcColor.Primary)
         Text("회원권 없이, 창고형 매장 장보기", style = BcType.body15Medium, color = BcColor.Sub)
         Spacer(Modifier.height(BcSpace.xxl.dp))

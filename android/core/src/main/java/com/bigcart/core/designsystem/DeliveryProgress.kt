@@ -53,9 +53,8 @@ import kotlin.math.roundToInt
 
 private val AvatarSize = 36.dp
 private val RingWidth = 2.dp
-private val BadgeSize = 16.dp
-/** 16dp 배지 안의 트럭 그림. 12dp 로 키우면 테두리에 닿아서 10dp 로 둔다. */
-private val BadgeIconSize = 10.dp
+private val BadgeSize = 20.dp
+private val BadgeIconSize = 12.dp
 private val BarHeight = 8.dp
 private val EndDotSize = 12.dp
 

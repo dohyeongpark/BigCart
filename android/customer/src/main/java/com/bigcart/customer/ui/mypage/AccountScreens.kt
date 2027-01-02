@@ -156,7 +156,7 @@ fun ProfileEditContent(
             s.loadError != null -> ContentState(BcIcons.warning, "내 정보를 불러오지 못했어요", s.loadError, "다시 시도", onRetry)
             else -> {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.lg.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(BcSpace.xl.dp),
                     verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(BcSpace.xs.dp)) {

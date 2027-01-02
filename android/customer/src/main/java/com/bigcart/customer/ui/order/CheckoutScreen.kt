@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -456,13 +457,15 @@ internal fun CheckoutContent(
             verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
         ) {
             CheckoutSectionTitle("배송 날짜")
-            CheckoutPickField(s.deliveryDate?.let(::checkoutDateLabel), "배송 날짜 선택", onOpenTime)
+            CheckoutPickField(s.deliveryDate?.let(::checkoutDateLabel), "날짜를 선택해 주세요", onOpenTime)
 
             CheckoutSectionTitle("배송 시간")
             val date = s.deliveryDate
-            if (date == null) Text("배송 날짜를 고르면 시간을 선택할 수 있어요.", style = BcType.body14Regular, color = BcColor.Sub)
             var pickingTime by rememberSaveable { mutableStateOf(false) }
-            CheckoutPickField(s.deliveryTime?.let(::deliveryTimeLabel), "배송 시간 선택", { pickingTime = true }, enabled = date != null)
+            CheckoutPickField(
+                s.deliveryTime?.let(::deliveryTimeLabel), "시간을 선택해 주세요", { pickingTime = true },
+                enabled = date != null, reason = if (date == null) "배송 날짜를 먼저 골라 주세요" else null,
+            )
             if (pickingTime && date != null) {
                 DeliveryTimeDialog(deliveryTimes(date, now), s.deliveryTime, onDismiss = { pickingTime = false }) {
                     pickingTime = false
@@ -470,13 +473,17 @@ internal fun CheckoutContent(
                 }
             }
 
-            AddressCard(s.selectedAddress, s.address, onChangeAddress)
+            CheckoutSectionTitle("배송지")
+            CheckoutPickField(
+                (s.selectedAddress?.display ?: s.address).ifBlank { null },
+                "배송지를 선택해 주세요",
+                onChangeAddress,
+            )
             DeliveryRangeLine(s.quote, s.storeDistanceM, hasAddress = s.address.isNotBlank())
 
             // 결제 예정 금액
+            com.bigcart.core.designsystem.BcChoiceCard {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(BcRadius.card.dp)).background(BcColor.Surface)
-                    .padding(BcSpace.lg.dp),
                 verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
             ) {
                 Text("결제 예정 금액", style = BcType.title20, color = BcColor.Navy)
@@ -497,6 +504,7 @@ internal fun CheckoutContent(
                     }
                     Text("품절 상품 금액은 자동으로 환불돼요.", style = BcType.caption12, color = BcColor.Sub)
                 }
+            }
             }
 
             // 주문 상품(이전 시안에서 이어 온 목록)
@@ -564,7 +572,7 @@ private fun DeliveryRangeLine(quote: QuoteResponse?, distanceM: Double?, hasAddr
 @Composable
 private fun OrderLine(item: CartItemEntity) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(item.name, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(item.name, style = BcType.body15Regular, color = BcColor.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text("${item.quantity}개", style = BcType.body14Regular, color = BcColor.Sub, modifier = Modifier.padding(horizontal = BcSpace.lg.dp))
         Text(item.price.toWon(), style = BcType.price, color = BcColor.Text)
     }
@@ -640,7 +648,7 @@ internal fun AddressEditContent(onBack: () -> Unit, error: String?, busy: Boolea
     var road by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
+    Column(Modifier.fillMaxSize().background(BcColor.Background).imePadding()) {
         DetailTopAppBar("새 배송지", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = BcSpace.xl.dp, vertical = BcSpace.lg.dp),

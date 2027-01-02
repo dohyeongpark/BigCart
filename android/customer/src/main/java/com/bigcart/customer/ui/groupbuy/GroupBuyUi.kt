@@ -280,7 +280,7 @@ fun CartPurchaseTabs(selected: CartPurchaseTab, onSelect: (CartPurchaseTab) -> U
 @Composable
 fun SplitHeadline(title: String, body: String?, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp)) {
-        Text(title, style = BcType.title24.copy(fontSize = 28.sp, lineHeight = 36.sp), color = BcColor.Navy)
+        Text(title, style = BcType.amount28, color = BcColor.Navy)
         if (body != null) Text(body, style = BcType.body14Regular, color = BcColor.Sub)
     }
 }

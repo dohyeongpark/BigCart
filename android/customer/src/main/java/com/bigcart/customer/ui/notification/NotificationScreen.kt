@@ -131,12 +131,13 @@ fun NotificationScreen(
 private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: () -> Unit) {
     BcCard(Modifier.fillMaxWidth().clickable(enabled = n.orderId != null || n.roomId != null, onClick = onClick), background = if (n.read) BcColor.Background else BcColor.InfoSurface) {
         Row(horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp)) {
-            Box(Modifier.size(36.dp).background(BcColor.Background, CircleShape), contentAlignment = Alignment.Center) {
-                Text(if (n.type == "ITEM_STATUS_CHANGED") "📦" else "🛒")
+            val look = notificationLook(n)
+            Box(Modifier.size(36.dp).background(look.background, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(look.icon, null, tint = look.tint, modifier = Modifier.size(20.dp))
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(n.title, style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f))
+                    Text(n.title, style = BcType.body15Medium, color = BcColor.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(timeLabel(n.createdAt), style = BcType.caption11, color = BcColor.Neutral)
                 }
                 Text(n.body, style = BcType.body14Regular, color = BcColor.Sub)
@@ -144,10 +145,12 @@ private fun NotificationCard(n: NotificationDto, onClick: () -> Unit, onDelete: 
             // 읽은 알림도 점 자리를 비워 둬 삭제 버튼 위치가 카드마다 같게 한다.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(BcSpace.sm.dp).background(if (n.read) Color.Transparent else BcColor.Accent, CircleShape))
-                Icon(
-                    BcIcons.close, "알림 삭제", tint = BcColor.Sub,
-                    modifier = Modifier.clip(CircleShape).clickable(onClick = onDelete).padding(BcSpace.xs.dp).size(20.dp),
-                )
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onDelete, onClickLabel = "알림 삭제"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(BcIcons.close, "알림 삭제", tint = BcColor.Sub, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }

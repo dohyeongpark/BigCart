@@ -166,7 +166,7 @@ class CartRepository internal constructor(
 
     /**
      * 장바구니 화면에서 체크한 상품 ID(회원별). 주문서는 체크한 상품만 주문한다.
-     * 앱이 켜져 있는 동안만 기억한다(Room 에 저장하지 않음). 처음에는 아무것도 체크하지 않는다(시안 "0/4").
+     * 앱이 켜져 있는 동안만 기억한다(Room 에 저장하지 않음). 장바구니 화면에 들어오면 담긴 상품을 모두 고른다.
      */
     private val checked = MutableStateFlow<Map<Long, Set<Long>>>(emptyMap())
     val selected: Flow<Set<Long>> = combine(memberId, checked) { member, all -> all[member].orEmpty() }

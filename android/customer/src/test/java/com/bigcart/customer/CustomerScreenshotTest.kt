@@ -88,6 +88,9 @@ import com.bigcart.customer.ui.mypage.MySheet
 import com.bigcart.customer.ui.mypage.MyPageViewModel
 import com.bigcart.customer.ui.notification.NotificationScreen
 import com.bigcart.customer.ui.notification.NotificationViewModel
+import com.bigcart.customer.ui.wishlist.WishlistContent
+import com.bigcart.customer.ui.wishlist.WishlistUiState
+import com.bigcart.customer.data.WishItem
 import com.bigcart.customer.data.SavedAddress
 import com.bigcart.customer.ui.order.AddressEditContent
 import com.bigcart.customer.ui.order.AddressListContent
@@ -130,7 +133,7 @@ class CustomerScreenshotTest {
         paparazzi.snapshot(name) { BigCartTheme { content() } }
 
     @Composable
-    private fun WithTabs(tab: CustomerTab, underBar: Boolean = true, content: @Composable () -> Unit) {
+    private fun WithTabs(tab: CustomerTab, underBar: Boolean = false, content: @Composable () -> Unit) {
         com.bigcart.core.designsystem.BottomNavScaffold(
             bottomBar = { CustomerBottomNavigation(selected = tab, onSelect = {}) },
             modifier = Modifier.fillMaxSize(), contentUnderBar = underBar, content = content,
@@ -440,7 +443,10 @@ class CustomerScreenshotTest {
 
     @Test fun cart() = shot("cart") { CartScreen({}, {}, {}, CartViewModel(cartRepo(), Orders(), StoreSelection(), Products())) }
     @Test fun cart_partial() = shot("cart_partial") {
-        CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L)) }, Orders(), StoreSelection(), Products()))
+        CartContent(
+            CartUiState("코스트코 대구점", sampleCart, setOf(2L), CartSummary(1, 9_490)),
+            {}, {}, {}, {}, {}, {}, {}, { _, _ -> },
+        )
     }
     @Test fun cart_all() = shot("cart_all") {
         CartScreen({}, {}, {}, CartViewModel(cartRepo().also { it.setSelected(setOf(2L, 3L, 7L)) }, Orders(), StoreSelection(), Products()))
@@ -523,6 +529,17 @@ class CustomerScreenshotTest {
 
     @Test fun notifications() = shot("notifications") { NotificationScreen({}, {}, NotificationViewModel(Members())) }
     @Test fun notifications_empty() = shot("notifications_empty") { NotificationScreen({}, {}, NotificationViewModel(Members(emptyList()))) }
+    @Test fun wishlist() = shot("wishlist") {
+        WishlistContent(
+            WishlistUiState(
+                listOf(
+                    WishItem(1, "무항생제 특란 30구", "계란", 9_490),
+                    WishItem(2, "커클랜드 시그니춰 유기농 엑스트라 버진 올리브 오일 2L", "오일", 32_990),
+                ),
+            ),
+            {}, {}, {}, {}, {},
+        )
+    }
 
     // ---------- 인증 ----------
 

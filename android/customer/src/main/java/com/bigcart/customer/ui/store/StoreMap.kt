@@ -91,7 +91,7 @@ private const val PIN_ICON = 32
 private const val PIN_HEIGHT = 52
 
 /** 처음 보이는 표식과 겹치지 않게 지도 위쪽 여백에 들어가는 크기(dp). */
-private const val ZOOM_BUTTON = 40
+private const val ZOOM_BUTTON = 48
 
 /**
  * 매장과 내 위치를 보여 주는 카카오 지도. 지도 그림만 카카오에서 받고 표식은 앱이 그 위에 그린다.

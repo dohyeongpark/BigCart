@@ -584,7 +584,7 @@ private fun SplitStopCard(number: Int, stop: ShopperSplitRoomOrderDto, room: Sho
                 }
                 Column(Modifier.weight(1f)) {
                     Text("${stop.customerName} 님", style = BcType.body15Medium, color = BcColor.Navy)
-                    Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub, maxLines = 1)
+                    Text(neighborhood(stop.address), style = BcType.caption12, color = BcColor.Sub, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 if (room.status == OrderStatus.DELIVERING) Text(
                     if (done) "완료" else if (current) "지금 배달" else "대기",

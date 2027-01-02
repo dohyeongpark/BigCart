@@ -95,23 +95,15 @@ internal fun checkoutDateLabel(date: LocalDate): String =
 /** "토요일" */
 internal fun weekdayName(date: LocalDate): String = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)
 
-/** 주문서에서 배송 날짜·시간을 고르는 한 줄. 고른 값이 있으면 "[value] · 변경 ›", 없으면 "[placeholder] ›". */
+/** 주문서에서 배송 날짜·시간을 고르는 한 줄. 공통 [BcSelectField] 를 쓴다. */
 @Composable
-internal fun CheckoutPickField(value: String?, placeholder: String, onClick: () -> Unit, enabled: Boolean = true) {
-    val shape = RoundedCornerShape(BcRadius.button.dp)
-    Box(
-        Modifier.fillMaxWidth().height(48.dp).clip(shape)
-            .then(if (enabled) Modifier.border(1.dp, BcColor.Line, shape) else Modifier)
-            .background(if (enabled) BcColor.Background else BcColor.Surface)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = BcSpace.lg.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            if (value == null) "$placeholder ›" else "$value  ·  변경 ›",
-            style = BcType.label14, color = if (enabled) BcColor.Navy else BcColor.NeutralText,
-        )
-    }
-}
+internal fun CheckoutPickField(
+    value: String?,
+    placeholder: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    reason: String? = null,
+) = com.bigcart.core.designsystem.BcSelectField(value, placeholder, onClick, enabled = enabled, reason = reason)
 
 /** 배송 시간 팝업. 시간을 누르면 바로 정해지고 닫힌다. */
 @Composable

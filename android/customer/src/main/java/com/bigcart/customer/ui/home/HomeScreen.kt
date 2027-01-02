@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,8 +43,6 @@ import com.bigcart.core.designsystem.BcSearchBar
 import com.bigcart.core.designsystem.BcSpace
 import com.bigcart.core.designsystem.BcType
 import com.bigcart.core.designsystem.ContentState
-import com.bigcart.core.designsystem.FloatingCartBar
-import com.bigcart.core.designsystem.bcGlassSource
 import com.bigcart.core.designsystem.LoadingBox
 import com.bigcart.core.designsystem.ProductCardGrid
 import com.bigcart.core.designsystem.ProductVisual
@@ -159,7 +156,6 @@ fun HomeScreen(
     onOpenSearch: (() -> Unit)? = null,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
-    val cart by vm.cartSummary.collectAsStateWithLifecycle()
     val cartCount by vm.cartCount.collectAsStateWithLifecycle()
     var storeSheet by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -172,19 +168,16 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
-    // 장바구니 바가 유리처럼 비출 뒤 화면(상품 목록).
-    val glass = com.bigcart.core.designsystem.rememberBcBackdrop()
-    Box(Modifier.fillMaxSize().background(BcColor.Background)) {
-        Column(Modifier.fillMaxSize().bcGlassSource(glass).background(BcColor.Background)) {
+    Column(Modifier.fillMaxSize().background(BcColor.Background)) {
             StoreTopAppBar(
                 s.storeName, onStoreClick = { storeSheet = true }, onNotifications = onNotifications, hasUnread = s.hasUnread,
                 cartCount = cartCount, onCart = onCart,
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = 96.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
-                horizontalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
-                verticalArrangement = Arrangement.spacedBy(BcSpace.md.dp),
+                contentPadding = PaddingValues(start = BcSpace.lg.dp, end = BcSpace.lg.dp, bottom = BcSpace.lg.dp + com.bigcart.core.designsystem.LocalBottomNavInset.current),
+                horizontalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
+                verticalArrangement = Arrangement.spacedBy(BcSpace.sm.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(span = { GridItemSpan(2) }) {
@@ -201,7 +194,7 @@ fun HomeScreen(
                 item(span = { GridItemSpan(2) }) { AiBanner(onAiShopping) }
                 item(span = { GridItemSpan(2) }) { CategoryRow(onCategory) }
                 item(span = { GridItemSpan(2) }) {
-                    SectionHeader("지금 많이 담는 상품", trailing = s.storeName)
+                    SectionHeader("지금 많이 담는 상품")
                 }
                 when (val p = s.products) {
                     UiState.Loading -> item(span = { GridItemSpan(2) }) { LoadingBox(Modifier.height(200.dp)) }
@@ -225,16 +218,6 @@ fun HomeScreen(
                     }
                 }
             }
-        }
-        if (cart.count > 0) {
-            FloatingCartBar(
-                count = cart.count,
-                amountText = cart.amount?.toWon(),
-                onClick = onCart,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = com.bigcart.core.designsystem.LocalBottomNavInset.current).padding(BcSpace.lg.dp),
-                backdrop = glass,
-            )
-        }
     }
 
     if (storeSheet) {
@@ -259,7 +242,7 @@ private fun AiBanner(onClick: () -> Unit) {
             "AI 장보기", style = BcType.caption11, color = BcColor.OnPrimary,
             modifier = Modifier.clip(CircleShape).background(BcColor.OnPrimary.copy(alpha = 0.2f)).padding(horizontal = BcSpace.sm.dp, vertical = BcSpace.xs.dp),
         )
-        Text("장보기, AI에게 추천받아봐요", style = BcType.title20.copy(fontSize = 24.sp, lineHeight = 32.sp), color = BcColor.OnPrimary)
+        Text("장보기, AI에게 추천받아봐요", style = BcType.title24, color = BcColor.OnPrimary)
         Text("예산에 맞춰 매장 상품을 골라줘요", style = BcType.caption12, color = BcColor.OnPrimary)
     }
 }
